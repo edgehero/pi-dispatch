@@ -89,6 +89,35 @@ passing twice, which is not what the record's checks say.
 merge gate does not ask for them; the worker says so once at boot (`github_app_check_reads_missing`), and until its
 installation accepts them every pull request's checks read `unreadable`. See [GitHub](github.md#app-permissions).
 
+## Lanes
+
+Every item the looks follow, and every item a job runs on now, is in one of six lanes, worked out on every read from
+the item's facts and what the fleet says runs and waits on it (`laneOf` in `worker/src/work-lanes.mjs`, the one rule):
+
+| Lane | An item is here when |
+|---|---|
+| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked; or, with nothing running or waiting on it, its open pull request was left for a person by a merge grant in merge mode, its checks failed, or it does not merge cleanly |
+| Working (`work`) | a job of it runs |
+| In line (`line`) | a job of it is queued, delayed, dated or held, and none runs |
+| Ready to merge (`merge`) | its open pull request's checks passed and it is approved, or the merge gate would merge it or waits to |
+| In review (`review`) | its pull request is open (a draft too) and nothing above holds |
+| Done (`done`) | its pull request merged or closed, or its issue closed with none open, in the last 24 hours |
+
+The rows above are checked in that order, a question first, then a job running or waiting. A run, a question or a
+waiting job on a job's own pull request counts for its issue, so the two are one card. How long an item has been in
+its lane counts from when it was asked, its job started or was queued, the merge gate decided, its pull request was
+found or last pushed, or it ended; the longest waiting comes first. A merge review is not a lane of its own: its item
+stays where its pull request puts it. An item in none of them (no pull request, nothing running or waiting, nothing
+asked) still shows on its run's page.
+The worker writes each item's lane facts with its record (`work:f:<item>`, a few hundred bytes), so the console reads
+every followed item in one go. `/api/state` gives each lane's count ([the state API](console.md#the-state-api)), and
+`dispatch_work` with no reference gives the lanes with their oldest references and the items waiting for you or being
+worked. Home's strip, the Tasks board (#1357) and a project's views (#1328) draw them.
+
+**What is on no lane.** An item past the looks' bounds, one whose looks stopped (nothing moved on it for 7 days), and a
+first run still waiting to start (only items already followed or running are looked for in the queues). Each comes back
+with its next run.
+
 ## How long it is kept
 
 35 days after its last write. Every run and every look writes it again, so an item still being worked on keeps its

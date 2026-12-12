@@ -8,7 +8,7 @@ import { queueErrorsOf, recordReason } from "./words.mjs";
 import { agentReadProjection, agentReasonToken } from "./agent-read.mjs";
 import { WAIT_BUCKETS, WAIT_BUCKET_WORDS, waitBucketOf } from "./console/panels/common.mjs";
 import { waitContextOf, waitForAgent } from "./console/wait-words.mjs";
-import { workForAgent } from "./work-view.mjs";
+import { agentWorkLanes, workForAgent } from "./work-view.mjs";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 
 let testReads = {};
@@ -194,9 +194,13 @@ export async function readOperationalTool(kind, { paths, env = {}, now = Date.no
 export async function readWorkTool(item, { paths, now = Date.now, fleet: provided, reads = {} } = {}) {
   reads = { ...testReads, ...reads };
   const ref = typeof item === "string" ? item.trim().toLowerCase() : "";
-  if (!WORK_ITEM_RE.test(ref)) return { work: null, refusal: "item must be a reference such as github:owner/repo#12 or gitlab:group/project!7" };
-  const fleet = provided ?? (reads.fleet ?? rm.createFleetReader)(paths, { readOnly: true, nowFn: now });
+  if (ref !== "" && !WORK_ITEM_RE.test(ref)) return { work: null, refusal: "item must be a reference such as github:owner/repo#12 or gitlab:group/project!7" };
+  // Every running job of each queue, as the console reads them (`activeLimit`), so a running item is in Working and not
+  // taken for a queued one.
+  const fleet = provided ?? (reads.fleet ?? rm.createFleetReader)(paths, { readOnly: true, nowFn: now, activeLimit: rm.ACTIVE_PER_QUEUE_MAX });
   try {
+    // Issue #1309 part 2: with no item, the lanes of work in flight (`readWorkLanes`), rebuilt for an agent.
+    if (ref === "") return { lanes: agentWorkLanes(typeof fleet.snapshot === "function" ? (await fleet.snapshot({ work: true }))?.work ?? null : null) ?? { read: "unreadable", lanes: null, items: [] } };
     return { item: ref, ...workForAgent(typeof fleet.work?.ofItem === "function" ? await fleet.work.ofItem(ref) : { unread: true }) };
   } finally { if (!provided) await fleet.dispose(); }
 }

@@ -7,7 +7,8 @@
  * and the look's ETags. Everything else is references, run ids, numbers, closed words and times, which a viewer may read
  * as an operator does.
  */
-import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
+import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 
 /** The panel's words (the WorkRun card's This work, `p-wr-work`). */
 export const WORK_TITLE = "This work";
@@ -201,6 +202,8 @@ export function agentWorkRecord(r) {
 /** A run page's work read for an agent token's copy of the page (`agentReadProjection`'s `work`): rebuilt, never passed. */
 export function agentWork(got) {
   if (got === null || typeof got !== "object") return undefined;
+  // The snapshot's lanes block (`/api/state`, a page that reads the lanes) under the same key.
+  if ("lanes" in got) return agentWorkLanes(got);
   if (got.unread) return { unread: true };
   if (got.newer) return { newer: true };
   if (got.none) return WORK_ITEM_RE.test(got.item ?? "") ? { none: true, item: got.item } : { none: true };
@@ -222,4 +225,125 @@ export function workForAgent(got) {
   if (r === null) return { work: null, unread: true };
   const open = r.pr?.state === "open";
   return { work: r, says: { pullRequest: workPullRequestText(r.pr), checks: open ? workChecksText(r.checks)?.text ?? null : null, review: r.pr ? workReviewText(r) : null, merges: workMergeText(r), look: workLookState(r) } };
+}
+
+// ---- lanes (issue #1309 part 2) ---------------------------------------------------------------------------------------
+
+/** How many references a lane shows, oldest first, and how many Working and Needs you items the read carries. */
+export const WORK_LANE_REFS = 3;
+export const WORK_LANE_ITEMS_MAX = 40;
+/** The most followed items a read looks at: the worker's own bound (500) and the items running now beside them. */
+const WORK_LANES_ITEMS_READ = 600;
+const DUE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+
+/** `github:acme/web#12` as the run target the fleet's rows carry (`acme/web#12`) and its forge. */
+function targetOfItem(item) {
+  const at = item.indexOf(":");
+  return { kind: item.slice(0, at), target: item.slice(at + 1) };
+}
+
+/**
+ * The lanes of work in flight: every item the looks follow (the worker's due sets) and every item running now, each in
+ * its lane (`laneOf`, the worker's one rule), from its lane facts and what the fleet's own rows say runs, waits and
+ * asks. `{ read, lanes, items }`: `read` is `whole`, `partial` (a part was not read: the waiting jobs, or a lane fact),
+ * or `unreadable`; `lanes` each lane's `{ count, refs, oldestSince }`, its references oldest first; `items` the Working
+ * and Needs you items with their facts, for Home's "pi is working on". References, numbers, closed words and times.
+ *
+ * `active` and `parked` are the snapshot's rows, `activeUnread` and `parkedUnread` whether either was not read whole;
+ * `pending(targets)` answers the jobs queued on targets (the snapshot's `readPendingOnTargets`, `{ byKey, complete }`),
+ * or is null when the queues were not read. A merge review's job is a local one, whose row names no item: it is in no
+ * lane of its own, and its item stays where its pull request puts it.
+ */
+export async function readWorkLanes({ redis, active = [], parked = [], pending = null, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
+  try {
+    const keyOpts = prefix === undefined ? [] : [prefix];
+    const members = await Promise.all(DUE_KINDS.map((kind) => redis.zrange(workDueKey(kind, ...keyOpts), 0, -1)));
+    const items = new Set(members.flat().map(parseWorkDueMember).filter((m) => m !== null).map((m) => m.item));
+    // What runs and what asks, by the item each row names. A job's own pull request joined to its issue (`work:pr:`)
+    // counts for its issue, so the issue and its pull request are one card, as they are one record.
+    const activeRows = (Array.isArray(active) ? active : []).map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
+    // A park whose answer is being worked (`answering`, the job that took it) asks nobody: that job runs or waits.
+    const parkedRows = (Array.isArray(parked) ? parked : []).filter((row) => row && row.answered !== true && typeof row.answering !== "string").map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
+    const rowItems = [...new Set([...activeRows, ...parkedRows].map((r) => r.item))];
+    const aliases = rowItems.length > 0 ? await redis.mget(...rowItems.map((item) => workAliasKey(item, ...keyOpts))) : [];
+    const joined = new Map(rowItems.map((item, i) => [item, typeof aliases[i] === "string" && WORK_ITEM_RE.test(aliases[i]) ? aliases[i] : item]));
+    const live = new Map();
+    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, {}), live.get(item)));
+    for (const { row, item: own } of activeRows) {
+      const item = joined.get(own);
+      items.add(item);
+      const l = liveOf(item);
+      l.running = true;
+      if (Number.isSafeInteger(row.startedAt) && (l.runningSince === undefined || row.startedAt < l.runningSince)) l.runningSince = row.startedAt;
+    }
+    for (const { row, item: own } of parkedRows) {
+      const l = liveOf(joined.get(own));
+      l.asks = true;
+      if (Number.isSafeInteger(row.parkedAt) && (l.askedSince === undefined || row.parkedAt < l.askedSince)) l.askedSince = row.parkedAt;
+    }
+    const list = [...items].slice(0, WORK_LANES_ITEMS_READ);
+    let complete = items.size <= WORK_LANES_ITEMS_READ && activeUnread !== true && parkedUnread !== true;
+    const raw = list.length > 0 ? await redis.mget(...list.map((item) => workFactsKey(item, ...keyOpts))) : [];
+    const facts = new Map();
+    list.forEach((item, i) => {
+      if (raw[i] === null || raw[i] === undefined) return;
+      try {
+        const f = JSON.parse(raw[i]);
+        if (f !== null && typeof f === "object" && f.item === item && (f.v ?? 0) <= 1) facts.set(item, f);
+        else complete = false;
+      } catch {
+        complete = false;
+      }
+    });
+    // In line: the jobs queued on the items that do not run, from the queues themselves, on the item and on its own
+    // pull request (a review trigger's job waits on the pull request).
+    if (pending !== null) {
+      const scan = [];
+      for (const item of list) {
+        if (live.get(item)?.running === true) continue;
+        const own = targetOfItem(item);
+        scan.push({ ...own, item });
+        const pr = facts.get(item)?.pr;
+        if (pr?.ours === true && Number.isSafeInteger(pr.number) && facts.get(item)?.type !== "pull_request") scan.push({ kind: own.kind, target: `${own.target.replace(/[#!][0-9]+$/, "")}${own.kind === "gitlab" || own.kind === "azure" ? "!" : "#"}${pr.number}`, item });
+      }
+      const got = scan.length > 0 ? await pending(scan.map(({ kind, target }) => ({ kind, target }))) : { byKey: new Map(), complete: true };
+      if (got?.complete !== true) complete = false;
+      for (const { kind, target, item } of scan) if (got?.byKey?.has?.(`${kind}\u0000${target}`)) liveOf(item).queued = true;
+    } else complete = false;
+    const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, []]));
+    for (const item of list) {
+      const placed = laneOf(facts.get(item) ?? null, live.get(item) ?? {}, now);
+      if (placed !== null) lanes[placed.lane].push({ item, since: placed.since, facts: facts.get(item) ?? null });
+    }
+    const byAge = (a, b) => (a.since ?? Infinity) - (b.since ?? Infinity);
+    for (const lane of WORK_LANES) lanes[lane].sort(byAge);
+    const workItems = [...lanes.you.map((e) => ({ ...e, lane: "you" })), ...lanes.work.map((e) => ({ ...e, lane: "work" }))].slice(0, WORK_LANE_ITEMS_MAX).map(({ item, since, facts: f, lane }) => ({
+      item, lane, since,
+      pr: f?.pr ? { number: f.pr.number, state: f.pr.state, draft: f.pr.draft } : null,
+      checks: f?.checks ?? null, review: f?.review ?? null, mergeable: f?.mergeable ?? null, spentMicros: f?.spentMicros ?? null, runs: f?.runs ?? null,
+    }));
+    return {
+      read: complete ? "whole" : "partial",
+      lanes: Object.fromEntries(WORK_LANES.map((lane) => [lane, { count: lanes[lane].length, refs: lanes[lane].slice(0, WORK_LANE_REFS).map(({ item, since }) => ({ item, since })), oldestSince: lanes[lane][0]?.since ?? null }])),
+      items: workItems,
+    };
+  } catch {
+    return { read: "unreadable", lanes: null, items: [] };
+  }
+}
+
+/** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
+export function agentWorkLanes(block) {
+  if (block === null || typeof block !== "object") return undefined;
+  const read = ["whole", "partial", "unreadable"].includes(block.read) ? block.read : "unreadable";
+  if (block.lanes === null || typeof block.lanes !== "object") return { read, lanes: null, items: [] };
+  const lanes = Object.fromEntries(WORK_LANES.map((lane) => {
+    const l = block.lanes[lane] ?? {};
+    return [lane, { count: Number.isSafeInteger(l.count) ? l.count : 0, refs: (Array.isArray(l.refs) ? l.refs : []).filter((r) => WORK_ITEM_RE.test(r?.item ?? "")).slice(0, WORK_LANE_REFS).map((r) => ({ item: r.item, since: Number.isSafeInteger(r.since) ? r.since : null })), oldestSince: Number.isSafeInteger(l.oldestSince) ? l.oldestSince : null }];
+  }));
+  const items = (Array.isArray(block.items) ? block.items : []).filter((i) => WORK_ITEM_RE.test(i?.item ?? "")).slice(0, WORK_LANE_ITEMS_MAX).map((i) => {
+    const r = agentWorkRecord({ item: i.item, pr: i.pr, checks: i.checks, review: i.review, mergeable: i.mergeable, runs: [], spentMicros: i.spentMicros });
+    return { item: i.item, lane: ["you", "work"].includes(i.lane) ? i.lane : null, since: Number.isSafeInteger(i.since) ? i.since : null, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, spentMicros: r.spentMicros, runs: Number.isSafeInteger(i.runs) ? i.runs : null };
+  });
+  return { read, lanes, items };
 }

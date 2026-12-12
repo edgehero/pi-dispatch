@@ -29,7 +29,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
-import { makeWorkService } from "./work-view.mjs";
+import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
@@ -5099,7 +5099,7 @@ const FAILED_LIMIT = 20;
  * (`activeLimit` 1, its old `getActive(0, 0)`: it shows the first id alone); the console lists every running job,
  * bounded so a queue with a runaway concurrency cannot turn a 1 s tick into an unbounded hydration.
  */
-const ACTIVE_PER_QUEUE_MAX = 50;
+export const ACTIVE_PER_QUEUE_MAX = 50;
 
 /**
  * The belt over a failedReason before it may enter the snapshot (issue #289). The reason is the error message the
@@ -5309,6 +5309,8 @@ export function doctorSelfName(env) {
 
 /** How long the reader waits on the registry before drawing the fleet it last knew. */
 const FLEET_READ_TIMEOUT_MS = 2_000;
+/** How long a lanes read is kept (issue #1309 part 2). */
+export const WORK_LANES_KEEP_MS = 15_000;
 /**
  * How long the fleet reader's skew check waits for one waiting job (the reader's own read bound), named (issue #988)
  * for a page that hands the check this or what is left of its deadline, whichever is sooner.
@@ -6269,6 +6271,18 @@ export function createFleetReader(
   // judged by that other read. The kill switch's `blind` (`poolSet`) is taken from its own discovery for the same
   // reason, and reads the variable only where that discovery read nothing itself.
   let waitingCache = null;
+  // Issue #1309 part 2: the last lanes read and when, kept WORK_LANES_KEEP_MS (a lane moves when a run starts or ends or a
+  // look writes, every few minutes at most: a page's ticks every few seconds need not list the queues each time).
+  let workLanesCache = null;
+  const workLanesOf = async (active, parked, queues, nowMs, unread = {}) => {
+    if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + WORK_LANES_KEEP_MS) return workLanesCache.got;
+    const got = await readWorkLanes({
+      redis, active, parked, now: nowMs, ...unread,
+      pending: (targets) => readPendingOnTargets({ queues, targets: targets.map((t) => ({ kind: t.kind, target: t.target, runId: null })), timeoutMs: FLEET_READ_TIMEOUT_MS }).catch(() => ({ byKey: new Map(), complete: false })),
+    });
+    workLanesCache = { at: nowMs, got };
+    return got;
+  };
   const waitingOf = async (queues, projects, triggers, fresh = false, registryUnread = fleetDegraded !== null) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
     const discovery = await existingQueueNames();
@@ -6693,7 +6707,12 @@ export function createFleetReader(
       const waitingJobs = waitingRead === null ? null : await waitingRead;
       if (Array.isArray(waitingJobs?.rows)) for (const row of waitingJobs.rows) row.size = resolveJobSize({ project: row.project, limits: limitRows, env: dollarEnvFn() ?? {} });
       if (waitingJobs && Array.isArray(held?.rows)) for (const row of held.rows) row.project = waitingJobs.rows?.find((job) => job.jobId === row.jobId)?.project ?? null;
+      // Issue #1309 part 2: the lanes of work in flight, only on a call that asked (Home, `/api/state`, dispatch_work),
+      // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
+      const workBlock = opts?.work === true ? await workLanesOf(active, fold.parked, queues, nowMs, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
       return {
+        // Issue #1309 part 2: `{ read, lanes, items }` (work-view.mjs `readWorkLanes`), only on a call that asked.
+        ...(workBlock !== null ? { work: workBlock } : {}),
         defaultSize: resolveJobSize({ env: dollarEnvFn() ?? {} }),
         waitMaxChecks: parseNonNegInt((dollarEnvFn() ?? {}).PI_WAIT_MAX_CHECKS, 96) || 96,
         waitMaxFaults: parseNonNegInt((dollarEnvFn() ?? {}).PI_WAIT_MAX_FAULTS, 5) || 5,

@@ -110,6 +110,7 @@ import { STREAM_SHUTDOWN, streamEndOf } from "./session-ends.mjs";
 import { transcriptEntryHtml, transcriptEntryJson } from "./transcript.mjs";
 import { agentReadProjection, agentReasonToken } from "../agent-read.mjs";
 import { agentResidents, residentNameRefusal, residentsForRole } from "../residents-view.mjs";
+import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 
 /**
  * `pageMinMs`: pages whose data is read at most once per that many ms, however often the loop ticks. The runs page
@@ -916,6 +917,8 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     projected.failed.rows = projected.failed.rows.map((row, i) => ({ ...row, reason: agentReasonToken(recordReason(snapshot?.failed?.rows?.[i])) }));
     // Issue #1136: an agent's residents carry a reason as its closed word, which a viewer's do not: rebuilt from the snapshot.
     projected.residents = agentResidents(snapshot?.residents ?? null);
+    // Issue #1309 part 2: the lanes' counts, the shape every role reads.
+    projected.work = workCountsOf(snapshot?.work);
     return projected;
   }
   const s = snapshot ?? {};
@@ -1025,5 +1028,15 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     // `state` is `none` with no block, `unknown` true where Valkey did not answer every read: a row it could not read
     // is then "unknown", never "not-started".
     residents: residentsForRole(s.residents ?? null, operator ? "operator" : "viewer"),
+    // Issue #1309 part 2: how many items are in each lane of work in flight (`readWorkLanes`), the same for every role:
+    // `read` is whole, partial (a part not read, so a count may be short) or unreadable (`lanes` null). Counts only:
+    // the references are a page's and dispatch_work's.
+    work: workCountsOf(s.work),
   };
+}
+
+/** The lanes' counts for `/api/state`: `{ read, lanes: { <lane>: { count } } }`, or `{ read: "unreadable", lanes: null }`. */
+export function workCountsOf(block) {
+  if (block === null || typeof block !== "object" || block.lanes === null || typeof block.lanes !== "object") return { read: "unreadable", lanes: null };
+  return { read: ["whole", "partial"].includes(block.read) ? block.read : "unreadable", lanes: Object.fromEntries(WORK_LANES.map((lane) => [lane, { count: Number.isSafeInteger(block.lanes[lane]?.count) ? block.lanes[lane].count : 0 }])) };
 }

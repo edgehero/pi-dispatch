@@ -8731,6 +8731,20 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   answers `kept`). A record's `project` is its first run's, even when that was none, so an item is one due member. An issue's pull request found `ours` (`authorId` this worker's identity, head repository
   the issue's, base the default branch) is joined (`work:pr:`), and the pull request's own record folded in (its runs
   not already listed, then deleted).
+- **Lane facts and lanes (AMENDED 2026-12-12, #1309 part 2)**: every record write also sets `work:f:<item>`, the item's
+  lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
+  { state, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState, closedAt, look,
+  runs, lastRunAt, spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
+  request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
+  `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
+  being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
+  checks failed, or `mergeable` conflict), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
+  `review` (an open pull request), `done` (merged or closed, or the issue closed with none open, within `WORK_DONE_MS`,
+  24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
+  facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
+  and on its own pull request), a row on a joined pull request counted for its issue (`work:pr:`); `read` is partial
+  when the running jobs or the parks were not read whole. An item past the bounds, one whose looks stopped, and a first
+  run not started yet (only followed or running items are looked for in the queues) are on no lane.
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
@@ -18240,6 +18254,11 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     versions of what the deployment staged and configured, the names of the tools those brought (held to a shape, `INT-RUN-HISTORY-FILE-CONTRACT`'s
     residual), closed words and counts.
   - **Stability**: `version` is `RUN_API_VERSION` (1); keys are only ever added within it.
+- **The lanes (AMENDED 2026-12-12, #1309 part 2)**: `/api/state` gains `work`, `{ read, lanes }`, the same for every role
+  (an agent's built by `workCountsOf` too, never the generic projection): `lanes` is `{ line, work, you, review, merge,
+  done }`, each `{ count }`, from `admin/src/work-view.mjs` `readWorkLanes` over the snapshot's `work` read; `read` is
+  `whole`, `partial` (the waiting jobs on the queues or an item's lane facts were not read, so a count may be short) or
+  `unreadable` with `lanes` null. Counts only; the references are a page's and `dispatch_work`'s. Within `version` 1.
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS` (k), `REQ-CONSOLE-SECURITY` (l), and for `/api/run`
   `REQ-TERMINAL-CHAT` (f) (`admin/test/console-run-api.test.mjs`).
 
@@ -21966,3 +21985,4 @@ is said before a run draws it.
 | 2026-12-12 (#1309, work records) | **`INT-WORK-RECORD` NEW**: one record per issue or pull request, `work:i:<item>` (and `work:pr:<item>`, a job's own pull request joined to its issue), version 1, 35 days after the last write: the newest 50 runs with their causes, outcome words and spend (settled micros, or the metered cost where no dollar window settled it), counted once per attempt and ended by the final record only; no title, text or branch. Written from `recordRun` by a compare-and-set on `gen`; read by `status --target` as `work` or `workUnavailable`. The pull request fields stay null until the look. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked (the cause is read from job data), and `INT-MERGE-GATE-STATE` UNCHANGED, checked. |
 | 2026-12-12 (#1309, the pull request look) | **`INT-WORK-RECORD` AMENDED**: the look's fields (`type`, `project`, `pr`, `prs`, `checks` with counts and a unit, `review`, `mergeable`, `itemState`, `gate`, `look`, `unreadable`, `etags`), the keys `work:due:<forge>`, `work:open:<project>`, `work:rate:<forge>` and `work:looks:<forge>:<minute>`, GitHub's reads MEASURED on 2026-12-12 (state all find, mergeability of an open pull request only, each reviewer's latest decision, ETags whose 304 cost nothing with one token, the owner read without case, nothing skipped by `updated_at`), the other forges `unknown` for review and mergeability until their labs, the loop's bounds (10 looks a minute of each forge across the fleet, 500 items and 200 a project, a budget floor of 1,000, a spent hour written as 0) and its intervals (stopped 7 days after the item last moved, open or not), due members that carry their project, a stop a run's end keeps from happening, the base branch as a hash, and the join with its fold, which `status --target` follows. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate's keys and records are as they were, and its decisions are also handed to `onDecision`. |
 | 2026-12-12 (#1309, This work) | **`INT-WORK-RECORD` AMENDED**: the console's reader, `work-view.mjs` `makeWorkService`, follows `work:pr:` and shows only `workShown`'s copy (no check names, no ETags, no `gen`) to every role, on the run page and in `dispatch_work`. |
+| 2026-12-12 (#1309, lanes) | **`INT-WORK-RECORD` AMENDED**: each record write also sets the item's lane facts, `work:f:<item>` (`workFactsOf`), in the same script with the same TTL; the lane rule is `work-lanes.mjs` `laneOf` over the six lanes, in its order, and what is on no lane. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/state` gains `work`, `{ read, lanes: { <lane>: { count } } }`, the same for every role, within version 1. |

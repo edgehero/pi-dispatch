@@ -44,6 +44,13 @@ const REASON_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const OUTCOMES = new Set(["completed", "policy", "failed"]);
 
 export const workRecordKey = (item, prefix = WORK_PREFIX) => `${prefix}i:${item}`;
+/**
+ * An item's lane facts (issue #1309 part 2): the few fields a lane is worked out from, about 200 bytes, written with the
+ * record in one script and kept as long, so the console reads every followed item's facts in one MGET instead of every
+ * whole record on every page load. Per-field TTLs on one hash would have been one key, and are not available: the pinned
+ * Valkey answers `HEXPIRE` with `ERR unknown command` (`DES-HOST-REGISTRY`).
+ */
+export const workFactsKey = (item, prefix = WORK_PREFIX) => `${prefix}f:${item}`;
 export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:${pullRequest}`;
 
 /** `workItemOf("github", "Acme/Web", { type: "issue", number: 12 })` is `github:acme/web#12`; anything else is null. */
@@ -179,8 +186,8 @@ export function workRecordOf(raw) {
 	return parsed;
 }
 
-// The write: the record moves from the `gen` it was read at to the next, or not at all. KEYS: the record. ARGV: the gen
-// read, the record's JSON, the TTL in ms. A `gen` counts only as a whole number from 0 to 2^53 - 1, JavaScript's safe
+// The write: the record moves from the `gen` it was read at to the next, or not at all, and its lane facts with it.
+// KEYS: the record, its facts. ARGV: the gen read, the record's JSON, the TTL in ms, the facts' JSON. A `gen` counts only as a whole number from 0 to 2^53 - 1, JavaScript's safe
 // integer, so this side and `genOfRaw` read the same gen from any stored value: a string or a fraction is 0 on both.
 const WORK_CAS = `-- work-record-cas
 local cur = redis.call("GET", KEYS[1])
@@ -192,6 +199,7 @@ if cur then
 end
 if tostring(gen) ~= ARGV[1] then return "stale" end
 redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3])
+redis.call("SET", KEYS[2], ARGV[4], "PX", ARGV[3])
 return "ok"`;
 
 /**
@@ -316,7 +324,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				const from = raw === null ? 0 : parsed !== null ? parsed.gen : genOfRaw(raw);
 				const text = JSON.stringify({ ...next, gen: from + 1 });
 				if (Buffer.byteLength(text) > WORK_RECORD_MAX_BYTES) return "too-large";
-				const answer = await redis.eval(WORK_CAS, 1, workRecordKey(item, prefix), String(from), text, String(WORK_KEPT_MS));
+				const answer = await redis.eval(WORK_CAS, 2, workRecordKey(item, prefix), workFactsKey(item, prefix), String(from), text, String(WORK_KEPT_MS), JSON.stringify(workFactsOf(next)));
 				if (answer === "ok" || answer === "newer") return answer;
 				await new Promise((resolve) => setTimeout(resolve, 1 + Math.floor(Math.random() * CAS_JITTER_MS)));
 			}
@@ -386,7 +394,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}
@@ -444,6 +452,35 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+	};
+}
+
+/**
+ * The lane facts of a record (`workFactsKey`): references, numbers, closed words and times, nothing a lane does not use.
+ * The runs are summed up as how many and when the last one ended.
+ */
+export function workFactsOf(record) {
+	const pr = record.pr ?? null;
+	const runs = Array.isArray(record.runs) ? record.runs : [];
+	return {
+		v: WORK_RECORD_VERSION,
+		item: record.item,
+		type: record.type ?? null,
+		project: record.project ?? null,
+		pr: pr === null ? null : { number: pr.number, state: pr.state ?? null, draft: pr.draft === true, ours: typeof pr.ours === "boolean" ? pr.ours : null, closedAt: pr.closedAt ?? null, movedAt: pr.movedAt ?? null },
+		checks: record.checks ? { state: record.checks.state ?? null, failed: record.checks.failed ?? null, pending: record.checks.pending ?? null } : null,
+		review: record.review ?? null,
+		mergeable: record.mergeable ?? null,
+		measured: record.measured !== false,
+		gate: record.gate ? { outcome: record.gate.outcome ?? null, reason: record.gate.reason ?? null, mode: record.gate.mode ?? null, at: record.gate.at ?? null } : null,
+		itemState: record.itemState ?? null,
+		closedAt: record.closedAt ?? null,
+		look: record.look ?? null,
+		runs: runs.length,
+		lastRunAt: runs.reduce((m, r) => Math.max(m, r.endedAt ?? 0), 0) || null,
+		spentMicros: record.spentMicros ?? 0,
+		since: record.since ?? null,
+		lookedAt: record.lookedAt ?? null,
 	};
 }
 
