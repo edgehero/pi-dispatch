@@ -4,7 +4,8 @@ One task's page while it needs you: the question, what it blocks, pi's suggestio
 
 **How a person uses it.**
 - **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then Details with their images (#1405), Links and Checked by pi-dispatch as an accordion, the first detail open.
-- **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
+- **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
+- **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
 
 - **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
 
