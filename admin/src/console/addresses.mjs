@@ -22,6 +22,7 @@
 export const PAGE_PATHS = Object.freeze({
   setup: "/setup",
   overview: "/",
+  system: "/system",
   runs: "/runs",
   sandboxes: "/runs/sandboxes",
   "zero-touch": "/runs/zero-touch",

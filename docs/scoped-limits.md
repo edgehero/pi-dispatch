@@ -434,7 +434,7 @@ Three doors, same as quiet hours:
   deferral would be a panel that redraws itself every few seconds saying nothing has gone wrong. Since issue #737 the
   worker also records why it deferred each job (`scope-folder`, `scope-repo`, `scope-project`, `schedule-busy` for a
   cron run on a repository whose last run is still going, or `chained` for a chained job, with the parent job it
-  follows; see [wait-for.md](wait-for.md), trap 4), which the console's overview
+  follows; see [wait-for.md](wait-for.md), trap 4), which the console's System page
   counts and lists by reason (In line and Waitlists, [console.md](console.md#waitlists)) and its preview of a queued
   job's cancel says; the panel's count is unchanged.
 - The counters live under hashed keys (`budget:s:<16 hex>`) so scopes containing `:` or `/` cannot

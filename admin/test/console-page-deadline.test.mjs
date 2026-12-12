@@ -309,7 +309,7 @@ const run = (record, more = {}) => ({ page: "run", qs: "id=gh-1", answers: { "fl
 /** Every page kind, and for the pages whose reads depend on what an earlier read gave, each such state. */
 const CASES = [
   { page: "setup" }, { page: "models" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
-  { page: "zero-touch" }, { page: "overview" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
+  { page: "zero-touch" }, { page: "overview" }, { page: "system" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
   { ...run(RECORD), label: "a record on this host" },
   { page: "run", qs: "id=gh-1", label: "no record anywhere" },
   // The chat of a parked run is one read that makes three, one after another (the job's state, a search of the run

@@ -125,7 +125,7 @@ test("unread catalog status is not an unpriced refusal or a green configured sta
 });
 
 
-test("a full primary window makes no admission promise, refused policy models are attention states, and deferred jobs link to Overview", async () => {
+test("a full primary window makes no admission promise, refused policy models are attention states, and deferred jobs link to the System page's Waitlists", async () => {
   const m = consoleModelsFixture(AT);
   m.roles[0].next = { kind: "candidate", model: m.roles[0].model };
   m.models[0].state = "window-full";
@@ -135,8 +135,8 @@ test("a full primary window makes no admission promise, refused policy models ar
   assert.ok(text.includes("First candidate by price and cooldown: anthropic/claude-sonnet-4-5"));
   assert.ok(text.includes("a shown candidate may be unable to start"));
   assert.ok(!text.includes("Next eligible candidate"));
-  assert.match(cooldown, /href="\/#p-waitlists">gh-77c1<\/a>/);
-  assert.match(cooldown, /href="\/#p-waitlists">gh-80e1<\/a>/);
+  assert.match(cooldown, /href="\/system#p-waitlists">gh-77c1<\/a>/);
+  assert.match(cooldown, /href="\/system#p-waitlists">gh-80e1<\/a>/);
   assert.ok(!cooldown.includes("/run?id=gh-77c1") && !cooldown.includes("/run?id=gh-80e1"));
   const inventory = d.within(d.byId.get("p-models"));
   assert.match(inventory, /badge tone-attention[^>]*><svg[^>]*><use href="#i-refused"><\/use><\/svg>Trigger policy refused/);

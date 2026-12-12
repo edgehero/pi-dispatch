@@ -185,6 +185,8 @@ export const PAGES = Object.freeze({
   setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home", section: "home" }),
   models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" }),
   overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home", section: "home" }),
+  // Issue #1356: the machinery the overview drew, held as it was until #1360 builds the WorkSystem card.
+  system: Object.freeze({ path: PAGE_PATHS["system"], auth: "viewer", live: true, title: "System", nav: "System", icon: "fleet", section: "system" }),
   runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs", section: "runs" }),
   sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box", section: "runs" }),
   "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag", section: "runs" }),
@@ -300,7 +302,8 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline]],
+  system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
@@ -413,10 +416,17 @@ const PAGE_LAYOUT = Object.freeze({
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
-    Object.freeze({ cls: "cards-4", slotAfter: true, items: Object.freeze(["p-needs", "p-waiting", "p-active", "p-spend"]) }),
+    Object.freeze({ cls: "cols", slotAfter: true, items: Object.freeze(["p-needs", "p-spend"]) }),
     // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
     Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-timeline"]) }),
-    Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes", "p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes"]) }),
+  ]),
+  // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
+  // then Caps beside Waitlists and Hosts on a wide screen (one column under the overview's stack width). Its writes (the kill switch, Start now, Cancel, a cooldown cleared) open under
+  // the card that asked, as they did on the overview; the top row holds no form.
+  system: Object.freeze([
+    Object.freeze({ cls: "cols", items: Object.freeze(["p-waiting", "p-active"]) }),
+    Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
   ]),
 });
 
@@ -458,6 +468,7 @@ const PAGE_PARAMS = Object.freeze({
   setup: [],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
   overview: ["rows", "zoom", "project", "anchor"],
+  system: [],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
@@ -936,6 +947,7 @@ export const PAGE_READS = Object.freeze({
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
+  system: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
@@ -1297,7 +1309,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   if (name === "run" && typeof deps.env?.PI_CHAIN_MAX_PER_JOB === "string" && /^\d{1,9}$/.test(deps.env.PI_CHAIN_MAX_PER_JOB)) data.chainMaxPerJob = Number(deps.env.PI_CHAIN_MAX_PER_JOB);
   // Issue #849: whether the host-setup grant is on, for the pages that send an operator to /setup rather than a terminal. One boolean, none of `setup`'s reads.
   // Issue #1293: and Access, where a viewer is invited under the grant.
-  if (["overview", "fleet", "host", "devices"].includes(name) && typeof deps.setupGranted === "function") {
+  if (["overview", "system", "fleet", "host", "devices"].includes(name) && typeof deps.setupGranted === "function") {
     try { data.setupGranted = deps.setupGranted() === true; }
     catch { data.setupGranted = false; }
   }
@@ -1308,7 +1320,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     catch { data.hostAsks = []; }
   }
   // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
-  if (["overview", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
+  // Issue #1356: and the System page, whose Waitlists offer a host's upgrade where a job waits for one.
+  if (["overview", "system", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
   if (name === "run" && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }

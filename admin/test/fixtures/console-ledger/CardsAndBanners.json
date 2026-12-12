@@ -4,7 +4,7 @@
   "words": "34af3f855452da4bc411c2feb6709ffacf09d63cce9a55115d7380451dfd6f4f",
   "elements": [
     {"el":"p-needs","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["overview.operator","overview.viewer"],"reason":"PR 3's (the OverviewScreen ledger)"},
-    {"el":"p-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["overview.operator","overview.viewer"],"reason":"PR 3's (the OverviewScreen ledger)"},
+    {"el":"p-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["system.operator","system.viewer"],"reason":"PR 3's (the OverviewScreen ledger)"},
     {"el":"p-spend","kind":"panel","status":"real","source":"admin/src/console/panels/overview.mjs#overviewSpend","golden":["overview.operator","overview.viewer"]},
     {"el":"p-outcome","kind":"panel","status":"real","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["run.operator","run.viewer"]},
     {"el":"Cards are the one container","kind":"readme","status":"real","source":"admin/src/console/kit.mjs#card"},

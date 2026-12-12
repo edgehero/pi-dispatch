@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "d1f4148c642859b068591af94da2879c67c0fe2b069abbbd8af1312d28789e26";
+export const PULSE_CSS_SHA256 = "49eb7a30026cc4875a89a58df92facc1e2a4b4c14ffda0748596aa7f3dce1573";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -538,6 +538,9 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-projs small { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
 .wf-pdot { width: 8px; height: 8px; border-radius: 3px; background: var(--ink-faint); }
 .wf-navh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; padding: 6px 10px 2px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.wf-navh > a:not(.wf-health) { border-radius: var(--radius-sm); color: var(--ink-muted); text-decoration: none; }
+.wf-navh > a:not(.wf-health):hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.wf-navh > a:not(.wf-health)[aria-current="page"] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .wf-health { display: inline-flex; align-items: center; gap: 6px; color: var(--tone-ink); font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; text-decoration: none; }
 .wf-health .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
 .wf-nav--sys > a { height: 34px; font-size: 13.5px; }

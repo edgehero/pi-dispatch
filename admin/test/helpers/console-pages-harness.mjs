@@ -65,6 +65,8 @@ export const SHOTS = Object.freeze([
   ["overview", "overview", ""],
   // Issue #737: the timeline by host over its widest window, the overview's other grouping, through its query.
   ["overview-host", "overview", "rows=host&zoom=24h"],
+  // Issue #1356: the overview's machinery, held on the System page.
+  ["system", "system", ""],
   ["runs", "runs", ""],
   ["sandboxes", "sandboxes", ""],
   ["zero-touch", "zero-touch", "days=30"],

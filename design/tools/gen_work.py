@@ -1322,6 +1322,7 @@ MAP_PAGES = [
     ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
     ("Starters", "/automation/starters", ["/starters"], "Automations &gt; All, Start from a template", "WorkAutomations"),
     ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; New automation, from a template", "WorkAutomationEdit"),
+    ("System", "/system", [], "System", "WorkSystem"),
     ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
     ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
     ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
@@ -1345,7 +1346,9 @@ MAP_PAGES = [
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
     ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
 ]
-PLANNED_CARD = {"/parked/rules": "#1357"}  # no card draws the answer rules yet (CARRYOVER.md, #1357)
+# `/parked/rules` has no card yet (CARRYOVER.md, #1357); `/system` has its card, but the page is built from it in #1360,
+# and holds the overview's machinery as it was until then (#1356).
+PLANNED_CARD = {"/parked/rules": "#1357", "/system": "#1360"}
 
 
 def map_page():

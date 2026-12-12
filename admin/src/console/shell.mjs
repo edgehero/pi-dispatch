@@ -306,7 +306,7 @@ function sidebarHtml({ here, role, parked, person, ask }) {
   const item = (entry, extra = null) => (mayOpen(sectionOf(entry[0]).page, role) ? sideItem(entry, here, extra) : null);
   const work = SIDEBAR.work.map((e) => item(e, e[0] === "parked" ? parked : null));
   const system = SIDEBAR.system.map((e) => item(e));
-  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">${work}</div><div class="wf-navh"><span>System</span></div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
+  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
 }
 
 /**
@@ -408,12 +408,12 @@ function toplineHtml({ crumbs, live, readOnly, ask }) {
 
 /**
  * The phone's tab bar (the WorkShell card, under 760 px, where the sidebar shows its mark alone): Home, Tasks, Ask pi
- * where there is one, and System, which opens Runs.
+ * where there is one, and System, which opens the System page.
  */
 function tabbarHtml({ here, role, chat }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
-  const system = SIDEBAR.system.some(([id]) => id === here);
-  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("parked", role) ? tab(PAGES.parked.path, "issue", "Tasks", here === "parked") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.runs.path, "fleet", "System", system)}</nav>`;
+  const system = here === "system" || SIDEBAR.system.some(([id]) => id === here);
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("parked", role) ? tab(PAGES.parked.path, "issue", "Tasks", here === "parked") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
 }
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */

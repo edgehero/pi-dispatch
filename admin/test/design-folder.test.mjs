@@ -17,12 +17,8 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/**
- * The design's bundle.css waiting to be pasted, or null when the paste is current. Issue #1356: the sidebar's System
- * heading as a link (ink-muted, underlined on hover and where it is the page shown), which the console pastes with the
- * System page.
- */
-const DESIGN_CSS_WAITING_SHA256 = "49eb7a30026cc4875a89a58df92facc1e2a4b4c14ffda0748596aa7f3dce1573";
+/** The design's bundle.css waiting to be pasted, or null when the paste is current. */
+const DESIGN_CSS_WAITING_SHA256 = null;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
