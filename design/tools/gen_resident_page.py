@@ -10,7 +10,6 @@ Built (#1167, with #1162, #1164 and #1166), one layout:
 - ResidentPage and ResidentDetail: a resident's page, its status line, its living page first, what it gets one line per
   kind, its segments, its pages and the rest folded under More (ResidentDetail draws More open).
 - ResidentPageStates: what the page card says in each state, after an answer, in Parked and to a viewer.
-Built (#1168): OverviewResidents, Overview's Residents card in its states, drawn with gen_overview.py's card.
 Proposed: ResidentPageFlow, a guide."""
 import json
 import re
@@ -19,8 +18,6 @@ from pulse import *
 from gen_config2 import COMMON_CSS
 from gen_residents import (sbadge, STATE, code, mem, cores, mins, utc, TODAY, YESTERDAY, TRIAGE, LABELER, HOLD_SPENT, tabs, act,
                            tbl, FEED, AUDIT, AUDIT_ICON, entry_text, MEANING, SEGMENTS, keys, CSS as RS_CSS, DETAIL_CSS)
-from gen_overview import (RESIDENTS_CSS as OVERVIEW_RESIDENTS_CSS, rchip, residents_card, CRASH_LINE, TRIAGE_LINE, TRIAGE_PAGE_LINE,
-                          UNKNOWN_LINE, UNKNOWN_NOTE)
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "resident-page.triage.json"
 PAGE = json.loads(EXAMPLE.read_text())
@@ -431,22 +428,6 @@ def states_page():
     inner = (f'<div class="stack">{states_card()}</div><div class="cols"><div class="stack">{answered_card()}{parked_card()}</div>'
              f'<div class="stack">{viewer_card()}</div></div>')
     return shell("Fleet", inner, "A resident’s page, in each state", sub="What its page card says when the page is live, missing, refused, stale or stopped, and where its questions go.", back="Residents")
-
-
-# ======================================================================== OverviewResidents
-def overview_page():
-    """Overview's Residents card as the console draws it, in its states: an operator's, triage first since it waits on
-    a person, then labeler's crash loop; a viewer's, each state's sentence in place of the page's words; and Valkey not
-    answering."""
-    asks = len(ASKS)
-    op = residents_card([rchip("triage", "running", TRIAGE_PAGE_LINE, asks), rchip("labeler", "crash-loop", CRASH_LINE)])
-    viewer = residents_card([rchip("triage", "running", TRIAGE_LINE, asks), rchip("labeler", "crash-loop", CRASH_LINE)], id_="p-ov-residents-viewer")
-    unknown = residents_card([rchip("labeler", "unknown", UNKNOWN_LINE), rchip("triage", "unknown", UNKNOWN_LINE)], id_="p-ov-residents-unknown", notes=[UNKNOWN_NOTE])
-    cap = lambda t: f'<p class="card__sub">{t}</p>'
-    inner = (f'<div class="stack">{cap("As an operator sees it: triage waits on a person, so it comes first, with its page&#39;s summary line; labeler, in a crash loop, comes next.")}{op}'
-             f'{cap("As a viewer sees it: each state&#39;s sentence and the question count, never the page&#39;s words.")}{viewer}'
-             f'{cap("When Valkey does not answer: each chip it could not read is Not known, said once under them.")}{unknown}</div>')
-    return shell("Overview", inner, "Overview", sub="Residents, under the four numbers: one chip per resident, waiting on a person first.", parked=1 + asks)
 
 
 # ======================================================================== ResidentPageFlow
@@ -915,31 +896,6 @@ What a resident's page card says in each state, what an answer looks like, where
 
 **Fixture note.** triage and labeler and their times are the fixture. Sample: the refused size's time, the stale time, the answers and the inbox file's id.
 """,
-"OverviewResidents": """
-Overview's **Residents** card (`/`, under the four numbers): one chip per resident, so a person sees every resident at a glance and opens one in a tap.
-
-**Built (#1168).** Drawn as the console renders it (`overviewResidents`), from the snapshot's residents with their living pages' heads and the parked questions, and live as Overview's other cards are.
-
-**How a person uses it.**
-- **One chip per resident**, a link to its page: a state dot and its state's word, its name, how many questions it asks where it waits on a person, one line, and its host. The line is its living page's summary for an operator where the Residents tab's card shows that alone, else its state's sentence, in the tab card's words.
-- **Order:** waiting on a person first, then problems in the order Needs you lists them (a crash loop, a refusal, an exit 2, egress lost or unconfirmed, a shared worker name), then the rest by name. At most 6 chips, then *+N in Residents*.
-- **Not drawn** when the triggers file declares no resident. Where Valkey does not answer, each chip it could not read is *Not known*, said once under them (`p-ov-residents-unknown`).
-- **Needs you** counts a resident's questions with the runs' questions, each a row with *Answer*, and each of its problems as one to fix.
-- **On a phone,** one chip per row.
-
-**Panels.** `p-ov-residents`, `p-ov-residents-viewer`, `p-ov-residents-unknown`.
-
-**The server provides.** What the Residents tab reads: each resident's state, host and segment, its living page's head (its summary line and tone), and its open questions, counted from the parked rows.
-
-**Who sees what.** An operator reads each page's summary line. A viewer's chip (`p-ov-residents-viewer`) shows the state, its sentence and the question count, never the page's words or the purpose. An agent reads the same as ids, counts and closed words.
-
-**Why it works this way.**
-- **Residents run all day,** so Overview shows them all day, not only when one breaks.
-- **One tap** from Overview to the resident's page.
-- **Who waits on a person comes first,** since a question is the one thing only a person moves on.
-
-**Fixture note.** triage and labeler are the fixture: triage runs and asks the two questions of its living page (`design/examples/resident-page.triage.json`), and labeler is stopped in a crash loop. Sample: the Not known state.
-""",
 "ResidentPageFlow": f"""
 How a resident's living page fits pi-dispatch: from the file the resident writes to a person's answer it reads, through the parts pi-dispatch already has.
 
@@ -983,8 +939,6 @@ if __name__ == "__main__":
           "triage", resident_page(opened=True), page)
     write("ResidentPageStates", card_marker("Fleet", 1500, 1440, "The living page in each state, after an answer, in Parked and as a viewer sees it"),
           "A resident’s page, in each state", states_page(), page)
-    write("OverviewResidents", card_marker("Screens", 900, 1440, "Overview’s Residents card: one chip per resident, waiting on a person first, as an operator and a viewer see it"),
-          "Overview, residents", overview_page(), OVERVIEW_RESIDENTS_CSS)
     write("ResidentPageFlow", card_marker("Fleet", 1300, 1440, "How a resident’s living page fits: from the file it writes to the answer it reads"),
           "How a resident’s page fits", flow_page(), CSS)
     for name, text in README.items():

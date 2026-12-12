@@ -186,7 +186,7 @@ test("chip, count, dot and tile: the Status card's row, the Shell's nav count an
   const tiles = onCard("Status", `<span class="tile tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg></span><span class="tile tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg></span><span class="tile tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"/></svg></span><span class="tile tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg></span><span class="tile tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg></span><span class="tile tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span>`);
   assert.equal([ui.tile("parked"), ui.tile("failed"), ui.tile("refused"), ui.tile("attention", { icon: "fleet" }), ui.tile("ok", { icon: "spend" }), ui.tile("idle")].map(out).join(""), fromCard(tiles));
   assert.equal(out(ui.tile("attention", { icon: "spend", sm: true })), fromCard(onCard("ConfirmStates", `<span class="tile tile--sm tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg></span>`)));
-  // The OverviewScreen card's waitlist head: the small tile with the small icon.
+  // The TimelineAndWaitlists card's waitlist head: the small tile with the small icon.
   assert.equal(out(ui.tile("idle", { icon: "slot", sm: true, iconSm: true })), fromCard(onCard("TimelineAndWaitlists", `<span class="tile tile--sm tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg></span>`)));
 });
 
@@ -207,7 +207,7 @@ test("btn: the Actions card's buttons, the confirm bar's, a round icon button, a
   const act = `<button class="btn btn--confirm" type="button">Confirm</button><button class="btn btn--ghost" type="button">Cancel</button><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--confirm-danger" type="button">Pause the fleet</button>`;
   assert.equal([ui.btn({ kind: "confirm", label: "Confirm" }), ui.btn({ kind: "ghost", label: "Cancel" }), ui.btn({ kind: "confirm-paid", label: "Re-run for up to $2.00" }), ui.btn({ kind: "confirm-danger", label: "Pause the fleet" })].map(out).join(""), act);
   // FleetScreen's round pause button: the icon alone, its label the accessible name.
-  assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(onCard("OverviewScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)));
+  assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)));
   assert.equal(out(ui.btn({ kind: ["primary", "lg"], label: "Sign in", type: "submit", id: "sign-in", name: "go", value: "1" })), `<button class="btn btn--primary btn--lg" type="submit" id="sign-in" name="go" value="1">Sign in</button>`);
   assert.equal(out(ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/settings", disabled: true })), `<a class="btn btn--sm btn--ghost" aria-disabled="true">Undo</a>`, "a disabled link has no target");
 });
@@ -726,8 +726,8 @@ const slotsOf = (s, name) => s.replace(/<span class="sls"(?: aria-label="slots")
 test("slots: the Status card's dots, running, held and free in that order, as a named image", () => {
   const status = onCard("Status", `<span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 1, hold: 1, free: 1 })), slotsOf(status, "1 running, 1 held, 1 free"), "by default the name says the three counts");
-  // OverviewScreen's host rows name theirs "slots" without a role, which a span may not carry; the kit's is an image.
-  const host = onCard("OverviewScreen", `<span class="sls" aria-label="slots"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
+  // FleetScreen's host rows name theirs "slots" without a role, which a span may not carry; the kit's is an image.
+  const host = onCard("FleetScreen", `<span class="sls" aria-label="slots"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 2, free: 2, label: "mini1: 2 running, 2 free" })), slotsOf(host, "mini1: 2 running, 2 free"));
   assert.equal(out(ui.slots({ label: "no slots" })), `<span class="sls" role="img" aria-label="no slots"></span>`);
   // At most SLOTS_MAX dots, then the rest as a count; the held are kept first, then the running, then the free.
@@ -745,7 +745,7 @@ test("slots: the Status card's dots, running, held and free in that order, as a 
   }
 });
 
-test("rowPill: CardsAndBanners' Needs you and In line rows, OverviewScreen's Running rows, and a write as a row's action", () => {
+test("rowPill: CardsAndBanners' Needs you and In line rows, the old overview's Running rows (FleetChatOverlay's), and a write as a row's action", () => {
   const needs = onCard("CardsAndBanners", `<ul class="rows">
     <li class="rowpill tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span class="ptag">api</span><span class="code">gh-2f6a</span><a class="rowpill__act" href="#">Answer</a></li>
     <li class="rowpill tone-failed"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span class="ptag">web</span><span class="code">gh-f0c2</span><a class="rowpill__act" href="#">Re-run</a></li>
@@ -764,7 +764,7 @@ test("rowPill: CardsAndBanners' Needs you and In line rows, OverviewScreen's Run
   const lineRows = [["slot", "Free slot", 1], ["chain", "Another run", 1], ["clock", "Time or check", 1], ["rerun", "Retry backoff", 2]].map(([icon, label, n]) => ui.rowPill({ icon, items: [label], end: n }));
   assert.equal(`<ul class="rows">${lineRows.map(out).join("")}</ul>`, fromCard(inLine));
   // Running's rows: a host's name in bold, its slot dots (the kit's are a named image), and the held or the free.
-  const running = onCard("OverviewScreen", `<ul class="rows">
+  const running = onCard("FleetChatOverlay", `<ul class="rows">
     <li class="rowpill"><b>build3</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span><span class="end tinted tone-attention"><b class="tinted">1 held</b></span></li>
     <li class="rowpill"><b>mini1</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span><span class="end faint">2 free</span></li>
     <li class="rowpill"><b>mini2</b><span class="sls"><i class="sl sl--run"></i><i class="sl"></i></span><span class="end faint">1 free</span></li>
@@ -795,9 +795,9 @@ test("rowPill: CardsAndBanners' Needs you and In line rows, OverviewScreen's Run
 });
 
 test("capsule: the overview's Caps (FactsAndLevels' capsules), its tone where the printed percent reads it", () => {
-  // OverviewScreen's eight. The card prints whole percents of levels it does not give; these are levels that give its
+  // FactsAndLevels' five, the first five of the old overview's eight. The card prints whole percents of levels it does not give; these are levels that give its
   // heights (a pill is round(150 * level / 100) high, its percent 21 below its top).
-  const card = onCard("OverviewScreen", `<div class="capbars"><div class="cap" title="Jobs today: 63%">
+  const card = onCard("FactsAndLevels", `<div class="capbars"><div class="cap" title="Jobs today: 63%">
   <svg width="40" height="150" viewBox="0 0 40 150" role="img" aria-label="Jobs today: 63 percent of cap">
     <line class="cap__rail" x1="20" x2="20" y1="0" y2="150"/><circle class="cap__hold" cx="20" cy="30" r="4"/>
     <rect class="cap__pill tone-ok" x="4" y="56" width="32" height="94" rx="16"/>
@@ -822,22 +822,7 @@ test("capsule: the overview's Caps (FactsAndLevels' capsules), its tone where th
     <line class="cap__rail" x1="20" x2="20" y1="0" y2="150"/><circle class="cap__hold" cx="20" cy="30" r="4"/>
     <rect class="cap__pill tone-ok" x="4" y="60" width="32" height="90" rx="16"/>
     <text class="cap__v" x="20" y="81" text-anchor="middle">60</text></svg>
-  <p class="cap__l"><b>Deploy $</b>today</p></div><div class="cap" title="Deploy $ week: 28%">
-  <svg width="40" height="150" viewBox="0 0 40 150" role="img" aria-label="Deploy $ week: 28 percent of cap">
-    <line class="cap__rail" x1="20" x2="20" y1="0" y2="150"/><circle class="cap__hold" cx="20" cy="30" r="4"/>
-    <rect class="cap__pill tone-ok" x="4" y="109" width="32" height="41" rx="16"/>
-    <text class="cap__v" x="20" y="130" text-anchor="middle">28</text></svg>
-  <p class="cap__l"><b>Deploy $</b>week</p></div><div class="cap" title="web $ week: 26%">
-  <svg width="40" height="150" viewBox="0 0 40 150" role="img" aria-label="web $ week: 26 percent of cap">
-    <line class="cap__rail" x1="20" x2="20" y1="0" y2="150"/><circle class="cap__hold" cx="20" cy="30" r="4"/>
-    <rect class="cap__pill tone-ok" x="4" y="111" width="32" height="39" rx="16"/>
-    <text class="cap__v" x="20" y="132" text-anchor="middle">26</text></svg>
-  <p class="cap__l"><b>web $</b>week</p></div><div class="cap" title="sonnet $ week: 41%">
-  <svg width="40" height="150" viewBox="0 0 40 150" role="img" aria-label="sonnet $ week: 41 percent of cap">
-    <line class="cap__rail" x1="20" x2="20" y1="0" y2="150"/><circle class="cap__hold" cx="20" cy="30" r="4"/>
-    <rect class="cap__pill tone-ok" x="4" y="89" width="32" height="61" rx="16"/>
-    <text class="cap__v" x="20" y="110" text-anchor="middle">41</text></svg>
-  <p class="cap__l"><b>sonnet $</b>week</p></div></div>`);
+  <p class="cap__l"><b>Deploy $</b>today</p></div></div>`);
   // The kit's changes to the card, each on purpose:
   //   - the tone is on the <svg>, not on the pill: bundle.css paints the pill `--tone` and the percent `--on-tone`, and
   //     the percent is the pill's sibling, so on the card it read no tone and was drawn in SVG's default black;
@@ -848,8 +833,8 @@ test("capsule: the overview's Caps (FactsAndLevels' capsules), its tone where th
     return t.replace(` ${tone}"`, `"`).replace("<svg width", `<svg class="${tone}" width`);
   };
   const caps = /<div class="capbars">([^]*)<\/div>$/.exec(card)[1].split(/(?=<div class="cap")/);
-  assert.equal(caps.length, 8);
-  const levels = [["Jobs", "today", 62.5], ["Jobs", "week", 49.5], ["Jobs", "month", 28], ["Tokens", "today", 38.8], ["Deploy $", "today", 60], ["Deploy $", "week", 27.5], ["web $", "week", 26], ["sonnet $", "week", 40.8]];
+  assert.equal(caps.length, 5);
+  const levels = [["Jobs", "today", 62.5], ["Jobs", "week", 49.5], ["Jobs", "month", 28], ["Tokens", "today", 38.8], ["Deploy $", "today", 60]];
   for (const [i, [name, window, pct]] of levels.entries()) {
     const want = kitOf(caps[i]).replace(`y="130" text-anchor="middle">28</text></svg><p class="cap__l"><b>Jobs</b>month`, `y="129" text-anchor="middle">28</text></svg><p class="cap__l"><b>Jobs</b>month`);
     assert.equal(out(ui.capsule({ name, window, pct, hold: 80 })), want, `${name} ${window}`);
@@ -978,10 +963,11 @@ test("waitBar: the Waitlists card's bar, a segment per reason in proportion, alt
 test("actForm: a write's form, its hidden fields typed as the script reads them, then the kit's button; no preview area", () => {
   // Needs you's Retry, a paid act (the card's plain link is the console's two-step write).
   assert.equal(out(ui.actForm({ action: "retry-failed", hidden: [["jobId", "gh-5d10"], ["queue", "pi-jobs"]], label: "Retry", kind: ["sm", "paid"] })), `<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry</button></form>`);
-  // OverviewScreen's Pause fleet, the card's link as the form's button, and a host's round pause, destructive both.
-  const fleet = fromCard(onCard("OverviewScreen", `<a class="btn btn--sm btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a>`)).replace(`<a `, `<button `).replace(` href="#"`, ` type="submit"`).replace(`</a>`, `</button>`);
-  assert.equal(out(ui.actForm({ action: "fleet-pause", label: "Pause fleet", kind: ["sm", "danger"], icon: "pause" })), `<form class="act" data-action="fleet-pause" autocomplete="off">${fleet}</form>`);
-  const host = fromCard(onCard("OverviewScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)).replace(`btn--round"`, `btn--round btn--danger"`).replace(`type="button"`, `type="submit"`);
+  // The Actions card's Pause fleet, the card's link as the form's button, and FleetScreen's round pause of a host, destructive
+  // both.
+  const fleet = fromCard(onCard("Actions", `<a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a>`)).replace(`<a `, `<button `).replace(` href="#"`, ` type="submit"`).replace(`</a>`, `</button>`);
+  assert.equal(out(ui.actForm({ action: "fleet-pause", label: "Pause fleet", kind: ["danger"], icon: "pause" })), `<form class="act" data-action="fleet-pause" autocomplete="off">${fleet}</form>`);
+  const host = fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)).replace(`btn--round"`, `btn--round btn--danger"`).replace(`type="button"`, `type="submit"`);
   assert.equal(out(ui.actForm({ action: "queue-pause", hidden: [{ name: "queue", value: "pi-jobs@build3" }], label: "Pause build3", kind: ["sm", "round", "danger"], icon: "pause" })), `<form class="act" data-action="queue-pause" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@build3">${host}</form>`);
   assert.equal(out(ui.actForm({ action: "cancel-queued", hidden: [["jobId", "gh-c9e1"], ["queue", "pi-jobs@build3"]], label: "Cancel" })), `<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="gh-c9e1"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm" type="submit">Cancel</button></form>`, "small by default");
   // A field's type is one the browser script reads (`bodyOf`'s `data-type`), and an action's name passes its check.

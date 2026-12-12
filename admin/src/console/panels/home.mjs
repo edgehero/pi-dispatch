@@ -1,0 +1,473 @@
+/**
+ * Home (issue #1356, the WorkHome card): what needs you, what pi is doing, what comes next, and one line of health, in
+ * the card's frames (`wf-card`). It replaces the overview's panels at `/`. Each panel keeps the card's id; a part whose
+ * source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button.
+ *
+ * Where a panel draws what the overview drew (Needs you's items, the pins, the residents, the day's spend, each
+ * project's Now, the agent writes), it calls the same reads and words, so two pages cannot say different things of one
+ * fact. Every panel is drawn on a first run too, under the setup steps (the card's First run state).
+ */
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
+import { ARTIFACT_PINS_MAX } from "@edgehero/pi-dispatch/artifact-pins";
+import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
+import { outcomeKey } from "../../words.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { usd2 } from "../../panel.mjs";
+import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
+import { shortRefOf } from "../roadmap-status.mjs";
+import { explainWait, waitContextOf } from "../wait-words.mjs";
+import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
+import { NEEDS_READS, activeUnreadText, hrefTo, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
+import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
+import { agentWritesLine } from "./agent-writes.mjs";
+import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The lanes as the strip draws them: name, icon and tone (the WorkHome card's `p-wh-flow`), and a reference's state. */
+export const HOME_LANES = Object.freeze({
+  line: Object.freeze({ name: "In line", icon: "hourglass", tone: "idle", state: "in line" }),
+  work: Object.freeze({ name: "Working", icon: "running", tone: "running", state: "being worked" }),
+  you: Object.freeze({ name: "Needs you", icon: "parked", tone: "parked", state: "waits for you" }),
+  review: Object.freeze({ name: "In review", icon: "pr", tone: "attention", state: "in review" }),
+  merge: Object.freeze({ name: "Ready to merge", icon: "done", tone: "ok", state: "ready to merge" }),
+  done: Object.freeze({ name: "Done", icon: "done", tone: "ok", state: "done" }),
+});
+
+/** Each panel's own words, exported for the ledger and the tests. */
+export const HOME_WORDS = Object.freeze({
+  flowTitle: "Where the work is",
+  flowUnread: "The lanes could not be read, so where the work is is not known. The next refresh tries again.",
+  flowPartial: "Part of the work could not be read, so a lane may hold more.",
+  flowEmpty: "No task is in flight.",
+  noProblems: "No problems.",
+  youTitle: "Needs you",
+  youSub: "the most urgent first",
+  allTasks: "All on Tasks",
+  clearSub: "0, nothing needs you",
+  clearTitle: "All clear",
+  clearText: "No questions, failures or refusals in the last 24 hours.",
+  workTitle: "pi is working on",
+  workEmpty: "Nothing is running.",
+  spentLater: "spent: shown when the run ends",
+  newTitle: "What should pi do next?",
+  newWaits: "Waits for #1358",
+  newText: "The composer drafts a task once New task lands. Until then, add a trigger's label on the forge, as before.",
+  suggestTitle: "pi suggests",
+  suggestWaits: "Waits for #1314, #1268 and #1313",
+  suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
+  pinsTitle: "Pinned",
+  activityTitle: "What pi did",
+  activitySub: "today, newest first",
+  activityEmpty: "No run ended today.",
+  activityUnread: "Today's runs could not be read.",
+  activityPartial: "Part of today's runs could not be read, so this may leave some out.",
+  activityFloor: "The run history read may not reach back to the start of today, so earlier runs may be missing.",
+  alwaysOn: "Always on",
+  allActivity: "All activity",
+  weekTitle: "Last 7 days",
+  weekWaits: "Waits for #1308",
+  weekText: "The bars count merged pull requests, and those merged on pi's first push, once outcomes land. The spend by day shows now.",
+  weekUnread: "The spend by day could not be read.",
+  weekPartial: "Part of the spend history could not be read, so a day may show less than it cost.",
+  weekNote: "Under each day: what pi spent that day, for the whole deployment. By project, window and machine on the ",
+  nextTitle: "Coming up",
+  nextSub: "from your roadmaps",
+  nextNow: "Now on each roadmap",
+  nextEmpty: "Nothing is in line.",
+  lineUnread: "The jobs in line could not be read.",
+  roadmapsUnread: "The roadmaps could not be read.",
+  pinsEmpty: "Nothing is pinned. A kept page or file is pinned from its run's page or its always-on automation's page.",
+});
+
+/** Where a lane opens until the board (#1357) does: the page that lists its kind. */
+const LANE_PAGE = Object.freeze({ line: ["system", "p-waiting"], work: ["system", "p-active"], you: ["parked", null], review: ["runs", null], merge: ["runs", null], done: ["runs", null] });
+/** The Needs you kinds that are the machines' problems, which the health line names (a request or a failed job is not). */
+const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
+/** The most running jobs "pi is working on" lists, the most activity rows, and the most rows Coming up lists. */
+export const HOME_WORK_MAX = 6;
+export const HOME_ACTIVITY_MAX = 6;
+export const HOME_NEXT_MAX = 3;
+
+/**
+ * Home's greeting (the card's heading): the part of the day by the console's clock, which is UTC on every page (a page
+ * is drawn on the server, which knows no reader's zone), and the signed-in name where the session has one.
+ */
+export function homeGreeting(session, now) {
+  const hour = Number.isFinite(now) ? new Date(now).getUTCHours() : null;
+  const part = hour === null ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return typeof session?.name === "string" && session.name !== "" ? `${part}, ${session.name}` : part;
+}
+
+/** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
+function wfCard({ title, sub = null, end = null, body, cls = "", label = null }) {
+  return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
+}
+
+/** One state tile: a word and a sentence, no button (a part whose source is not built yet, or All clear). */
+function stateTile(title, text, mark = null) {
+  return html`<article class="stt">${mark ?? html`<span class="mk" aria-hidden="true"></span>`}<div><b>${title}</b><p>${text}</p></div></article>`;
+}
+
+/** A panel that draws from the snapshot: where it was not read, its frame says so (never a 0). */
+function homePanel(title, render) {
+  return (view) => {
+    const s = view?.data?.snapshot;
+    if (!s) return wfCard({ title, body: html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>` });
+    return render(s, view);
+  };
+}
+
+/** How long ago, in one unit, as the card's activity column holds it ("6m ago", "2h ago"). */
+function agoText(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "just now";
+  if (ms < 60_000) return "just now";
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
+  return `${Math.floor(ms / 3_600_000)}h ago`;
+}
+
+/**
+ * A reference as the card writes it, the repository's own name and its number ("web#455" for
+ * `github:acme/web#455` or `acme/web#455`); anything else as it is (`local:site`, a job id).
+ */
+export function shortRef(ref) {
+  const text = String(ref).replace(/^(?:github|gitlab|forgejo|azure):/, "");
+  const m = /^(?:[^#!\s]*\/)?([^/#!\s]+)([#!][0-9]+)$/.exec(text);
+  return m === null ? text : `${m[1]}${m[2]}`;
+}
+/** A project's tag in the card's colour (`projectSlot`). */
+function ptagHtml(project, s) {
+  if (typeof project !== "string") return null;
+  const slot = projectSlot(project, s);
+  return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
+}
+
+/** The line under a lane's count. */
+function laneLine(lane, l, now, untracked = 0) {
+  // The running jobs that work on no task (a local or scheduled run): "pi is working on" lists them, so the lane says so.
+  if (lane === "work" && untracked > 0) return l.count === 0 ? `${plural(untracked, "run")} with no task` : `running now; ${plural(untracked, "run")} with no task`;
+  if (lane === "done") return l.count === 0 ? "none in 24 hours" : html`in 24 hours${Number.isSafeInteger(l.spentMicros) ? html`, ${moneyHtml(l.spentMicros, { spent: true })} spent on them` : null}`;
+  if (l.count === 0) return "none";
+  if (lane === "line") return Number.isSafeInteger(l.oldestSince) && Number.isFinite(now) ? `the longest waits ${ageText(now - l.oldestSince)}` : plural(l.count, "task");
+  if (lane === "work") return "running now";
+  if (lane === "you") return plural(l.count, "task");
+  if (lane === "review") return "checks or a review pending";
+  return "merging is yours";
+}
+
+/**
+ * Where the work is: the six lanes of #1309 as one strip, each with its count, a line and up to three references, and
+ * under it one line of health (the machines' problems Needs you counts, the hosts' slots, and the day's spend against
+ * its cap).
+ */
+export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
+  const block = s.work ?? null;
+  const health = healthLine(s, view);
+  // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
+  if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });
+  if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
+  const total = WORK_LANES.reduce((n, lane) => n + (block.lanes[lane]?.count ?? 0), 0);
+  const untracked = (Array.isArray(s.active) ? s.active : []).filter((row) => row && typeof row.jobId === "string" && workItemOfRun(row) === null).length;
+  const steps = WORK_LANES.map((lane) => {
+    const l = block.lanes[lane] ?? { count: 0, refs: [] };
+    const w = HOME_LANES[lane];
+    const [page, anchor] = LANE_PAGE[lane];
+    const href = `${hrefTo(view, page) ?? "/"}${anchor ? `#${anchor}` : ""}`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+  });
+  const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
+  // Over lanes read in part, no "no task" sentence: the part not read may hold some.
+  const sub = total === 0 ? (block.read === "partial" ? null : HOME_WORDS.flowEmpty) : `${plural(total, "task")}${projects}, left to right`;
+  return wfCard({ title: HOME_WORDS.flowTitle, sub, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}${health}` });
+});
+
+/** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
+function healthLine(s, view) {
+  const need = needsOf(s, { now: view.now });
+  const items = needsItemsOf(need, view, projectsByJob(s)).filter((it) => HEALTH_KINDS.includes(it.kind));
+  const problems = [...(need.noWorker ? ["no worker is online"] : []), ...items.map((it) => String(it.title ?? ""))].filter((t) => t !== "");
+  // What the line stands on and could not read is named, never "No problems." over it (the reads Needs you names).
+  const unread = NEEDS_READS.filter(([key]) => ["doctor", "registry", "residents", "subscriptions", "waiting"].includes(key) && need.unread.includes(key)).map(([, label]) => label);
+  const registryRead = Array.isArray(s.hostBudgets) && !s.queue?.fleetDegraded;
+  const hosts = Array.isArray(s.hostBudgets) ? s.hostBudgets.filter((h) => h && typeof h.name === "string") : [];
+  const slots = hosts.map((h) => slotsOf(h)).reduce((acc, sl) => ({ busy: acc.busy + (sl.unknown ? 0 : sl.run + sl.hold), cap: acc.cap + (Number.isSafeInteger(sl.total) ? sl.total : 0) }), { busy: 0, cap: 0 });
+  const day = Array.isArray(s.dollars?.rows) ? s.dollars.rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null : null;
+  const spent = day !== null && Number.isSafeInteger(day.counterMicros) ? html` · ${moneyHtml(day.counterMicros, { spent: true })}${Number.isSafeInteger(day.capMicros) ? html` of ${moneyHtml(day.capMicros)}` : null} today` : null;
+  const machines = registryRead ? plural(hosts.length, "machine") : "machines not known";
+  const facts = html`<span class="fl__hm">${machines}${registryRead && slots.cap > 0 ? ` · ${count(slots.busy)} of ${count(slots.cap)} slots busy` : ""}${spent}</span>`;
+  const notRead = unread.length === 0 ? null : ` Not read: ${unread.length === 1 ? unread[0] : `${unread.slice(0, -1).join(", ")} and ${unread[unread.length - 1]}`}, so a problem may be missing.`;
+  const words = problems.length === 0
+    ? html`<span>${notRead === null ? HOME_WORDS.noProblems : notRead.trim()}</span>`
+    : html`<span><b>${plural(problems.length, "problem")}:</b> ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? `; and ${count(problems.length - 3)} more` : ""}.${notRead}</span>`;
+  return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? "ok" : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
+}
+
+/** What should pi do next? The composer is #1358's: until then its tile, never a form that does nothing. */
+export function homeNew(view) {
+  if (!canAct(view)) return html``;
+  return wfCard({ title: HOME_WORDS.newTitle, body: stateTile(HOME_WORDS.newWaits, HOME_WORDS.newText) });
+}
+
+/**
+ * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (the Parked page
+ * until #1357 builds Tasks); All clear where every read was made and nothing needs you.
+ */
+export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
+  const need = needsOf(s, { now: view.now });
+  const items = needsItemsOf(need, view, projectsByJob(s));
+  const shown = items.slice(0, NEEDS_YOU_HOME_MAX);
+  const total = items.length + Math.max(0, need.failedJobs - need.failedRows.length);
+  const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
+  // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
+  // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
+  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done")}</span>`)}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0;
+  const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
+  return wfCard({ title: HOME_WORDS.youTitle, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+});
+
+/**
+ * A running job's step: its phase as a bar ("phase 3 of 5"), else its turn and steps, else nothing. A viewer reads no
+ * tool a run has running (its name is the run's), so its step leaves it out.
+ */
+function stepHtml(p, now, operator) {
+  if (p === null || typeof p !== "object" || p.ended === true || p.absent === true) return null;
+  const f = p.phase;
+  if (f && Number.isSafeInteger(f.index) && Number.isSafeInteger(f.count) && f.count > 0 && f.index >= 0 && f.index < f.count) {
+    const words = `phase ${f.index + 1} of ${f.count}`;
+    const pct = (((f.index + 1) / f.count) * 100).toFixed(1);
+    return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${pct}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
+  }
+  const text = progressText(operator ? p : { ...p, running: null }, now);
+  return text === "-" ? null : html`<div class="tk__prog"><small>${text}</small></div>`;
+}
+
+/**
+ * pi is working on: each running job, the oldest first: its project and reference, for an operator what it runs now,
+ * its step, how long, its limit (the hold its run reserved) and that its spend is shown when the run ends (the owner's
+ * decision of 11 Dec: a run's spend is settled once, at its end). A viewer reads no sentence (the card's viewer copy).
+ */
+export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
+  const active = (Array.isArray(s.active) ? s.active : []).filter((row) => row && typeof row.jobId === "string").sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+  const holds = view.data?.activeHolds ?? {};
+  const operator = view?.role === "operator";
+  const rows = active.slice(0, HOME_WORK_MAX).map((row) => {
+    const ref = typeof row.target === "string" && row.target !== "" ? row.target : row.jobId;
+    const p = row.progress ?? null;
+    const tool = typeof p?.running?.tool === "string" && p.running.tool !== "" && p.ended !== true ? p.running.tool : null;
+    const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${tool === null ? "Working" : `${tool} running`}</span></p>` : null;
+    const limit = Number.isSafeInteger(holds[row.jobId]) ? html`<span>limit ${moneyHtml(holds[row.jobId])}</span>` : null;
+    const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
+    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${shortRef(ref) === ref ? null : html` title="${ref}"`}>${shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
+  });
+  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
+  // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
+  const unread = activeUnreadText(s, active.length);
+  const sub = unread === null ? count(active.length) : active.length === 0 ? "not known" : `${count(active.length)} or more`;
+  const list = rows.length === 0 ? (unread === null ? html`<p class="wf-sys__l">${HOME_WORDS.workEmpty}</p>` : null) : html`<ul class="wf-rows">${rows}</ul>${more}`;
+  return wfCard({ title: HOME_WORDS.workTitle, sub, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
+});
+
+/** pi suggests: #1314, #1268 and #1313 fill it; until then its tile, to an operator (pi suggests is an operator's). */
+export function homeSuggest(view) {
+  if (view?.role !== "operator") return html``;
+  return wfCard({ title: HOME_WORDS.suggestTitle, body: stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText) });
+}
+
+/**
+ * Pinned: the pins, the same on every console (issue #1192), in the card's rows: a page or text in its 150 px sealed
+ * frame, an image small, any other file as its name with Download; Unpin, with its preview, an operator's. Not drawn
+ * where nothing is pinned.
+ */
+export function homePins(view) {
+  const read = view?.data?.pins;
+  if (read === undefined || read === null) return html``;
+  if (read.unread) return wfCard({ title: HOME_WORDS.pinsTitle, body: html`<p class="wf-sys__l">${PINS_UNREAD_TEXT}</p>` });
+  const pins = Array.isArray(read.pins) ? read.pins : [];
+  // Every panel keeps its place (the card): nothing pinned is said, in the panel's frame.
+  if (pins.length === 0 && !(read.unreadable > 0)) return wfCard({ title: HOME_WORDS.pinsTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.pinsEmpty}</p>` });
+  const acts = canAct(view);
+  // An agent's page reads no file (its copy of the pins names each pin and where it points, never a byte of it).
+  const files = view?.role !== "agent";
+  const items = pins.map((pin) => {
+    const subject = subjectOf(pin);
+    const page = files && pin.type === "text/plain";
+    const image = files && typeof pin.type === "string" && pin.type.startsWith("image/");
+    const frameHref = page ? artifactFrameHref(subject, pin.name, pin.host) : null;
+    const file = files && !page && !image;
+    // The card's row: a page in its sealed frame, an image small, any other file as Download in the frame's place.
+    const frame = page
+      ? html`<span class="pin__f"><iframe class="pin__if" data-src="${frameHref}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${pin.name}" loading="lazy" data-artifact-frame data-asked-by="${frameHref.split("?")[1]}"></iframe></span>`
+      : image ? html`<span class="pin__f"><img src="${artifactFileHref(subject, pin.name, pin.host)}" alt="${pin.name}" loading="lazy"></span>`
+      : file ? html`<a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a>` : null;
+    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its host's retention removes it.";
+    const open = !files ? null : html`<a class="link" href="${page ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">Open</a>`;
+    const unpin = acts ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm", "ghost"], icon: "minus" }) : null;
+    return html`<li class="pin${page ? " pin--page" : image ? " pin--image" : file ? " pin--file" : ""}">${frame}<span><b>${pin.name}</b><small>${pinnedBy(pin)}, ${pin.host}. ${follows}</small></span><span class="tk__acts">${open}${unpin}</span></li>`;
+  });
+  const more = read.unreadable > 0 ? html`<p class="wf-sys__l">${read.unreadable} stored ${read.unreadable === 1 ? "pin" : "pins"} could not be read, and ${read.unreadable === 1 ? "is" : "are"} not drawn.</p>` : null;
+  return wfCard({ title: HOME_WORDS.pinsTitle, sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, body: html`${items.length > 0 ? html`<ul class="pins">${items}</ul>` : null}${more}` });
+}
+
+/** Each outcome's icon in What pi did (the card's: a question asked as Parked, a refusal as Refused). */
+const ACTIVITY_ICONS = Object.freeze({ completed: "done", "awaiting-input": "parked", "awaiting-approval": "parked", refused: "refused", failed: "failed", cancelled: "cancel" });
+
+/** What happened to a run, as What pi did says it: the outcome's glyph and a sentence naming the reference. */
+function activityHtml(r, view) {
+  // The card's bold reference, short; the runs themselves are on Runs (All activity).
+  const name = r.target ?? r.jobId;
+  const ref = shortRef(name) === name ? html`<b>${name}</b>` : html`<b title="${name}">${shortRef(name)}</b>`;
+  const on = typeof r.host === "string" ? ` on ${r.host}` : "";
+  const key = outcomeKey(r.outcome, r.reason);
+  const glyph = ACTIVITY_ICONS[key] ?? "info";
+  const sentence = key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
+  return html`<li><span class="wf-act__t">${agoText(view.now - r.endedAt)}</span>${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
+}
+
+/**
+ * A fragment this console drew, as the words a person reads: its tags taken out and the five escapes `html` writes
+ * turned back, so the template escapes them once again where the words are drawn.
+ */
+function plainText(fragment) {
+  return String(fragment).replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+
+/** Always on: each resident's chip (state, questions, one line, machine), as the overview ordered them, 6 then +N. */
+function alwaysOnHtml(view) {
+  const v = overviewResidentsView(view);
+  if (v === null) return null;
+  const head = html`<h3 class="wf-h3">${HOME_WORDS.alwaysOn}</h3>`;
+  if (!v.known) return html`${head}<p class="wf-sys__l">${v.text}</p>`;
+  const residents = hrefTo(view, "residents", null, "fleet");
+  const chips = v.chips.map((c) => {
+    const parts = [c.word, ...(c.asks > 0 ? [plural(c.asks, "question")] : [])];
+    // The chip's line as words alone: the chip cuts it with an ellipsis, and an element inside (a time) would stand past
+    // the panel's edge on a phone. Its machine once: a line that already names it is not followed by it again.
+    const line = c.text ? plainText(c.text) : null;
+    const host = typeof c.host === "string" && !(line ?? "").includes(c.host) ? c.host : null;
+    const said = [...parts, ...(line ? [line] : []), ...(host ? [host] : [])].join(" · ");
+    return html`<a class="chip tone-${c.tone}" href="${hrefTo(view, "resident", { name: c.name }, "fleet")}" title="${`${c.name}: ${said}`}">${ui.icon(c.glyph ?? "info", { size: "sm" })}<b>${c.name}</b><span>${said}</span></a>`;
+  });
+  const more = v.more > 0 ? html`<a class="link" href="${residents}">+${count(v.more)} in Residents</a>` : null;
+  const notes = [...(v.unknown ? [OVERVIEW_RESIDENTS_UNKNOWN_TEXT] : []), ...(v.asksRead ? [] : [OVERVIEW_RESIDENTS_UNASKED_TEXT])];
+  return html`${head}<div class="wf-chips">${chips}${more}</div>${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}`;
+}
+
+/**
+ * What pi did: today's runs (UTC), newest first, as sentences of their outcome; under them Always on and, for an
+ * operator, the agent writes today.
+ */
+export const homeActivity = homePanel(HOME_WORDS.activityTitle, (s, view) => {
+  const day = s.runsDay ?? null;
+  const start = Number.isFinite(view.now) ? Math.floor(view.now / DAY_MS) * DAY_MS : null;
+  const runs = (Array.isArray(day?.runs) ? day.runs : []).filter((r) => r && typeof r.jobId === "string" && Number.isSafeInteger(r.endedAt) && start !== null && r.endedAt >= start && r.endedAt <= view.now).sort((a, b) => b.endedAt - a.endedAt).slice(0, HOME_ACTIVITY_MAX);
+  // Over a day read in part, or a history that may not reach back to the start of today, no "No run ended today."
+  const partial = day !== null && day.partial === true;
+  const floor = day !== null && !partial && Boolean(day.floor);
+  const list = day === null ? html`<p class="wf-sys__l">${HOME_WORDS.activityUnread}</p>` : runs.length > 0 ? html`<ol class="wf-act">${runs.map((r) => activityHtml(r, view))}</ol>` : partial || floor ? null : html`<p class="wf-sys__l">${HOME_WORDS.activityEmpty}</p>`;
+  const note = partial ? html`<p class="wf-sys__l">${HOME_WORDS.activityPartial}</p>` : floor ? html`<p class="wf-sys__l">${HOME_WORDS.activityFloor}</p>` : null;
+  const all = hrefTo(view, "runs");
+  return wfCard({ title: HOME_WORDS.activityTitle, sub: HOME_WORDS.activitySub, body: html`${list}${note}${alwaysOnHtml(view)}${agentWritesLine(view)}${all === null ? null : html`<a class="link" href="${all}">${HOME_WORDS.allActivity}</a>`}` });
+});
+
+/** A day's short name in UTC ("Mon"), for the week's columns. */
+const DAY_NAMES = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+const dayName = (date) => DAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? date;
+
+/**
+ * Each UTC hour's settled spend today as the card's bars (`wk-chart`), the hours so far, with each hour's amount on hover;
+ * the 24 hours start 16 units in, so the first hour's label (centred, as the chart's text is) is not cut at the edge.
+ */
+function hourBars(hours) {
+  const value = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+  const max = Math.max(1, ...hours.map(value));
+  const hh = (h) => `${String(h).padStart(2, "0")}:00`;
+  const cells = hours.map((v, h) => {
+    const height = value(v) === 0 ? 0 : Math.max(3, Math.round((value(v) / max) * 96));
+    return html`<g><title>${hh(h)} UTC: ${usd2(value(v), { spent: true })} settled</title>${height > 0 ? html`<rect class="b" x="${16 + h * 13}" y="${104 - height}" width="7" height="${height}" rx="2"/>` : null}</g>`;
+  });
+  const labels = [0, 6, 12, 18].map((h) => html`<text class="t" x="${19.5 + h * 13}" y="122">${hh(h)}</text>`);
+  return html`<svg class="wk-chart" viewBox="0 0 336 128" role="img" aria-label="${`Settled spend by UTC hour today, from ${hh(0)} to ${hh(hours.length - 1)}`}">${cells}${labels}</svg>`;
+}
+
+/** The week's note, the card's, with the Timeline link. */
+const weekNote = (view) => {
+  const timeline = hrefTo(view, "timeline");
+  return timeline === null ? null : html`<p class="wf-sys__l">${HOME_WORDS.weekNote}<a class="link" href="${timeline}">Timeline</a>.</p>`;
+};
+
+/**
+ * Last 7 days: the spend of each of the last 7 UTC days, the days Spend draws, beside the tile of the merged bars
+ * (#1308); on Today (`?week=today`), the day's spend against its cap and its UTC hours as the card's bars, and the notes
+ * that say where the number comes from and what was not read.
+ */
+export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
+  const today = view.query?.week === "today";
+  const seg = ui.seg([{ label: "7 days", href: hrefTo(view, "overview") ?? "/", on: !today }, { label: "Today", href: hrefTo(view, "overview", { week: "today" }) ?? "/?week=today", on: today }], { label: "Range" });
+  const spend = hrefTo(view, "insights");
+  const end = spend === null ? null : html`<a class="link" href="${spend}">Spend</a>`;
+  if (today) {
+    const { amount, hours, notes } = spendTodayFacts(s, view);
+    const tot = amount === null
+      ? html`<span><b>-</b> not known</span>`
+      : amount.cap !== null
+        ? html`<span><b>${moneyHtml(amount.micros, { spent: true })}</b> of ${moneyHtml(amount.cap)}</span>${amount.pct !== null ? html`<span><b>${count(Math.floor(amount.pct))}%</b> of the cap</span>` : null}`
+        : html`<span><b>${moneyHtml(amount.micros, { spent: true })}</b> settled today</span>`;
+    return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${tot}</p>${hours === null ? null : hourBars(hours)}${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}` });
+  }
+  const read = view.data?.weekSpend ?? null;
+  const days = Array.isArray(read?.days) ? read.days.filter((d) => typeof d?.date === "string").slice(-7) : null;
+  // A read that failed says so; one this console was not asked to make (no Spend read wired) draws the tile alone.
+  if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}${read?.unread === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekUnread}</p>` : null}` });
+  const known = days.filter((d) => Number.isSafeInteger(d.settledMicros));
+  const total = known.reduce((a, d) => a + d.settledMicros, 0);
+  // A day not known, read in part, or with a run of no settled amount makes the total a floor, as Spend says it.
+  const floor = known.length < days.length || days.some((d) => d.settledFloor === true || (Number.isSafeInteger(d.unpriced) && d.unpriced > 0)) || read.partial === true;
+  const about = !floor && days.some((d) => d.settledEstimated === true);
+  const amountOf = (d) => (Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "not known");
+  const cells = days.map((d, i) => {
+    const x = 24 + i * 48;
+    return html`<g><title>${dayName(d.date)}: ${amountOf(d)} spent</title><text class="t" x="${x}" y="16">${dayName(d.date)}</text><text class="s" x="${x}" y="34">${Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "-"}</text></g>`;
+  });
+  const label = `What each of the last 7 days cost: ${days.map((d) => `${dayName(d.date)} ${amountOf(d)}`).join(", ")}`;
+  return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}<svg class="wk-chart" viewBox="0 0 336 42" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${weekNote(view)}` });
+});
+
+/** Coming up: the jobs in line (the oldest first, with what holds each), what is next on the roadmaps, each one's Now. */
+export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
+  const ctx = waitContextOf(s, view.role, view.now);
+  // The jobs in line as the waiting read gave them; one that failed is said, one not asked says nothing.
+  const w = waitingOf(s);
+  const lineUnread = s.waiting !== undefined && s.waiting !== null && w === null;
+  const waiting = (w === null ? [] : w.rows).filter((r) => r && typeof r.jobId === "string").slice(0, HOME_NEXT_MAX);
+  const lineRows = waiting.map((r) => {
+    const short = explainWait(r, ctx)?.short ?? null;
+    return html`<li>${ptagHtml(r.project, s)}<span><b>${r.jobId}</b><small>in line${short ? `: ${short}` : ""}</small></span></li>`;
+  });
+  const read = view.data?.roadmapNow ?? null;
+  const rows = Array.isArray(read?.rows) ? read.rows : [];
+  // Each project's references short by its own members (issue #1291), as Projects says them.
+  const projects = Array.isArray(s.projects?.projects) ? s.projects.projects : [];
+  const membersOf = (id) => (projects.find((p) => p?.id === id)?.members ?? []).map((m) => (typeof m === "string" ? m : m?.label));
+  const refHtml = (project, r) => {
+    const shown = shortRefOf(r, membersOf(project));
+    return shown === r ? html`<span class="code">${r}</span>` : html`<span class="code" title="${r}">${shown}</span>`;
+  };
+  const byItem = s.work?.byItem ?? {};
+  const stateOf = (r) => HOME_LANES[byItem[String(r).toLowerCase()]]?.state ?? null;
+  const nextRows = rows.flatMap((row) => (Array.isArray(row.next) ? row.next : []).slice(0, 1).map((r) => ({ project: row.project, r }))).slice(0, HOME_NEXT_MAX);
+  const nextHtml = nextRows.map(({ project, r }) => html`<li>${ptagHtml(project, s)}<span><b>${refHtml(project, r)}</b><small>${stateOf(r) ?? `next on ${project}'s roadmap`}</small></span></li>`);
+  const nowHtml = rows.map((row) => {
+    const now = Array.isArray(row.now) ? row.now : [];
+    const said = now.length === 0 ? "nothing in Now" : html`${now.slice(0, 3).map((r, i) => html`${i ? ", " : null}${refHtml(row.project, r)}${stateOf(r) ? ` ${stateOf(r)}` : null}`)}${now.length > 3 ? ` and ${now.length - 3} more` : null}`;
+    return html`<li>${ptagHtml(row.project, s)}<span><b>Now</b><small>${said} · <a class="link" href="${hrefOf("project-roadmap", { id: row.project })}">Its roadmap</a></small></span></li>`;
+  });
+  const timeline = hrefTo(view, "timeline");
+  const end = timeline === null ? null : html`<a class="link" href="${timeline}">Timeline</a>`;
+  const first = html`${lineRows.length + nextHtml.length > 0 ? html`<ul class="wf-next">${lineRows}${nextHtml}</ul>` : null}${lineUnread ? html`<p class="wf-sys__l">${HOME_WORDS.lineUnread}</p>` : w !== null && w.rows.length === 0 && nextHtml.length === 0 ? html`<p class="wf-sys__l">${HOME_WORDS.nextEmpty}</p>` : null}`;
+  const now = read?.unreadable ? html`<p class="wf-sys__l">${HOME_WORDS.roadmapsUnread}</p>` : nowHtml.length > 0 ? html`<h3 class="wf-h3">${HOME_WORDS.nextNow}</h3><ul class="wf-next">${nowHtml}</ul>` : null;
+  return wfCard({ title: HOME_WORDS.nextTitle, sub: HOME_WORDS.nextSub, end, body: html`${first}${now}` });
+});

@@ -8,15 +8,18 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 
 - [x] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.
 - [ ] **Filter row.** WorkShell: the title bar's filter row (project chips with run counts, an outcome select) is not in the kit. Source: Shell.
-- [ ] **Always on, on Home.** WorkHome: draw resident chips (state, question count, one line, host), ordered waiting, then problems, then name, at most 6 then +N, hidden when none is declared, Not known when Valkey does not answer. What pi did shows no always-on activity. Source: OverviewResidents, OverviewScreen.
+- [x] **Always on, on Home.** WorkHome: draw resident chips (state, question count, one line, host), ordered waiting, then problems, then name, at most 6 then +N, hidden when none is declared, Not known when Valkey does not answer. Source: OverviewResidents, OverviewScreen.
+- [ ] **Always-on activity in What pi did.** WorkHome: What pi did shows no always-on activity; it lists today's ended runs until the lifecycle feed is read as sentences. Source: OverviewScreen.
 - [x] **Resident problems and questions in Needs you.** WorkHome: a crash loop, exit 2, lost egress, a shared worker name and a resident's question are absent from Needs you, with no Resume or Open. Source: OverviewResidents, ResidentPage.
 - [x] **Retry from Needs you.** WorkHome: a failed job in Needs you offers no Retry with its reserve. Source: `panels/overview.mjs` p-needs.
-- [ ] **Agent writes today.** WorkHome: confirmed agent writes per host, a link to the agent audit, partial or unavailable never shown as zero. Source: `panels/agent-writes.mjs`, `panels/overview.mjs` p-agent-writes, OverviewScreen.
-- [ ] **Spend per hour and filters.** WorkHome: the spend-per-hour chart and the project, window and host filters. Source: OverviewScreen.
-- [ ] **All clear.** WorkHome: no state for when nothing needs you: the headline, the empty Needs you, the panels kept in place. Source: OverviewAllClear.
-- [ ] **Pins.** WorkHome: pins are name rows with Open. Draw the 150px sealed live frame for HTML and text, a small image, a download for other kinds, Unpin per pin (operator only) with its preview, "No longer kept", and a resident's page following its latest copy. Source: OverviewPins, `panels/pins.mjs`.
-- [ ] **Each project's Now.** WorkHome: Coming up shows next items. Draw each project's Now with status and a roadmap link. Source: RoadmapElsewhere.
-- [ ] **Home as a viewer.** WorkHome: Needs you as priority, counts and council outcome; resident chips without page words; pins without Unpin; roadmap refs and statuses. Source: OverviewResidents, OverviewPins, RequestElsewhere, RoadmapElsewhere, #1239.
+- [x] **Agent writes today.** WorkHome: confirmed agent writes per host, a link to the agent audit, partial or unavailable never shown as zero. Source: `panels/agent-writes.mjs`, `panels/overview.mjs` p-agent-writes, OverviewScreen.
+- [x] **Spend per hour and filters.** WorkHome: the spend-per-hour chart and the project, window and host filters. Source: OverviewScreen.
+- [x] **All clear.** WorkHome: no state for when nothing needs you: the headline, the empty Needs you, the panels kept in place. Source: OverviewAllClear.
+- [x] **Pins.** WorkHome: pins are name rows with Open. Draw the 150px sealed live frame for HTML and text, a small image, a download for other kinds, Unpin per pin (operator only) with its preview, and a resident's page following its latest copy. Source: OverviewPins, `panels/pins.mjs`.
+- [ ] **A pin whose file is gone.** WorkHome: "No longer kept" on a pin whose host no longer keeps its file. The pins read holds no file's state, so each pin's manifest must be read first (a live tick asks no other host). Source: OverviewPins.
+- [x] **Each project's Now.** WorkHome: Coming up shows next items. Draw each project's Now with status and a roadmap link. Source: RoadmapElsewhere.
+- [x] **Home as a viewer.** WorkHome: Needs you as priority and counts; resident chips without page words; pins without Unpin; roadmap refs and statuses. Source: OverviewResidents, OverviewPins, RequestElsewhere, RoadmapElsewhere, #1239.
+- [ ] **The council's outcome in a viewer's Needs you.** WorkHome: a viewer's item says how the council decided once #1240 gives its count. Source: RequestElsewhere, #1240.
 - [x] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
 - [x] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
 - [x] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.

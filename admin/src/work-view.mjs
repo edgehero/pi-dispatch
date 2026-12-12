@@ -230,6 +230,11 @@ export function workForAgent(got) {
 // ---- lanes (issue #1309 part 2) ---------------------------------------------------------------------------------------
 
 /** How many references a lane shows, oldest first, and how many Working and Needs you items the read carries. */
+/** A lane's spend: the sum of its items' settled spend where any is known, null where none is (never a made-up $0). */
+const laneSpent = (entries) => {
+  const known = entries.map((e) => e.facts?.spentMicros).filter((v) => Number.isSafeInteger(v) && v >= 0);
+  return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
+};
 export const WORK_LANE_REFS = 3;
 export const WORK_LANE_ITEMS_MAX = 40;
 /** The most followed items a read looks at: the worker's own bound (500) and the items running now beside them. */
@@ -324,8 +329,12 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     }));
     return {
       read: complete ? "whole" : "partial",
-      lanes: Object.fromEntries(WORK_LANES.map((lane) => [lane, { count: lanes[lane].length, refs: lanes[lane].slice(0, WORK_LANE_REFS).map(({ item, since }) => ({ item, since })), oldestSince: lanes[lane][0]?.since ?? null }])),
+      lanes: Object.fromEntries(WORK_LANES.map((lane) => [lane, { count: lanes[lane].length, refs: lanes[lane].slice(0, WORK_LANE_REFS).map(({ item, since }) => ({ item, since })), oldestSince: lanes[lane][0]?.since ?? null, spentMicros: laneSpent(lanes[lane]) }])),
       items: workItems,
+      // Issue #1356: how many projects the laned items are in (Home's "in 5 projects"), and each laned item's lane, so a
+      // page that lists items another way (Coming up's Now) says each one's state by this one rule.
+      projects: new Set(WORK_LANES.flatMap((lane) => lanes[lane].map((e) => e.facts?.project)).filter((p) => typeof p === "string" && p !== "")).size,
+      byItem: Object.fromEntries(WORK_LANES.flatMap((lane) => lanes[lane].map((e) => [e.item, lane]))),
     };
   } catch {
     return { read: "unreadable", lanes: null, items: [] };
@@ -339,11 +348,13 @@ export function agentWorkLanes(block) {
   if (block.lanes === null || typeof block.lanes !== "object") return { read, lanes: null, items: [] };
   const lanes = Object.fromEntries(WORK_LANES.map((lane) => {
     const l = block.lanes[lane] ?? {};
-    return [lane, { count: Number.isSafeInteger(l.count) ? l.count : 0, refs: (Array.isArray(l.refs) ? l.refs : []).filter((r) => WORK_ITEM_RE.test(r?.item ?? "")).slice(0, WORK_LANE_REFS).map((r) => ({ item: r.item, since: Number.isSafeInteger(r.since) ? r.since : null })), oldestSince: Number.isSafeInteger(l.oldestSince) ? l.oldestSince : null }];
+    return [lane, { count: Number.isSafeInteger(l.count) ? l.count : 0, refs: (Array.isArray(l.refs) ? l.refs : []).filter((r) => WORK_ITEM_RE.test(r?.item ?? "")).slice(0, WORK_LANE_REFS).map((r) => ({ item: r.item, since: Number.isSafeInteger(r.since) ? r.since : null })), oldestSince: Number.isSafeInteger(l.oldestSince) ? l.oldestSince : null, spentMicros: Number.isSafeInteger(l.spentMicros) && l.spentMicros >= 0 ? l.spentMicros : null }];
   }));
   const items = (Array.isArray(block.items) ? block.items : []).filter((i) => WORK_ITEM_RE.test(i?.item ?? "")).slice(0, WORK_LANE_ITEMS_MAX).map((i) => {
     const r = agentWorkRecord({ item: i.item, pr: i.pr, checks: i.checks, review: i.review, mergeable: i.mergeable, runs: [], spentMicros: i.spentMicros });
     return { item: i.item, lane: ["you", "work"].includes(i.lane) ? i.lane : null, since: Number.isSafeInteger(i.since) ? i.since : null, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, spentMicros: r.spentMicros, runs: Number.isSafeInteger(i.runs) ? i.runs : null };
   });
-  return { read, lanes, items };
+  const projects = Number.isSafeInteger(block.projects) && block.projects >= 0 ? block.projects : null;
+  const byItem = block.byItem !== null && typeof block.byItem === "object" ? Object.fromEntries(Object.entries(block.byItem).filter(([item, lane]) => WORK_ITEM_RE.test(item) && WORK_LANES.includes(lane)).slice(0, WORK_LANES_ITEMS_READ)) : {};
+  return { read, lanes, items, projects, byItem };
 }

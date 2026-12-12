@@ -97,8 +97,8 @@ import { SPEND_CSS } from "./spend-css.mjs";
 import { LISTS_CSS, ROADMAP_CSS } from "./roadmap-css.mjs";
 import { FLEET_DESIGN_CSS } from "./fleet-css.mjs";
 import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "./host-venue-css.mjs";
-import { OVERVIEW_RESIDENTS_CSS, RESIDENT_CSS, RESIDENTS_CSS } from "./residents-css.mjs";
-import { ARTIFACT_CSS, PINNED_CSS, PINS_CSS } from "./artifact-css.mjs";
+import { RESIDENT_CSS, RESIDENTS_CSS } from "./residents-css.mjs";
+import { ARTIFACT_CSS, PINNED_CSS } from "./artifact-css.mjs";
 import { CHAT_CSS } from "./chat-css.mjs";
 import { SETUP_WAY_CSS, STARTERS_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
@@ -744,10 +744,25 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  *   keeps the sentence beside them, where at 375 px it had about 90 px and ran to five lines; and the timeline opened
  *   scrolled to its end, where now and what is in line are (its scroll box right to left, the timeline inside it left
  *   to right): a phone shows about half of the 720 px, and at its start that was the oldest hours and the row heads
- *   alone. A person scrolls back for the heads and the past; the row's accessible name says its name either way;
- * - Residents under the four numbers (issue #1168): the OverviewResidents card's own rules (`OVERVIEW_RESIDENTS_CSS`),
- *   served after these: one chip per resident, one per row on a phone.
+ *   alone. A person scrolls back for the heads and the past; the row's accessible name says its name either way.
+ * Home (issue #1356) adds its own (`HOME_CSS`); its residents are the WorkHome card's chips, from bundle.css.
  */
+/**
+ * Home (issue #1356, the WorkHome card): the console's own for what the card draws as a placeholder. A pin's frame holds
+ * the sealed page itself, and its image the file, each inside the card's frame (`.pin__f`, 150 px for a page and 64 px
+ * for an image) and its 1.5 px outline, which stays drawn around them; the sealed page on white, as the kept page's own
+ * frame draws it (`artifact-css.mjs`), since a page written for a browser assumes a white page under it. Unpin's form
+ * sits in the row's actions as the card's button does. The health line's words break inside a long name, since a host's
+ * name may be 64 characters with no space in it (the long names' golden), which the card's line never draws.
+ */
+const HOME_CSS = `
+.pin__f{overflow:hidden}
+.pin__if{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border:0;border-radius:6.5px;background:#fff}
+.pin--image .pin__f>img{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border-radius:6.5px;object-fit:contain}
+.pin .tk__acts .act{display:inline-flex}
+.fl__h>span{min-width:0;overflow-wrap:anywhere}
+`;
+
 const OVERVIEW_CSS = `
 .su-prog{display:grid;gap:10px;padding:var(--space-4) var(--space-5);margin-bottom:var(--space-4);border-radius:var(--radius-md);background:var(--surface-2)}
 .su-prog p{font-size:14px;color:var(--ink-muted)}
@@ -834,7 +849,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HISTORY_CSS}${OVERVIEW_RESIDENTS_CSS}${PINS_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, trigger: `${LOADED_CSS}
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, trigger: `${LOADED_CSS}
 ${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, parked: `${PARKED_CSS}${ANSWERER_CSS}`, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, starters: STARTERS_CSS, starter: STARTERS_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 

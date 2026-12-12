@@ -1,5 +1,6 @@
-"""Overview screens built on the Pulse kit: the problem state (fixture) and the all-clear state, with the Residents
-card under the four numbers (#1168), which OverviewResidents draws in its states (gen_resident_page.py imports it)."""
+"""The old overview's parts on the Pulse kit: its cards (the four numbers, the residents' chips, the timeline, the caps,
+the waitlists and the hosts), which other old cards still draw with, and the console's timeline styles (HISTORY_CSS).
+Issue #1356: Home (WorkHome) replaced the overview's own three cards, which this module drew."""
 import datetime
 import json
 from pathlib import Path
@@ -264,7 +265,7 @@ def residents_card(chips, id_="p-ov-residents", notes=()):
 
 def residents_row(clear=False):
     """The card on Overview, in the stack under the four numbers. With problems: labeler's crash loop comes before
-    triage, which runs; its living page and questions are OverviewResidents'. All clear: both run, by name."""
+    triage, which runs. All clear: both run, by name."""
     chips = ([rchip("labeler", "running", LABELER_RUNNING_LINE), rchip("triage", "running", TRIAGE_LINE)] if clear
              else [rchip("labeler", "crash-loop", CRASH_LINE), rchip("triage", "running", TRIAGE_LINE)])
     return f'<div class="stack">{residents_card(chips)}</div>'
@@ -373,8 +374,6 @@ def overview(clear=False):
 OVERVIEW_LOCAL_CSS += RESIDENTS_CSS
 
 if __name__ == "__main__":
-    write("OverviewScreen", card_marker("Screens", 1520, 1440, "Overview with problems: what needs you, what is in line and on what it waits, runs by project"),
-          "Overview", overview(False), OVERVIEW_LOCAL_CSS)
-    write("OverviewAllClear", card_marker("Screens", 1400, 1440, "Overview when nothing needs you"), "Overview, all clear", overview(True), OVERVIEW_LOCAL_CSS)
-    write("OverviewPhone", card_marker("Screens, phone", 2900, 390, "Overview at 390px: the same cards, one column"), "Overview on a phone", overview(False), OVERVIEW_LOCAL_CSS)
-    print("overview written")
+    # Issue #1356: Home (WorkHome) replaced the overview's three cards, which this module drew. Its parts stay for the
+    # old cards that still draw with them, and its HISTORY_CSS for the console's timeline.
+    print("overview parts: no card of their own")

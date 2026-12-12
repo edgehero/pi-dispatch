@@ -213,7 +213,7 @@ test("over a registry read in part a row it did not read is not counted, dated o
   const silent = partRows.map((h) => ({ ...h, ttlAgeMs: undefined, beatAt: undefined, staleMs: 600_000 }));
   const quiet = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
   assert.ok(quiet["p-hosts"].includes(`Hosts ${NO_BEAT_READ}`) && !quiet["p-hosts"].includes("at least 0"), quiet["p-hosts"]);
-  assert.ok(quiet["p-needs"].includes("The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-needs"]);
+  assert.ok(quiet["p-wh-you"].includes("The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-wh-you"]);
   const whole = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
   assert.ok(lastSeenCount(whole["p-hosts"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
   assert.doesNotMatch(whole["p-hosts"], /mini1 \S+ \d+s /, "and no row is drawn with a beat of now");
@@ -304,7 +304,7 @@ test("the overview's empty timeline and the first run's preview say nothing is r
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
   // The first run's preview of the panels: Running's line.
   const first = (over) => panelsOf("overview", { ...firstRun(), active: [], ...over });
-  const preview = (p) => all(p).slice(all(p).indexOf("The Overview and System, once it runs"));
+  const preview = (p) => all(p).slice(all(p).indexOf("Home and System, once it runs"));
   assert.match(preview(await first({})), /Running nothing is running/);
   assert.match(preview(await first({ activeUnreachable: true })), /Running could not be read/);
   const one = [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }];
@@ -321,7 +321,7 @@ test("dataUnread: a failed read, or a snapshot read with the registry, the activ
  * The pill's marks by page (issue #988), each in the shape its reader gives it (console-pill.test.mjs holds every one
  * to the real readers and to the sentence a panel then draws): `[what, the mark over a page that is otherwise read]`.
  */
-const SNAP = Object.freeze({ queue: { fleetDegraded: null }, failures24h: 0, waiting: { rows: [] }, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, settings: { path: "settings.json", overlay: {} }, triggers: { triggers: [] }, parked: [] });
+const SNAP = Object.freeze({ work: { read: "whole", lanes: {}, items: [], projects: 0, byItem: {} }, queue: { fleetDegraded: null }, failures24h: 0, waiting: { rows: [] }, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, settings: { path: "settings.json", overlay: {} }, triggers: { triggers: [] }, parked: [] });
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
   system: { snapshot: SNAP },
@@ -561,11 +561,11 @@ test("dispatch_cancel plans no cancel of a queued job while the running jobs cou
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-other" }, { fleet: fleet({}) })).action, "cancel-queued");
 });
 
-test("issue #1356: the first run's checklist stands in for the overview's cards, never for the System page's machinery", async () => {
+test("issue #1356: the first run's checklist leads Home, its panels under it, and never stands in for the System page's machinery", async () => {
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
   assert.ok(home["p-setup"].length > 0, "the checklist");
-  for (const id of ["p-needs", "p-spend"]) assert.equal(home[id], "", `the overview's ${id} waits`);
+  for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.ok(home[id].length > 0, `Home's ${id} is drawn under the steps`);
   const system = await panelsOf("system", s);
   for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

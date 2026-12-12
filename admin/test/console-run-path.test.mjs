@@ -228,7 +228,7 @@ test("the short link's not-found page: the run page's own card in the link's wor
     assert.ok(page.includes(`<p class="er-s">${said.sentence.replaceAll("'", "&#39;")}</p>`), `${status}: its sentence`);
     assert.ok(page.includes('name="q" value="acme/web#12"'), `${status}: the search holds the target`);
     assert.equal(page.split("acme/web#12").length - 1, 1, `${status}: the target once, as the search field's value`);
-    assert.ok(page.includes(">Go to Runs</a>") && page.includes(">Go to Overview</a>"));
+    assert.ok(page.includes(">Go to Runs</a>") && page.includes(">Go to Home</a>"));
     const side = /<nav class="wf-side"[^>]*>([^]*?)<\/nav>/.exec(page)[1];
     assert.deepEqual([...side.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], "Runs current in the sidebar, as the run page's");
   }

@@ -1,12 +1,12 @@
 {
   "card": "WorkMap",
   "pr": 1356,
-  "words": "48091ddebf7fed749d35791bc3c749b9ad3134e6ef43962553793ca55e0b0aca",
+  "words": "5e121b01e0f97a4ea88e2b9ddf05cba775dae3ddbefa7622146f39c13af69c5f",
   "elements": [
     {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
     {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},
     {"el":"p-wm-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
-    {"el":"p-wm-why","kind":"panel","status":"illustrative","reason":"the case for the redesign, counted on the OverviewScreen card"},
+    {"el":"p-wm-why","kind":"panel","status":"illustrative","reason":"the case for the redesign, counted on the old overview"},
     {"el":"p-wm-rules","kind":"panel","status":"illustrative","reason":"the rules the other Work first cards follow, held by their cards"},
     {"el":"p-wm-nav","kind":"panel","status":"illustrative","reason":"the card's table of every page; the console's own is `addresses.mjs`, which `console-addresses.test.mjs` holds to this card both ways"},
     {"el":"p-wm-words","kind":"panel","status":"illustrative","reason":"the old glossary's words (`design/tools/glossary.py`); each first-layer word lands with its page's issue"},

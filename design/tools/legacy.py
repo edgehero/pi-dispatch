@@ -19,15 +19,14 @@ REPLACED_BY = {
     "JourneySetup": ("WorkFirstRun", "three steps"), "JourneyAnswer": ("WorkTask", "answering a question"),
     "JourneyFailure": ("WorkRunLive", "could not start, and recovering"),
     # Home
-    "OverviewScreen": ("WorkHome", "the whole page"), "OverviewAllClear": ("WorkHome", "nothing needs you"), "OverviewResidents": ("WorkHome", "always-on automations in What pi did"),
-    "OverviewPins": ("WorkHome", "Pinned"), "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
+    "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
     "SetupChat": ("WorkFirstRun", "Ask pi beside the steps"), "SetupQuestions": ("WorkFirstRun", "step 2"), "SetupReady": ("WorkFirstRun", "step 3"),
-    "RoadmapElsewhere": ("WorkHome", "Coming up"), "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
+    "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
     "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
     # Parked
     "ApprovalRequest": ("WorkTask", "yours to decide"), "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"),
-    "ParkedRequests": ("WorkRequests", "the whole page"), "RequestAnatomy": ("WorkRequests", "Checked by pi-dispatch; the question in full on WorkTask"), "RequestElsewhere": ("WorkHome", "Needs you"),
+    "ParkedRequests": ("WorkRequests", "the whole page"), "RequestAnatomy": ("WorkRequests", "Checked by pi-dispatch; the question in full on WorkTask"),
     "RequestStates": ("WorkRequests", "every state"), "RequestTool": ("WorkTask", "the fields a question carries"),
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
@@ -65,7 +64,7 @@ REPLACED_BY = {
     "UpdatesScreen": ("WorkSecurity", "Updates"), "AuditScreen": ("WorkSecurity", "Audit log"), "DevicesScreen": ("WorkSignIn", "Remembered browsers"),
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec
-    **{n: ("", "the phone is not designed now (#1352)") for n in ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
+    **{n: ("", "the phone is not designed now (#1352)") for n in ["RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
                                                                   "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"]},
     # Components
 }

@@ -23,13 +23,15 @@ import { canAct, timeHtml } from "./common.mjs";
 /** What the row says where the pins could not be read. */
 export const PINS_UNREAD_TEXT = "Not known: the pins could not be read on this load (is Valkey reachable?).";
 
-const subjectOf = (pin) => (pin.kind === "run" ? { id: pin.subject } : { resident: pin.subject });
+export const subjectOf = (pin) => (pin.kind === "run" ? { id: pin.subject } : { resident: pin.subject });
 const whoseOf = (pin) => (pin.kind === "run" ? `${pin.subject}'s file` : `${pin.subject}'s page`);
 /** Who pinned it, by role: a person by name, an agent token by its name, a resident as itself. */
 export function pinnedBy(pin) {
-  if (pin.by.role === "resident") return `Pinned by ${pin.by.who} itself`;
-  if (pin.by.role === "agent") return `Pinned by an agent, ${pin.by.who}`;
-  return `Pinned by ${pin.by.who}`;
+  // An agent's copy keeps who pinned it by role alone (`agentPins`): said by its role, never as "undefined".
+  const who = typeof pin.by.who === "string" && pin.by.who !== "" ? pin.by.who : null;
+  if (pin.by.role === "resident") return `Pinned by ${who ?? pin.subject} itself`;
+  if (pin.by.role === "agent") return who === null ? "Pinned by an agent" : `Pinned by an agent, ${who}`;
+  return who === null ? "Pinned by a person" : `Pinned by ${who}`;
 }
 
 /** A pin's body: the sealed frame, the image or the download; none for an agent, whose page reads no file. */
@@ -44,24 +46,6 @@ export function pinBody(view, pin) {
   return html`<p class="ap-gone"><a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a></p>`;
 }
 
-/** Overview's Pinned row (`p-ov-pins`): nothing at all where nothing is pinned. */
-export function overviewPins(view) {
-  const read = view?.data?.pins;
-  if (read === undefined || read === null) return html``;
-  if (read.unread) return ui.card({ title: "Pinned", body: html`<p class="muted">${PINS_UNREAD_TEXT}</p>` });
-  const pins = Array.isArray(read.pins) ? read.pins : [];
-  if (pins.length === 0) return html``;
-  const acts = canAct(view);
-  const items = pins.map((pin) => {
-    const subject = subjectOf(pin);
-    const open = view.role === "agent" ? null : html`<a class="btn btn--sm btn--ghost" href="${pin.type === "text/plain" ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">${ui.icon("chev-r", { size: "sm" })}Open</a>`;
-    const unpin = acts ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm", "ghost"], icon: "minus" }) : null;
-    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its host's retention removes it.";
-    return html`<li class="ap-pin"><div class="ap-pin__h">${ui.icon("folder", { size: "sm" })}<b class="code">${pin.name}</b><span class="ap-pin__w">${whoseOf(pin)}, ${pin.host}</span></div><div class="ap-pin__b">${pinBody(view, pin)}</div><div class="ap-pin__f"><span>${follows} ${pinnedBy(pin)}, ${timeHtml(pin.at)}.</span><span class="ap-pin__a">${open}${unpin}</span></div></li>`;
-  });
-  const more = read.unreadable > 0 ? html`<p class="card__sub">${read.unreadable} stored ${read.unreadable === 1 ? "pin" : "pins"} could not be read, and ${read.unreadable === 1 ? "is" : "are"} not drawn.</p>` : null;
-  return ui.card({ title: "Pinned", sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, body: html`<ul class="ap-pins">${items}</ul>${more}` });
-}
 
 /**
  * Pin, or Pinned, beside a kept file (`{ kind, host, subject, name }`): Pinned where the page's pins hold it, Pin for an

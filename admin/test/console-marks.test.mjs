@@ -44,7 +44,7 @@ const card = (got, id) => { const at = got.whole.indexOf(`id="${id}"`); const en
 test("the pill holds the three parts of a snapshot page by page: a part no card of a page draws does not mark it", () => {
   const registry = { queue: { fleetDegraded: "Command timed out" }, hostsReadAt: null };
   const marks = { registry, active: { activeUnreachable: true }, parked: { parkedUnreachable: "the run mirror could not be read" } };
-  const drawnBy = { overview: ["registry", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["parked"], runs: [], sandboxes: [], run: [] };
+  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["parked"], runs: [], sandboxes: [], run: [] };
   for (const [name, parts] of Object.entries(drawnBy)) {
     for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
   }
@@ -88,8 +88,8 @@ test("a host's page is Not live over the fleet's running jobs only where its Job
     assert.deepEqual([busy.pill, busy.marked], [true, true], role);
   }
   // Fleet draws the whole list, and Running and the timeline (the System and Timeline pages' since #1356): Not live
-  // either way. The overview draws no list of running jobs now, and its headline counts them as not known.
-  assert.deepEqual([(await page("fleet", "", state([]))).pill, (await page("system", "", state([]))).pill, (await page("timeline", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true, true, false]);
+  // either way. Home lists them in "pi is working on" (#1356), which says the list is not whole: Not live too.
+  assert.deepEqual([(await page("fleet", "", state([]))).pill, (await page("system", "", state([]))).pill, (await page("timeline", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true, true, true]);
 });
 
 test("a host with no row whose run files could not be listed says its run records could not be read, never that no record names it", async () => {

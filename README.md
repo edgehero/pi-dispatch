@@ -241,17 +241,17 @@ practice, and your job changes: you stop watching an agent and start looking aft
 - **One line.** Every job from every project waits its turn, and starts only when a machine has room for it.
 - **One budget.** Your limits hold across all of them, however many run, with a share per project if you want one
   ([budget split](docs/allocation.md)).
-- **One place.** What needs you and what today has cost, and one click away, what is waiting and why and what is running.
+- **One place.** Where every task is, what needs you and what pi is working on, and one click away, what is waiting and why.
 - **One switch** that stops new work everywhere. Jobs already running finish, and what is waiting stays in line.
 - **One number.** **Zero touch** says how often runs needed a person, per project, so you can see how far the lights have really
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12.4">
-  <img src="docs/images/console/console-overview.png?v=2026-12-12.4" alt="The console's overview page: one question and two things to fix that need you, each with why and what to do, 15 dollars spent of a 25 dollar daily limit, and two residents running on one machine">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12.5">
+  <img src="docs/images/console/console-overview.png?v=2026-12-12.5" alt="The console's home page: where the work is, in six steps from waiting to done, one question and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
 </picture>
 
-<sub>The overview: what needs you and what today has cost. What is waiting and what is running are one click away.</sub>
+<sub>Home: where the work is, what needs you and what pi is doing. What is waiting and why is one click away.</sub>
 
 **It looks after the swarm, and does not direct it.** pi-dispatch adds no agent of its own, does not plan the work, and does not
 have agents talk to each other: each job works alone, in its own box. They work together in the ways you set up: a second job
@@ -433,8 +433,8 @@ unless you set it up otherwise, so reaching it from a phone takes a private tunn
 ([from another machine](docs/console.md#from-another-machine)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-overview-phone.png?v=2026-12-12.3" alt="The overview page on a phone, one column, with the questions that need you at the top" width="320">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-12.4">
+  <img src="docs/images/console/console-overview-phone.png?v=2026-12-12.4" alt="The home page on a phone, one column, with where the work is at the top and what needs you under it" width="320">
 </picture>
 
 ## Bring your own pi setup

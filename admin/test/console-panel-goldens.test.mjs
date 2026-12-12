@@ -1,4 +1,5 @@
 import { SETUP_PANEL_STATES } from "./helpers/setup-goldens.mjs";
+import { HOME_WORDS } from "../src/console/panels/home.mjs";
 import { MODELS_PANEL_STATES } from "./helpers/models-goldens.mjs";
 import { ANSWERER_PANEL_STATES, AGENT_OVERVIEW_DRAW } from "./helpers/answerer-goldens.mjs";
 import { SANDBOX_PANEL_STATES } from "./helpers/sandbox-goldens.mjs";
@@ -30,7 +31,7 @@ import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
 import { UNDO_SENTENCES } from "../src/console/actions.mjs";
 import { PERSON_CHANGED } from "../src/console/server.mjs";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
-import { FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NEEDS_EMPTY } from "../src/console/panels/overview.mjs";
+import { FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT } from "../src/console/panels/overview.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { FILE_FORM_CONFIRM_STATES, LONG_NAMES, MODEL_ROLE_CONFIRM_STATES, PANELS, PANEL_STATES, RUN_PANEL_STATES, TRIGGER_GETS_CONFIRM_STATES, renderPanelStates } from "./helpers/panel-goldens.mjs";
@@ -62,7 +63,8 @@ test("the panel goldens are the states the cards name, by name: the ledgers and 
   // Issue #917: and an owner decision a review asked, for both roles; issue #1166: and a question a resident asked.
   // Issue #1356: the machinery's own states are drawn on the System page, where it now stands, under their names.
   // Issue #1356: and Needs you with an operator's request texts, and as a viewer reads it.
-  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
+  // Issue #1356: and Home's Last 7 days on Today.
+  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-today.operator", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
   // The runs page's footer states, the parked page's answer states, the run-not-found page for both roles and for a
   // short link (issue #882: none found, and a queue that could not be read), and three
   // more bars: a preview the fleet did not answer in time, a resume over a scan that did not finish, and one over more
@@ -257,18 +259,20 @@ test("the overview's states: all clear, the first run for each role, each kind o
     const page = pages[`overview-all-clear.${role}`];
     // Issue #1298: All clear says what still waits.
     assert.equal(headlineOf(page), "All clear. 4 jobs running, nothing needs you; 1 waits in retry backoff, the longest 21m.", role);
-    assert.ok(panelOf(page, "p-needs").includes(`<b>All clear</b><span>${NEEDS_EMPTY.body}</span>`), `${role}: Needs you's empty state`);
+    // Issue #1356: Home's Needs you, the WorkHome card's All clear tile.
+    assert.ok(panelOf(page, "p-wh-you").includes(`<b>${HOME_WORDS.clearTitle}</b><p>${HOME_WORDS.clearText}</p>`), `${role}: Needs you's empty state`);
     // The same panels as the problem state, so nothing jumps; the first run's three are empty.
     for (const id of ["p-setup", "p-setup-pi", "p-setup-empty"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
     // Issue #1356: Waitlists, and its calm line, are the System page's now.
     assert.equal(panelOf(page, "p-waitlists"), null, `${role}: no Waitlists on the overview`);
     assert.ok(!page.includes("data-action=") || role === "operator", `${role}: a viewer has no form`);
   }
-  // The first run: the checklist, and the eight empty; a viewer reads the steps without a command or Add.
+  // The first run: the checklist, and Home's panels under it (the WorkHome card's First run); a viewer reads the steps
+  // without a command or Add.
   for (const state of ["setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer"]) {
     const page = pages[state];
     assert.match(panelOf(page, "p-setup"), /<h2>Getting ready<\/h2>/, state);
-    for (const id of ["p-needs", "p-spend"]) assert.equal(panelOf(page, id), "", `${state}: ${id} is empty`);
+    for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work"]) assert.match(panelOf(page, id), /<div class="wf-card/, `${state}: ${id} is drawn under the steps`);
     assert.match(headlineOf(page), /^The console is up\. /, state);
   }
   assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /<b class="su-big">3<\/b> of 8 ready/);
@@ -305,7 +309,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   assert.ok(/^[A-Za-z0-9._-]+$/.test(cron) && cron.length === CRON_ID_MAX, "a cron trigger id, the longest the triggers file takes, with no place to break");
   // Issue #1356: on the System page, where the Hosts card and Waitlists now stand; the overview's state keeps Needs you's.
   const long = pages["system-host-long-names.operator"];
-  assert.ok(panelOf(pages["overview-host-long-names.operator"], "p-needs").includes(`${host}&#39;s doctor fails`), "Needs you names the long host");
+  assert.ok(panelOf(pages["overview-host-long-names.operator"], "p-wh-you").includes(`${host}&#39;s doctor fails`), "Needs you names the long host");
   const hosts = panelOf(long, "p-hosts");
   assert.ok(hosts.includes("Partly paused: 1 host queue</span>"), "the head counts the paused queue, never names it");
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span> paused, `) && hosts.includes(`aria-label="Resume ${host}"`), "the host, its paused queue and its resume");

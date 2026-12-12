@@ -8,7 +8,7 @@ Cards:
 - WorkLive: the top line's live states, a panel kept still, reads that fail, transcript states, stream limits, and the
   person menu (LiveStates, live.mjs, shell.mjs).
 - WorkRunTimeline: Home's run timeline expanded: runs by project or machine, what waits, zoom, history, a run on hover
-  (OverviewScreen's timeline, timeline-client.mjs).
+  (the old overview's timeline, timeline-client.mjs).
 - WorkRunActions: a run's Steer and Follow up, its inbox, its question, Run again and Fork (RunChatStates, ForkRun,
   run.mjs).
 - WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,

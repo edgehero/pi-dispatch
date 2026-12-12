@@ -13,12 +13,12 @@ import { explainWait, partsHtml as waitPartsHtml, topReasons, waitActionsOf, wai
  *   - the headline (`overviewHeadline`), the shell's `#p-headline` under the title: what needs the person, or "All
  *     clear", or on a first run how many steps stand before the first job;
  *   - the first run's three (`overviewSetup`, `overviewSetupPi`, `overviewSetupEmpty`), drawn only while
- *     `firstRunState(...).applies`, and the overview's eight (`overviewNeeds`, `overviewWaiting`, `overviewActive`,
- *     `overviewSpend`, `overviewTimeline`, `overviewCaps`, `overviewWaitlists`, `overviewHosts`), drawn only while it does
- *     not. Every one of the eleven is on the page in both states, an empty panel hidden (`section[data-panel]:empty`), so
- *     the live stream moves a deployment from the checklist to the overview by swapping panels, with no reload;
- *   - the residents (`overviewResidents`, issue #1168), under the four numbers, drawn wherever the triggers file
- *     declares a resident, the first run's checklist or not: a resident needs no trigger and no job.
+ *     `firstRunState(...).applies`, each on the page in both states, an empty panel hidden (`section[data-panel]:empty`),
+ *     so the live stream moves a deployment from the checklist to Home by swapping panels, with no reload;
+ *   - the System page's machinery (`overviewWaiting`, `overviewActive`, `overviewTimeline`, `overviewCaps`,
+ *     `overviewWaitlists`, `overviewHosts`), which the overview drew until issue #1356;
+ *   - what Home draws from (issue #1356, `home.mjs`): Needs you's items and notes (`needsOf`, `needsItemsOf`,
+ *     `needsNotes`), the day's spend (`spendTodayParts`), a host's slots (`slotsOf`) and the links (`hrefTo`).
  *
  * THE ROLE RULE. A viewer reads counts, ids, hosts and why each job waits, in the worker's closed vocabulary: a
  * reason this console has no words for is still a word of that vocabulary (a newer worker's: the worker writes no
@@ -90,8 +90,6 @@ export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refr
  */
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
-/** Needs you's definition, under its numbers: drawn with them, so not under "0 nothing needs you" (the card's). */
-export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill or a resident asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused or stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, or on a worker name two workers carry; a resident counts once for each of these it needs.";
 
 /**
  * A resident's row in Needs you, by its need (`residentsNeedingAPerson`, issue #1157): its tone and its words after its
@@ -176,8 +174,8 @@ export const NO_DOCTOR_TEXT = "No doctor result yet";
  * counter's spent and held (`SPEND_HOURS_TEXT`), or, with no such window read, the dots' own sum (`SPEND_SUM_TEXT`).
  * The note names the number's source, so it never says the window's counter over a number that is not it.
  */
-export const SPEND_HOURS_TEXT = "Dots: each UTC hour's settled spend, from the run records. The number is the day window's spent and held.";
-export const SPEND_SUM_TEXT = "Dots: each UTC hour's settled spend, from the run records. The number is their sum.";
+export const SPEND_HOURS_TEXT = "Bars: each UTC hour's settled spend, from the run records. The number is the day window's spent and held.";
+export const SPEND_SUM_TEXT = "Bars: each UTC hour's settled spend, from the run records. The number is their sum.";
 
 /**
  * The one sentence for a waiting read cut by a bound of its own (it stopped at its bound on queues, or a queue held
@@ -250,7 +248,7 @@ export const OVERVIEW_LINKS = Object.freeze({
 });
 
 /** A page's link: `name` in the caller's page table, else `fallback`'s (see the header); null for neither. */
-function hrefTo(view, name, query = null, fallback = null) {
+export function hrefTo(view, name, query = null, fallback = null) {
   const pages = view?.pages !== null && typeof view?.pages === "object" ? view.pages : OVERVIEW_LINKS;
   const own = ui.pageHref(pages, name, query);
   if (own !== null || fallback === null) return own;
@@ -310,7 +308,7 @@ const setupOf = (view) => firstRunState(view?.data?.snapshot ?? null, { session:
  * draws under that sentence when there is no snapshot: the Hosts card alone gives one, the kill switch's two forms
  * (`killSwitchUnreadForms`, the one change a page that read nothing still offers); every other card offers none.
  */
-function overviewPanel(title, render, { unread = null } = {}) {
+export function overviewPanel(title, render, { unread = null } = {}) {
   return (view) => {
     const s = view?.data?.snapshot;
     if (!s) return ui.card({ title, body: html`<p class="muted">${snapshotMissingText(view)}</p>${typeof unread === "function" ? unread(view) : null}` });
@@ -325,7 +323,7 @@ function overviewPanel(title, render, { unread = null } = {}) {
 const hostsOf = (s) => (Array.isArray(s?.hostBudgets) ? s.hostBudgets.filter((h) => h && typeof h.name === "string") : []);
 
 /** Each job id's project, from the day's records and the newest runs (a parked or failed job's own record). */
-function projectsByJob(s) {
+export function projectsByJob(s) {
   const out = new Map();
   for (const r of [...(Array.isArray(s?.runsDay?.runs) ? s.runsDay.runs : []), ...(Array.isArray(s?.runs) ? s.runs : [])]) {
     if (typeof r?.jobId === "string" && !out.has(r.jobId) && projectId(r.project) !== null) out.set(r.jobId, r.project);
@@ -356,7 +354,7 @@ const idItems = (project, jobId) => [...(project === null ? [] : [ui.ptag(projec
  * snapshot's `queue.fleetDegraded` unset, its rows a list): "to fix" counts the registry's hosts whose doctor fails, so
  * its 0 and All clear stand on that read as much as on the three lists, and nothing else stands in for it.
  */
-const NEEDS_READS = Object.freeze([
+export const NEEDS_READS = Object.freeze([
   ["parked", "the parked runs"],
   ["failed", "the failed jobs"],
   ["doctor", "the doctor results"],
@@ -442,7 +440,7 @@ const residentsReadWhole = (s) => {
  * the one All clear rule (the card's, `REQ-OPERATOR-CONSOLE-SCREENS` (a2)): every read made, a worker online to run
  * what is in line, nothing to answer or fix, and a day read whole with no failure and no refusal.
  */
-function needsOf(s, { now = null } = {}) {
+export function needsOf(s, { now = null } = {}) {
   const parkedRead = Array.isArray(s?.parked) && !s.parkedUnreachable;
   const failedRead = s?.failed !== null && typeof s?.failed === "object" && !s.failed.unreachable && Array.isArray(s.failed.rows);
   const doctorRead = s?.doctor !== null && typeof s?.doctor === "object" && !s.doctor.unreachable;
@@ -487,6 +485,14 @@ function needsOf(s, { now = null } = {}) {
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
 const activeUnread = (s) => s?.activeUnreachable === true;
+/**
+ * What Running says where the active list was not read whole (issue #962), for `n` jobs listed: the queues not asked,
+ * or that what runs is not known, or that more may run; null where it was read whole. Home's "pi is working on" says
+ * the same (issue #1356).
+ */
+export function activeUnreadText(s, n) {
+  return activeUnread(s) ? unaskedQueuesText(s) ?? (n === 0 ? UNREAD.active : UNREAD.activePartial) : null;
+}
 
 /**
  * How many jobs run, as the headline says it. Over an active list that could not be read the count is a floor, and a
@@ -566,25 +572,15 @@ export const NEEDS_ROWS_MAX = NEEDS_YOU_HOME_MAX;
  * is not All clear; a day with neither is no line.
  */
 function dayLine(day, view) {
-  if (!day.read) return html`<p class="card__sub">${UNREAD.day}</p>`;
-  if (day.failed === 0 && day.refused === 0) return day.floor ? html`<p class="card__sub">${DAY_FLOOR_TEXT}</p>` : null;
+  if (!day.read) return html`<p class="wf-sys__l">${UNREAD.day}</p>`;
+  if (day.failed === 0 && day.refused === 0) return day.floor ? html`<p class="wf-sys__l">${DAY_FLOOR_TEXT}</p>` : null;
   const floor = day.floor ? "at least " : "";
   const parts = [];
   if (day.failed > 0) parts.push(html`<a href="${hrefTo(view, "runs", { outcome: "failed" })}">${floor}${count(day.failed)} failed</a>`);
   if (day.refused > 0) parts.push(html`<a href="${hrefTo(view, "runs", { outcome: "refused" })}">${floor}${count(day.refused)} refused</a>`);
-  return html`<p class="card__sub">Last 24 hours: ${parts.length === 2 ? html`${parts[0]} and ${parts[1]}` : parts[0]}${day.refused > 0 ? ", not counting runs an operator cancelled" : ""}.</p>`;
+  return html`<p class="wf-sys__l">Last 24 hours: ${parts.length === 2 ? html`${parts[0]} and ${parts[1]}` : parts[0]}${day.refused > 0 ? ", not counting runs an operator cancelled" : ""}.</p>`;
 }
 
-/**
- * One of Needs you's two numbers (`ui.big`): its count where every read behind it was made; where one was not, what
- * was read as a floor in the label ("1 or more to fix", the number alone in the big face), or a dash with "not known"
- * when it read nothing: never a 0 for what could not be read.
- */
-function needsBig(known, n, { one, many, status, href }) {
-  if (known) return ui.big({ n: count(n), label: n === 1 ? one : many, status: n > 0 ? status : null, href });
-  if (n > 0) return ui.big({ n: count(n), label: `or more ${many}`, status, href });
-  return ui.big({ n: "-", label: `${many}: not known`, href });
-}
 
 /** Issue #917: how many open questions the console's read did not reach (`parkedQuestionsMore`), 0 for none or unknown. */
 export function questionsNotShown(s) {
@@ -607,7 +603,17 @@ export function questionsNotShownText(n) {
  * operator's, from the load's `requestTexts` read (REQ-CONSOLE-SECURITY (l)): never built for another role. Its controls
  * are the ones the Parked page draws, where the load checked they can be used here; else a link to where it is answered.
  */
-function needsItemsOf(need, view, projects) {
+/**
+ * A project's colour on the cards (`wf-ptag--1` to `--4`, issue #1356): its place in the projects file, the four
+ * colours taken in turn; null for a project the file does not name, which keeps the plain tag.
+ */
+export function projectSlot(project, s) {
+  const list = Array.isArray(s?.projects?.projects) ? s.projects.projects.map((p) => p?.id) : [];
+  const at = list.indexOf(project);
+  return at < 0 ? null : (at % 4) + 1;
+}
+
+export function needsItemsOf(need, view, projects) {
   const operator = view?.role === "operator";
   const act = canAct(view);
   // A request's choices, their labels and effects and pi's suggestion among them are for an operator on a console that
@@ -722,66 +728,36 @@ function needsItemsOf(need, view, projects) {
     const page = hrefTo(view, "resident", { name: r.name }, "fleet");
     items.push({ kind: "resident", ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "fleet chat" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
   }
-  return needsYouOrder(items);
+  // Issue #1356: each item's project as the card colours it, by its place in the projects file.
+  return needsYouOrder(items).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
 }
 
-export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
-  const need = needsOf(s, { now: view.now });
-  const act = canAct(view);
-  const projects = projectsByJob(s);
-  // Issue #1356: the Needs you items, the most urgent first (Blocking, then High, then the oldest).
-  const items = needsItemsOf(need, view, projects);
-  const shown = items.slice(0, NEEDS_YOU_HOME_MAX);
-  const hidden = items.length - shown.length + (need.failedJobs - need.failedRows.length);
-  const answering = need.answering > 0 ? html`<p class="card__sub">${plural(need.answering, "more question is", "more questions are")} being answered now.</p>` : null;
-  const superseded = need.superseded > 0 ? html`<p class="card__sub"><a href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a></p>` : null;
-  // Past five, how many of how many (the card's "5 of 8"), with All on Tasks (the Parked page until #1357 builds Tasks)
-  // and Fleet where what is not shown includes something to fix.
-  const fixHidden = items.slice(NEEDS_YOU_HOME_MAX).some((it) => NEED_KINDS[it.kind]?.request !== true) || need.failedJobs > need.failedRows.length;
-  const more = hidden > 0 ? html`<p class="card__sub">${count(shown.length)} of ${count(shown.length + hidden)}. <a href="${hrefTo(view, "parked")}">All on Tasks</a>${fixHidden ? html`, and what is to fix on <a href="${hrefTo(view, "fleet")}">Fleet</a>` : null}.</p>` : null;
-  // The 0 and its "nothing needs you" only where all four reads were made and found nothing, and a worker is online to
-  // run what is in line; else the two numbers, each a count, a floor or "not known".
-  const zero = need.read && !need.noWorker && need.questions.length === 0 && need.questionsMore === 0 && need.fix === 0;
-  const notShown = need.questionsMore > 0 ? html`<p class="card__sub"><a href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a></p>` : null;
-  const head = zero
-    ? ui.kpi(count(0), NEEDS_EMPTY.title)
-    : html`<div class="bigpair">${needsBig(need.questionsKnown, need.questions.length + need.questionsMore, { one: "question", many: "questions", status: "parked", href: hrefTo(view, "parked") })}${needsBig(need.fixKnown, need.fix, { one: "to fix", many: "to fix", status: "failed", href: hrefTo(view, "fleet") })}</div>`;
-  // An unread registry says, beside the doctors it leaves uncounted, that whether a worker is online is not known either
-  // where the queue sees none connected (BullMQ's list answers that alone).
+/**
+ * What Needs you says under its items (issue #1356, Home's `p-wh-needs`, the old card's notes kept): past five, what is
+ * to fix on Fleet; the questions not shown; those being answered now; the failures a later run superseded; what was
+ * not read, each said by name (never a 0); that no worker is online; an item whose project is not known; and the last
+ * 24 hours' failed and refused runs, linked.
+ */
+export function needsNotes(s, view, need, items, shownCount) {
+  const shown = items.slice(0, shownCount);
+  const fixHidden = items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true) || need.failedJobs > need.failedRows.length;
+  const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : UNREAD[key]);
-  const notes = [...(need.noWorker ? [NO_WORKER_TEXT] : []), ...need.unread.map(unreadText), ...(shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [NEEDS_UNKNOWN_PROJECT_TEXT] : [])];
-  const body = html`${head}${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${more}${notShown}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
-  return ui.card({ title: "Needs you", body });
-});
+  const notes = [
+    ...(fixHidden ? [note(html`What is to fix past these is on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.`)] : []),
+    ...(need.questionsMore > 0 ? [note(html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
+    ...(need.answering > 0 ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
+    ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
+    ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
+    ...need.unread.map((key) => note(unreadText(key))),
+    ...(shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [note(NEEDS_UNKNOWN_PROJECT_TEXT)] : []),
+  ];
+  return html`${notes}${dayLine(need.day, view)}`;
+}
 
 // ---- Residents ---------------------------------------------------------------------------------------------------------------
 
-/**
- * Residents, under the four numbers (issue #1168, the OverviewResidents card): one chip per resident, a link to its
- * page, with its state as a dot and a word, its open questions' count where it asks any, one line (for an operator its
- * living page's summary, else its state's sentence, the Residents tab card's words) and its host; waiting on a person
- * first, then problems, then by name, at most `OVERVIEW_RESIDENTS_MAX`, the rest counted once with a link to Residents
- * (`overviewResidentsView`). Not drawn without a snapshot (every card says that already) or where the triggers file
- * declares no resident; where the residents could not be read it says they are not known. Drawn while the first run's
- * checklist stands in for the other cards too: a resident runs with no trigger and no job, so a deployment of residents
- * alone, which the checklist never leaves, would otherwise never show one here. Live as every panel of the page is: the
- * stream swaps it with the others.
- */
-export function overviewResidents(view) {
-  if (!view?.data?.snapshot) return html``;
-  const v = overviewResidentsView(view);
-  if (v === null) return html``;
-  const residents = hrefTo(view, "residents", null, "fleet");
-  const end = html`<a class="link" href="${residents}">Open Residents</a>`;
-  if (!v.known) return ui.card({ title: "Residents", end, body: html`<p class="muted">${v.text}</p>` });
-  const chips = v.chips.map((c) => html`<li class="ov-r"><a class="ov-r__a" href="${hrefTo(view, "resident", { name: c.name }, "fleet")}"><span class="ov-r__top">${ui.dot(c.tone)}<b class="code">${c.name}</b><span class="ov-r__st">${c.word}</span>${c.asks > 0 ? html`<span class="ov-r__q">${plural(c.asks, "question")}</span>` : null}</span>${c.line === null ? null : html`<span class="ov-r__line">${c.line}</span>`}${c.host === null ? null : html`<span class="ov-r__host">${c.host}</span>`}</a></li>`);
-  const notes = [...(v.more > 0 ? [html`<a href="${residents}">+${count(v.more)} in Residents</a>`] : []), ...(v.unknown ? [OVERVIEW_RESIDENTS_UNKNOWN_TEXT] : []), ...(v.asksRead ? [] : [OVERVIEW_RESIDENTS_UNASKED_TEXT])];
-  // The order's first rule, said only where it orders a chip: those waiting on a person come first, so the first asks.
-  const waits = v.chips.length > 0 && v.chips[0].asks > 0;
-  const sub = `${count(v.total)} on ${v.hosts.length > 0 ? v.hosts.join(", ") : "hosts not known"}${waits ? ", waiting on a person first" : ""}`;
-  return ui.card({ title: "Residents", sub, end, body: html`<ul class="ov-rs">${chips}</ul>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}` });
-}
 
 // ---- In line ---------------------------------------------------------------------------------------------------------------
 
@@ -794,7 +770,7 @@ const bucketIcon = (bucket) => (bucket === PAUSED_UNKNOWN_BUCKET ? PAUSED_UNKNOW
 const PAUSED_UNKNOWN_ICON = "attention";
 
 /** The waiting read, `{ rows, byBucket, ... }`, or null when it was not made or failed. */
-function waitingOf(s) {
+export function waitingOf(s) {
   const w = s?.waiting;
   return w && typeof w === "object" && !w.unreachable && Array.isArray(w.rows) ? w : null;
 }
@@ -916,7 +892,7 @@ const beats = (h) => beatFresh(h);
  * for one whose list of running jobs could not be read. Any of them leaves the slots used a floor with no total
  * (`runningLabel`).
  */
-function slotsOf(h, lastSeen = false) {
+export function slotsOf(h, lastSeen = false) {
   const raw = typeof h?.concurrency === "number" ? h.concurrency : typeof h?.concurrency === "string" && /^\d{1,4}$/.test(h.concurrency) ? Number(h.concurrency) : null;
   const total = Number.isSafeInteger(raw) ? raw : null;
   if (lastSeen) return { unknown: "lastSeen", run: 0, hold: 0, free: 0, total };
@@ -977,18 +953,10 @@ export const overviewActive = overviewPanel("Running", (s) => {
   // answered hold is a floor.
   const unread = activeUnread(s);
   const kpi = unread ? (n === 0 ? ui.kpi("-", "not known") : ui.kpi(count(n), "or more running")) : ui.kpi(count(n), runningLabel(n, slots));
-  return ui.card({ title: "Running", end: live, body: html`${kpi}${unread ? html`<p class="card__sub">${unaskedQueuesText(s) ?? (n === 0 ? UNREAD.active : UNREAD.activePartial)}</p>` : null}${rows.length > 0 ? html`<ul class="rows">${rows}</ul>` : null}${note === null ? null : html`<p class="card__sub">${note}</p>`}` });
+  return ui.card({ title: "Running", end: live, body: html`${kpi}${unread ? html`<p class="card__sub">${activeUnreadText(s, n)}</p>` : null}${rows.length > 0 ? html`<ul class="rows">${rows}</ul>` : null}${note === null ? null : html`<p class="card__sub">${note}</p>`}` });
 });
 
 // ---- Spend today -----------------------------------------------------------------------------------------------------------
-
-/**
- * Micro-dollars as a KPI's big number: `moneyHtml`'s fixed form with the exact amount on hover, in a `<data>` element,
- * since the bundle draws every `span` inside a `.kpi` in its small label face (`.kpi span`).
- */
-function kpiMoney(micros, { spent = false } = {}) {
-  return usdText(micros) === "-" ? "-" : html`<data value="${String(micros)}" title="${usdText(micros)}">${usd2(micros, { spent })}</data>`;
-}
 
 /**
  * `used` as a percentage of `cap`, or null: rounded DOWN below the cap (`moneyHtml`'s spent rule), so a window one unit
@@ -996,14 +964,13 @@ function kpiMoney(micros, { spent = false } = {}) {
  */
 const pctOf = (used, cap) => (Number.isFinite(used) && Number.isFinite(cap) && cap > 0 ? (used >= cap ? (used / cap) * 100 : Math.floor((used / cap) * 100)) : null);
 
+
 /**
- * Spend today: the deployment's day window, spent and held, against its cap, where that window's counter was read;
- * else the run records' settled spend today, the dots' sum; else (neither read) a dash, "not known". The note under
- * the dots names which the number is (`SPEND_HOURS_TEXT`, `SPEND_SUM_TEXT`), a counter that could not be read is said
- * (the reader's `unreachable`, or a day window whose counter came back null), and so is a day of records not read
- * whole (only the newest read, or a side of them unread), whose hours may be short.
+ * The day's spend as facts (issue #1356), which Home's Last 7 days draws on its Today in the card's parts: the number
+ * (the day window's spent and held against its cap, else the settled sum of the hours, else not known), each past UTC
+ * hour's settled spend, and the notes that say where the number comes from and what was not read.
  */
-export const overviewSpend = overviewPanel("Spend today", (s, view) => {
+export function spendTodayFacts(s, view) {
   const d = s.dollars;
   const day = Array.isArray(d?.rows) ? d.rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null : null;
   const windowRead = day !== null && Number.isSafeInteger(day.counterMicros);
@@ -1012,26 +979,23 @@ export const overviewSpend = overviewPanel("Spend today", (s, view) => {
   const cut = hours === null ? -1 : hours.indexOf(null);
   const past = hours === null ? null : hours.slice(0, cut === -1 ? hours.length : Math.max(1, cut));
   const settled = past === null ? null : past.reduce((a, v) => a + (Number.isSafeInteger(v) && v > 0 ? v : 0), 0);
-  let kpi;
-  let chip = null;
-  if (windowRead) {
-    const pct = pctOf(day.counterMicros, day.capMicros);
-    kpi = ui.kpi(kpiMoney(day.counterMicros, { spent: true }), html`of ${moneyHtml(day.capMicros)}`);
-    if (pct !== null) chip = ui.chip(`${count(Math.floor(pct))}% of cap`, { status: day.full ? "failed" : "ok" });
-  } else if (settled !== null) kpi = ui.kpi(kpiMoney(settled), "settled today");
-  else kpi = ui.kpi("-", "not known");
-  const dots = past === null ? html`<p class="card__sub">${UNREAD.spend}</p>` : ui.spendDots({ hours: past, label: "Settled spend by UTC hour today", startHour: 0 });
+  const amount = windowRead
+    ? { micros: day.counterMicros, cap: Number.isSafeInteger(day.capMicros) ? day.capMicros : null, pct: pctOf(day.counterMicros, day.capMicros), full: day.full === true, settled: false }
+    : settled !== null ? { micros: settled, cap: null, pct: null, full: false, settled: true } : null;
   const unpriced = Number.isSafeInteger(s.spendByHour?.unpriced) && s.spendByHour.unpriced > 0 ? ` ${plural(s.spendByHour.unpriced, "run")} today ${s.spendByHour.unpriced === 1 ? "carries" : "carry"} no settled amount.` : "";
   // The read rule: "No run has settled any spend today." only over the day's records read whole; over a day read in part
   // the note names its number's source as it does for any sum, and `spendShort` says the hours may be missing spend.
   const short = past !== null && (s.spendByHour.floor === true || s.spendByHour.partial === true);
-  const note = past === null ? null : html`<p class="card__sub">${settled === 0 && !short ? SPEND_EMPTY.body : windowRead ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT}${unpriced}</p>`;
-  // Issue #1356: the runs behind the day, by project, window and machine, are on the Timeline page (the WorkHome card's
-  // line under its week).
+  // The runs behind the day, by project, window and machine, are on the Timeline page (the WorkHome card's line).
   const timeline = hrefTo(view, "timeline");
-  const more = timeline === null ? null : html`<p class="card__sub">${TIMELINE_LINK_TEXT[0]}<a class="link" href="${timeline}">${TIMELINE_LINK_TEXT[1]}</a>.</p>`;
-  return ui.card({ title: "Spend today", end: chip, body: html`${kpi}${dots}${note}${short ? html`<p class="card__sub">${UNREAD.spendShort}</p>` : null}${countersUnread ? html`<p class="card__sub">${UNREAD.dollars}</p>` : null}${more}` });
-});
+  const notes = [
+    past === null ? UNREAD.spend : html`${settled === 0 && !short ? SPEND_EMPTY.body : windowRead ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT}${unpriced}`,
+    ...(short ? [UNREAD.spendShort] : []),
+    ...(countersUnread ? [UNREAD.dollars] : []),
+    ...(timeline === null ? [] : [html`${TIMELINE_LINK_TEXT[0]}<a class="link" href="${timeline}">${TIMELINE_LINK_TEXT[1]}</a>.`]),
+  ];
+  return { amount, hours: past, notes };
+}
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------------
 
@@ -1699,7 +1663,7 @@ export function overviewSetupEmpty(view) {
   const inLine = w === null ? null : inLineOf(w);
   const waiting = inLine === null ? "could not be read" : inLine.cut ? waitingFloor(w).text : w.rows.length === 0 ? WAITING_EMPTY.title : `${inLine.n} ${inLine.label}`;
   return ui.card({
-    title: "The Overview and System, once it runs",
+    title: "Home and System, once it runs",
     sub: "each panel says what it is waiting for",
     body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Hosts", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "host")} registered`)}</div>`,
   });

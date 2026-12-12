@@ -1880,7 +1880,7 @@ test("a 404 is a page for a browser and JSON for everyone else; the page names n
   assert.ok(!page.text.includes(MARK) && !page.text.includes("<script>"), "the path is not echoed");
   const card = panelText(page.text, "p-error");
   assert.match(card, /<a class="btn btn--primary" href="\/runs">.*Go to Runs<\/a>/, "Runs first, the primary");
-  assert.match(card, /<a class="btn" href="\/">.*Go to Overview<\/a>/);
+  assert.match(card, /<a class="btn" href="\/">.*Go to Home<\/a>/);
   assert.match(page.text, /alice/, "signed in: the bar names the person");
   assert.ok(!page.text.includes(cookie.split("=")[1]), "never the session id");
   const anon = await c.send({ path: "/nowhere", headers: { accept: HTML_ACCEPT } });
@@ -2178,7 +2178,7 @@ test("errorPage: the server's sentence is shown for a 400 alone; every other kin
   }
   const bad = panelText(String(errorPage({ kind: "bad-query", sentence: "before must be a whole number of milliseconds", page: "runs", session: SOMEONE }).html), "p-error");
   assert.match(bad, /The page refused its address, so it read nothing: <span class="code">before<\/span> must be a whole number of milliseconds\./);
-  assert.match(bad, /<a class="btn btn--primary" href="\/runs">.*Go to Runs<\/a><a class="btn" href="\/">.*Go to Overview<\/a>/);
+  assert.match(bad, /<a class="btn btn--primary" href="\/runs">.*Go to Runs<\/a><a class="btn" href="\/">.*Go to Home<\/a>/);
   assert.match(panelText(String(errorPage({ kind: "bad-query" }).html), "p-error"), /so it read nothing\.<\/p>/, "no refusal: the lead-in alone");
   const unknownPage = panelText(String(errorPage({ kind: "bad-query", sentence: "x", page: "nope" }).html), "p-error");
   const links = (text) => Array.from(text.matchAll(/<a [^>]*href="([^"]*)"/g), (m) => m[1]);

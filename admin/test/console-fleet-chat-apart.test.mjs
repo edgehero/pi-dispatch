@@ -54,18 +54,20 @@ test("Overview's Residents card and Automation's All count and draw no fleet cha
   assert.deepEqual(auto.rows.filter((r) => r.kind === "resident").map((r) => r.name), ["triage", "labeler"]);
 });
 
-test("the drawn pages: the Residents tab and its summary, Overview, Automation's All leave it out; Needs you, its host, its own page and Settings mark it", async () => {
+test("the drawn pages: the Residents tab and its summary, Home's Always on, Automation's All leave it out; Needs you, its host, its own page and Settings mark it", async () => {
   const text = (s) => s.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
   const tab = await RESIDENTS_DRAW["residents-fleet-chat.operator"]();
   assert.doesNotMatch(tab, /id="rs-fleet-chat"|href="\/automation\/residents\/fleet-chat"/, "no card, no link");
   assert.match(text(tab), /2 residents on build3 2 running \$3\.89 of \$4\.00 settled today 2\.5 GiB and 1\.25 cores reserved on build3 before any job, no job slot, the fleet chat's share included/);
   assert.match(text(await RESIDENTS_DRAW["residents-only-chat.operator"]()), /No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings\./);
   const overview = await RESIDENTS_DRAW["overview-residents-fleet-chat.operator"]();
-  const card = overview.slice(overview.indexOf('id="p-ov-residents"'));
-  assert.ok(card.length > 0 && !/fleet-chat/.test(card.slice(0, card.indexOf("</section>"))), "Overview's Residents card draws no fleet chat");
-  assert.match(text(overview), /Residents 2 on build3/);
+  // Issue #1356: Home's Always on, under What pi did.
+  const activity = overview.slice(overview.indexOf('id="p-wh-activity"'));
+  const always = activity.slice(activity.indexOf("Always on"), activity.indexOf("</section>"));
+  assert.ok(always.length > 0 && !/fleet-chat/.test(always), "Home's Always on draws no fleet chat");
+  assert.equal((always.match(/<a class="chip /g) ?? []).length, 2, "its two residents");
   assert.match(text(overview), /fleet-chat fleet chat refused Why you [^]*? Open/, "its need is in Needs you, named as the fleet chat's");
-  assert.doesNotMatch(await RESIDENTS_DRAW["overview-residents-only-chat.operator"](), /id="p-ov-residents"[^]*Open Residents/, "the chat alone: no Residents card");
+  assert.doesNotMatch(await RESIDENTS_DRAW["overview-residents-only-chat.operator"](), /<h3 class="wf-h3">Always on<\/h3>/, "the chat alone: no Always on");
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();
   assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "Automation's All lists no fleet chat");
   assert.match(text(auto), /Resident triage runs all the time, on its host Running Resident labeler/);

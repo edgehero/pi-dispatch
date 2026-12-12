@@ -9116,6 +9116,11 @@ decision model is still refused under a cap as `unboundable`.
 - **What is on no lane, said.** An item past the bounds, one whose looks stopped, and a first run not started yet
   (only items already followed or running are looked for in the queues) are on no lane, which the docs say; each comes
   back with its next run. REJECTED: scanning every waiting job's data to find items nobody follows yet.
+- **What Home reads of them (AMENDED 2026-12-12, #1356).** The block also gives each lane's spend (its items' settled
+  spend where any is known, null where none is, never a made-up 0), how many projects the laned items are in, and each
+  laned item's lane, bounded by the items read (600), so Coming up says each roadmap reference's state by `laneOf`'s one
+  rule. A snapshot not asked for the lanes says nothing of them; one whose read failed says so and marks the pill.
+  REJECTED: reading each Now item's record (up to 32 KiB each) on a live tick.
 
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
@@ -18780,6 +18785,24 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
+  - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
+    columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
+    draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
+    of one fact: Needs you's items, notes and All clear rule (`needsOf`, `needsItemsOf`, `needsNotes`), the residents'
+    chips (`overviewResidentsView`), the pins, the day's spend (`spendTodayParts`) and the agent writes. New reads are
+    few and bounded: the lanes block (`DES-WORK-LANES`), each running job's hold for its limit (the run page's own read,
+    for the 6 jobs listed), and the week's spend through Spend's cached 7-day read. Home's panels are drawn on a first
+    run too, under the steps, as the card's First run state says; the System page's six still wait. A part whose source
+    is not built yet is the card's tile naming its issue, with no button: never a form that does nothing. The heading
+    greets by the console's clock, UTC on every page. REJECTED: greeting in the reader's zone (a page is drawn on the
+    server; a script rewriting the heading would flash, and the goldens hold the server's words); keeping the overview's
+    two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
+    page needed one until #1357's board; Home draws references); drawing merged pull requests from run records now
+    (#1308's outcome records are their source, and a second reckoning would drift from it); a composer or suggestions
+    with buttons that do nothing (#1358, #1314, #1268, #1313 build them). Residuals, said: the week's read assembles Spend's 7-day
+    view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
+    shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
+    the page's at its load (the stream redraws panels, not the heading).
   - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
     its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
@@ -25963,3 +25986,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-12 (#1309, the pull request look) | **`DES-WORK-RECORD-LOOK` NEW**: a due set per forge claimed by a loop with a lease (REJECTED: a BullMQ job per look); the gate keeps its look and the record takes its word (REJECTED: writing the gate's reads through, which mean required checks and `passed-once`); measured before read, `unknown` where not measured; skipped by ETag (REJECTED: by `updated_at`, which a status never moves and a review moves late); the fleet's looks counted a minute with a budget floor; `mergeable` only while open; the gate's own test decides the join, and the pull request's record folds into the issue's; bounds counted in sets the same script writes; an item stops 7 days after it last moved, open or not (REJECTED: following an open pull request until it ends, which filled the bounds); the project rides in the due member (REJECTED: reading it from a record that may be gone); a forge not measured is never busy. |
 | 2026-12-12 (#1309, This work) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "This work on today's run page": the WorkRun card's panel built now on the run page, in its card frame with the card's own parts inside, every role reading the same record with no check name; REJECTED: check names for operators, and waiting for #1360. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`. |
 | 2026-12-12 (#1309, lanes) | **`DES-WORK-LANES` NEW**: a lane worked out on every read by one shared pure function (REJECTED: storing it); lane facts beside the record, `work:f:<item>` (REJECTED: whole records on every tick, and a hash with per-field TTLs, which the pinned Valkey lacks); 15 seconds kept in the reader; failed checks and a conflict in Needs you until follow-ups, a question before a running job, a shadow gate's left in no person's lane; one card for an issue and its own pull request; a lane's since from times a look does not rewrite; what is on no lane, said (REJECTED: reading job data for a first run's item). **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
+| 2026-12-12 (#1356, Home) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Home": `/` is the WorkHome card in the card's frames and columns, each panel drawn from the overview's own reads and helpers (`needsNotes` and `spendTodayParts` factored out), three bounded new reads (the lanes, each listed running job's hold, Spend's cached 7-day read), drawn on a first run too, tiles for what is not built, the greeting by UTC; REJECTED a greeting in the reader's zone, the overview's two numbers, a title read now, merged pull requests from run records, buttons that do nothing. **`DES-WORK-LANES` AMENDED**, NEW bullet "What Home reads of them": each lane's spend, the projects counted and each laned item's lane, bounded by the items read; a snapshot not asked says nothing; REJECTED reading each Now item's record. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` still gives each lane's count alone. `INT-WORK-RECORD` UNCHANGED, checked: nothing written changes. |

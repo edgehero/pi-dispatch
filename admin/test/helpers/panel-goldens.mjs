@@ -712,6 +712,9 @@ const doctorRow = (name, ageMs, { ok = 40, checks = [] } = {}) => ({ name, ageMs
  */
 function overviewSnapshot(over = {}) {
   const s = {
+    // Issue #1356: the lanes of work in flight, read whole and empty, as the reader answers Home on a deployment that
+    // follows no work yet (the page harness seeds them).
+    work: { read: "whole", lanes: Object.fromEntries(["line", "work", "you", "review", "merge", "done"].map((lane) => [lane, { count: 0, refs: [], oldestSince: null, spentMicros: null }])), items: [], projects: 0, byItem: {} },
     queue: { pausedState: false, pausedPartial: false, counts: { waiting: 0, active: 4, delayed: 3, failed: 1 }, workers: 3, queues: 4, fleetDegraded: null },
     queueCounts: [
       { queue: "pi-jobs", paused: false, counts: { waiting: 0, active: 0, delayed: 3, paused: 0, failed: 1 } },
@@ -1308,7 +1311,7 @@ const DRAW = {
     const pins = { read: async () => OVERVIEW_PINS, remove: async () => "removed" };
     const answer = await actionWorld({ pins }).preview("artifact-unpin", { pin: OVERVIEW_PINS.pins[0].id });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return openSlotAfter(await RESIDENTS_DRAW["overview-pins.operator"](), "p-ov-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
+    return openSlotAfter(await RESIDENTS_DRAW["overview-pins.operator"](), "p-wh-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
   },
   ...CHAT_DRAW,
   // Issue #1191: Review and confirm on the conversation's card: the console's own preview of labeler's resume, opened
@@ -1532,6 +1535,8 @@ const DRAW = {
   "needs-you-texts.viewer": async () => overviewLive(nySnapshot(), { session: VIEWER, fleet: NY_FLEET(nySnapshot()) }),
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
+  // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
+  "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),
   "system-all-clear.viewer": async () => systemLive(overviewSnapshot(CALM), { session: VIEWER }),

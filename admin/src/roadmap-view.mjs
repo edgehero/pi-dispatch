@@ -80,8 +80,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
     },
     /**
-     * Each project's Now, for Home and Projects: `{ rows: [{ project, now, at }] }` in the order asked, for each project
-     * with a roadmap kept; references alone.
+     * Each project's Now, for Home and Projects: `{ rows: [{ project, now, next, at }] }` in the order asked, for each
+     * project with a roadmap kept; references alone (Home's Coming up names the first of Next too, issue #1356).
      */
     async nowOf(projects) {
       const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
@@ -90,7 +90,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       if (nowKept && nowKept.key === key && at >= nowKept.at && at - nowKept.at < ROADMAP_NOW_KEEP_MS) return nowKept.value;
       const value = await guarded(async () => {
         const got = await Promise.all(ids.map((p) => store.current(p)));
-        return { rows: ids.flatMap((project, i) => (got[i]?.roadmap && !got[i].corrupt ? [{ project, now: (got[i].roadmap.lanes?.now ?? []).filter((r) => typeof r === "string").slice(0, 10), at: typeof got[i].at === "string" ? got[i].at : null }] : [])) };
+        return { rows: ids.flatMap((project, i) => (got[i]?.roadmap && !got[i].corrupt ? [{ project, now: (got[i].roadmap.lanes?.now ?? []).filter((r) => typeof r === "string").slice(0, 10), next: (got[i].roadmap.lanes?.next ?? []).filter((r) => typeof r === "string").slice(0, 10), at: typeof got[i].at === "string" ? got[i].at : null }] : [])) };
       });
       // An unanswered read is never kept: the next tick asks again.
       if (!value.unreadable) nowKept = { key, at, value };
