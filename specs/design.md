@@ -9373,6 +9373,14 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-MCP-TARGETED-LIFECYCLE
 
+- **Re-verified at pi 1.10.0 (#1403)**: pi's codemode no longer advertises reached tools through `reachesTools`;
+  MCP instead declares a pending namespace with `registerPendingNamespace`, whose promise finishes when its tools
+  arrive. The guarded API passes that registration through, and the runner still waits for every enabled server
+  before any prompt. A loopback test holds a server's tool list unanswered, observes its pending namespace and the
+  job's pending state, then releases it and calls the tool through codemode. The lifecycle and its refusal classes
+  are UNCHANGED, checked. pi-mcp's exit hook now calls `killLiveServers` and retains a Unix process group until its
+  pipes close, including after its wrapper exits; the runner's bounded stop and pipe cleanup still apply.
+
 - **Decision**: The runner hands pi's MCP extension a guarded API (`image/runner/src/mcp.mjs`, `guardedApi`) and fires
   its session events itself. pi's MCP connects only in its `session_start` handler, and the SDK emits `session_start`
   only from `bindExtensions`, which the runner never calls; `AgentSession.dispose()` emits no `session_shutdown`. So
@@ -24994,6 +25002,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-12 (#1403, pi 1.10.0) | `DES-MCP-TARGETED-LIFECYCLE` gains the verified pending-namespace and process-group-hook facts from the published artifact. Its wait-before-prompt and bounded shutdown are UNCHANGED, checked. `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: Astra uses existing Responses guards, the renderer retains its width rules, and no extension API use changes. |
 | 2026-12-09 (#1354) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, "Durable bootstrap": an installed entry refused for its mode alone is named with its path, its mode and what to run, never as a cache, in `up --console` and `service install --host-setup`; tightening the modes for the person was rejected. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`DES-ROADMAPS` AMENDED**: the chat's moves and pins are proposals the person confirms, and why. |
 | 2026-12-07 (#1254, drive's shadow) | **`DES-ROADMAPS` AMENDED**: drive's shadow before any start, the drive trigger named in the reviewed file, no merge grant beside it, and why. |

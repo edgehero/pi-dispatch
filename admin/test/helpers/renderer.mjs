@@ -72,5 +72,9 @@ export async function loadRenderer() {
  * by its code, which is all that width depends on; `sliceWithWidth` and `getGraphemeCellRange` take printable ASCII
  * one cell per character and send only the stretches around a unit that can join its neighbour through
  * `Intl.Segmenter`, which cuts the same clusters; `visibleWidth` is byte-identical.
+ * Re-verified at 1.10.0: `clusterWidth` and the cut boundaries are unchanged. `visibleWidth` now shares the existing
+ * standalone-unit segmenter with the cutters, extended to Greek and Cyrillic except their combining marks, and
+ * measures ASCII, box drawing and block elements directly. The exhaustive code-point, variation-selector and
+ * contextual cluster sweeps still hold the panel's table and cutters to this renderer.
  */
-export const PI_TUI_UTILS_SHA256 = "953a1d6eb4000642469db59d10d3d602b10db88f23b6d1db309dcdb8a2ca0018";
+export const PI_TUI_UTILS_SHA256 = "d4424b6a2c954d744e6934a9092a1537d9c5e027812f4c06dabc046049525ae8";

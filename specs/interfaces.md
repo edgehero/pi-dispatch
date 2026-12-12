@@ -20,6 +20,12 @@ Evidence convention as in `constitution.md`.
 **runner → pi SDK.** The most valuable block in this file — the only contract here that fails
 *invisibly*.
 
+- **Re-verified at pi 1.10.0 (#1403)**: `model` is still a runtime-resolved `Model<any>` and `excludeTools` is still
+  `string[]`, with the same eight built-in names. pi now adds a `model` section to its system prompt and updates the
+  prompt and extension context when the model changes. The job loader preserves it alongside its explicitly
+  composed safety floor and personas. Astra's supported thinking levels exclude `off`; pi's existing session
+  clamping applies. No job input, environment variable, capability or stored shape changes.
+
 - **Merge policy (#908)**: Before project code is loaded, the runner reads the worker's optional
   `merge-policy.json` from the selected layout's job-input directory (`INT-CONTAINER-JOB-INPUTS`). An
   enabled marker selects the image's fixed merge-permitting rule in the explicitly composed safety floor;
@@ -21042,6 +21048,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 (#1403, pi 1.10.0) | `INT-SDK-SESSION-OPTIONS` records the current-model prompt section and supported-thinking clamping. The SDK model/runtime options, eight exclusions, job inputs, capabilities and environment are UNCHANGED, checked. `INT-OVERLAY-MCP-CONFIG` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: the description bound stays 250, connecting namespaces retain the same readiness and outcomes, and no record field changes. |
 | 2026-12-06 (#1233, #1234, #1252, #1235) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Role choice": `roleChoice` on a run whose roles were chosen from candidates, and the reason `auth-model-not-offered`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a `resident:paused` row may hold `for`. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: an `openai-chatgpt` row reaches only pi's `openai-codex` catalog. **`INT-FLEET-CHAT-CHANNEL` AMENDED**: the fail reason `model-not-offered`. **`INT-CONSOLE-CHAT-API` AMENDED**: `POST /api/chat` takes `answer`, a form card's answer. |
 | 2026-12-06 (#1219, what a ChatGPT model showed) | **`INT-CONSOLE-CHAT-API` AMENDED**: the console names each answer `m<turn>` in its stream's `start` and in the kept answer, so a card confirmed on the page carries the kept card's key; a card's key may hold `\|`. Before, every card a ChatGPT model made stayed waiting after its confirm (a 400 on its note), and a card confirmed with no reload came back waiting on the next page. **Code evidence**: admin/src/console/chat-api.mjs -> postChat; admin/src/chat-service.mjs -> NOTE_KEY_RE. |
 | 2026-12-05 (#1231, Azure DevOps) | **`INT-MERGE-GATE-STATE` AMENDED**: a cron subject's `kind` may be `azure`; NEW bullet "Azure DevOps' reads"; the branch word `creator-votes`. |

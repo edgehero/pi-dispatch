@@ -631,6 +631,30 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: pi 1.10.0 (#1403)
+
+Jobs, the worker and the console move from pi 1.9.0 to 1.10.0, including 1.9.1's changes. Upgrade the job image,
+worker and console together as [the order](#the-order) describes.
+
+- **Review Radius references before upgrading, then run doctor before resuming.** Radius retired `radius/balanced`; a trigger or resident that still names it is
+  refused as an unknown model. Choose its replacement explicitly. Radius's current default is
+  `radius/deepseek-v4.1-flash`, which still has no verified local cost bound and remains refused under a dollar cap.
+- **GPT-6.3 Astra is available** as `openai/gpt-6.3-astra` and `openai-codex/gpt-6.3-astra`, with the existing API-key
+  and ChatGPT connection paths. It has no thinking level `off`; pi clamps the session to a supported level. The cost
+  guard covers its tiered prices, cache writes and the full output limit when ChatGPT drops an explicit output cap.
+  No trigger, model list, connection binding or spend cap is changed for you.
+- **The Radius terminal startup popup is disabled.** The pinned pi artifact turns its intro off; a regression test
+  refuses a later bump that restores it. No user settings file is rewritten.
+- **MCP still connects before a job can spend.** pi now exposes connecting servers as pending namespaces to
+  codemode. The job waits for every enabled server as before, and keeps its existing failure reasons and bounded
+  shutdown. The terminal also gains pi's faster transcript rendering and model-switch prompt corrections.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records, job data, triggers and settings | UNCHANGED, checked. No migration or older-state detector is needed. A retired catalog reference is an operator's model choice, not a stored format to rewrite. |
+| Desk state and sessions | UNCHANGED, checked against pi-durable 1.10.0 and pi's session contract. The rollback restriction across pi 1.9.0 below still applies. |
+| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
+
 ### Unreleased: the Google AI Ultra plan as a subscription connection (#1397)
 
 A connection can bind `google-ai-ultra` and sign the plan in on its owner host, from `pi-dispatch auth login` or the
