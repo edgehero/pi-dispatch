@@ -198,6 +198,9 @@ export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
  * drawn only over the reads behind it, each made whole; a read that failed or was cut is said here instead, never drawn
  * as nothing.
  */
+/** The Hosts card's line where the doctor results were not read (issue #1356). */
+export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
+
 const UNREAD = Object.freeze({
   parked: "The parked runs could not be read, so the questions are not counted.",
   failed: "The failed jobs could not be read, so they are not counted.",
@@ -230,6 +233,7 @@ const UNREAD = Object.freeze({
 /** The pages the overview links to, as `pages.mjs` `PAGES` names them (pinned to it by a test; see the header). */
 export const OVERVIEW_LINKS = Object.freeze({
   overview: Object.freeze({ path: "/" }),
+  system: Object.freeze({ path: "/system" }),
   runs: Object.freeze({ path: "/runs" }),
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
@@ -303,7 +307,8 @@ function overviewPanel(title, render, { unread = null } = {}) {
   return (view) => {
     const s = view?.data?.snapshot;
     if (!s) return ui.card({ title, body: html`<p class="muted">${snapshotMissingText(view)}</p>${typeof unread === "function" ? unread(view) : null}` });
-    if (setupOf(view).applies) return html``;
+    // The first run's checklist stands in for the overview alone: the System page (#1356) shows its machinery whatever.
+    if (view?.page !== "system" && setupOf(view).applies) return html``;
     return render(s, view);
   };
 }
@@ -693,7 +698,7 @@ function needsItemsOf(need, view, projects) {
     if (w.kind === "wait-unclear") {
       const page = w.trigger === null ? null : hrefTo(view, "trigger", { index: w.trigger });
       const name = w.trigger === null ? "A wait check" : `Trigger #${w.trigger + 1}`;
-      items.push({ kind: "wait-unclear", ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? "#wl-check", kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
+      items.push({ kind: "wait-unclear", ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
       continue;
     }
     const page = hrefTo(view, "connections");
@@ -1399,7 +1404,7 @@ export const overviewWaitlists = overviewPanel("Waitlists", (s, view) => {
     });
     // Issue #1298 (and #748's promise): the rest are on Fleet's Delayed card, every row.
     const fleet = hrefTo(view, "fleet");
-    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: the overview lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
+    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: this card lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
     const slotNote = b === "slot" && freeSlot ? html`<p class="card__sub">${FREE_SLOT_TEXT}</p>` : null;
     return html`<div class="wl__g" id="wl-${b}"><p class="wl__h">${ui.tile("idle", { icon: bucketIcon(b), sm: true, iconSm: true })}<b>${WAIT_BUCKET_WORDS[b].title}</b>${ui.count(by[b])}</p><ul class="wl__l">${items}</ul>${more}${slotNote}</div>`;
   });
@@ -1554,7 +1559,10 @@ export const overviewHosts = overviewPanel("Hosts", (s, view) => {
     return html`<li class="hostrow">${beat}<span class="hostrow__n"><b>${h.name}</b><span>${venuesText(h)}</span></span>${slotDots(h.name, sl)}${ageCell}<span class="hostrow__p">${act ? hostPause(hq, h.name) : null}</span><span class="hostrow__x">${x}</span></li>`;
   });
   const list = rows.length > 0 ? html`<ul class="hosts">${rows}</ul>` : q.fleetDegraded ? null : html`<p class="muted">${HOSTS_EMPTY.body}</p>`;
-  return ui.card({ title: "Hosts", sub, end: state === null && fleetAct === null ? null : html`${state}${fleetAct}`, body: html`${banner}${degraded}${errored}${list}` });
+  // Issue #1356: where the doctor results were not read, each row draws no doctor line, so the card says why. On the
+  // overview Needs you said it; on the System page this card is the one that draws them.
+  const doctors = s?.doctor?.unreachable ? html`<p class="card__sub">${HOSTS_DOCTOR_UNREAD_TEXT}</p>` : null;
+  return ui.card({ title: "Hosts", sub, end: state === null && fleetAct === null ? null : html`${state}${fleetAct}`, body: html`${banner}${degraded}${errored}${list}${doctors}` });
 }, { unread: killSwitchUnreadForms });
 
 /** The titles of the Hosts card's two banners over a read that was not whole; each banner's body says which and why. */
@@ -1664,7 +1672,7 @@ export function overviewSetupEmpty(view) {
   const inLine = w === null ? null : inLineOf(w);
   const waiting = inLine === null ? "could not be read" : inLine.cut ? waitingFloor(w).text : w.rows.length === 0 ? WAITING_EMPTY.title : `${inLine.n} ${inLine.label}`;
   return ui.card({
-    title: "The Overview, once it runs",
+    title: "The Overview and System, once it runs",
     sub: "each panel says what it is waiting for",
     body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Hosts", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "host")} registered`)}</div>`,
   });

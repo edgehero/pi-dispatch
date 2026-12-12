@@ -19,6 +19,7 @@
 export const SECTIONS = Object.freeze([
   Object.freeze({ id: "home", label: "Home", icon: "home", page: "overview", tabs: Object.freeze([]) }),
   Object.freeze({ id: "parked", label: "Parked", icon: "parked", page: "parked", tabs: Object.freeze([]) }),
+  Object.freeze({ id: "system", label: "System", icon: "fleet", page: "system", tabs: Object.freeze([]) }),
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["sandboxes", "Sandboxes", "operator"], ["zero-touch", "Zero touch"]]) }),
   Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "All projects"], ["projects-timeline", "Timeline"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["triggers", "Triggers"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Residents"], ["starters", "Starters"]]) }),

@@ -149,10 +149,14 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   // The shell's Parked count (`p-nav-parked`) is a panel too; with no snapshot it is drawn empty, never "could not be read".
   // Issue #737: the overview's eight say so; the first run's three draw nothing (no snapshot is never a first run).
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
-  assert.equal(none.length, 15);
+  assert.equal(none.length, 10);
+  // Issue #1356: and the System page's five, the overview's machinery, each says so too.
+  const sysNone = (await pagePanels("system", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
+  assert.equal(sysNone.length, 5);
+  for (const h of sysNone) assert.match(h, /could not be read/);
   assert.equal(none.filter((h) => h === "").length, 7, "the three setup panels, the operator-only agent-write count, the pins (issue #1192: none read here), Now by project (issue #1254: no roadmap is read without the snapshot's projects) and the residents (issue #1168: every other card says the snapshot was not read) stay empty for a viewer");
   for (const h of none.filter((x) => x !== "")) assert.match(h, /could not be read/);
-  const some = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
+  const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
   assert.match(some, /Partly paused/);
   assert.match(some, /at least 7 failed/);
   assert.match(some, /fleet as it was last seen/);
@@ -1759,12 +1763,16 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 
 // ---- issue #710, PR 4: a truthful overview and readable numbers (the overview's Pulse panels since issue #737) ----
 
-const overviewOf = async (snap, role = "viewer") => (await pagePanels("overview", ctxOf(role, { snapshot: snap }))).map((p) => [p.id, p.html]);
+// Issue #1356: the overview's panels, then the System page's, which hold the machinery the overview drew until then.
+const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
 test("the overview: the first run's three, then what needs a person, what waits, what runs and spend, the residents, the timeline and caps, waitlists and hosts (#710, #737, #1168)", async () => {
-  const ids = (await overviewOf(snapshot())).map(([id]) => id);
-  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-needs", "p-waiting", "p-active", "p-spend", "p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-agent-writes", "p-timeline", "p-caps", "p-waitlists", "p-hosts"]);
+  const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
+  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-needs", "p-spend", "p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-agent-writes", "p-timeline"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");
+  // Issue #1356: what waits, what runs, the caps, the waitlists and the hosts, on the System page, in the order they stood.
+  const system = (await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
+  assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]);
 });
 
 test("the day's failed and refused runs are Needs you's foot line, linked, a floor said once, cancels not counted (#710, #737)", async () => {

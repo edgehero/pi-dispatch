@@ -45,7 +45,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "d1f4148c642859b068591af94da2879c67c0fe2b069abbbd8af1312d28789e26", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "49eb7a30026cc4875a89a58df92facc1e2a4b4c14ffda0748596aa7f3dce1573", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -97,7 +97,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs, parked), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "run", "project", "trigger", "runs", "parked", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "system", "run", "project", "trigger", "runs", "parked", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
   assert.equal(PAGE_CSS.parked, PARKED_CSS + ANSWERER_CSS);
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
@@ -106,7 +106,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown|-flows)?|login|login-code|error|audit|overview|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown|-flows)?|login|login-code|error|audit|overview|system|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });

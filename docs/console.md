@@ -553,8 +553,8 @@ it, and a test fails when a page says a new one. What stays on the host for good
 the read-only switch, a console that cannot read Valkey, host setup that needs root, and the 421 page's tunnel.
 
 **The preview bar.** A preview opens in one bar right after the card whose button you pressed, never inside a table.
-On the overview a button in the row of four cards at the top (Needs you, In line, Running, Spend today) opens it under
-the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
+On the overview a button in the row of cards at the top (Needs you, Spend today), and on the System page one in its
+top row (In line, Running), opens it under the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
 opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
 reader and the Tab key go on from the bar; an answer that redraws the bar while the focus is in it puts the focus on
 its new title, and never takes a focus you moved elsewhere meanwhile. Each time the bar's contents change while it is
@@ -563,7 +563,7 @@ than the "Previewing" bar never leaves its Confirm below the screen's edge; and 
 the bar while you can see it (a card above it redrawn, the "Updates paused while you edit" note, a live note, the
 sign-out banner), but not once you have scrolled the bar wholly out of view to read something else. Closing the bar
 (Cancel, Close, or after an answer) puts the focus back on the button you pressed, or, when that card was redrawn
-meanwhile, on the same button in the redrawn card (the overview's Hosts card is redrawn almost every second, as its beat
+meanwhile, on the same button in the redrawn card (the System page's Hosts card is redrawn almost every second, as its beat
 ages change), or on the card itself when it has no such button any more, so Tab goes on from where you were; it does so
 only when the focus was in the bar or nowhere, and never takes a focus you moved elsewhere either. A name too long for
 the bar (a host's queue in its lines, its Undo or its Confirm button) breaks inside it rather than widening the page.
@@ -896,7 +896,8 @@ opens the page it pointed at.
 
 | Page | What it shows |
 |---|---|
-| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then four cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; In line: how many jobs wait to start and why; Running: the jobs in each host's slots; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, with the caps, waiting jobs by reason ([Waitlists](#waitlists)) and hosts below it. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
+| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then two cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, and the agent's writes today. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
+| `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -943,7 +944,7 @@ opens the page it pointed at.
 
 Fleet lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
 recorded reason. A truncated read says that rows may be missing, and a read that left out a queue's list, or could not
-find every queue, says that instead. Overview's remainder links to this list. The
+find every queue, says that instead. The System page's Waitlists link to this list for the rest. The
 Delayed panel separates scheduled runs and held jobs from other waits; a missing reason is named rather than guessed.
 A queue Valkey answered with an error has a row of its own in Queues ("Not read: Valkey answered WRONGTYPE."), and a
 schedule list read in part is counted as "at least".
@@ -953,7 +954,7 @@ whose work has been done since (see Needs you, below) names the run that did it 
 a retry would do the work again and pay for it. Retry all counts only the others, and a bulk Retry leaves such jobs out
 and says how many; when the run records cannot be read it leaves none out and says it could not tell.
 
-Open a host from Fleet or Overview. A stale beat, missing registry row, retained doctor result and missing history are
+Open a host from Fleet or the System page. A stale beat, missing registry row, retained doctor result and missing history are
 separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens
 that host page's Sandboxes left on the host, where each leftover has **Remove** and the list **Remove all leftovers**,
 asked of the host's own worker ([Host operations](#host-operations)); the runtime's command is folded below. A
@@ -1023,7 +1024,7 @@ each status's ink on its tint and its text on its solid colour, the focus ring o
 AA contrast in both themes. A status mark's own colour is exempt (the amber attention mark is 2:1 against a card in the
 light theme), because a mark is not what tells a state: every status badge is an icon and a word; the kit's coloured dot
 is, by its rule, drawn only beside what it marks (given a label, it also carries a name for a screen reader): the
-overview's Hosts card draws one per host, beside the host's name and the age of its last beat (amber once the beat is
+System page's Hosts card draws one per host, beside the host's name and the age of its last beat (amber once the beat is
 late), named "beating" or "beat late", or in the neutral tone and named "beat not read" while the host registry could
 not be read; and every state of the live pill is a word beside its mark, except on a phone, where the pill is one mark
 whose shape says the state (a dot for Live, a retry arrow for Reconnecting, a stop square for Not live, the sign-out
@@ -1068,8 +1069,12 @@ less neatly, and a page titled with a very long unbroken run id can scroll sidew
 
 ### The overview
 
-The overview leads with what may need you. The line under its title says it, and stays current while the page is
-open. It is one of four lines:
+The overview leads with what may need you. Its machinery (In line, Running, the caps, Waitlists and the hosts with the
+kill switch) is on the System page, `/system`, since issue #1356, drawn as it was here and live, until the System page
+is rebuilt (#1360); the sidebar's System heading opens it. What this section says of those cards holds there.
+
+The line under its title says what may need you, and stays current while the page is open. It is one of four
+lines:
 
 - "All clear. 4 jobs running, nothing needs you.", only when the Needs you card says All clear (below); when jobs
   still wait to start it says so after it, with the reason where they all share one, so a long line is never hidden:
@@ -1110,7 +1115,7 @@ that code means and, for a key of another type or a permission, what an operator
 "try again", which waiting would not make true); "This page could not read the deployment in time" where the page's
 deadline cut a read of a Valkey that may be answering; and "This console failed while it read the deployment" where
 the console's own code failed, which is not Valkey's doing, and whose cause the console's log names. A page that could not read the
-deployment offers no change, with one exception, the kill switch: Fleet and the overview's Hosts card still show an
+deployment offers no change, with one exception, the kill switch: Fleet and the System page's Hosts card still show an
 operator **Pause the fleet** and **Resume the fleet** under their sentence, with "The kill switch works without a read:
 a pause reaches every queue it finds, and its answer names them." A Valkey that stopped answering is when the fleet has
 to be stopped, and the switch needs no read of the page's: a console started during the outage had no Pause on any page.
@@ -1125,7 +1130,7 @@ file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
 not load where it was read and is refused. That holds on Triggers, a project's page, Secrets, Configuration, Parked,
-Watch, Sandboxes, Models, Zero touch, Connections, the overview's Caps card and the flows page. Sandboxes names the
+Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the flows page. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
 file that does not load is not a read that failed, so a live page's pill stays Live over it. Triggers says a rule had 0 runs where
 the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Triggers, on
@@ -1147,12 +1152,14 @@ Spend, the budget split's agreement (never "All hosts agree"), which hosts serve
 whether a queue a one-queue pause does not know belongs to such a host. Models says the waiting jobs and doctor's
 proposals are not known rather than that there are none. Meanwhile a live page's pill says Not live (its tooltip says
 the console could not read all it needs for the page), also when only a part was not read, on the pages that draw
-that part: the host registry on the overview, Fleet, a host's page, Set up and an operator's page of a refused run;
-the running jobs on the overview, Fleet and a host's page; the parked runs on the overview and Parked; and on each
-live page whatever a card there says could not be read: on the overview the waiting jobs, the failed jobs, the doctor
-results, the day's runs and a settings overlay nobody could read; on Fleet the waiting jobs, the failed jobs, the
-doctor results and the held jobs; on both, a list of waiting jobs or a queue's paused flag that was not read, a look
-for queues that did not finish, a queue Valkey answered with an error and schedules read in part; on Set up the doctor
+that part: the host registry on the overview, the System page, Fleet, a host's page, Set up and an operator's page of
+a refused run; the running jobs on the overview, the System page, Fleet and a host's page; the parked runs on the
+overview and Parked; and on each live page whatever a card there says could not be read: on the overview the waiting
+jobs, the failed jobs, the doctor results, the day's runs and a list of waiting jobs that was not read, or a look for
+queues that did not finish; on the System page the waiting jobs, the doctor results and a settings overlay nobody could
+read; on Fleet the waiting jobs, the failed jobs, the doctor results and the held jobs; on the System page and Fleet, a
+list of waiting jobs or a queue's paused flag that was not read, a look for queues that did not finish, a queue Valkey
+answered with an error and schedules read in part; on Set up the doctor
 results and a triggers file nobody could read; on a host's page the waiting jobs and the doctor results, the same of
 its own queue and the shared one, and the run records of a host with no row; the run history or its last 24 hours on Runs; a run's record, transcript, inbox or chat, and
 for a refused run its host's doctor results and the day's runs; the open shells or cleanup notices on Sandboxes, and
@@ -1179,15 +1186,15 @@ finish or the host registry was not read (a look that failed in an outage is mad
 within a few seconds of Valkey answering again);
 "A list of waiting jobs could not be read: pi-jobs (Valkey answered WRONGTYPE). Jobs waiting there may be missing
 here." when a queue's list was not read; and "Not every waiting job was read, so jobs in line may be missing here."
-when the read stopped at a bound of its own, which is no failed read and leaves the pill Live. The overview's In line,
-its Waitlists and its timeline, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
+when the read stopped at a bound of its own, which is no failed read and leaves the pill Live. The System page's In line
+and Waitlists, the overview's timeline, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
 jobs in line and the Models page all follow it, and none says that nothing waits. A job whose queue's paused flag
 could not be read is listed under "A free slot or a pause: the queue's paused flag could not be read", with the queue
 and what Valkey answered: it waits, and which of the two it waits for is not known. A schedule list that was read in
 part says "at least N schedules" (or "no schedule was read") and "Not every queue's schedules could be read, so more
 may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Triggers and on
 its own page. A queue Valkey answered with an error is a row of Fleet's Queues card that says so, and is named on the
-overview's queue row, its Hosts card and its host's page. A host whose row was not read is named with its row's key
+System page's queue row and Hosts card, and its host's page. A host whose row was not read is named with its row's key
 and what Valkey answered, and with what that asks: a key that holds another kind of value, or a permission, stays
 until someone puts it right, and a passing state may be gone at the next read. Such a host is drawn as it was last
 seen if this console read it before; one it never read has no row, its own page is headed "Row not read", and Fleet
@@ -1271,7 +1278,7 @@ start was used. Each could say there that a run may have been queued. The same h
 after it was ready, before the job was sent (2026-11-25, #1072): its client refuses the job before anything leaves, so
 the start says nothing was queued, and Fire now adds that the start was used and that this minute's fire is taken. A re-run that lands on the queue of the host
 that owns an approval names that queue, so its Undo cancels the job where it is. No page lists
-every waiting job: Runs lists a run only once it has ended, the overview names the first few waiting jobs of each reason
+every waiting job: Runs lists a run only once it has ended, the System page names the first few waiting jobs of each reason
 and Fleet counts them. So the next preview looks for a run like it and says when one is already queued or running, with
 the job's id and when it was queued. Confirming then asks for another: the queue refuses it while it takes it as a
 duplicate (a refused start or Fire now still uses a start of the hour), and queues a second run after that. A cron
@@ -1345,7 +1352,8 @@ waiting", "No run has settled any spend today.") or All clear is shown only over
 read failed, or stopped short, the card says that in a sentence of its own instead, rather than showing nothing as if
 nothing were there.
 
-Four cards come first, in a row:
+Two cards come first, side by side on a wide screen, Needs you and Spend today; the System page's top row holds the other two, In line
+and Running (described here, as they were the overview's):
 
 - **Needs you**: how many questions (parked runs nobody has answered) and how many things to fix (failed jobs the
   queue still keeps, and hosts in the registry whose last doctor run has a failing check; a host gone from the
@@ -1442,7 +1450,7 @@ Four cards come first, in a row:
   today was read, so these hours may be missing spend.", and when the dollar counters could not be read, it says that
   too.
 
-**Residents** (issue #1168) sits under the four cards wherever the triggers file declares a resident: one chip per
+**Residents** (issue #1168) sits under the two cards wherever the triggers file declares a resident: one chip per
 resident, a link to its page, with its state as a dot and a word, how many questions it asks on its living page where it
 waits on a person, one line and its host. For an operator the line is its living page's summary where it runs and its
 card on the Residents tab shows that; otherwise, and for a viewer and an agent always, it is the sentence of its state
@@ -1457,8 +1465,8 @@ under the chips; a triggers file that could not be read, or does not load, says 
 and when the parked questions could not be read no chip shows a count, and the card says so. On a phone the chips stand
 one per row.
 
-Under them, the [timeline](#the-overviews-timeline) spans the page. Below it, the caps sit beside the
-[waitlists](#waitlists) and the hosts.
+Under them, the [timeline](#the-overviews-timeline) spans the page, and the agent's writes today below it. On the
+System page the caps sit beside the [waitlists](#waitlists) and the hosts, under In line and Running.
 
 - **Caps**: a capsule for each window that has a cap, filled to its percent used: the jobs started today, this week
   and this month, the tokens used today, then each dollar window (`Deploy $` for the deployment's, a project's by its
@@ -1516,8 +1524,8 @@ Under them, the [timeline](#the-overviews-timeline) spans the page. Below it, th
 The fleet page judges the queue the same way: with no worker online its Fleet line is never green, even when nothing
 is paused ("not paused, but no worker is online").
 
-Below 1,200 pixels the two columns stand one under the other and the four cards two to a row; on a phone everything is
-one column, Needs you first.
+Below 1,200 pixels (about 1,450 with the sidebar beside the page) the two columns stand one under the other; on a
+phone everything is one column, Needs you first.
 
 **What a viewer sees.** The same cards, numbers and ids, with no button that changes something (Retry, Cancel, a
 host's pause, Pause fleet), none of the waitlists' links (their Open Fleet, Edit and Chain) and no command to copy; a
@@ -1545,7 +1553,7 @@ is still here, or one click away:
   connected where those differ;
 - the spend against the caps: Caps, as percentages, and Spend today, in money;
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
-  overview counts them in Running and draws each one on the timeline.
+  System page counts them in Running and the overview draws each one on the timeline.
 
 ### Pinned
 
@@ -1942,7 +1950,7 @@ change, each with its audit row:
   (host setup's browser sign-in) stays.
 - **Upgrade** (issue #1293), on Fleet's row of a host whose worker runs an older release than this console ("Upgrade
   build3 to 5.7.0"), on the host's page (Host operations, the release filled in with this console's, or one you type),
-  and as the lever of a job that waits for its host's upgrade (`newer-release`) on the overview's Waitlists, Fleet's
+  and as the lever of a job that waits for its host's upgrade (`newer-release`) on the System page's Waitlists, Fleet's
   Delayed and the job's own page. The preview names every package it moves and to which version, the exact pi that
   release pins, what restarts (the receiver where its service there is this deployment's, then the worker once its jobs
   finish, or after 30 minutes), what does not (a console service on that host keeps its release until it is restarted
@@ -2024,10 +2032,10 @@ Restart the console; where none does, the banner says to restart it on its host,
 Money in lists and on the overview's Spend today card is shown in one form, to the cent with thousands commas
 (`$1,234.56`), so the rows of a column compare at a glance; hover it for the exact amount. An amount spent against a
 cap is rounded down, so a window a fraction of a cent short of its cap never reads as the cap (and a spend under a
-cent reads `$0.00`); a cap or a price is rounded to the nearest cent. The overview's Caps show percentages, not money.
+cent reads `$0.00`); a cap or a price is rounded to the nearest cent. The System page's Caps show percentages, not money.
 
 Times written out on a console page (the run lists, the run page, the fleet's schedules and failed jobs, the parked
-inbox, the audit log, the overview's waiting jobs and schedules, the instants in the Spend page's budget split and
+inbox, the audit log, the System page's waiting jobs and schedules, the instants in the Spend page's budget split and
 capacity text, and the lines of a preview bar, such as a waiting job's "Held until <time>") are in your browser's time
 zone, with its UTC offset and your date (`2026-10-08 17:39 UTC+2`); hover one for the UTC time. One kind of time is
 shown without its date: a run's Ended time under the runs table's day heading, which names the day. It stays without
@@ -2599,8 +2607,8 @@ an issue on the forge, so it previews and confirms as every action does.
 | Where | Action | What it does |
 |---|---|---|
 | Overview | Retry | A failed job in Needs you, as on Fleet (below). |
-| Overview | Cancel | A job in the Waitlists that never started ([below](#cancelling-a-queued-job)). |
-| Overview | Pause, Resume | One host's queue, on its Hosts row, or with Pause fleet and Resume fleet the whole fleet, as on Fleet (below). |
+| System | Cancel | A job in the Waitlists that never started ([below](#cancelling-a-queued-job)). |
+| System | Pause, Resume | One host's queue, on its Hosts row, or with Pause fleet and Resume fleet the whole fleet, as on Fleet (below). |
 | Fleet | Cancel | Stops a running job on whichever host runs it, or removes a held one. A running job that no worker acknowledges is reported as not cancelled, never as done. A held job whose removal was asked for and not answered within the time limit, or whose hold was cleared while the job itself could not be removed, is reported as a change that did not finish, never as nothing changed. A held job's preview comes within 10 seconds whatever Valkey does (past that it says the fleet did not answer within 10 seconds, and that nothing was changed), and its answer within its own time limit. |
 | Fleet | Retry | Puts a failed job back in the queue. The worker runs it again from the start, through every budget check, so it can cost money. The job keeps the attempts it made, so it has no Undo: Cancel stops it once it runs. |
 | Fleet | Remove | Deletes a failed job from the queue. Its run record stays. |
@@ -2813,7 +2821,7 @@ After a re-run is queued, the banner's **Undo** offers to cancel the new run bef
 ### Cancelling a queued job
 
 The console can take a job out of its queue before it starts: waiting, delayed, waiting by priority or in a paused
-queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the overview's
+queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the System page's
 [Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. A
 cancelled `question-` job (the new run an answered question started) is queued again by the worker; withdraw the
 question instead ([Answering a question a skill asked](#answering-a-question-a-skill-asked)). It takes only a job that
@@ -3107,8 +3115,8 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, overview, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update themselves while
-open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
+The setup, overview, System, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update themselves
+while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, and
 Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
@@ -3297,7 +3305,7 @@ Each parked run in `parked` carries its `jobId` as well, so a script can open it
 and the five most frequent reasons, which no console page lists any more, or null when the run history could not be
 read; `failures24hFloor` marks both counts as a floor. Both count by the console's words, so a durable run that was lost
 and could not be continued (recorded `policy`, called failed) is in `failures24h` and not in `refusals24h`. Whether a
-worker is online is `hosts[].lastBeatAgeMs` with `workers`: the overview's Hosts card counts a host whose last beat is
+worker is online is `hosts[].lastBeatAgeMs` with `workers`: the System page's Hosts card counts a host whose last beat is
 at most 60,000 ms old, and says no worker is online only when none is and `workers` (BullMQ's connected workers on the
 shared queue, which holds no clock; null, read as 0, when unknown) is not above zero either. With `fleetDegraded` true
 it judges neither way. `lastBeatAgeMs` is the age the card judges by: when Valkey last refreshed the host's row where

@@ -125,7 +125,7 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["overview", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"]];
+const LIVE_PAGES = [["overview", ""], ["overview", "rows=host"], ["system", ""], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for

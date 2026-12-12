@@ -360,7 +360,7 @@ fixed list (for a wait, `wait-after`, `wait-hold`, `wait-throttled`, `wait-super
 and never stops the move: if it cannot be written, the job waits exactly as before, and the worker logs
 `defer_reason_unwritten` once per outage for each queue it drains (a worker with a host queue drains two, the shared
 one and its own) and `defer_reason_restored` when a write works again. The console's reader of the waiting jobs reads
-it and never reads a job's data: the console's overview counts the waiting jobs by reason and lists each one with why
+it and never reads a job's data: the console's System page counts the waiting jobs by reason and lists each one with why
 it waits ([Waitlists](console.md#waitlists)), and its preview of a queued job's cancel, which loads only the one job it
 would cancel, says why that job waits in the same words, the worker's own. A delayed job with no record says "No
 reason was recorded"; one whose record names a reason this console does not know (a newer worker's) shows that

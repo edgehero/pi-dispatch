@@ -421,7 +421,8 @@ test("on the overview a running pill's host is at full opacity, so its label is 
   assert.ok(specificity('body[data-page="overview"] .tp-l--run .tp-sub') > specificity(".tp-sub"));
   // Nothing else in the console's own rules touches that opacity, so the effective one there is 1.
   const others = [SHELL_CSS, pageCss(), CONFIG_CSS].flatMap(rulesIn).filter(([sel, body]) => /\.tp-sub(?![\w-])/.test(sel) && /fill-opacity/.test(body));
-  assert.deepEqual(others.map(([sel]) => sel), ['body[data-page="overview"] .tp-l--run .tp-sub']);
+  // Issue #1356: the System page serves the overview's page CSS whole, so its copy is the same rule under its own body.
+  assert.deepEqual(others.map(([sel]) => sel), ['body[data-page="overview"] .tp-l--run .tp-sub', 'body[data-page="system"] .tp-l--run .tp-sub']);
   // At full opacity the label is a pinned pair, which holds in both themes.
   assert.ok(PAIRS.includes("on-running on running 4.5"));
   for (const theme of THEMES) assert.ok(contrast(colorOf("on-running", theme), colorOf("running", theme)) >= 4.5, theme);

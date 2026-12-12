@@ -116,7 +116,7 @@ test("an agent's copy keeps every mark that says something was not read: the reg
   assert.deepEqual(agentReadProjection({ fleetDegraded: "a", parkedUnreachable: "b", switchIncomplete: "the look for queues did not finish" }), { fleetDegraded: "unread", parkedUnreachable: "unread" });
 });
 
-test("the overview, Fleet, Parked and a host's page drawn for an agent over a registry and a parked scan that failed each say unread, as a viewer's do, and none is drawn Live (#1036)", async () => {
+test("the overview, System, Fleet, Parked and a host's page drawn for an agent over a registry and a parked scan that failed each say unread, as a viewer's do, and none is drawn Live (#1036)", async () => {
   const dir = tempDir("pd-1036-agent-unread-");
   mkdirSync(join(dir, "logs"));
   writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [] }));
@@ -132,7 +132,9 @@ test("the overview, Fleet, Parked and a host's page drawn for an agent over a re
   };
   const SAYS = {
     // Issue #1298: the waiting jobs too, whose set of queues may be short while the registry is unread.
-    overview: ["The parked runs, the host registry and the waiting jobs could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted.", "The hosts could not be read, so what they hold is not known."],
+    overview: ["The parked runs, the host registry and the waiting jobs could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
+    // Issue #1356: the Hosts card, on the System page now.
+    system: ["The hosts could not be read, so what they hold is not known."],
     fleet: ["Registry not read", "The hosts could not be read, so what they hold is not known.", "not known: the hosts could not be read"],
     parked: ["The parked runs could not be read (unread); this is not an empty inbox."],
     host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],
@@ -145,7 +147,7 @@ test("the overview, Fleet, Parked and a host's page drawn for an agent over a re
     const lost = [...unreadMarks(raw).keys()].filter((path) => { const v = markAt(copy, path); return !(v === true || (typeof v === "string" && v !== "") || (Array.isArray(v) && v.length > 0)); });
     assert.deepEqual(lost, [], "no unread mark of the snapshot is lost to an agent");
     assert.ok(unreadMarks(raw).size >= 4, "the snapshot carries marks to hold");
-    for (const [name, query] of [["overview", ""], ["fleet", ""], ["parked", ""], ["host", "name=hosta"]]) {
+    for (const [name, query] of [["overview", ""], ["system", ""], ["fleet", ""], ["parked", ""], ["host", "name=hosta"]]) {
       const agent = await drawn(name, query, "agent");
       const viewer = await drawn(name, query, "viewer");
       for (const sentence of SAYS[name]) assert.ok(agent.text.includes(sentence), `${name}, an agent's page says: ${sentence}`);

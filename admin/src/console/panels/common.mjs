@@ -546,6 +546,9 @@ const partUnread = (s, parts) => s !== null && typeof s === "object" && parts.so
  */
 const waitingMarked = (s, of = null) => s !== null && typeof s === "object" && s.waiting !== null && typeof s.waiting === "object" && !s.waiting.unreachable && (waitingFloor(s.waiting, of)?.unread === true || waitingPausedUnread(s.waiting, of) !== null);
 
+/** Issue #1356: the waiting set's floor mark alone (a list not read, a set of queues that may be short), without a paused flag. */
+const waitingFloorMarked = (s) => s !== null && typeof s === "object" && s.waiting !== null && typeof s.waiting === "object" && !s.waiting.unreachable && waitingFloor(s.waiting)?.unread === true;
+
 /** Whether a queue is one a job of host `name` can wait in: its own, or the shared one (no host in its name). */
 export const hostQueueOf = (name) => (queue) => queue === hostQueueName(name) || queue.indexOf("@") < 0;
 
@@ -581,8 +584,11 @@ const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h =
  * own, held to the real readers over a Valkey that fails a read, and no sentence is new. A key the data lacks is a
  * read the page did not make, never a mark: the loader sets each key a page reads.
  *
+ *   - system (issue #1356, the overview's machinery): the waiting jobs and the doctor results, which In line, Waitlists
+ *     and the Hosts card draw, the waiting set's marks below, and the settings overlay where nobody could read it,
+ *     which its Caps card draws.
  *   - overview, fleet: the waiting jobs, the failed jobs and the doctor results, which their cards draw; on the
- *     overview the settings overlay too where nobody could read it, which its Caps card draws, and the day's fold
+ *     overview the day's fold
  *     (`dayUnread`), which its other unread sentences come from (the day's failures, the run history, the spend
  *     per hour); on Fleet the held jobs, which its Held card and its header draw.
  *   - setup: the doctor results, which four of its steps are told from, and a triggers file that could not be read
@@ -619,7 +625,14 @@ const PAGE_UNREAD = Object.freeze({
   // and a schedule list read in part (`schedulersReadInPart`).
   // Issue #1136: the residents too, which Needs you counts and says could not be read whole (`residentsReadWhole`).
   // Issue #1192: and the pins, whose card says they could not be read.
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread),
+  // Issue #1356: an errored queue, a schedule list read in part and the settings overlay are Waitlists', the Hosts card's
+  // and the Caps card's, which the System page draws now.
+  // A paused flag not read is said in words by In line and Waitlists alone (the overview's timeline names it only in a
+  // row's hover title, which no reader of the page's words sees), so the overview keeps the floor's mark only.
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread),
+  // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
+  // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
+  system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot),
   // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
@@ -721,6 +734,8 @@ const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === 
 
 const PAGE_PARTS = Object.freeze({
   overview: ["registry", "active", "parked"],
+  // Issue #1356: the Hosts card and Running.
+  system: ["registry", "active"],
   fleet: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],

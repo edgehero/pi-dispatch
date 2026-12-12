@@ -915,7 +915,7 @@ test("Waitlists: Cancel only for a job cancel-queued would plan, Edit only where
   const calm = draw(overviewWaitlists, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(`<b>${WAITLISTS_CALM}</b>`));
   assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) })).includes(WAITLISTS_CALM), "a job held on a check is no calm");
-  assert.ok(calm.includes(`And 2 more waiting for this, not listed: the overview lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
+  assert.ok(calm.includes(`And 2 more waiting for this, not listed: this card lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
   const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }));
   assert.ok(lost.includes("The waiting jobs could not be read.") && lost.includes('class="qrow"'));
 });
@@ -1229,7 +1229,7 @@ test("first run: Do it from pi, and the overview's panels as they will read, in 
   const pi = draw(overviewSetupPi, fresh());
   assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
   const empty = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([]) }));
-  assert.match(empty, /<h2>The Overview, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
+  assert.match(empty, /<h2>The Overview and System, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
   for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Hosts", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
   // A host that beats, a job in line or one running before the first record: the preview says so, as step 4 does.
   const some = draw(overviewSetupEmpty, fresh({ hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000 }], waiting: waitingOf([WAITING[3]]), active: [snapshot().active[0]] }));
