@@ -19,7 +19,7 @@ from gen_work4 import *
 P5 = "**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed."
 
 TASKS_VIEWS = ["Board", "Needs you"]
-FLEET_VIEWS = ["Machines", "Jobs", "Locks", "Venues"]
+FLEET_VIEWS = ["Machines", "Jobs", "Locks", "Network", "Venues"]
 AUTO_VIEWS = ["All", "Map", "Check an event"]
 AUTO_TABS = ["Overview", "Tasks", "Edit", "Merging", "History"]
 
@@ -184,10 +184,12 @@ def projectsettings_page():
     defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
                      note("On for every project unless it opts out here, as the owner decided on 9 Dec. Turning one off applies at once; turning it back on needs Confirm. api opted out of the last one on 3 Dec. Kept in projects.json, so losing Valkey never turns one back on."),
                      id_="p-wps-defaults")
+    network = wcard("Network", props([("Allows", "nothing beyond everyone&#39;s list"), ("Blocks", "nothing"), ("Refused today", "4 requests, from 2 hosts")]) +
+                    acts(btn("Change on Fleet &gt; Network", "ghost", "chev-r")) + note("api&#39;s lists apply to all its automations and tasks; a block here wins over every allow (#1416)."), id_="p-wps-network")
     delete = wcard("Delete api", say("Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.", "attention", "fix") +
                    acts(btn("Delete", "danger", "")), id_="p-wps-delete")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · its settings') + views(PROJECT_VIEWS, "Settings", "Project views") +
-             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{defaults}{members}{alloc}{limits}{bundle}{delete}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{defaults}{network}{members}{alloc}{limits}{bundle}{delete}</div></div>')
     return wshell("Projects", ["Projects", "api", "Settings"], inner)
 
 
@@ -282,8 +284,8 @@ README5 = {
                          "The triggers file and the gates as they are now, the limits and windows, without a delivery.",
                          "It keeps TriggersScreen's Which rule would run whole, with #1325's What it would meet.", P5),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
-                              "- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
-                              ["p-wps-council", "p-wps-defaults", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"],
+                              "- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
+                              ["p-wps-council", "p-wps-defaults", "p-wps-network", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"],
                               "projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, health targets, each host's loads.",
                               "It keeps ProjectDetail, ProjectCouncil and ProjectLoads whole as a project's Settings.", P5),
     "WorkRoadmapItem": rd("One roadmap item: its lane and why, Move and Pin, its parent and parts, what it waits on and holds up, what it may cost, its history, and work not on the roadmap.",
