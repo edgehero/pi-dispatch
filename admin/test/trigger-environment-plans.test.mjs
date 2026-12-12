@@ -816,8 +816,8 @@ test("a listed model no cap can bound warns too, where one a job starts on refus
   const overlay = { providers: { ollama: { baseUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", apiKey: "x", models: [{ id: "local", cost: { input: 100000, output: 100000, cacheRead: 0, cacheWrite: 0 }, maxTokens: 100, contextWindow: 1000 }] } } };
   const run = { provider: "anthropic", model: "claude-haiku-4-5" };
   assert.equal(await warned(fixture({ overlay, run, settings: { maxCostUsd: "5" } }), { models: [HAIKU, "ollama/local"] }), "ollama/local's output cap travels as max_completion_tokens to a server that may ignore it, so a job cannot use it under this cap.");
-  const radius = await warned(fixture({ run, settings: { maxCostUsd: "5" } }), { models: [HAIKU, "radius/balanced"] });
-  assert.match(radius, /^radius\/balanced: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/);
+  const radius = await warned(fixture({ run, settings: { maxCostUsd: "5" } }), { models: [HAIKU, "radius/deepseek-v4.1-flash"] });
+  assert.match(radius, /^radius\/deepseek-v4\.1-flash: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/);
   // One the catalog does not hold, on a cap edit that asks nothing of the catalog: a provider's own rule, and not one this page could not judge.
   const radiusFixture = fixture({ run: { ...run, models: [HAIKU, "radius/not-in-its-catalog"] }, settings: { maxCostUsd: "5" } });
   assert.match(await warned(radiusFixture, { maxCostUsd: "4" }), /^radius\/not-in-its-catalog: Radius \(pi-messages\) has no verified local cost bound/);
@@ -1013,7 +1013,7 @@ const coolingDown = async (ref) => {
 for (const [what, run, env, change, model, why] of [
   ["a main this host does not know", { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, SONNET], fallbackModels: [SONNET] }, {}, { model: "claude-typo", models: [TYPO, SONNET] }, TYPO, "model-unknown"],
   ["a main off this host's list", { provider: "anthropic", model: "claude-haiku-4-5", fallbackModels: [SONNET] }, { PI_ALLOWED_MODELS: SONNET }, { model: "claude-opus-5-5" }, OPUS, "model-not-allowed"],
-  ["a fallback the worker will not price", { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU] }, {}, { models: [HAIKU, "radius/balanced"], fallbackModels: ["radius/balanced"] }, "radius/balanced", "model-unpriced"],
+  ["a fallback the worker will not price", { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU] }, {}, { models: [HAIKU, "radius/deepseek-v4.1-flash"], fallbackModels: ["radius/deepseek-v4.1-flash"] }, "radius/deepseek-v4.1-flash", "model-unpriced"],
   ["a fallback this host does not know", { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU] }, {}, { models: [HAIKU, TYPO], fallbackModels: [TYPO] }, TYPO, "model-unknown"],
   ["a fallback whose own fallbacks a job's list of one does not name", { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU] }, {}, { models: [HAIKU, FABLE], fallbackModels: [FABLE] }, FABLE, "model-not-allowed"],
 ]) {
@@ -1155,9 +1155,9 @@ test("a known main off this host's list, under a cap below its first call, refus
   // Taking a row's fallbacks off leaves it the model a job starts on.
   assert.match((await refusal(fixture({ run: { provider: "anthropic", model: "claude-opus-5-5", fallbackModels: [SONNET], maxCostUsd: "1" }, env: { PI_ALLOWED_MODELS: SONNET } }), { fallbackModels: null })).refusal, opusRefused);
   // With every candidate held against, the main is what another host's job starts on, and this host's `model-failover-no-candidate` does not stand in for it.
-  assert.match((await refusal(fixture({ run: { ...run, fallbackModels: ["radius/balanced"] }, env: { PI_ALLOWED_MODELS: "radius/balanced" } }), change)).refusal, opusRefused);
+  assert.match((await refusal(fixture({ run: { ...run, fallbackModels: ["radius/deepseek-v4.1-flash"] }, env: { PI_ALLOWED_MODELS: "radius/deepseek-v4.1-flash" } }), change)).refusal, opusRefused);
   // No cap can bound it either, and the catalog or the overlay says so whatever the list says.
-  assert.match((await refusal(fixture({ run, env: { PI_ALLOWED_MODELS: HAIKU } }), { provider: "radius", model: "balanced", maxCostUsd: "5" })).refusal, /^radius\/balanced: Radius \(pi-messages\) has no verified local cost bound/);
+  assert.match((await refusal(fixture({ run, env: { PI_ALLOWED_MODELS: HAIKU } }), { provider: "radius", model: "deepseek-v4.1-flash", maxCostUsd: "5" })).refusal, /^radius\/deepseek-v4\.1-flash: Radius \(pi-messages\) has no verified local cost bound/);
   const overlay = { providers: { ollama: { baseUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", apiKey: "x", models: [{ id: "local", cost: { input: 100000, output: 100000, cacheRead: 0, cacheWrite: 0 }, maxTokens: 100, contextWindow: 1000 }] } } };
   assert.match((await refusal(fixture({ overlay, run, env: { PI_ALLOWED_MODELS: HAIKU } }), { provider: "ollama", model: "local", maxCostUsd: "5" })).refusal, /^ollama\/local's output cap travels as max_completion_tokens/);
   // Between the floor and a short task's amount it previews, as a host whose list holds it does, and says both.
@@ -1191,7 +1191,7 @@ test("one rule for a main, fallbacks or not: a row at one cap refuses on the hos
 
 test("a main no cap can bound stays a warning with fallbacks, since selection answers model-unpriced and no container starts on it, and refuses without", async () => {
   const overlay = { providers: { ollama: { baseUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", apiKey: "x", models: [{ id: "local", cost: { input: 100000, output: 100000, cacheRead: 0, cacheWrite: 0 }, maxTokens: 100, contextWindow: 1000 }] } } };
-  for (const [ref, provider, model, opening] of [["radius/balanced", "radius", "balanced", /^radius\/balanced: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/], ["ollama/local", "ollama", "local", /^ollama\/local's output cap travels as max_completion_tokens to a server that may ignore it, so a job cannot use it under this cap\.$/]]) {
+  for (const [ref, provider, model, opening] of [["radius/deepseek-v4.1-flash", "radius", "deepseek-v4.1-flash", /^radius\/deepseek-v4\.1-flash: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/], ["ollama/local", "ollama", "local", /^ollama\/local's output cap travels as max_completion_tokens to a server that may ignore it, so a job cannot use it under this cap\.$/]]) {
     const held = { provider, model, models: [ref, HAIKU], fallbackModels: [HAIKU] };
     // A cap edit speaks of the cap, in the sentence about the model.
     assert.match(await warned(fixture({ overlay, run: held }), { maxCostUsd: "5" }), opening);
@@ -1244,11 +1244,11 @@ test("under the cap, a job cannot use the model: true of each shape the worker t
   assert.equal(listedWords, `${OPUS} needs at least $2.654295 for a short task's first call, so a job cannot use it under this cap.`);
   assert.deepEqual((await realSelection({ provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, SONNET, OPUS], fallbackModels: [SONNET] })).job.models, [HAIKU]);
   // A fallback no cap can bound, Radius or a local server: selection answers `model-unpriced`, so no job is moved to it either.
-  const radius = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, "radius/balanced"], fallbackModels: ["radius/balanced"] } });
+  const radius = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, "radius/deepseek-v4.1-flash"], fallbackModels: ["radius/deepseek-v4.1-flash"] } });
   const radiusWords = await warned(radius, { maxCostUsd: "1" });
-  assert.match(radiusWords, /^radius\/balanced: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/);
+  assert.match(radiusWords, /^radius\/deepseek-v4\.1-flash: Radius \(pi-messages\) has no verified local cost bound.*, so a job cannot use it under this cap\.$/);
   stillTrue(radiusWords);
-  assert.deepEqual((await realSelection({ provider: "anthropic", model: "claude-typo", models: [TYPO, "radius/balanced"], fallbackModels: ["radius/balanced"] })).skipped.at(-1), { model: "radius/balanced", reason: "model-unpriced" });
+  assert.deepEqual((await realSelection({ provider: "anthropic", model: "claude-typo", models: [TYPO, "radius/deepseek-v4.1-flash"], fallbackModels: ["radius/deepseek-v4.1-flash"] })).skipped.at(-1), { model: "radius/deepseek-v4.1-flash", reason: "model-unpriced" });
   const overlay = { providers: { ollama: { baseUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", apiKey: "x", models: [{ id: "local", cost: { input: 100000, output: 100000, cacheRead: 0, cacheWrite: 0 }, maxTokens: 100, contextWindow: 1000 }] } } };
   const unboundable = fixture({ overlay, run: { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, "ollama/local"], fallbackModels: ["ollama/local"] } });
   const unboundableWords = await warned(unboundable, { maxCostUsd: "1" });
@@ -1409,8 +1409,8 @@ test("a model no cap can bound refuses under any cap, and a cap-free job is not 
   const free = fixture({ overlay, run: { resume: true } });
   assert.ok((await free.service.preview(ask(free, { provider: "ollama", model: "local" }), operator)).plan);
   const radius = fixture({ run: { resume: true }, settings: { maxCostUsd: "5" } });
-  const said = await refusal(radius, { provider: "radius", model: "balanced" });
-  assert.match(said.refusal, /^radius\/balanced: Radius \(pi-messages\) has no verified local cost bound/);
+  const said = await refusal(radius, { provider: "radius", model: "deepseek-v4.1-flash" });
+  assert.match(said.refusal, /^radius\/deepseek-v4\.1-flash: Radius \(pi-messages\) has no verified local cost bound/);
 });
 
 test("a first call this page cannot bound fails open and says which, on a line of the preview", async () => {

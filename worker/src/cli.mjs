@@ -717,10 +717,12 @@ async function targetStatus(item, url, { env, write, label, urlShown, valkeyRefu
 		const read = await readTargetStatus(queues, item, { now: () => Number(now()), timeoutMs: deadline.within(TARGET_STATUS_TIMEOUT_MS) });
 		// Issue #917: the item's open questions, from the question store's own index (no text, no key), after the queues.
 		const questions = spent ? { questionsUnavailable: "deadline" } : await targetQuestions(item, url, controlClients, deadline.within(TARGET_STATUS_TIMEOUT_MS));
+		// Issue #1309: the item's work record on each forge that has one (normally one), after the questions.
+		const work = deadline.spent() ? { workUnavailable: "deadline" } : await targetWork(item, url, controlClients, deadline.within(TARGET_STATUS_TIMEOUT_MS));
 		const degraded = blind !== null || registryShort !== null || incomplete;
 		// `queuesMayBeShort` and the sentence as plain `status` has them (issue #1043): `complete` is false for a cut read
 		// too, so it alone does not say that a queue may be missing from the list.
-		write(`${JSON.stringify({ ...(label ? { valkey: urlShown(url) } : {}), ...read, ...questions, ...(degraded ? { complete: false, discoveryIncomplete: true, queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(hostErrors) })}\n`);
+		write(`${JSON.stringify({ ...(label ? { valkey: urlShown(url) } : {}), ...read, ...questions, ...work, ...(degraded ? { complete: false, discoveryIncomplete: true, queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(hostErrors) })}\n`);
 		if (degraded) process.stderr.write(`warning: ${label}${statusShortNote(true, shortCause)}\n`);
 	} catch (error) {
 		return fail(error?.valkeyRefused ? error.message : `could not reach Valkey at ${urlShown(url)}: ${(await import("./valkey-auth.mjs")).valkeyDownHint(url)}\n  ${error.message}`);
@@ -755,6 +757,34 @@ async function targetQuestions(item, url, controlClients, timeoutMs) {
 		const out = await Promise.race([read, new Promise((resolve) => { timer = setTimeout(() => resolve({ error: "timeout" }), timeoutMs); })]);
 		if (!out?.ok) return { questionsUnavailable: out?.error ?? out?.refused ?? "unavailable" };
 		return { questions: out.questions, ...(out.complete ? {} : { questionsMayBeShort: true }) };
+	} finally {
+		clearTimeout(timer);
+		client.disconnect?.();
+	}
+}
+
+/**
+ * Issue #1309: the item's work record for `status --target`, as `{ work: [...] }`, one per forge that holds one (the
+ * item as a person types it names no forge, and a repository of the same path may exist on two), or `{ workUnavailable:
+ * <code> }` when the store did not answer in time or a record is a newer release's (never an empty list that reads as
+ * no work). Read with its own client, dropped with a disconnect timeout of 0, as the questions are.
+ */
+async function targetWork(item, url, controlClients, timeoutMs) {
+	const { makeRedisClient } = await import("./connection.mjs");
+	const { makeWorkStore } = await import("./work-record.mjs");
+	const { FORGE_KINDS } = await import("./forges.mjs");
+	const client = (controlClients.makeRedisClient ?? makeRedisClient)(url, { disconnectTimeoutMs: 0 });
+	client.on?.("error", () => {});
+	let timer;
+	try {
+		const store = makeWorkStore({ redis: client });
+		const reads = Promise.all(FORGE_KINDS.map((kind) => store.read(`${kind}:${item}`.toLowerCase())));
+		const out = await Promise.race([reads, new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); })]);
+		if (out === null) return { workUnavailable: "timeout" };
+		const failed = out.find((got) => got.error !== undefined && got.error !== "item-invalid");
+		if (failed) return { workUnavailable: failed.error };
+		if (out.some((got) => got.newer)) return { workUnavailable: "newer" };
+		return { work: out.filter((got) => got.record).map(({ record }) => { const { gen, ...shown } = record; return shown; }) };
 	} finally {
 		clearTimeout(timer);
 		client.disconnect?.();

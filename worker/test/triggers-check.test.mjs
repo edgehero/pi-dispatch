@@ -538,7 +538,9 @@ test("issue #1409: each trigger's thinking level is listed by row, and a level t
 	assert.ok(lines.includes("thinking row 2 (label): xhigh"), got.out);
 	assert.ok(lines.includes("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel"));
 	assert.deepEqual(checkTriggersText(JSON.stringify({ triggers: [LABEL] }), "/t.json", { env: {} }).thinking, [], "a file that sets none");
-	assert.equal((await check(deployment({ "triggers.json": { triggers: [LABEL] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }))).out.includes("thinking"), false, "and says nothing of it");
+	// The path in the first line may itself contain "thinking" (for example the caller's TMPDIR).
+	const plain = await check(deployment({ "triggers.json": { triggers: [LABEL] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
+	assert.doesNotMatch(plain.out, /^thinking row |^note:.*runThinkingLevel/m, "and says nothing of it");
 	const bad = deployment({ "triggers.json": { version: 20, triggers: [{ ...build, run: { ...build.run, thinkingLevel: "ultra" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
 	const refused = await check(bad);
 	assert.equal(refused.code, 1);

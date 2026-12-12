@@ -63,19 +63,46 @@ test("on a real pinned session a trigger's level runs at the nearest one the mod
 		[{ reasoning: true }, "xhigh", "high"],
 		// A model that has it runs at it.
 		[{ reasoning: true }, "low", "low"],
+		// Up first when both a higher and a lower level exist: the residual the design calls out.
+		[{ reasoning: true, thinkingLevelMap: { xhigh: null, max: "max" } }, "xhigh", "max"],
 		// A model without reasoning runs with it off.
 		[{ reasoning: false }, "xhigh", "off"],
 	];
 	for (const [model, requested, effective] of cases) {
 		const f = sessionFixture(tempDir("run-thinking-"));
 		const sessionManager = deps.pi.SessionManager.open(f.sessionFile, join(f.root, "session"), f.workspace);
-		const active = await scriptedSession(deps, f, { api: `pi-dispatch-thinking-${requested}-${model.reasoning}`, script: [[{ type: "text", text: "done" }]], sessionManager, reasoning: model.reasoning, thinkingLevel: requested });
+		const active = await scriptedSession(deps, f, { api: `pi-dispatch-thinking-${requested}-${effective}`, script: [[{ type: "text", text: "done" }]], sessionManager, ...model, thinkingLevel: requested });
 		try {
 			assert.equal(active.session.thinkingLevel, effective, `${requested} on reasoning=${model.reasoning}`);
 			assert.deepEqual(thinkingExitField(requested, active.session.thinkingLevel), { thinkingLevel: effective });
 			await active.session.prompt("go");
 			if (model.reasoning) assert.equal(active.contexts[0].reasoning, effective, "the provider receives the clamped level");
 		} finally { active.session.dispose(); }
+	}
+});
+
+test("Astra's pinned API and ChatGPT maps clamp every trigger level on a real session, including their different minimums", { skip }, async () => {
+	// Read the published artifact: the cost fixtures deliberately omit thinking maps, and a copied map could go stale
+	// while the job's actual model changed. The scripted transport keeps every call offline and free.
+	for (const provider of ["openai", "openai-codex"]) {
+		const path = new URL(`./providers/data/${provider}.json`, import.meta.resolve("@earendil-works/pi-ai"));
+		const catalog = JSON.parse(readFileSync(path, "utf8"));
+		const model = Object.values(catalog).flatMap(Object.values).find((row) => row.id === "gpt-6.3-astra");
+		assert.ok(model, `${provider}'s pinned Astra row`);
+		for (const requested of THINKING_LEVELS) {
+			const effective = requested === "off" || requested === "minimal"
+				? provider === "openai" ? "low" : "minimal"
+				: requested;
+			const f = sessionFixture(tempDir("astra-thinking-"));
+			const sessionManager = deps.pi.SessionManager.open(f.sessionFile, join(f.root, "session"), f.workspace);
+			const active = await scriptedSession(deps, f, { api: `pi-dispatch-astra-${provider}-${requested}`, script: [[{ type: "text", text: "done" }]], sessionManager, reasoning: model.reasoning, thinkingLevelMap: model.thinkingLevelMap, thinkingLevel: requested });
+			try {
+				assert.equal(active.session.thinkingLevel, effective, `${provider}: ${requested}`);
+				await active.session.prompt("go");
+				assert.equal(active.contexts[0].reasoning, effective);
+				assert.deepEqual(thinkingExitField(requested, active.session.thinkingLevel), { thinkingLevel: effective });
+			} finally { active.session.dispose(); }
+		}
 	}
 });
 

@@ -405,7 +405,7 @@ export const TRIGGERS_FILE_VERSION = 20;
  *
  * `thinkingLevel` (issue #1409), at 20: an older loader drops the level and runs every job of the trigger at pi's default,
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
- * good file (whose jobs a current worker refuses as `trigger-skew`), and the level is never lost on the way.
+ * good file (whose jobs take the level at a current worker's pickup), and the level is never lost on the way.
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20 });
 

@@ -196,6 +196,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **pi 1.10.0 review (#1403)**: the suite verifies Astra's API and ChatGPT cost bounds against generated catalog
+  rows, the current model in the job prompt and extension context after a switch, and pending MCP namespaces under
+  the runner's existing wait-before-prompt lifecycle. The interactive artifact must keep the Radius startup intro
+  behind its disabled switch, so a later pi bump that restores the popup fails its review gate. Existing isolation,
+  provider steering, exclusion and accounting contracts are UNCHANGED, checked.
+
 - **When the long checks run (2026-12-09, the owner's decision, to stop spending runners on every pull request)**:
   the long jobs (`pinned assumptions still hold (offline, no API key)`, `the job image holds its contract`, `the
   rootless podman venue holds its declarations` and the advisory `the openshell venue holds its declarations`) run on a
@@ -7758,6 +7764,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   passes with one exempt file. A decision holds reason words, counts, ids and times,
   never a title, a body, a branch or a path.
 
+## REQ-WORK-ITEMS
+
+- **Status**: **PARTIAL** (2026-12-12, issue #1309 part 1, the runs): each item's record lists its runs, their causes and
+  spend, and `status --target` prints it. The pull request look, the This work panel, `dispatch_work` and the lanes are
+  later pieces of #1309.
+- **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
+  every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
+  writes, with no text anyone wrote (`INT-WORK-RECORD`).
+- **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
+  included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
+  local jobs or pi-dispatch's internal runs.
+- **Rationale**: Runs, pull requests, merge decisions and questions are each kept in their own place, so nobody can see
+  where an issue stands or what every attempt on it cost (#1309).
+
 ## REQ-PER-TRIGGER-SKILLS
 
 - **Statement**: A trigger may name a directory of operator-authored skills on the worker host
@@ -12740,6 +12760,8 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 (#1409, pi 1.10.0 review) | `REQ-TRIGGER-THINKING-LEVEL` UNCHANGED, checked against pi 1.10.0 with real offline sessions over both published Astra thinking maps, including requests below their minimum levels. `REQ-MANAGED-RUN-FORK` UNCHANGED, checked. |
+| 2026-12-12 (#1403, pi 1.10.0) | `REQ-UPSTREAM-CONTRACT-TESTS` gains the bump coverage: Astra API and ChatGPT bounds, prompt model switches, pending MCP namespaces, and the disabled Radius startup promotion. Exclusion, steering, metering and isolation requirements are UNCHANGED, checked. |
 | 2026-12-11 (#1409, the owner's call) | **`REQ-TRIGGER-THINKING-LEVEL` CORRECTED**: only a triggers file that exists and cannot be read is recorded (`thinking.skipped: "triggers-unreadable"`); a host with no triggers file, normal in a fleet, reads nothing and records nothing, so a record of a job that used no level stays what it was. |
 | 2026-12-11 (#1409, the second review) | **`REQ-TRIGGER-THINKING-LEVEL` AMENDED**: a chained child runs at the level its parent ran with, including one its parent's pickup read from the live file; a trigger's job whose pickup could not read the triggers file, or found none, runs as it arrived and its record says so (`thinking.skipped`). |
 | 2026-12-11 (#1409, the review) | **`REQ-TRIGGER-THINKING-LEVEL` AMENDED**: a job that carries no level takes its trigger's from the worker's live triggers file at pickup, and one that carries a level keeps it (the named locks' route), so a level set on a busy trigger reaches its queued jobs; it is no longer refused as `trigger-skew`, a stale receiver's job takes the level at pickup, and a pickup that cannot read the file runs the job as it arrived and logs it. A merge grant's review and a folder run's console re-run carry it too. A near miss 5.6.2 dropped now refuses the file, so the upgrade guide says to run `pi-dispatch triggers check` first; the check and doctor name the key and the fix. `REQ-NAMED-LOCKS` UNCHANGED, checked (its reader is now shared, its answers as before). |
@@ -13375,3 +13397,4 @@ since every value in it is the console's and the person's.
 | 2026-12-11 (#1356, the Needs you item) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), #1239's wording: operators read a request's fields escaped, scrubbed and cut to their bounds, through the operator-only `requestTexts`; viewers, `/api/state` and agent reads get kind, priority, counts and how long it waited, never text; a read-only console's load drops a request's choices, effects and suggestion as it reads them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Needs you's items": each thing that needs a person drawn as the WorkNeedsYou item, the 5 most urgent, an open More from pi holding its panel. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's controls are the Parked page's, behind the same check, and its summary is read as its named choices are. |
 | 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |
+| 2026-12-12 (#1309, work records) | **`REQ-WORK-ITEMS` NEW**, PARTIAL: one record per issue or pull request with every run on it, why each started and what the item cost, from the run records the worker writes and with no text anyone wrote; `status --target` prints it. The pull request look, the panel, `dispatch_work` and the lanes are later pieces of #1309. |

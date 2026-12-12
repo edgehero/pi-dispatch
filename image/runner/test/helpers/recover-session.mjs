@@ -43,11 +43,11 @@ export function assistantMessage(content, { stopReason = content.some((part) => 
  * `contexts` so a test can read what the model was sent. `onCall(n)` (1-based), when given, runs before call n is
  * answered, so a test can change the world while that request is in flight (inbox.test.mjs writes a steer file there).
  */
-export async function scriptedRuntime({ pi, piAi, createJobModelRuntime }, root, api, script, { onCall, reasoning = false } = {}) {
+export async function scriptedRuntime({ pi, piAi, createJobModelRuntime }, root, api, script, { onCall, reasoning = false, thinkingLevelMap } = {}) {
 	const agentDir = join(root, "agent");
 	mkdirSync(agentDir, { recursive: true });
 	const modelsPath = join(agentDir, "models.json");
-	const definition = { id: MODEL_ID, name: "fake", api, reasoning, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 4096 };
+	const definition = { id: MODEL_ID, name: "fake", api, reasoning, ...(thinkingLevelMap !== undefined && { thinkingLevelMap }), input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 4096 };
 	writeFileSync(modelsPath, `${JSON.stringify({ providers: { [PROVIDER]: { apiKey: "pi-dispatch-recover-fake-key", baseUrl: "http://127.0.0.1:1", api, models: [definition] } } })}\n`);
 	// A registration starts its own unawaited refresh. Awaiting the explicit refresh below cannot settle that
 	// sibling, whose credential read can recreate auth.json after this test's temporary directory was removed.
@@ -71,10 +71,10 @@ export async function scriptedRuntime({ pi, piAi, createJobModelRuntime }, root,
 }
 
 /** A real AgentSession over `sessionManager`, with the runner's loader and the given inline extension factories. */
-export async function scriptedSession(deps, f, { api, script, sessionManager, extensionFactories = [], excludeTools = [], onCall, reasoning = false, thinkingLevel, loaderOptions = {} }) {
+export async function scriptedSession(deps, f, { api, script, sessionManager, extensionFactories = [], excludeTools = [], onCall, reasoning = false, thinkingLevelMap, thinkingLevel, loaderOptions = {} }) {
 	const { pi, loaderModule } = deps;
 	const loader = await loaderModule.buildLoadedResourceLoader({ cwd: f.workspace, jobPiDir: f.jobPi, guardrailsPath: f.guardrailsPath, outboxProtocolPath: f.outboxProtocolPath, packagePaths: [], ...(extensionFactories.length > 0 && { extensionFactories }), ...loaderOptions });
-	const runtime = await scriptedRuntime(deps, f.root, api, script, { onCall, reasoning });
+	const runtime = await scriptedRuntime(deps, f.root, api, script, { onCall, reasoning, thinkingLevelMap });
 	const { session } = await pi.createAgentSession({
 		cwd: f.workspace,
 		agentDir: runtime.agentDir,

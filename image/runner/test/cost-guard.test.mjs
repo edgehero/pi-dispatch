@@ -33,7 +33,7 @@ import {
 } from "../src/usage-meter.mjs";
 import { COST_CAP, COST_REFUSALS, MODEL_NOT_ALLOWED, TOKEN_BUDGET } from "../src/outcome.mjs";
 import { dollarSettlement } from "../../../worker/src/dollar-budget.mjs";
-import { AZURE_GPT_5_4, CODEX_LUNA, FABLE_5, GPT_5_4, GPT_5_5, GPT_6_1_CODEX, OPUS_4_5 } from "./helpers/catalog-models.mjs";
+import { AZURE_GPT_5_4, CODEX_LUNA, FABLE_5, GPT_5_4, GPT_5_5, GPT_6_1_CODEX, GPT_6_3_ASTRA, GPT_6_3_ASTRA_CODEX, OPUS_4_5 } from "./helpers/catalog-models.mjs";
 
 /**
  * Issue #501, part 2: the per-job cost cap, checked before every provider call (REQ-TOKEN-ACCOUNTING-AND-CAPS (d),
@@ -75,6 +75,14 @@ test("callCostBound: gpt-5.4's tier applies once the input bound passes 272k, an
 	assert.equal(callCostBound("streamSimple", GPT_5_4, inputOf(272_000), {}, NO_ENV), (272_000 * 2.5 + 128_000 * 15) * 2, "exactly 272k is not above the tier's threshold");
 	// An `sk-` key the caller passed: max_output_tokens is sent, so the caller's cap bounds the output.
 	assert.equal(callCostBound("streamSimple", GPT_5_4, inputOf(200_000), { maxTokens: 100, apiKey: "sk-test" }, NO_ENV), (200_000 * 2.5 + 100 * 15) * 2);
+});
+
+test("callCostBound: GPT-6.3 Astra bounds API and ChatGPT calls at their own output limit and tier (#1403)", () => {
+	for (const model of [GPT_6_3_ASTRA, GPT_6_3_ASTRA_CODEX]) {
+		assert.equal(callCostBound("streamSimple", model, inputOf(272_000), { maxTokens: 4096 }, NO_ENV), (272_000 * 10 + 128_000 * 40) * 2, "without a metered API key the request may omit its output cap; cache writes cost 10, output 40, service tier at most x2");
+		assert.equal(callCostBound("streamSimple", model, inputOf(300_000), { maxTokens: 4096 }, NO_ENV), (300_000 * 20 + 128_000 * 60) * 2, "above 272k: cache writes 20 and output 60, including ChatGPT's unbounded output");
+	}
+	assert.equal(callCostBound("streamSimple", GPT_6_3_ASTRA, inputOf(10_000), { maxTokens: 4096, apiKey: "sk-test" }, NO_ENV), (10_000 * 10 + 4096 * 40) * 2, "an API key sends max_output_tokens and bounds output at 4096");
 });
 
 test("callCostBound: opus-4.5 prices a 1h cache write at 2 x input only when retention is long, resolved as pi does", () => {

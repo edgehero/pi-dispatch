@@ -23,7 +23,7 @@ import { THINKING_LEVEL_INVALID_COMMENT } from "../src/comment-tables.mjs";
 // triggers loader, carried on every job the trigger queues as `thinkingLevel` (the run key's own name, beside a managed
 // fork's chosen level of the same name), clamped per model in the runner, never refused for a fallback that lacks it, and
 // stated in the run record as requested and effective. An older worker holds the job (job data version 20), an older
-// image is refused before spend (`runThinkingLevel`), and a job a stale receiver dropped it from is refused (`trigger-skew`).
+// image is refused before spend (`runThinkingLevel`), and a job a stale receiver dropped it from takes its live level at pickup.
 
 const doc = (triggers, version = TRIGGERS_FILE_VERSION) => JSON.stringify({ version, triggers });
 const load = (entry, version) => parseTriggers(doc([entry], version), "/triggers.json")[0];

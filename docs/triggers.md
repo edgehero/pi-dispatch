@@ -485,7 +485,8 @@ an Azure DevOps pull request) prints, as one JSON line, the jobs queued, held or
 flow with an open window, the job holding it, when it closes, and what asking again would do: `joined` to a job that is
 still going, or `dropped` against one that has ended. A tool on the same host can read it before asking again. A job
 queued with no window (a notice, or the job a late reply resumes) is not found by its item, and `complete: false`
-means part of the queue was not read, so an empty list then is not an all-clear.
+means part of the queue was not read, so an empty list then is not an all-clear. The line also holds the item's
+[work record](work.md#reading-it) under `work`: every run on it, why each started, and what the item cost.
 
 **Upgrading:** move the workers and the receiver/poller to 5.3.2 or later (issue #899), following the
 [upgrade order](upgrading.md#the-order). The [rollout note](upgrading.md#532-refused-and-cancelled-jobs)
