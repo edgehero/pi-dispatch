@@ -633,6 +633,10 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-step--done .ic { color: var(--ok); }
 .wf-step--now { background: var(--running-tint); color: var(--running-ink); font-weight: 700; }
 .wf-step--next { color: var(--ink-faint); }
+/* a short list of a task's runs (WorkTask's side, WorkRun's This work, #1309) */
+.wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.wf-att li > :last-child { margin-left: auto; }
 .wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
 .wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }
