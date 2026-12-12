@@ -9031,6 +9031,30 @@ decision model is still refused under a cap as `unboundable`.
   endpoints (it reads an untrusted change, so it runs on the worker's own provider credential); a review before the files conditions (spending on a change already left).
 - **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
 
+## DES-WORK-RECORD
+
+- **Decision** (#1309, owner decisions of 2026-12-09 and 2026-12-12): an item's runs are kept in a record of its own in
+  Valkey, written by the worker as each run record is written, not read back from the run records. A run record is
+  written once per terminal state and never queried across others (`DES-RUN-HISTORY-FLAT-FILES-NO-DB`), and its files
+  are on the host that ran it; the item's record is the one place every host's runs on it meet.
+- **The cause is read from job data when the record is written.** REJECTED: a `cause` field on the run record, which
+  would add a field to `INT-RUN-HISTORY-FILE-CONTRACT` and its fixtures for a fact the job already holds.
+- **One item, one spelling.** The roadmap's reference, forge first, folded to lower case. REJECTED: the repository as
+  the webhook spelled it, which split one item into two records when a payload used the repository page's case.
+- **Spend counts once per attempt, and only a final record ends a run** (`isFinalOutcome`, the inbox's own rule), so a
+  retried attempt's tokens and a recovered attempt's are counted (they were paid), a lost lock's second record adds
+  nothing, and a late copy of an earlier attempt never reopens an ended run.
+- **Merged in JavaScript, written by a compare-and-set** on the record's `gen`, as the workflow store writes
+  (`DES-DISPATCHER-WORKFLOWS`). REJECTED: merging in a script, where an empty list encodes as an object, and a lock,
+  which a crashed holder leaves held. Each lost race reads again, at most 16 times with a short random wait (a trigger's
+  replicas end together, at most 8); past that the write says `contended` in the log and the record misses that run
+  until the next.
+- **Kept 35 days after the last write**, the merge gate's decision life (`WORK_KEPT_MS`, held equal to
+  `MERGE_GATE_KEPT_MS` by a test), refreshed by every run and every look.
+- **An attempt is its number and, for a recovery job, its `rN`.** REJECTED: the attempt number alone, under which every
+  recovery's first record (attempt 1 again, the recovery being a job of its own) read as an attempt already counted and
+  its cost was dropped.
+
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
 - **Decision**: A trigger's `run.skillsDir` is **copied**, per job, into `<jobDir>/trigger-skills`, and
@@ -25794,3 +25818,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-11 (#1356, the Needs you item) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The Needs you item": one renderer in three sizes, the facts built where the snapshot's helpers are, one operator-only read of a request's words kept 10 seconds, the Parked page's own controls; REJECTED: moving `needsOf` now, a forge title, a hold for any fold inside an item. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: the record is read as `questionRequestOf` hands it over. |
 | 2026-12-12 (#1356, the System holding page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The System holding page": the machinery as it was at `/system`, opened by the System heading; REJECTED: a System item among the eight, new renderers before #1360. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the page's panels stream as the overview's did, by id. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The run timeline's own page": `/timeline` with the overview's timeline in the WorkRunTimeline card's words, a 308 for the old query; REJECTED: the timeline beside a link on the overview, a 404 for the old query, the card Built before its chart's marks. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the panel streams by its id, now `p-wrt-chart`. |
+| 2026-12-12 (#1309, work records) | **`DES-WORK-RECORD` NEW**: an item's runs kept in a Valkey record of its own, written as each run record is; the cause read from job data (REJECTED: a run record field); one lower-case spelling, the roadmap's (REJECTED: the webhook's case, which split items); spend once per attempt, an attempt being its number and a recovery job's `rN` (REJECTED: the number alone, which dropped every recovery's cost), and only a final record ends a run; merged in JavaScript and written by a compare-and-set on `gen` (REJECTED: a script merge, a lock); kept 35 days after the last write. |

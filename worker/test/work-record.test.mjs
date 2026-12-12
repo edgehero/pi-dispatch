@@ -1,0 +1,207 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
+import { WORK_KEPT_MS } from "../src/retention.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
+
+const AT = Date.parse("2026-12-12T10:00:00.000Z");
+const ISSUE = { type: "issue", number: 12 };
+
+function forgeJob(over = {}) {
+	return { id: "gh-d-1", data: { kind: "github", repo: "Acme/Web", target: ISSUE, flow: "fix", trigger: { matched: { type: "label", index: 0 } }, ...over } };
+}
+function runRecord(over = {}) {
+	return { flow: "fix", outcome: "completed", reason: "ok", attempt: 1, triggerIndex: 0, endedAt: "2026-12-12T10:07:30.000Z", dollars: { settledMicros: 420000 }, ...over };
+}
+
+test("issue #1309: an item's reference is forge first and folded to lower case, so one item is one record however a webhook spells its repository", () => {
+	assert.equal(workItemOf("github", "Acme/Web", ISSUE), "github:acme/web#12");
+	assert.equal(workItemOf("gitlab", "Group/Project", { type: "pull_request", number: 7 }), "gitlab:group/project!7");
+	assert.equal(workItemOf("github", "acme/web", { type: "pull_request", number: 7 }), "github:acme/web#7");
+	for (const [kind, repo, target] of [["local", "acme/web", ISSUE], ["github", "", ISSUE], ["github", "acme/web", null], ["github", "acme/web", { type: "issue", number: 0 }], ["github", "acme/web", { type: "commit", number: 3 }], ["github", "acme web", ISSUE], ["github", "acme/web#1", ISSUE]]) {
+		assert.equal(workItemOf(kind, repo, target), null, `${kind} ${repo} ${JSON.stringify(target)}`);
+	}
+});
+
+test("issue #1309: a run's cause comes from the job's closed fields, an answer's before the trigger type its continuation keeps", () => {
+	const cases = [
+		[{ trigger: { matched: { type: "label" } } }, "start"],
+		[{ trigger: { matched: { type: "issue" } } }, "start"],
+		[{ trigger: { matched: { type: "pull_request" } } }, "start"],
+		[{ trigger: { matched: { type: "comment" } } }, "comment"],
+		[{ trigger: { matched: { type: "label" } }, questionContinuation: { id: "q" } }, "answer"],
+		[{ trigger: { matched: { type: "comment" } }, questionAnswer: { id: "q" } }, "answer"],
+		[{ trigger: { matched: { type: "comment" } }, approvalRequestId: "r-1" }, "answer"],
+		[{ parkedReply: { at: 1 } }, "answer"],
+		[{ purpose: "merge-review" }, "review"],
+		// A merge review refused before it resolves is recorded from its raw reference, with no purpose.
+		[{ kind: "merge-review", mergeReview: { pullRequest: 40 } }, "review"],
+		[{ startedBy: "roadmap-drive", trigger: { matched: { type: "label" } } }, "drive"],
+		[{}, "start"],
+		[null, "start"],
+	];
+	for (const [data, cause] of cases) assert.equal(causeOf(data), cause, JSON.stringify(data));
+	for (const [, cause] of cases) assert.ok(WORK_CAUSES.includes(cause));
+});
+
+test("issue #1309: what a run record adds to its item, and the runs that are on no item", () => {
+	const fact = workRunOf({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
+	assert.deepEqual(fact, { item: "github:acme/web#12", pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });
+	// No dollar window settled it: the metered cost, rounded up.
+	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null, tokens: { cost: 0.25 } }), final: true, runId: "gh-d-1" }).micros, 250000);
+	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null }), final: true, runId: "gh-d-1" }).micros, 0);
+	// A run on a pull request says so, so the store can follow the pull request to the issue it joined.
+	assert.equal(workRunOf({ job: forgeJob({ target: { type: "pull_request", number: 40 } }), record: runRecord(), final: true, runId: "gh-d-2" }).pullRequest, "github:acme/web#40");
+	// A merge review is a local job: its item is the reviewed run's own.
+	const review = workRunOf({ job: { data: { kind: "local", purpose: "merge-review", mergeReview: { subject: { type: "label", kind: "github", repo: "acme/web", target: ISSUE }, pullRequest: 40 } } }, record: runRecord({ purpose: "merge-review" }), final: true, runId: "mr-1" });
+	assert.equal(review.item, "github:acme/web#12");
+	assert.equal(review.run.cause, "review");
+	assert.equal(review.pullRequest, null);
+	// A cron run's merge review lands on the pull request, the cron run's only item.
+	assert.equal(workRunOf({ job: { data: { kind: "local", purpose: "merge-review", mergeReview: { subject: { type: "cron", kind: "github", repo: "acme/web" }, pullRequest: 41 } } }, record: runRecord({ purpose: "merge-review" }), final: true, runId: "mr-2" }).item, "github:acme/web#41");
+	// On no item: a cron run, a project's roadmap job, a local job, the internal purposes, a bad run id.
+	for (const [job, record, runId] of [
+		[forgeJob({ cron: true, target: undefined }), runRecord(), "c-1"],
+		[forgeJob({ roadmap: { project: "web" } }), runRecord(), "r-1"],
+		[{ data: { kind: "local", folder: "/x" } }, runRecord(), "l-1"],
+		[forgeJob({ purpose: "answer-draft" }), runRecord({ purpose: "answer-draft" }), "a-1"],
+		[forgeJob(), runRecord({ purpose: "zero-touch-grouping" }), "z-1"],
+		[forgeJob(), runRecord(), "bad id"],
+	]) assert.equal(workRunOf({ job, record, final: true, runId }), null, JSON.stringify(job.data));
+	// Nothing a stranger chose: a flow or reason out of shape is dropped, never kept.
+	const odd = workRunOf({ job: forgeJob(), record: runRecord({ flow: "<b>x</b>", reason: "Not A Word" }), final: true, runId: "gh-d-1" });
+	assert.equal(odd.run.flow, null);
+	assert.equal(odd.run.reason, null);
+});
+
+test("issue #1309: merging runs counts each attempt's spend once, ends a run on its final record only, and keeps the newest 50", () => {
+	const start = emptyWorkRecord("github:acme/web#12", AT);
+	const run = { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "failed", reason: "infra", cause: "start", endedAt: AT + 1 };
+	const retried = mergeWorkRun(start, { run, attempt: "1", micros: 100, final: false }, AT + 1);
+	assert.equal(retried.runs[0].final, false);
+	assert.equal(retried.spentMicros, 100);
+	// The same attempt written again (a lost lock's second record) adds nothing.
+	assert.equal(mergeWorkRun(retried, { run, attempt: "1", micros: 100, final: false }, AT + 2), retried);
+	const ended = mergeWorkRun(retried, { run: { ...run, outcome: "completed", reason: "ok", endedAt: AT + 3 }, attempt: "2", micros: 50, final: true }, AT + 3);
+	assert.deepEqual(ended.runs[0].attempts, ["1", "2"]);
+	assert.equal(ended.runs[0].outcome, "completed");
+	assert.equal(ended.runs[0].final, true);
+	assert.equal(ended.spentMicros, 150);
+	// A late copy of an earlier attempt never reopens a run that ended.
+	const late = mergeWorkRun(ended, { run, attempt: "3", micros: 7, final: false }, AT + 4);
+	assert.equal(late.runs[0].outcome, "completed");
+	assert.equal(late.spentMicros, 157, "its spend still counts: it was paid");
+	// The newest 50 are listed; the older ones' spend stays in the total.
+	let many = start;
+	for (let i = 0; i < WORK_RUNS_KEPT + 3; i++) many = mergeWorkRun(many, { run: { ...run, runId: `gh-${i}`, endedAt: AT + i }, attempt: "1", micros: 10, final: true }, AT + i);
+	assert.equal(many.runs.length, WORK_RUNS_KEPT);
+	assert.equal(many.runs[0].runId, `gh-${WORK_RUNS_KEPT + 2}`, "newest first");
+	assert.equal(many.spentEarlierMicros, 30);
+	assert.equal(many.spentMicros, (WORK_RUNS_KEPT + 3) * 10);
+});
+
+test("issue #1309: a recovery's cost counts beside the attempt it continues, though each recovery's first record is attempt 1 again", () => {
+	assert.equal(attemptKeyOf({ jobId: "gh-d-1", attempt: 2 }, "gh-d-1"), "2");
+	assert.equal(attemptKeyOf({ jobId: "gh-d-1.r1", attempt: 1 }, "gh-d-1"), "r1/1");
+	assert.equal(attemptKeyOf({ jobId: "gh-d-1.r2", attempt: 1 }, "gh-d-1"), "r2/1");
+	assert.equal(attemptKeyOf({ jobId: "other", attempt: 1 }, "gh-d-1"), "x/1");
+	assert.equal(attemptKeyOf({ attempt: 0 }, "gh-d-1"), "1");
+	// The crashed attempt's recovery-enqueued record, then the recovery's own, then a second recovery: all counted.
+	const job = forgeJob();
+	let record = emptyWorkRecord("github:acme/web#12", AT);
+	const steps = [
+		[{ jobId: "gh-d-1", attempt: 1, reason: "recovery-enqueued", outcome: "failed", dollars: { settledMicros: 100 } }, { id: "gh-d-1", data: job.data }, false],
+		[{ jobId: "gh-d-1.r1", attempt: 1, reason: "recovery-enqueued", outcome: "failed", dollars: { settledMicros: 200 } }, { id: "gh-d-1.r1", data: { ...job.data, recoveryOf: "gh-d-1" } }, false],
+		[{ jobId: "gh-d-1.r2", attempt: 1, reason: "ok", outcome: "completed", dollars: { settledMicros: 400 } }, { id: "gh-d-1.r2", data: { ...job.data, recoveryOf: "gh-d-1" } }, true],
+	];
+	for (const [over, stepJob, final] of steps) record = mergeWorkRun(record, workRunOf({ job: stepJob, record: runRecord(over), final, runId: "gh-d-1" }), AT + 1);
+	assert.equal(record.runs.length, 1, "one run");
+	assert.deepEqual(record.runs[0].attempts, ["1", "r1/1", "r2/1"]);
+	assert.equal(record.runs[0].final, true);
+	assert.equal(record.spentMicros, 700);
+});
+
+test("issue #1309: a work record lives as long as the merge gate's decision on its run", () => {
+	// DES-WORK-RECORD: the record of a run and the gate's decision on it go together, so the two values are held equal.
+	assert.equal(WORK_KEPT_MS, MERGE_GATE_KEPT_MS);
+});
+
+test("issue #1309: a stored record is read only when it is one this release knows; a newer one says so, never reads as no work", () => {
+	assert.equal(workRecordOf(null), null);
+	assert.equal(workRecordOf("not json"), null);
+	assert.deepEqual(workRecordOf(JSON.stringify({ v: 2, item: "anything" })), { newer: true });
+	assert.equal(workRecordOf(JSON.stringify({ v: 1, gen: 1, item: "github:acme/web#12", runs: "x" })), null);
+	assert.equal(workRecordOf(JSON.stringify({ ...emptyWorkRecord("github:acme/web#12", AT), gen: 3 })).gen, 3);
+});
+
+test("issue #1309: the recorder never throws and logs a code, never a value", async () => {
+	const lines = [];
+	const log = (event, fields) => lines.push([event, fields]);
+	await makeWorkRecorder({ store: { noteRun: async () => { throw new Error("secret value"); } }, log })({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
+	await makeWorkRecorder({ store: { noteRun: async () => ({ error: "ECONNRESET" }) }, log })({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
+	await makeWorkRecorder({ store: { noteRun: async () => "ok" }, log })({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
+	assert.deepEqual(lines, [["work_record_skipped", { reason: "error" }], ["work_record_skipped", { runId: "gh-d-1", reason: "valkey-ECONNRESET" }]]);
+	assert.ok(!JSON.stringify(lines).includes("secret"));
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("work-record tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; the compare-and-set needs real Valkey";
+const PREFIX = `test-work-${randomBytes(6).toString("hex")}:`;
+let redis;
+async function setup() {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		redis = makeRedisClient(url);
+		redis.on("error", () => {});
+	}
+	let at = AT;
+	const clock = { now: () => at, set: (value) => { at = value; } };
+	return { store: makeWorkStore({ redis, now: clock.now, prefix: PREFIX }), clock };
+}
+test.after(async () => {
+	if (!redis) return;
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${PREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	await redis.quit();
+});
+
+test("issue #1309: runs land on their item's record with its TTL, and two writers at once both land", { skip }, async () => {
+	const { store } = await setup();
+	const fact = (runId, micros) => ({ ...workRunOf({ job: forgeJob(), record: runRecord({ dollars: { settledMicros: micros } }), final: true, runId }) });
+	assert.equal(await store.noteRun(fact("gh-1", 100)), "ok");
+	assert.equal(await store.noteRun(fact("gh-1", 100)), "unchanged");
+	const answers = await Promise.all(Array.from({ length: 8 }, (_, i) => store.noteRun(fact(`gh-p-${i}`, 10))));
+	assert.deepEqual(answers, Array(8).fill("ok"));
+	const { record } = await store.read("github:acme/web#12");
+	assert.equal(record.runs.length, 9);
+	assert.equal(record.spentMicros, 180);
+	assert.equal(record.gen, 9);
+	const ttl = await redis.pttl(workRecordKey("github:acme/web#12", PREFIX));
+	assert.ok(ttl > WORK_KEPT_MS - 60_000 && ttl <= WORK_KEPT_MS, String(ttl));
+});
+
+test("issue #1309: a run on a job's own pull request lands on its issue once the look joined them; a newer release's record is left alone", { skip }, async () => {
+	const { store } = await setup();
+	const onPr = workRunOf({ job: forgeJob({ repo: "acme/joined", target: { type: "pull_request", number: 40 }, trigger: { matched: { type: "comment" } } }), record: runRecord(), final: true, runId: "gh-pr-1" });
+	assert.equal(await store.noteRun(onPr), "ok");
+	assert.equal((await store.read("github:acme/joined#40")).record.runs.length, 1, "not joined yet: its own record");
+	assert.equal(await store.joinPullRequest("github:acme/joined#40", "github:acme/joined#12"), "ok");
+	assert.equal(await store.noteRun({ ...onPr, run: { ...onPr.run, runId: "gh-pr-2" } }), "ok");
+	assert.equal((await store.read("github:acme/joined#12")).record.runs[0].cause, "comment");
+	await redis.set(workRecordKey("github:acme/newer#1", PREFIX), JSON.stringify({ v: 2, gen: 4, item: "github:acme/newer#1" }));
+	const newer = workRunOf({ job: forgeJob({ repo: "acme/newer", target: { type: "issue", number: 1 } }), record: runRecord(), final: true, runId: "gh-n-1" });
+	assert.equal(await store.noteRun(newer), "newer");
+	assert.deepEqual(await store.read("github:acme/newer#1"), { newer: true });
+	assert.equal(JSON.parse(await redis.get(workRecordKey("github:acme/newer#1", PREFIX))).gen, 4, "left as it was");
+	// A value this release cannot read is replaced rather than blocking every later run.
+	await redis.set(workRecordKey("github:acme/broken#1", PREFIX), "{not json");
+	const broken = workRunOf({ job: forgeJob({ repo: "acme/broken", target: { type: "issue", number: 1 } }), record: runRecord(), final: true, runId: "gh-b-1" });
+	assert.equal(await store.noteRun(broken), "ok");
+	assert.equal((await store.read("github:acme/broken#1")).record.runs.length, 1);
+});

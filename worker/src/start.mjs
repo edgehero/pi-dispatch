@@ -208,6 +208,7 @@ import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
 import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
+import { makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -232,7 +233,7 @@ import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviou
 import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
-import { makeLateForge, settleInbox } from "./inbox-settle.mjs";
+import { isFinalOutcome, makeLateForge, settleInbox } from "./inbox-settle.mjs";
 import { makeHeldSettle } from "./held-settle.mjs";
 import { readProgressKey } from "./run-progress.mjs";
 import { makeStatusCommenter, makeStatusCommentRegistry, renderStatusText, STATUS_OUTCOMES, STATUS_RETRYING } from "./status-comment.mjs";
@@ -2246,11 +2247,15 @@ export async function startWorker(
 	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
-	// would be bytes nothing reads. That is also what keeps a single-host deployment byte-identical, since
-	// no job then issues a single extra Valkey command.
+	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
+	// for the mirror (the work record below, issue #1309, writes on every deployment).
 	// Issue #761: trimmed to this host's `PI_RUN_MIRROR_MAX_RUNS`; every writer trims the shared index to its own cap, so a
 	// fleet's lowest wins, and each trim raises the horizon a reader sees the cut by.
 	const runMirror = config.workerNameDeclared ? makeRunMirrorFn({ redis, retentionDays: config.logRetentionDays, indexMax: config.runMirrorMaxRuns, log }) : null;
+	// Issue #1309: every run on an issue or a pull request, listed on its item's work record (work-record.mjs). Armed on
+	// every deployment, a single host's too: the record is what `status --target` and the run page read an item's runs
+	// and spend from, and no file holds them together.
+	const noteWorkRun = makeWorkRecorder({ store: makeWorkStore({ redis }), log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2446,6 +2451,10 @@ export async function startWorker(
 		// the job's own completion path: a slow Valkey may cost a row in a panel and must never hold up a
 		// job that has already finished and already been written to disk. `mirror` never rejects.
 		void runMirror?.mirror(record, sanitizeJobId(record.jobId));
+		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
+		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
+		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
+		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job) });
 		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never
 		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
 		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;

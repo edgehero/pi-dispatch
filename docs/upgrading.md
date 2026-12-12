@@ -631,6 +631,18 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: work records (#1309)
+
+Each issue or pull request a job ran on gets a [work record](work.md): every run on it, why each started and what the
+item cost so far, read by `pi-dispatch status --target`. Nothing is refused and nothing needs moving.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:i:<item>` (an item's record, JSON version 1), kept 35 days after its last write. A record written by a newer release is read as unreadable and left as it is, never shown as no work. The worker also reads `work:pr:<item>`, a job's own pull request joined to its issue, which nothing writes until the pull request look lands. |
+| Run records, job data, triggers file | UNCHANGED, checked: a run's cause is read from its job when the record is written, so no run record gains a field. |
+| Mixed versions | Safe in every order. A worker of an earlier release writes no record, so until every host is upgraded an item lists only the runs that ended on upgraded hosts. |
+| Rolling back | Safe: an earlier release never reads the keys, and they expire 35 days after their last write. |
+
 ### Unreleased: the Google AI Ultra plan as a subscription connection (#1397)
 
 A connection can bind `google-ai-ultra` and sign the plan in on its owner host, from `pi-dispatch auth login` or the
@@ -2655,6 +2667,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
 - [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
+- [work.md](work.md#upgrading): a mixed fleet lists only the runs that ended on upgraded hosts.
 
 ## For maintainers
 
