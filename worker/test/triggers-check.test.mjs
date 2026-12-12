@@ -529,6 +529,33 @@ test("what cannot be judged exits 1: no file, a second file, a flag, no subcomma
 	assert.deepEqual(TRIGGERS_READERS, ["worker", "receiver", "poller", "watch collector"]);
 });
 
+test("issue #1409: each trigger's thinking level is listed by row, and a level the loader refuses is named in its refusal", async () => {
+	const build = { on: { type: "label", any: ["pi:build"] }, run: { kind: "github", flow: "build", thinkingLevel: "xhigh" } };
+	const cwd = deployment({ "triggers.json": { version: 20, triggers: [LABEL, build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	const got = await check(cwd);
+	assert.equal(got.code, 0, got.err);
+	const lines = got.out.split("\n");
+	assert.ok(lines.includes("thinking row 2 (label): xhigh"), got.out);
+	assert.ok(lines.includes("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel"));
+	assert.deepEqual(checkTriggersText(JSON.stringify({ triggers: [LABEL] }), "/t.json", { env: {} }).thinking, [], "a file that sets none");
+	assert.equal((await check(deployment({ "triggers.json": { triggers: [LABEL] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }))).out.includes("thinking"), false, "and says nothing of it");
+	const bad = deployment({ "triggers.json": { version: 20, triggers: [{ ...build, run: { ...build.run, thinkingLevel: "ultra" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	const refused = await check(bad);
+	assert.equal(refused.code, 1);
+	assert.match(refused.err, /run\.thinkingLevel must be one of off, minimal, low, medium, high, xhigh, max/);
+	assert.equal(refused.err.includes("ultra"), false, "the value is never echoed");
+	const unstamped = deployment({ "triggers.json": { version: 19, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	assert.match((await check(unstamped)).err, /run\.thinkingLevel needs triggers file version 20, and the file declares 19/);
+	// A near miss that loaded on 5.6.2 (an unknown key was dropped there) is refused now: the check names the key and the fix,
+	// so an operator runs it with the new release before restarting a worker on the file.
+	for (const key of ["thinking", "effort", "reasoning"]) {
+		const near = deployment({ "triggers.json": { triggers: [{ on: LABEL.on, run: { kind: "github", flow: "fix", [key]: "high" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+		const got = await check(near);
+		assert.equal(got.code, 1, key);
+		assert.match(got.err, new RegExp(`run\\.${key} is not a field -- did you mean run\\.thinkingLevel\\?`), key);
+	}
+});
+
 test("issue #1394: each named lock is listed with the triggers that name it, and a lock the loader refuses is named in its refusal", async () => {
 	const deploy = (repo, locks) => ({ on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy-test", repository: undefined, locks } });
 	const bench = cron(tempDir("pd-1394-bench-"), { locks: ["evupilot-test-stack"] }, "0 2 * * *", "bench");

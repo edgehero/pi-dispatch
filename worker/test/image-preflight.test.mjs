@@ -349,7 +349,7 @@ test("Podman's bare-hex image id is published in docker's sha256: spelling, and 
 // --- the capability gates are ONE table (issues #501, #502) ---
 
 test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502), costCap (#501), mcp, forgeMcp, awaitInput (#625), reportProgress (#644), recover (#645), steer (#646), sandboxLayout (#683) and observableRunner (#730), each keyed once, each free for a job without its feature", async () => {
-	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "resident", "dispatcherWorkflow"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
+	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "resident", "dispatcherWorkflow", "runThinkingLevel"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
 	for (const key of ["token", "result", "reason", "event"]) {
 		assert.equal(new Set(CAPABILITY_GATES.map((gate) => gate[key])).size, CAPABILITY_GATES.length, `${key} is unique per row`);
 	}
@@ -359,13 +359,18 @@ test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502
 	const none = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("")) });
 	assert.deepEqual(await none(all), { replicaUnsupported: "i", declared: [] });
 	// Declare tokens one at a time: each declaration moves the refusal to the next row, then passes.
+	// Issue #1409: the `runThinkingLevel` row asks for a trigger's level, which a fork never carries (a fork's own level is
+	// the `fork` row's), so the job that reaches it is `all` without its fork and with a level: one object cannot be both.
+	const trigger = { ...all, fork: undefined, thinkingLevel: "xhigh" };
 	for (let i = 0; i < CAPABILITY_GATES.length; i++) {
 		const declared = CAPABILITY_GATES.slice(0, i + 1).flatMap((gate) => [gate.token, ...(gate.also ?? []), ...(gate.alsoFor?.(all) ?? [])]);
 		// `copies` and `brokered`, so the venue-armed rows (#683, #730) are reached as every trigger-armed one is.
 		const preflight = makeImagePreflight({ image: "i", copies: true, brokered: true, spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
 		const next = CAPABILITY_GATES[i + 1];
-		assert.deepEqual(await preflight(all, { subscriptionAuthRequired: true }), next ? { [next.result]: "i", declared } : { ok: true, image: "i", piVersion: "0.99.1", imageDigest: "sha256:abc", capabilities: declared });
+		const job = next?.token === "runThinkingLevel" ? trigger : all;
+		assert.deepEqual(await preflight(job, { subscriptionAuthRequired: true }), next ? { [next.result]: "i", declared } : { ok: true, image: "i", piVersion: "0.99.1", imageDigest: "sha256:abc", capabilities: declared });
 	}
+	assert.equal(CAPABILITY_GATES.at(-1).needed(all), false, "a fork carries no trigger level, so the last row asks nothing of it");
 	for (const gate of CAPABILITY_GATES) {
 		assert.equal(gate.needed({ kind: "github" }), false, `${gate.token}: an unflagged job pays nothing`);
 		assert.equal(gate.needed({ kind: "github", models: null }), false, `${gate.token}: a null list is unrestricted, not a feature`);
@@ -406,7 +411,7 @@ test("subscriptionRoles (#946): a subscription job with a role map needs it; one
 	const label = (caps) => `sha256:abc${FIELD_SEP}1.6.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionRoles");
 	assert.deepEqual([row.result, row.reason, row.event], ["subscriptionRolesUnsupported", "job-image-subscription-roles-unsupported", "refused_image_subscription_roles_unsupported"]);
-	assert.equal(CAPABILITY_GATES.at(-6), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the resident row (#1136) and the workflow step row (#789), so a job lacking an older feature is refused for that one as before");
+	assert.equal(CAPABILITY_GATES.at(-7), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the resident row (#1136), the workflow step row (#789) and the trigger thinking level row (#1409), so a job lacking an older feature is refused for that one as before");
 	// An image with every other row's token: only this row can refuse.
 	const declared = CAPABILITY_GATES.filter((gate) => gate !== row).map((gate) => gate.token);
 	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -596,7 +601,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "resident");
 	assert.deepEqual([row.result, row.reason, row.event], ["residentUnsupported", "image-capability", "refused_image_resident_unsupported"]);
 	assert.deepEqual([...row.also], ["exitAuth"]);
-	assert.equal(CAPABILITY_GATES.at(-2), row, "last but the workflow step row (#789), which no resident start reads, so a start that also lacks an older feature is refused for that one");
+	assert.equal(CAPABILITY_GATES.at(-3), row, "last but the workflow step row (#789) and the trigger thinking level row (#1409), which no resident start reads, so a start that also lacks an older feature is refused for that one");
 	const keyless = { image: "lab-resident@sha256:abc", command: "serve", resident: { command: "/serve", venue: "local" } };
 	const writer = { ...keyless, resident: { ...keyless.resident, forge: { profile: "acme-labeler-app", host: "github.com" } } };
 	assert.deepEqual(row.alsoFor(keyless), []);

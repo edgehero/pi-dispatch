@@ -835,9 +835,27 @@ export function parseForkEnv(env) {
 	// env-internal PI_THINKING_LEVEL: per-job reasoning override, never deployment configuration.
 	const thinkingLevel = env.PI_THINKING_LEVEL;
 	if (thinkingLevel !== undefined && !THINKING_LEVELS.includes(thinkingLevel)) throw configError("invalid PI_THINKING_LEVEL");
-	if (entry === undefined && position === undefined) return { fork: null, thinkingLevel: thinkingLevel ?? null };
+	const runThinkingLevel = parseRunThinkingLevel(env);
+	// One level per job: the worker writes a fork's or a trigger's, never both, so both is a request this runner cannot
+	// read one way. REJECTED: letting either win, which would run a level nobody can tell was chosen.
+	if (thinkingLevel !== undefined && runThinkingLevel !== null) throw configError("PI_THINKING_LEVEL and PI_RUN_THINKING_LEVEL cannot both be set");
+	if (entry === undefined && position === undefined) return { fork: null, thinkingLevel: thinkingLevel ?? null, runThinkingLevel };
 	if (typeof entry !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry)) throw configError("invalid PI_FORK_ENTRY");
 	if (position !== "before" && position !== "at") throw configError("invalid PI_FORK_POSITION");
 	if (!env.PI_SESSION_FILE || env.PI_COMMAND || env.PI_RECOVERING) throw configError("fork requires a staged session and cannot be a command or recovery job");
-	return { fork: { entry, position }, thinkingLevel: thinkingLevel ?? null };
+	return { fork: { entry, position }, thinkingLevel: thinkingLevel ?? null, runThinkingLevel };
+}
+
+/**
+ * Issue #1409: a trigger's `run.thinkingLevel`, or null. A REQUEST, unlike a fork's PI_THINKING_LEVEL: the session runs at
+ * pi's `clampThinkingLevel(model, level)` for the model this attempt runs (the nearest level it has, searching up first),
+ * so a fallback model that lacks the level runs at its nearest one rather than refusing the job. The capability
+ * `runThinkingLevel` declares that this runner reads it.
+ */
+export function parseRunThinkingLevel(env) {
+	// env-internal PI_RUN_THINKING_LEVEL: the worker's own per-job input, from the trigger's run.thinkingLevel; the container env is BUILT, never inherited, and `run.secrets` cannot bind it.
+	const level = env.PI_RUN_THINKING_LEVEL;
+	if (level === undefined) return null;
+	if (!THINKING_LEVELS.includes(level)) throw configError("invalid PI_RUN_THINKING_LEVEL");
+	return level;
 }

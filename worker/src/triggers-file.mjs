@@ -51,6 +51,7 @@ import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity
 import { heldDocument } from "./held-document.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { isLockList, lockUnion } from "./named-locks.mjs";
+import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 
 /**
@@ -1105,30 +1106,12 @@ export function declaredLocks({ triggersPath, fs = nodeFs } = {}) {
 export const LOCK_EXEMPT_FIELDS = Object.freeze(["parentJobId", "chainDepth", "fork", "watch"]);
 
 /**
- * Issue #1394: `(job) => answer`, the named locks a job takes at pickup (`REQ-NAMED-LOCKS`): the UNION of the list the job
- * was queued with (`job.locks`, the owner's decision A) and the one its own LIVE triggers file names for the job's trigger
- * (`run.locks`). It fails closed both ways: a lock added to the trigger reaches a job already queued through the live
- * read, and one removed from it still holds that job through the carried list. So a host whose triggers file differs or
- * is missing still holds the lock a job was queued with, and so does a job whose trigger the file no longer holds as it
- * was (the owner's call of 10 Dec, reversing Q7's refusal): it takes the list it carries. A refusal there would also have
- * met jobs that never match their trigger by its identity, such as an approval reply that resumes another flow, in every
- * repository, as soon as one lock was named anywhere.
- *
- * Read with the shared validator and cached by the file's mtime and size, `makeFindSecretBundle`'s posture: a file that
- * cannot be read or does not validate NOW is answered from the last version that did, logged once per failure reason
- * (`named_locks_last_good`). The answers:
- *   - `{ locks: [] }`: nothing to take. A job another job or a person made of a run (`LOCK_EXEMPT_FIELDS`) is here
- *     whatever it carries.
- *   - `{ locks: [...] }`: the union, deduplicated and sorted, the order every job takes its locks in.
- *   - `{ invalid: true }`: the job carries a `locks` that is not a lock list this build reads. Refused `lock-invalid`.
- *   - `{ unreadable }`: the file has never been read and validated in this process and cannot be now, and the job is a
- *     trigger's run. The job waits (`lock-busy`, no lock named), never runs on a guess, whatever it carries: the live
- *     entry may name a lock the carried list does not.
- * A job that is no trigger's run (a manual folder run, a merge gate step, a dispatcher decision) takes what it carries.
- * A MISSING file (ENOENT) is a good read of no live locks, as for secret bundles on a host that declares none: the carried
- * list is then what holds the job, which is the case decision A exists for. Never throws.
+ * The live triggers file's RAW entries, read with the shared validator and cached by the file's mtime and size, for a
+ * pickup read of a job's trigger (`makeFindLocks`, `makeFindThinkingLevel`). A file that cannot be read or does not
+ * validate NOW is answered from the last version that did, logged once per failure reason as `event`; with none,
+ * `{ unreadable: why }`. A MISSING file (ENOENT), or no path, is a good read of no entries. Never throws.
  */
-export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event }) {
 	let cache = null; // { mtimeMs, size } of the text `lastGood` came from
 	let lastGood = null; // { entries }
 	let failing = null;
@@ -1136,7 +1119,7 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 		cache = null;
 		if (failing !== why) {
 			failing = why;
-			log("named_locks_last_good", { why, kept: lastGood !== null });
+			log(event, { why, kept: lastGood !== null });
 		}
 		return lastGood ?? { unreadable: why };
 	};
@@ -1146,8 +1129,9 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 		cache = st ? { mtimeMs: st.mtimeMs, size: st.size } : null;
 		return doc;
 	};
-	const none = () => good({ entries: [] }, null);
-	const read = () => {
+	// `missing` says there was no file to read (no path, or none on disk); `makeFindLocks` reads it as no entries.
+	const none = () => good({ entries: [], missing: true }, null);
+	return function read() {
 		if (typeof triggersPath !== "string" || triggersPath === "") return none();
 		let st = null;
 		try {
@@ -1173,6 +1157,34 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 			return fail(error?.newer === true ? "newer" : "invalid");
 		}
 	};
+}
+
+/**
+ * Issue #1394: `(job) => answer`, the named locks a job takes at pickup (`REQ-NAMED-LOCKS`): the UNION of the list the job
+ * was queued with (`job.locks`, the owner's decision A) and the one its own LIVE triggers file names for the job's trigger
+ * (`run.locks`). It fails closed both ways: a lock added to the trigger reaches a job already queued through the live
+ * read, and one removed from it still holds that job through the carried list. So a host whose triggers file differs or
+ * is missing still holds the lock a job was queued with, and so does a job whose trigger the file no longer holds as it
+ * was (the owner's call of 10 Dec, reversing Q7's refusal): it takes the list it carries. A refusal there would also have
+ * met jobs that never match their trigger by its identity, such as an approval reply that resumes another flow, in every
+ * repository, as soon as one lock was named anywhere.
+ *
+ * Read with the shared validator and cached by the file's mtime and size, `makeFindSecretBundle`'s posture: a file that
+ * cannot be read or does not validate NOW is answered from the last version that did, logged once per failure reason
+ * (`named_locks_last_good`). The answers:
+ *   - `{ locks: [] }`: nothing to take. A job another job or a person made of a run (`LOCK_EXEMPT_FIELDS`) is here
+ *     whatever it carries.
+ *   - `{ locks: [...] }`: the union, deduplicated and sorted, the order every job takes its locks in.
+ *   - `{ invalid: true }`: the job carries a `locks` that is not a lock list this build reads. Refused `lock-invalid`.
+ *   - `{ unreadable }`: the file has never been read and validated in this process and cannot be now, and the job is a
+ *     trigger's run. The job waits (`lock-busy`, no lock named), never runs on a guess, whatever it carries: the live
+ *     entry may name a lock the carried list does not.
+ * A job that is no trigger's run (a manual folder run, a merge gate step, a dispatcher decision) takes what it carries.
+ * A MISSING file (ENOENT) is a good read of no live locks, as for secret bundles on a host that declares none: the carried
+ * list is then what holds the job, which is the case decision A exists for. Never throws.
+ */
+export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "named_locks_last_good" });
 	return function findLocks(job) {
 		const carried = job?.locks;
 		if (carried !== undefined && !isLockList(carried)) return { invalid: true };
@@ -1184,6 +1196,49 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 		// A trigger the file no longer holds as it was adds nothing: the job takes the list it carries.
 		const entry = rawEntryOfJob(doc.entries, job);
 		return { locks: lockUnion(carried, isLockList(entry?.run?.locks) ? entry.run.locks : []) };
+	};
+}
+
+/**
+ * The job fields that make a job another job's or a person's copy of a run (issue #1409), `LOCK_EXEMPT_FIELDS`' list and
+ * its reasons: a chained child takes its parent's level from the data it was queued with (outbox.mjs), never its own
+ * trigger's; a fork's level is the one a person picked, or none (it continues at its transcript's,
+ * `INT-MANAGED-FORK-CONTRACT`); a watch rule takes none. Each keeps what it carries.
+ */
+export const THINKING_LEVEL_EXEMPT_FIELDS = LOCK_EXEMPT_FIELDS;
+
+/**
+ * Issue #1409: `(job) => level | undefined`, the thinking level a job runs at, read at pickup (`REQ-TRIGGER-THINKING-LEVEL`),
+ * the named locks' route (`makeFindLocks`) for a field that is a request: a job that CARRIES a level keeps it, whatever
+ * the file says now (a job queued at `high` still runs at `high` after the trigger moves to `xhigh`); a job that carries
+ * NONE takes the level its own LIVE triggers file names for its trigger, so a level set on a busy trigger reaches the jobs
+ * it already has queued (deploy jobs waiting for a named lock, say), and a job a receiver below version 20 queued without
+ * it still runs at the trigger's level. REJECTED: an `AUTHORED_NARROWING_FIELDS` row, whose strict refusal turned every
+ * queued job of a trigger that gained a level into a `trigger-skew` refusal, the cost of a re-run for nothing a level
+ * narrows.
+ *
+ * The same identity every live read shares (`rawEntryOfJob`), on the RAW entries, from the last version of the file that
+ * validated (`thinking_level_last_good` when it cannot be read now). The answers: `{ level }` (carried, else the live
+ * entry's), `{}` (nothing to take: a copy of a run, `THINKING_LEVEL_EXEMPT_FIELDS`, a job that is no trigger's run, a
+ * trigger the file no longer holds as it was, an entry that sets none, or no file or path at all, which on a fleet host
+ * is normal), or `{ skipped }` (`THINKING_SKIPPED_REASONS`: a file that exists was never read well). FAILS OPEN AND SAYS WHICH: a skipped job runs as it arrived, since a
+ * level never decides whether a job may run, only how hard it thinks, and its record names the word. A carried value
+ * outside pi's seven is returned as it is, for the processor to refuse. Never throws.
+ */
+export function makeFindThinkingLevel({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "thinking_level_last_good" });
+	return function findThinkingLevel(job) {
+		const carried = job?.thinkingLevel;
+		if (carried !== undefined) return { level: carried };
+		if (THINKING_LEVEL_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined)) return {};
+		if (triggerIdentityOf(job) === null) return {};
+		const doc = read();
+		// Fail open, and SAY which (AGENTS.md): the job runs as it arrived, and its record names why no level was read.
+		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
+		// No file, or no path: a fleet host whose jobs carry their level from enqueue. Nothing to fill and nothing to record.
+		if (doc.missing === true) return {};
+		const level = rawEntryOfJob(doc.entries, job)?.run?.thinkingLevel;
+		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? { level } : {};
 	};
 }
 

@@ -24300,9 +24300,14 @@ read the row as invalid).
   (`TRIGGERS_BLOCK_VALUE_VERSIONS.answerRules`), `FORGE_KINDS` as a standing answer's prefix
   (`TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers`; since #810 the loader builds that prefix from the list, which it
   wrote out inline before), `WATCH_SEVERITIES` (`TRIGGERS_BLOCK_VALUE_VERSIONS.watchSources` and
-  `TRIGGER_VALUE_VERSIONS.on`), `FORK_THINKING_LEVELS` (`JOB_DATA_VALUE_VERSIONS.thinkingLevel`; refused
-  `thinking-level-unsupported`) and `BUNDLE_FORMATS` (`SETTINGS_VALUE_VERSIONS.secretBundles`). A closed list written
+  `TRIGGER_VALUE_VERSIONS.on`), `FORK_THINKING_LEVELS` (`JOB_DATA_VALUE_VERSIONS.thinkingLevel` and, since
+  #1409, `TRIGGER_RUN_VALUE_VERSIONS.thinkingLevel`; refused `thinking-level-unsupported`, and by the loader as broken)
+  and `BUNDLE_FORMATS` (`SETTINGS_VALUE_VERSIONS.secretBundles`). A closed list written
   inline, with no exported name, is not pinned (Residuals).
+  **AMENDED 2026-12-11 (#1409)**: `thinkingLevel` is the first pinned field that has a field version of its own (20, in
+  both stores), so the closed-list check holds a new member to MORE than a listed member needs in that store (2 for a
+  field every build reads, 21 here), never to a fixed 2, which a field version would meet by itself while a worker of
+  this release still refused the new word.
   **AMENDED 2026-11-30 (#1165)**: `QUESTION_OPTIONS` is pinned too, at the two options issue #917 shipped, and a member
   added later needs a version of 2 or more in the question record's own table, `QUESTION_OPTION_VERSIONS` (read by
   `questionRecordVersionFor`, `worker/src/question-record.mjs`); `choice` has 2. The record is a Valkey store with its
@@ -24514,6 +24519,56 @@ read the row as invalid).
   `INT-SUBSCRIPTIONS-FILE-CONTRACT`, `INT-HOST-REGISTRY-CONTRACT`, `INT-DEFER-REASON-KEY`,
   `DES-RUNTIME-SETTINGS-FILE-OVERLAY`, `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-WAITING-REASONS`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`
+
+## DES-TRIGGER-THINKING-CLAMPS-PER-MODEL
+
+- **Status**: LANDED 2026-12-11 (#1409, `REQ-TRIGGER-THINKING-LEVEL`).
+- **The decision**: a trigger's `run.thinkingLevel` is a REQUEST every model satisfies its own way. The worker never
+  refuses it for a model; the runner hands it to `createAgentSession`, which clamps it to the attempt's model with pi's
+  `clampThinkingLevel` (pinned 1.9.0: the level where `getSupportedThinkingLevels` has it, else the nearest above, else
+  the nearest below, `off` for a model without reasoning); the run record states requested and effective. A trigger
+  lists several models (a primary, fallbacks, a random pool) and the attempt's model is chosen at pickup, so a strict
+  check would refuse a job whose primary has the level the moment failover moved it to a fallback that does not, which
+  is the case failover exists for. Clamping in pi's own way keeps one rule for every model and every attempt, and the
+  record keeps it visible.
+- **Same job key as a fork's, told apart by the fork**: the job carries the level as `thinkingLevel`, the run key's own
+  name, because every producer carries run fields by name (the receiver's groups, filters and build, the drive's
+  `DRIVE_RUN_FIELDS`, `localRunData`, whose output a local event's pickup compares between the live trigger and the job).
+  A job with `fork` keeps `INT-MANAGED-FORK-CONTRACT`'s strict check (a person chose that level for one frozen model);
+  a job without is clamped. The container gets two variables, never both: `PI_THINKING_LEVEL` (a fork's, which a runner
+  refuses a model for) and `PI_RUN_THINKING_LEVEL` (a trigger's). REJECTED: a second job key (`runThinkingLevel`), which
+  every producer would have to rename and `localRunData`'s round trip would read as a changed trigger; sending a trigger's
+  level as `PI_THINKING_LEVEL`, which a current image already reads and refuses a fallback for after its container
+  started; making a fork's level clamp too, which would charge a fork that asked for `off` for thinking it did not ask
+  for (the reason the fork check exists).
+- **A fork does not inherit the trigger's level as a choice**: the console's fork plan drops it, so a fork with no level
+  picked continues at the level its source transcript holds (the trigger's level as the source's model ran it), and the
+  pickup read leaves a fork with what it carries. REJECTED: keeping it, which turns the trigger's level into a strict
+  choice nobody made and refuses a fork onto a model that lacks it.
+- **Read at pickup, the named locks' way (CORRECTED 2026-12-11, the review)**: a job that carries no level takes the one
+  its trigger names in the worker's live file, and a job that carries one keeps it (`makeFindThinkingLevel`, the reader
+  `makeFindLocks` uses). So a level set on a busy trigger reaches the jobs already queued, a stale receiver's job gets
+  it, and nothing is refused for it. REJECTED (the first version's): an `AUTHORED_NARROWING_FIELDS` row, whose strict
+  refusal turned every queued job of a trigger that gained a level, deploys waiting for a named lock among them, into a
+  `trigger-skew` refusal and a re-run for nothing a level narrows. It fails open where a file that exists cannot be read,
+  since a level decides how hard a job thinks and never whether it runs, and says so in the log and on the record
+  (`thinking.skipped`). A host with no triggers file reads nothing and records nothing (the owner's call): in a fleet its
+  jobs carry their level from enqueue, and a record field on each of them would break the byte-identical record of an
+  unused feature. A chained child is handed the level its parent ran with, since the collector reads the parent's
+  stored queue data, which has no level when the pickup filled it.
+- **Fails loudly across versions**: the field version (20) in the triggers file and job data holds every job on an older
+  worker; a stamp on the key means a fork carrying a level waits too, which is the safe direction (an older worker would
+  read a trigger's level as a fork's). A stale receiver's job takes the level at pickup, and an image without
+  `runThinkingLevel` is refused before spend. The near-miss sweep refuses keys 5.6.2 dropped, so the upgrade guide says to
+  run `pi-dispatch triggers check` with the release before a restart. A resumed transcript is written the level that
+  ran when it differs, since pi records an explicit level only on a fresh session.
+- **Residual**: pi's search goes up first, so a model whose `xhigh` is withheld but whose `max` is mapped runs at `max`,
+  which costs more than the trigger named; the record says so. An extension may change the level while a job runs; the
+  record states the level the session started at. A watch rule takes none (its run keys are a closed list).
+- **Traces to**: `REQ-TRIGGER-THINKING-LEVEL`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`,
+  `INT-SDK-SESSION-OPTIONS`, `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `INT-MANAGED-FORK-CONTRACT`, `DES-MANAGED-FORK-IS-A-NEW-LINEAGE`, `DES-STORE-VERSION-WHEN-NEEDED`,
+  `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `CONST-PI-VERSION-PINNED`
 
 ## DES-ROADMAPS
 
@@ -24994,6 +25049,10 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-11 (#1409, the owner's call) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: only an existing triggers file that cannot be read is recorded as skipped; a host with no triggers file records nothing, keeping `DES-STORE-VERSION-WHEN-NEEDED`'s byte-identical record for jobs that use no level. |
+| 2026-12-11 (#1409, the second review) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` AMENDED**: failing open on an unreadable or missing triggers file is named on the record (`thinking.skipped`); a chained child gets the level its parent ran with, read at pickup or carried. |
+| 2026-12-11 (#1409, the review) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: the level is read at pickup the named locks' way (a job that carries none takes its trigger's live level, one that carries a level keeps it), and the first version's `AUTHORED_NARROWING_FIELDS` row is REJECTED, since its strict refusal turned every queued job of a trigger that gained a level into `trigger-skew`; it fails open, logged, on an unreadable file; the near-miss sweep's upgrade step is named. |
+| 2026-12-11 (#1409, a trigger's thinking level) | **NEW `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL`**: a trigger's `run.thinkingLevel` is a request each model runs at pi's `clampThinkingLevel` for it, never a refusal, since failover moves a job to models the level may not fit; it rides the job as `thinkingLevel` beside a fork's chosen level of the same name, told apart by `fork`, with `PI_RUN_THINKING_LEVEL` beside `PI_THINKING_LEVEL`, never both; a fork does not inherit the trigger's level as a choice; version 20 holds older workers, the skew row refuses a stale receiver's job, `runThinkingLevel` refuses an older image; rejected a second job key, reusing `PI_THINKING_LEVEL`, and a clamping fork. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: `FORK_THINKING_LEVELS` is pinned in both value tables, and the closed-list check holds a new member to more than a listed member needs in that store. **`DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked**: a fork's chosen level keeps its strict check and its recording. |
 | 2026-12-09 (#1354) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, "Durable bootstrap": an installed entry refused for its mode alone is named with its path, its mode and what to run, never as a cache, in `up --console` and `service install --host-setup`; tightening the modes for the person was rejected. |
 | 2026-12-07 (#1254, the roadmap elsewhere) | **`DES-ROADMAPS` AMENDED**: the chat's moves and pins are proposals the person confirms, and why. |
 | 2026-12-07 (#1254, drive's shadow) | **`DES-ROADMAPS` AMENDED**: drive's shadow before any start, the drive trigger named in the reviewed file, no merge grant beside it, and why. |

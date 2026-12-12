@@ -491,7 +491,7 @@ export function swallowedRunSentence(jobId, existing) {
 	return `an identical run was queued${hhmm} as ${jobId} (${existing?.state ?? "already queued or done"}); nothing new was queued.`;
 }
 
-async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
+async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
 	const minute = now.toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM -- the dedup window
 	// A caller-supplied jobId (the outbox collector's retry-idempotent chainedJobId) wins; otherwise the
 	// minute-windowed localJobId is the dedup key. A command job (issue #189) fills the flow slot with
@@ -524,6 +524,9 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		...(fallbackModels !== undefined && { fallbackModels }),
 		...(modelSelection !== undefined && { modelSelection }),
 		...(auxiliaryModels !== undefined && { auxiliaryModels }),
+		// Issue #1409: the thinking level, passed through for the outbox child that inherits its parent's (outbox.mjs). It asks
+		// for version 20 (JOB_DATA_FIELD_VERSIONS), so an older worker defers the job rather than run it at pi's default.
+		...(thinkingLevel !== undefined && { thinkingLevel }),
 		// Issue #501: the per-job dollar cap, passed through for the outbox child that inherits its parent's.
 		...(maxCostUsd !== undefined && { maxCostUsd }),
 		// Issue #1008: the list-price allowance for subscription calls, as written and only when set, like the cap. It asks
@@ -1035,6 +1038,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// exactly the keys it has today. `replica` is this job's 1-based index and `replicas` the set size;
 		// both are integers, so the run record they land in stays PII-free by construction.
 		...(fork !== undefined && { fork: validateFork(fork), forkPolicy, forkReserveMicros }),
+		// A managed fork's chosen level (issue #648), or since issue #1409 the trigger's `run.thinkingLevel`, which every
+		// producer carries by the run key's own name. Which it is, is the fork's presence: a fork's is checked strictly
+		// against its one model, a trigger's is clamped per model. It asks for version 20, so an older worker defers it.
 		...(thinkingLevel !== undefined && { thinkingLevel }),
 		...(replica !== undefined && { replica }),
 		...(replicas !== undefined && { replicas }),

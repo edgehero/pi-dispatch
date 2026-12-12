@@ -31,7 +31,8 @@ export const MERGE_REVIEW_KIND = "merge-review";
 const SHA = /^[0-9a-f]{40}$/;
 const VERDICTS = Object.freeze(["approve", "reject"]);
 const GIT_MS = 120_000;
-export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"]);
+// Issue #1409: and its thinking level, model routing that holds the review as it holds the trigger's own jobs.
+export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel"]);
 
 /** Whether queue data is a merge review, its reference or the local job it resolved to (a deferral may persist either). */
 export const isMergeReview = (data) => data?.kind === MERGE_REVIEW_KIND || (data?.kind === "local" && data?.purpose === MERGE_REVIEW_KIND && data?.mergeReview !== undefined);

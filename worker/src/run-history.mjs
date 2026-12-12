@@ -6,7 +6,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { recordedModelSelection } from "./model-selection-record.mjs";
-import { forkArchiveFact, recordedFork } from "./fork-job.mjs";
+import { FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS, forkArchiveFact, recordedFork } from "./fork-job.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { scrubCredentials } from "./redact.mjs";
@@ -642,6 +642,19 @@ export function parseExitContext(text) {
 		return { tokens: c.tokens, window: c.window };
 	}
 	return null;
+}
+
+/**
+ * Issue #1409: the thinking level the job's session started at, off the decisive exit line (with a key, the signed lines
+ * only), or null. A closed word from pi's seven, checked against the list rather than passed through, so the record stays
+ * PII-free by construction: a value outside it reads as null, the runner having said nothing this contract can hold. The
+ * runner writes it only for a job that asked for a level (a trigger's, or a fork's chosen one) and only once its session
+ * exists, so absent means not reported, never pi's default. Read-only telemetry: it never feeds exit or retry
+ * classification. A job's tool could forge it only on an unkeyed image, and then only as one of the seven words.
+ */
+export function parseExitThinkingLevel(text) {
+	const level = decisiveExitLine(text)?.thinkingLevel;
+	return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? level : null;
 }
 
 /**
@@ -1394,11 +1407,28 @@ export function recordedStartedNow(value) {
 	return { skipped: value.skipped, by: value.by };
 }
 
+/**
+ * Issue #1409: a record's `thinking`, `{ requested, effective }`, or `{ requested: null, effective, skipped }` for a
+ * trigger's job whose pickup could not read the triggers file (`THINKING_SKIPPED_REASONS`), or null when neither. Both are closed
+ * words from pi's seven, REBUILT here: `requested` off the job's own data (a value outside the list records nothing,
+ * since such a job was refused before it ran), `effective` off the runner's exit line (`parseExitThinkingLevel`), null when
+ * none was reported.
+ */
+export function recordedThinking(requested, effective, skipped = null) {
+	const ran = typeof effective === "string" && FORK_THINKING_LEVELS.includes(effective) ? effective : null;
+	if (typeof requested === "string" && FORK_THINKING_LEVELS.includes(requested)) return { requested, effective: ran };
+	// Failed open and said (AGENTS.md): a trigger's job whose pickup could not read the triggers file ran as it arrived.
+	if (THINKING_SKIPPED_REASONS.includes(skipped)) return { requested: null, effective: ran, skipped };
+	return null;
+}
+
 export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {
 	const data = job.data ?? {};
 	const fork = recordedFork(data.fork, sourceModel(result, error));
 	const kind = data.kind ?? job.name;
 	const source = result ?? error ?? {};
+	// The level the job asked for: its own data's, else the one the pickup read from its live trigger (`thinkingRequested`, issue #1409).
+	const thinking = recordedThinking(data.thinkingLevel ?? source.thinkingRequested, source.thinkingLevel, source.thinkingSkipped);
 	const progress = recordedProgress(source.progress);
 	const recoveryOf = recordedRecoveryOf(data.recoveryOf);
 	const recovered = recordedRecovered(source.recovered);
@@ -1663,6 +1693,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(checkpoints !== null ? { checkpoints } : {}),
 		...(fork !== null ? { fork } : {}),
 		...(source.forkSource && typeof source.forkSource.saved === "boolean" ? { forkSource: forkArchiveFact(source.forkSource) } : {}),
+		// Issue #1409: the thinking level the job asked for (its trigger's `run.thinkingLevel`, or a fork's chosen one) and the
+		// one its session ran at after pi's clamp to the attempt's model (null where no container reported one: a refusal
+		// before start, a container that died first). CONDITIONAL, so a job that asked for none keeps the record it had.
+		...(thinking !== null ? { thinking } : {}),
 		// Steering (issue #646, INT-RUN-HISTORY-FILE-CONTRACT), TAIL position after the durable-run keys, CONDITIONAL like
 		// them and only for a job whose data says `steer: true`, so every other record is byte-identical to before:
 		//   - `steered`: how many of the run's messages were delivered (a verified ack), late (the run ended first) and
@@ -2153,6 +2187,8 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			const session = parseExitSession(exitText);
 			const usage = parseExitUsage(exitText);
 			const context = parseExitContext(exitText);
+			// Issue #1409: the level the session started at, a closed word, off the same decisive (and, with a key, signed) line.
+			const thinkingLevel = parseExitThinkingLevel(exitText);
 			const resources = parseExitResources(exitText);
 			const oomKilled = parseExitOomKilled(exitText);
 			// Issue #645: a recovered run's runner counts, off the same decisive (and, with a key, signed) line.
@@ -2192,7 +2228,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(keyed ? { exitAuth } : {}) };
+			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 		}
 
 		return { write, close };

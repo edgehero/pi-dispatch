@@ -1329,6 +1329,8 @@ export function runFieldsLines(f, lead) {
     ...(f.packages !== null && f.packages !== undefined ? [`packages ${fieldText(f.packages)}`] : []),
     ...(f.mcp !== null && f.mcp !== undefined ? [`MCP ${fieldText(f.mcp)}`] : []),
     ...(Array.isArray(f.privateEndpoints) && f.privateEndpoints.length > 0 ? [`private endpoints ${fieldText(f.privateEndpoints)}`] : []),
+    // Issue #1409: only when set, so every other preview reads as it did.
+    ...(typeof f.thinkingLevel === "string" ? [`thinking ${fieldText(f.thinkingLevel)}, or the nearest level each model has`] : []),
     ...(f.mayMerge === true ? ["may merge through the forge’s checks and approvals"] : []),
   ];
   return [`${lead}: ${parts.join("; ")}`];

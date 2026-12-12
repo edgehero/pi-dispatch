@@ -578,6 +578,26 @@ assertThinkingLevel({ reasoning: false }, "off");
 assert.throws(() => assertThinkingLevel({ reasoning: false }, "high"));
 ' >/dev/null 2>&1 || fail "the image declares fork but its baked runner cannot isolate and persist a selected transcript branch"
 				;;
+			runThinkingLevel)
+				# Issue #1409. The baked runner's own parser and helper, and pi's clamp at the pin, offline with no key: a trigger's
+				# level is read, a level outside pi's seven and both variables at once are refused, and a model without the level
+				# runs at its nearest one (searching up first) rather than refusing the job.
+				docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -w /app --entrypoint node "$IMAGE_REF" --input-type=module -e '
+import assert from "node:assert/strict";
+import { clampThinkingLevel } from "@earendil-works/pi-ai/compat";
+import { parseForkEnv, parseRunThinkingLevel } from "/app/image/runner/src/config.mjs";
+import { requestedThinkingLevel, thinkingExitField } from "/app/image/runner/src/thinking.mjs";
+assert.equal(parseRunThinkingLevel({ PI_RUN_THINKING_LEVEL: "xhigh" }), "xhigh");
+assert.equal(parseRunThinkingLevel({}), null);
+assert.throws(() => parseRunThinkingLevel({ PI_RUN_THINKING_LEVEL: "ultra" }));
+assert.throws(() => parseForkEnv({ PI_THINKING_LEVEL: "high", PI_RUN_THINKING_LEVEL: "high" }));
+assert.equal(requestedThinkingLevel(parseForkEnv({ PI_RUN_THINKING_LEVEL: "xhigh" })), "xhigh");
+assert.equal(clampThinkingLevel({ reasoning: true }, "xhigh"), "high");
+assert.equal(clampThinkingLevel({ reasoning: true, thinkingLevelMap: { xhigh: null, max: "max" } }, "xhigh"), "max");
+assert.equal(clampThinkingLevel({ reasoning: false }, "xhigh"), "off");
+assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
+' >/dev/null 2>&1 || fail "the image declares runThinkingLevel but its baked runner cannot read a trigger's thinking level or clamp it per model"
+				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_STEER" /app/image/runner/src/config.mjs 2>/dev/null \
