@@ -398,7 +398,7 @@ pi 1.9.0 signs in to a Google AI Ultra plan: provider `google-ai-ultra`, four Ge
 `gemini-4-neon`, `gemini-4-carbon` and `gemini-3.5-flash-lite`) on one monthly allowance. A connection signs the plan in
 on its owner host, and the host renews its access token there when a job needs it. Upgrade every host and the
 console before you add the row, and the job image with them before a job uses it
-([upgrading](upgrading.md#unreleased-the-google-ai-ultra-plan-as-a-subscription-connection-1397)).
+([upgrading](upgrading.md#the-google-ai-ultra-plan-as-a-subscription-connection-1397)).
 
 With your own Google client:
 

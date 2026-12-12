@@ -42,6 +42,9 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([the 5.3.0 rows](#530)). The console moves to `http://pi-dispatch.localhost:4790/`, so each browser signs in once more.
 9. **Before 5.4.3**, the same check for `PI_JOB_MAX_MS` and `PI_JOB_LEFT_MS`, which 5.4.3 sets in jobs itself
    ([the row](#warnings-before-the-turn-and-time-limits-1055)).
+10. **Before 5.6.3**, run `pi-dispatch triggers check` with 5.6.3 on your triggers file. It refuses a near miss of
+   `run.thinkingLevel` (such as `run.thinking` or `run.reasoningEffort`), which earlier releases loaded and dropped, and
+   the worker, the receiver and the poller do not start on such a file ([the row](#a-triggers-thinking-level-1409)).
 
 ## The order
 
@@ -362,6 +365,34 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.6.3: the console's one shell and Home, work records, a trigger's thinking level, the Google AI Ultra plan, and pi 1.10.0
+
+5.6.3 ships everything since 5.6.2. The triggers file moves to version 20 for a trigger with `run.thinkingLevel`, and job
+data to version 20 for a job that carries a thinking level; a file or a job without one keeps its version. No projects
+file version moves. A run whose job asked for a level gains `thinking` in its record. pi moves to 1.10.0, so again the
+job image, the workers and the consoles go together.
+
+- **Run `pi-dispatch triggers check` with 5.6.3 before you restart on an existing triggers file.** 5.6.3 refuses a near
+  miss of `run.thinkingLevel` under `run` (`thinking`, `reasoningEffort`, `effort` and the like), which 5.6.2 loaded and
+  dropped, and a worker, receiver or poller does not start on such a file. The check and doctor name the key.
+- **Run `pi-dispatch doctor` before you resume.** pi 1.10.0 retires `radius/balanced`: a trigger or a resident that
+  names it is refused as an unknown model, and doctor names each. Choose its replacement yourself.
+- **The job image, every worker and every console together, then reinstall every receiver and the poller** (their
+  dependency range moves to `^5.6.3`).
+- **Set a trigger's thinking level only once every worker, receiver and console runs 5.6.3 and its job image is 5.6.3's
+  or built on it.** A worker of 5.6.2 holds every job of a triggers file of version 20, and a job image of 5.6.2 refuses
+  a job that asks for a level before it spends.
+- **Add a Google AI Ultra row to the connections file only once every host and every console runs 5.6.3.** A worker of
+  5.6.2 refuses the whole file, and with it every subscription job on that host. Jobs on the plan need the 5.6.3 job
+  image or one built on it.
+- **Work records need nothing.** A worker of 5.6.2 writes none, so until every host runs 5.6.3 an item lists only the
+  runs that ended on upgraded hosts. Back up the new `work:` keys with the rest of Valkey.
+- **The console's front page is Home**, and every page sits in the one shell. The overview's machinery moved to System
+  (`/system`) and its run timeline to a page of its own (`/timeline`), to which an old address with the timeline's query
+  is sent on. The addresses of every other page are as they were.
+
+Each part's stored-state changes and mixed-version notes are in [5.6.3](#563) below.
+
 ## 5.6.2: named locks, the deployment managed from the browser, backup and restore, a resident's messages, and pi 1.9.0
 
 5.6.2 ships everything since 5.6.1. The triggers file moves to version 18 for a resident entry with `messages` or
@@ -632,7 +663,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a trigger's thinking level (#1409)
+### 5.6.3
+
+#### A trigger's thinking level (#1409)
 
 A trigger may set `run.thinkingLevel` (`off` to `max`), and every job it makes asks pi for that level; each model the job
 runs on, a fallback included, runs at the nearest level it has, and the run record says which ran
@@ -662,7 +695,7 @@ the seven levels) or delete it.
 | Valkey keys, `.env` | UNCHANGED, checked: no new key and no new setting. `PI_RUN_THINKING_LEVEL` is a container variable the worker writes, reserved like `PI_THINKING_LEVEL`. |
 | Mixed versions | Upgrade every worker, receiver and console host and release the job image before a trigger sets a level. Rolling back across it while such jobs are queued leaves them waiting as `newer-release` until they are cancelled or a host of this release takes them. |
 
-### Unreleased: work records (#1309)
+#### Work records (#1309)
 
 Each issue or pull request a job ran on gets a [work record](work.md): every run on it, why each started and what the
 item cost so far, read by `pi-dispatch status --target`. Nothing is refused and nothing needs moving.
@@ -674,7 +707,7 @@ item cost so far, read by `pi-dispatch status --target`. Nothing is refused and 
 | Mixed versions | Safe in every order. A worker of an earlier release writes no record and looks at no pull request, so until every host is upgraded an item lists only the runs that ended on upgraded hosts. |
 | Rolling back | Safe: an earlier release never reads the keys. The records and joins expire 35 days after their last write; the `work:due:*` and `work:open:*` sets have no expiry, so after a rollback you may delete them (`valkey-cli --scan --pattern 'work:due:*'` and `'work:open:*'`, then `DEL`). |
 
-### Unreleased: the Google AI Ultra plan as a subscription connection (#1397)
+#### The Google AI Ultra plan as a subscription connection (#1397)
 
 A connection can bind `google-ai-ultra` and sign the plan in on its owner host, from `pi-dispatch auth login` or the
 console ([subscription authentication](subscription-auth.md#google-ai-ultra-plan)). A job or a resident on one of the
@@ -708,7 +741,7 @@ no longer kept.
 | Credential drop | A `google-ai-ultra` row may appear in a running job's drop (the access token alone); the version-1 shape is unchanged. |
 | Mixed versions | Release the job image, the worker and the console together, and upgrade every host before a Google row is added. A job image from before this release has no `googleAiUltraAuth` and refuses a Google entry; the worker refuses such a job before it reaches that image. The receiver has none. |
 
-### Unreleased: a question's summary (#1356)
+#### A question's summary (#1356)
 
 A job that asks with `await_human_input` may say what it asks in short, in `summary`, which a person reads first
 ([questions](questions.md#a-request-that-explains-itself)). The worker offers it with a new flag beside the request
@@ -722,7 +755,7 @@ together to have it, in either order.
 | Valkey keys | `run:question:q:<id>`'s private `request` may hold `summary`. No record version changes: a worker or console of an earlier release keeps it and draws the fields it knows. |
 | Mixed versions | Safe in every order: a summary is sent only by a runner whose worker wrote the flag, which only a worker of this release does. |
 
-### Unreleased: pi 1.10.0 (#1403)
+#### pi 1.10.0 (#1403)
 
 Jobs, the worker and the console move from pi 1.9.0 to 1.10.0, including 1.9.1's changes. Upgrade the job image,
 worker and console together as [the order](#the-order) describes.
