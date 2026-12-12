@@ -953,8 +953,8 @@ test("run-job: the steer refusals run pre-spend, the inbox is seeded before and 
 	assert.match(src, /\} finally \{\n\t\t\/\/ [^\n]*\n\t\tinbox\?\.close\(\);\n\t\tbudget\.unsubscribe\(\);/, "closed first in the prompt's finally");
 	assert.match(src, /const steerField = \(\{ closing = false \} = \{\}\) => \{\n\t\tif \(!inbox\) return \{\};\n\t\tif \(closing\) \{\n\t\t\ttry \{\n\t\t\t\tinbox\.close\(\);\n\t\t\t\} catch \{\n[^\n]*\n\t\t\t\}\n\t\t\}\n\t\treturn \{ steer: inbox\.counts\(\) \};\n\t\};/, "absent on every unarmed run, so their exit lines are unchanged");
 	// Issue #670: the SIGTERM line closes the inbox before it counts, so a message withdrawn while held is not pending.
-	assert.match(src, /liveExitFields = \(\) => \(\{ [^\n]*\.\.\.steerField\(\{ closing: true \}\) \}\);/, "the SIGTERM line closes the inbox, then carries the counts");
-	assert.match(src, /\.\.\.recoveryField\(\), \.\.\.steerField\(\) \}\);\n\treturn outcome\.code;/, "the decided line carries the counts");
+	assert.match(src, /liveExitFields = \(\) => \(\{ [^\n]*\.\.\.steerField\(\{ closing: true \}\), \.\.\.thinkingExitFields\(\) \}\);/, "the SIGTERM line closes the inbox, then carries the counts");
+	assert.match(src, /\.\.\.recoveryField\(\), \.\.\.steerField\(\), \.\.\.thinkingExitFields\(\) \}\);\n\treturn outcome\.code;/, "the decided line carries the counts");
 });
 
 // ── Issue #686: the stdin frame transport ──────────────────────────────────────────────────────────────────────

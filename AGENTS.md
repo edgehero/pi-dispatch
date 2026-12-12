@@ -251,7 +251,7 @@ Two consequences worth internalising before you design anything:
   value table and `mcp` in the job-data value table; `ANSWER_CATEGORIES`: `answerRules`, `FORGE_KINDS` as a
   standing answer's prefix: `standingAnswers` and `WATCH_SEVERITIES`: `watchSources` in the triggers block value
   table, `WATCH_SEVERITIES` also `on` in the trigger value table;
-  `FORK_THINKING_LEVELS`: `thinkingLevel` in the job-data value table; `BUNDLE_FORMATS`: `secretBundles` in the
+  `FORK_THINKING_LEVELS`: `thinkingLevel` in the trigger-run and job-data value tables; `BUNDLE_FORMATS`: `secretBundles` in the
   settings value table), a list written inline being a residual of `DES-STORE-VERSION-WHEN-NEEDED`, and doctor's
   `STORE_FLEET_LINES` to the four version fields a worker publishes (`worker/test/store-version.test.mjs`,
   `store-versions-files.test.mjs`, `start-wiring.test.mjs`, `admin/test/store-versions-admin.test.mjs`). The first

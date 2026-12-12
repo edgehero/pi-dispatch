@@ -221,6 +221,9 @@ export async function runTriggers(argv = [], deps = {}) {
 		// Issue #1394: each named lock and the triggers whose jobs run one at a time under it, by row (an entry's index plus one).
 		for (const { name, triggers } of result.locks ?? []) out(`lock ${name}: ${triggers.map((t) => `row ${t.index + 1} (${t.type})`).join(", ")}${triggers.length === 1 ? "; no other trigger names it yet" : ""}\n`);
 		if ((result.locks ?? []).length > 0) out("note: jobs already queued keep the locks they were queued with, and also take any lock their trigger names now\n");
+		// Issue #1409: each trigger's thinking level, by row, and what it means for a model that lacks it.
+		for (const { index, type, level } of result.thinking ?? []) out(`thinking row ${index + 1} (${type}): ${level}\n`);
+		if ((result.thinking ?? []).length > 0) out("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel\n");
 		for (const note of result.notes) out(`note: ${note}\n`);
 		return 0;
 	}

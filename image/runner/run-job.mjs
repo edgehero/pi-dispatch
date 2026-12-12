@@ -74,6 +74,7 @@ import { isNestedRunner, runAsPiCli } from "./src/child-route.mjs";
 import { createChildWatch } from "./src/child-watch.mjs";
 import { precheckAtExit } from "./src/plan-check.mjs";
 import { openSessionManager } from "./src/session.mjs";
+import { recordRunThinkingLevel, requestedThinkingLevel, thinkingExitField, transcriptThinkingLevel } from "./src/thinking.mjs";
 import { assertThinkingLevel, openForkSessionManager, recordForkSettings } from "./src/fork.mjs";
 import { attachTokenBudget } from "./src/token-budget.mjs";
 import { assertExcludeToolsKnown, excludableToolNames } from "./src/tools.mjs";
@@ -176,6 +177,12 @@ let roleExitFields = () => ({});
  */
 let activityExitFields = () => ({});
 let activityStopAtExit = () => null;
+/**
+ * Issue #1409: the exit line's `thinkingLevel`, the level the session started at, for every path that writes a line once
+ * the session exists (the decided one, SIGTERM's and the catch path's). Empty until then, and on a job that asked for no
+ * level, so its line is the one it always wrote.
+ */
+let thinkingExitFields = () => ({});
 /** Issue #888: where the activity counters go on a copying venue (the transcript mirror's signed record); a no-op elsewhere. */
 let sendActivityRecord = () => {};
 /**
@@ -864,6 +871,8 @@ async function main() {
 	// gets none from pi's own choice either (resident.mjs hideSessionModelChoice), so a turn it asks for is refused before
 	// anything is sent, and a key in the container or a baked models.json never picks one.
 	const restoreSessionModelChoice = resident !== null && cfg.provider === null ? hideSessionModelChoice(modelRuntime) : null;
+	// Issue #1409: the level a resumed transcript holds, read before pi opens it, so a trigger's level that differs is written down.
+	const thinkingBefore = cfg.runThinkingLevel !== null && !cfg.fork && sessionResumed ? transcriptThinkingLevel(sessionManager) : null;
 	// Resume uses the transcript's loadout, including tools activated during an earlier attempt. Passing
 	// an explicit tools set would discard it. Current exclusions still filter the registry (issue #693).
 	({ session } = await createAgentSession({
@@ -872,7 +881,8 @@ async function main() {
 		modelRuntime,
 		model,
 		settingsManager,
-		...(cfg.thinkingLevel !== null && { thinkingLevel: cfg.thinkingLevel }),
+		// A fork's chosen level, or since issue #1409 a trigger's, which pi clamps to this attempt's model (src/thinking.mjs).
+		...(requestedThinkingLevel(cfg) !== null && { thinkingLevel: requestedThinkingLevel(cfg) }),
 		sessionManager,
 		resourceLoader,
 		// The trigger's tool denylist (issue #291), enforced by pi structurally: the excluded names are
@@ -888,6 +898,18 @@ async function main() {
 	try { subscriptionRegistration?.seal(modelRuntime); }
 	catch { throw configError("the subscription provider registration conflicts with its approved adapter"); }
 	if (cfg.fork) recordForkSettings(sessionManager, model, session.thinkingLevel);
+	// Issue #1409: the level the session started at, after pi's clamp to this attempt's model, on the exit line for the run
+	// record and in the log (closed words only). The start's level and not the end's: an extension may change it while the
+	// job runs, and what pi-dispatch set is the level this field answers for.
+	{
+		const requested = requestedThinkingLevel(cfg);
+		const effective = session.thinkingLevel;
+		if (cfg.runThinkingLevel !== null && !cfg.fork) recordRunThinkingLevel(sessionManager, { before: thinkingBefore, effective });
+		if (requested !== null) {
+			thinkingExitFields = () => thinkingExitField(requested, effective);
+			log("thinking_level", { requested, effective });
+		}
+	}
 
 	// Issue #645: a job armed with run.recover runs its tools one at a time. pi-agent-core's parallel executor (the
 	// default, and createAgentSession sets nothing else) persists a batch's results only after the WHOLE batch, so a
@@ -1121,7 +1143,7 @@ async function main() {
 		}
 		return { steer: inbox.counts() };
 	};
-	liveExitFields = () => ({ turns: budget.state.turns, retryTurns: budget.state.retryTurns, session: { resumed: sessionResumed, reason: sessionReason }, toolsStarted: toolStarts.toolsStarted, ...recoveryField(), ...activityExitFields(), ...steerField({ closing: true }) });
+	liveExitFields = () => ({ turns: budget.state.turns, retryTurns: budget.state.retryTurns, session: { resumed: sessionResumed, reason: sessionReason }, toolsStarted: toolStarts.toolsStarted, ...recoveryField(), ...activityExitFields(), ...steerField({ closing: true }), ...thinkingExitFields() });
 	// What this transcript already delivered (a resumed or recovered run) is never handed over again.
 	inbox?.seed(sessionManager);
 	// Issue #1136: a resident's command never returns to let the run decide, so from here, where its command is about to
@@ -1302,7 +1324,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...thinkingExitFields() });
 	return outcome.code;
 }
 
@@ -1413,7 +1435,7 @@ if (!nestedRunner) {
 			await stopMcp().catch(() => undefined);
 			const outcome = stopped ?? thrown;
 			const capped = capExitMessage(outcome);
-			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields() });
+			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields(), ...thinkingExitFields() });
 			process.exitCode = outcome.code ?? EXIT_INFRA;
 			if (residentMode) process.exit(exitWriter.exitCode());
 		});

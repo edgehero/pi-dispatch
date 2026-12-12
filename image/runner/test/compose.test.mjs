@@ -268,7 +268,7 @@ test("run-job installs the meter and the guards before any extension loads, and 
 	// that spent before a later refusal (command-unregistered) must reach the settlement.
 	const armed = src.indexOf("\t\tmeteredExitFields = () => {");
 	assert.ok(armed > install && armed < loader, "the exit fields are armed right after the install, before any extension loads");
-	assert.match(src, /exitWriter\.writeExit\(\{ code: capped\.code, reason: capped\.reason, \.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\), message: capped\.message, \.\.\.meteredExitFields\(\), \.\.\.activityExitFields\(\) \}\);/, "the outer catch's exit line carries the meter's fields (and, issue #888, the activity watch's)");
+	assert.match(src, /exitWriter\.writeExit\(\{ code: capped\.code, reason: capped\.reason, \.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\), message: capped\.message, \.\.\.meteredExitFields\(\), \.\.\.activityExitFields\(\), \.\.\.thinkingExitFields\(\) \}\);/, "the outer catch's exit line carries the meter's fields (and, issue #888, the activity watch's)");
 	assert.match(src, /const tokens = usageMeter\.ok \? meteredExitFields\(\)\.tokens :/, "the success line reads the same fields");
 	// `usage` rides only when a call was observed: a run with none keeps the key absent, never `usage: null`.
 	assert.match(src, /\{ tokens: \{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\), \.\.\.\(keylessRefusals \? \{ keylessRefused: keylessRefusals\.count\(\) \} : \{\}\) \}, \.\.\.\(usage \? \{ usage \} : \{\}\) \}/, "usage is omitted when no call was observed");
@@ -361,7 +361,7 @@ test("the outer catch and the SIGTERM handler tear the meter down before they re
 	const catchAt = src.indexOf(".catch(async (error) => {");
 	const finish = src.indexOf("finishMeter();", catchAt);
 	assert.ok(catchAt > 0 && finish > catchAt && finish < src.indexOf("const stopped = meterStopAtExit() ?? activityStopAtExit();", catchAt), "the catch tears down before it reads the stop");
-	assert.ok(finish < src.indexOf("...meteredExitFields(), ...activityExitFields() });", catchAt), "and before it reads the fields");
+	assert.ok(finish < src.indexOf("...meteredExitFields(), ...activityExitFields(), ...thinkingExitFields() });", catchAt), "and before it reads the fields");
 	const sigterm = src.indexOf('process.on("SIGTERM", () => {');
 	assert.ok(sigterm > 0 && src.indexOf("finishMeter();", sigterm) < src.indexOf("exitWriter.terminate(", sigterm), "SIGTERM tears down before it writes");
 });

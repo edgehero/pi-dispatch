@@ -13,7 +13,7 @@ import * as nodeFs from "node:fs";
  * trigger of another kind is a new trigger. The keys of What its jobs get (`CARD_FIELDS`) and of the Edit form keep their
  * own forms.
  */
-export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "auxiliaryModels", "retainSandbox"]);
+export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "thinkingLevel", "auxiliaryModels", "retainSandbox"]);
 
 /** A rule's or a source's digest, as its page draws it into its form: the value as JSON. */
 export const fileFormValueDigest = (value) => createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex");

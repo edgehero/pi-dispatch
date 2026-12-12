@@ -107,7 +107,7 @@ const jobDataFields = () => {
 };
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 19, "a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 20, "a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");

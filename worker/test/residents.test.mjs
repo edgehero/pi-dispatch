@@ -54,7 +54,7 @@ test("a minimal entry normalizes with its defaults, frozen, on no side, and its 
 });
 
 test("the block is stamped 14: a file holding it, even empty, needs version 14, and a file without it keeps its version (#1136)", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 19, "issue #1394: run.locks needs 19; issue #1266 and #1263: an entry with messages or forgeRead needs 18; issue #834: a cron run on a repository, and issue #1193: a model role listing candidates, need 17; issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
+	assert.equal(TRIGGERS_FILE_VERSION, 20, "issue #1409: run.thinkingLevel needs 20; issue #1394: run.locks needs 19; issue #1266 and #1263: an entry with messages or forgeRead needs 18; issue #834: a cron run on a repository, and issue #1193: a model role listing candidates, need 17; issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: {} }), 14);
 	assert.equal(triggersFileVersionFor({ triggers: [] }), 1, "no existing file moves");
 	assert.deepEqual(parseTriggersDocument(doc({}), "/t.json").residents, {});
@@ -534,7 +534,7 @@ test("messages needs pages, and the fleet chat takes none; a file holding it nee
 	assert.equal(residentsBlockVersion({ triage: base({ pages: {}, messages: { people: true } }) }), 18);
 	assert.equal(residentsBlockVersion({ triage: base({ pages: {}, messages: { people: false } }) }), 18, "a loader of 17 refuses the key by name, whatever it holds");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: pair() }), 18);
-	assert.equal(TRIGGERS_FILE_VERSION, 19, "issue #1394's run.locks is the newest at 19");
+	assert.equal(TRIGGERS_FILE_VERSION, 20, "issue #1409's run.thinkingLevel is the newest at 20");
 	assert.throws(() => parseTriggersDocument(doc(pair(), 17), "/t.json"), /top-level "residents" holds a value that needs triggers file version 18, and the file declares 17/);
 	assert.deepEqual(parseTriggersDocument(doc(pair(), 18), "/t.json").residents.labeler.messages, { from: ["triage"] });
 	// What a loader of issue #1193 meets: a file stamped 18 is newer, so it waits for an upgrade instead of refusing it.

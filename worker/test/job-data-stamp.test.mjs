@@ -43,10 +43,10 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 19", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 20", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
-	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19 });
+	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20 });
 	// Issue #932: it would read a notice that a request was dropped as a forge job and run its flow, the very request refused.
 	// Issue #918: it would start a paid job that cannot reach the device its trigger names.
 	// Explicit auxiliary grants need 11: dropping one changes the models and billing routes a reviewed panel may use.
@@ -60,7 +60,9 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1254: a job drive's real starts queued needs 18: an older worker would run it as a person's label job, without
 	// asking at pickup whether drive may still start it.
 	// Issue #1394: a carried lock list needs 19: an older worker would run the job beside the jobs it was meant to wait for.
-	assert.equal(JOB_DATA_VERSION, 19);
+	// Issue #1409: a thinking level needs 20: an older worker would read a trigger's level as a fork's, refuse it for the
+	// primary model alone, and hand a fallback a runner that refuses it after the container started.
+	assert.equal(JOB_DATA_VERSION, 20);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

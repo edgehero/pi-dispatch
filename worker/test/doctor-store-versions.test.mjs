@@ -131,6 +131,14 @@ function doctorWith(settingsText, { hosts = [], pauseWindows = null, triggers = 
 	return collectChecks(env, { cwd: dir, home: tempDir("pi-761-doctor-home-"), out: () => {}, spawn: planSpawn({ "docker info": 0, "docker image": 0 }), probeValkey: async () => true, readHosts: async () => ({ hosts: hosts.map((h) => ({ tz, ...h })) }), dollarKeysExist: async () => false, fileExists: existsSync, readEnvFile: (path) => readFileSync(path), nodeVersion: "22.19.0", ...(versionTables ? { versionTables } : {}) }).then((checks) => ({ checks, settingsFile, pauseWindowsFile, triggersFile }));
 }
 
+test("issue #1409: doctor names a near miss of run.thinkingLevel, which 5.6.2 dropped and this release refuses, with the key and the fix", async () => {
+	const near = { on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix", reasoningEffort: "high" } };
+	const { checks } = await doctorWith("{}", { triggers: { triggers: [near] } });
+	const refused = checks.find((c) => c.id === "triggers.file");
+	assert.ok(refused && refused.ok === false, JSON.stringify(checks.filter((c) => c.ok === false).map((c) => c.id)));
+	assert.match(refused.label, /run\.reasoningEffort is not a field -- did you mean run\.thinkingLevel\?/);
+});
+
 test("the overlay keys this build does not know are named, sorted and capped, as a warning, never with a value", async () => {
 	const { checks, settingsFile } = await doctorWith(JSON.stringify({ maxTurns: 5, zetaCap: "SECRET-VALUE-1", futureCap: 3, secretBundles: {} }));
 	const line = checks.filter((c) => c.id === "settings.unknown-keys");

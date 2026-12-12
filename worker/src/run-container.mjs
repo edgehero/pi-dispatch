@@ -566,7 +566,9 @@ export function makeRunContainer({
 			...(job.answerDraft && job.answerDecisionModel ? { secondaryProvider: job.answerDecisionModel.provider } : job.questionGrouping && job.questionGroupModel ? { secondaryProvider: job.questionGroupModel.provider } : job.watch && job.watchDecisionModel ? { secondaryProvider: job.watchDecisionModel.provider } : job.dispatcherDecision && job.dispatcherDecisionModel ? { secondaryProvider: job.dispatcherDecisionModel.provider } : {}),
 			model: job.model,
 			fork: job.fork ?? null,
-			thinkingLevel: job.thinkingLevel ?? null,
+			// A fork's chosen level (strict), or a trigger's (issue #1409, clamped per model): which, by the fork's presence.
+			thinkingLevel: job.fork !== undefined ? job.thinkingLevel ?? null : null,
+			runThinkingLevel: job.fork === undefined ? job.thinkingLevel ?? null : null,
 			maxTurns: job.maxTurns,
 			maxTokens: job.maxTokens, // optional per-job token budget (issue #25); undefined => runner meter only
 			maxCostMicros: job.maxCostMicros ?? null, // issue #501: effectiveJobOf's min of trigger and deployment; null => no cap
@@ -1436,12 +1438,14 @@ export function makeRunContainer({
 				let canaryLoad = null;
 				// Issue #800: the runner's `loaded` as it wrote it, off a verified line only, for `rebuildLoaded` below.
 				let lineLoaded = null;
+				// Issue #1409: the thinking level the session started at (parseExitThinkingLevel), a closed word, or null.
+				let ranThinking = null;
 				try {
 					// `context = null` is a DEFAULT rather than a plain destructure: an injected sink that
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, approvalDigest = null, waitDigest = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, approvalDigest = null, waitDigest = null, thinkingLevel: ranThinking = null } = await sink.close());
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1467,6 +1471,7 @@ export function makeRunContainer({
 					steerCounts = null;
 					canaryLoad = null;
 					lineLoaded = null;
+					ranThinking = null;
 					// The sink could not say, and a key was issued: nothing it returned was verified.
 					exitAuthResult = exitKey !== null ? "unverified" : null;
 				}
@@ -1497,6 +1502,7 @@ export function makeRunContainer({
 					steerCounts = null;
 					canaryLoad = null;
 					lineLoaded = null;
+					ranThinking = null;
 				}
 				// Spread only when a key was issued, so a run without one resolves the very object it always did.
 				const auth = exitKey !== null ? { exitAuth: exitAuthResult } : {};
@@ -1545,7 +1551,8 @@ export function makeRunContainer({
 				// Issue #800: what the job loaded, when the line said or the worker has something of its own to say; otherwise the run
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
-				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown };
+				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
+				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}) };
 				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});

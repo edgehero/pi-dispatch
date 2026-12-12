@@ -575,6 +575,27 @@ test("a chained child inherits the PARENT'S subscription allowance, never the re
 	assert.equal(none.enqueued[0].args.maxSubscriptionUsd, undefined, "byte-identical to a pre-issue chain, whatever the request file says");
 });
 
+test("a chained child inherits the PARENT'S thinking level with its model, never the request file's, and none from a managed fork (#1409)", async () => {
+	// The request file is agent-authored: a level it names must be inert, or an agent could raise its child's thinking.
+	const fs = makeFakeFs({ files: { "request-1.json": { content: req({ flow: "ok", task: "do it", thinkingLevel: "max" }) } } });
+	const collectWith = async (data) => {
+		const cap = makeCapture();
+		const parent = localJob();
+		parent.data = { ...parent.data, ...data };
+		await makeCollectChain({ queue: cap.queue, enqueue: cap.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: parent, prepared: PREPARED });
+		return cap.enqueued[0].args;
+	};
+	assert.equal((await collectWith({ thinkingLevel: "xhigh" })).thinkingLevel, "xhigh", "the parent's level follows the child, as its model does");
+	assert.equal(Object.hasOwn(await collectWith({}), "thinkingLevel"), false, "byte-identical to a pre-issue chain, whatever the request file says");
+	// A fork's level was a person's choice for one frozen model: a child is another job, and takes none.
+	assert.equal(Object.hasOwn(await collectWith({ thinkingLevel: "high", fork: { id: "b".repeat(32) } }), "thinkingLevel"), false);
+	// A parent queued before its trigger set a level ran at the level its pickup read; its stored data has none, so the
+	// processor hands the collector the level it ran with, and the child runs at it too.
+	const cap = makeCapture();
+	await makeCollectChain({ queue: cap.queue, enqueue: cap.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: localJob(), prepared: PREPARED, parentThinkingLevel: "xhigh" });
+	assert.equal(cap.enqueued[0].args.thinkingLevel, "xhigh");
+});
+
 test("a parent whose trigger named no model chains a child with none either, so it resolves the default at its own start (#502)", async () => {
 	const fs = makeFakeFs({ files: { "request-1.json": { content: req({ flow: "ok", task: "do it", model: "MARKER-m", models: ["MARKER/x"] }) } } });
 	const cap = makeCapture();

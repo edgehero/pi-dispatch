@@ -38,7 +38,7 @@ const REQUEST_RE = /^request-(\d+)\.json$/;
 const MAX_REQUEST_BYTES = 4096;
 
 export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGate = realReadFlowGate, config, fs = nodeFs, log = () => {} }) {
-	return async function collectChain({ job, prepared }) {
+	return async function collectChain({ job, prepared, parentThinkingLevel }) {
 		let enqueued = 0;
 		let refused = 0;
 		const refuse = (reason, index) => {
@@ -202,6 +202,12 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					idleTimeoutMinutes: job.data?.idleTimeoutMinutes,
 					stallTimeoutMinutes: job.data?.stallTimeoutMinutes,
 					maxMinutes: job.data?.maxMinutes,
+					// Issue #1409: the parent's thinking level, INHERITED with its model policy above and off `job.data`, never off
+					// `req`, so the agent can neither raise its child's thinking nor drop it. Not a managed fork's own chosen level:
+					// that was a person's choice for one frozen model, and a child is a different job. Absent stays absent.
+					// The level the parent ran with: its data's, else the one its pickup read from its live trigger
+					// (`parentThinkingLevel`, the processor's), so a parent queued before its trigger set a level chains a child at it.
+					...(job.data?.fork === undefined && (job.data?.thinkingLevel ?? parentThinkingLevel) !== undefined && { thinkingLevel: job.data?.thinkingLevel ?? parentThinkingLevel }),
 					// #227, and INHERITED for the reason `image` directly above is: a chained child continues its
 					// parent's work, so it belongs in the venue the parent's trigger chose, not silently back on
 					// the deployment default. Written down rather than left to inference because this file's

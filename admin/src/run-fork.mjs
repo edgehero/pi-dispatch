@@ -48,7 +48,13 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   // settings change cannot substitute another model between the preview, confirm and worker pickup.
   const effectiveProvider = provider || p.job.provider || deps.overlay?.provider || deps.env?.PI_PROVIDER || DEFAULT_PROVIDER;
   const effectiveModel = model || p.job.model || deps.overlay?.model || deps.env?.PI_MODEL || DEFAULT_MODEL;
-  const job = { ...p.job, provider: effectiveProvider, model: effectiveModel, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(thinking ? { thinkingLevel: thinking } : {}), fork: { id, fromJob: jobId, fromEntry: entry, position, sourceDigest: source.manifest.sourceDigest, rootKey: source.manifest.sessionKey, ...(message ? { message } : {}) } };
+  // Issue #1409: the trigger's `run.thinkingLevel` rides the re-run plan, and a fork does not take it. A fork's level is the
+  // one a person picks here, checked strictly against its one frozen model (`INT-MANAGED-FORK-CONTRACT`); with none picked
+  // it continues at the level its source transcript holds, which is the trigger's level as pi clamped it for the source's
+  // model. Kept, the trigger's level would turn into a strict choice nobody made. The worker's skew check exempts a fork.
+  const { thinkingLevel: _triggerLevel, ...base } = p.job;
+  const { thinkingLevel: _triggerShown, ...shown } = p.runFields ?? {};
+  const job = { ...base, provider: effectiveProvider, model: effectiveModel, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(thinking ? { thinkingLevel: thinking } : {}), fork: { id, fromJob: jobId, fromEntry: entry, position, sourceDigest: source.manifest.sourceDigest, rootKey: source.manifest.sessionKey, ...(message ? { message } : {}) } };
   const checkPolicy = deps.policyDigestFn ?? (await import("@edgehero/pi-dispatch/fork-policy")).forkPolicyDigest;
   const policy = await checkPolicy({ triggersPath: deps.triggersPath, job: { ...job, kind: p.forge }, fs: deps.fs });
   if (!policy.ok) return { refusal: policy.refused ?? "fork-policy-unavailable" };
@@ -63,7 +69,7 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   if (Number.isSafeInteger(reserve.capMicros) && reserve.capMicros > 0) job.maxCostUsd = formatMicros(reserve.capMicros);
   const queue = source.manifest.hostQueue ?? p.queue;
   const request = { jobId, entry, position, provider: effectiveProvider, model: effectiveModel, ...(job.maxCostUsd !== undefined ? { maxCostUsd: job.maxCostUsd } : {}), ...(thinking ? { thinking } : {}), ...(message ? { message } : {}), forkId: id, sourceDigest: source.manifest.sourceDigest };
-  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...p.runFields, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } } };
+  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...shown, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } } };
 }
 
 function policyDigest(job, reserve) {

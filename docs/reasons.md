@@ -665,6 +665,17 @@ problem that waiting cannot resolve.
 What to do: check `run.fallbackModels`, the effective allowed list, provider credentials, pricing and egress. The
 worker log names each skipped configured model and its fixed reason. See [model-failover.md](model-failover.md).
 
+### thinking-level-unsupported
+
+The job asked for a thinking level it cannot run at. A managed fork's chosen level is checked against the one model the
+fork runs, and refused when that model does not have it, rather than run at another level nobody chose. A job made from a
+trigger is refused here only when its level is not one of pi's seven, which the loader never writes, so such a job was
+made by hand. A trigger's `run.thinkingLevel` is never refused for a model that lacks it: that model runs at the nearest
+level it has, and the run record says which. Nothing was spent.
+
+What to do: for a fork, pick a level the chosen model has, or leave it out. For a trigger, check `run.thinkingLevel`.
+See [triggers.md](triggers.md#thinking-level) and [chat.md](chat.md).
+
 ## The job image
 
 Each of these refusals happens before anything is spent. The image is present, but it lacks something this job needs.
@@ -774,6 +785,13 @@ The image cannot report progress, so its runner would ignore `run.progress`.
 
 The image cannot continue a lost run from a checkpoint, so its runner would ignore `run.recover`. See
 [durable-runs.md](durable-runs.md).
+
+### job-image-run-thinking-level-unsupported
+
+The trigger sets `run.thinkingLevel`, and the image does not declare `runThinkingLevel`, so its runner would run the job
+at pi's default level, `medium`, on a record that reads as the trigger's. No container started and nothing was spent.
+
+What to do: rebuild the job image from this release. See [triggers.md](triggers.md#thinking-level).
 
 ### job-image-steer-unsupported
 

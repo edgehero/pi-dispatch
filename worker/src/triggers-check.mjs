@@ -115,6 +115,8 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *  - `notes`: what is true and refuses nothing, and what could not be judged.
  *  - `locks` (issue #1394): `[{ name, triggers: [{ index, type }] }]`, each named lock with the triggers that name it, by
  *    name; empty when the file names none, absent when it does not parse.
+ *  - `thinking` (issue #1409): `[{ index, type, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
+ *    when none does, absent when the file does not parse.
  *  - `ok`: no refusal.
  */
 export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false } = {}) {
@@ -136,6 +138,8 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 		}
 	});
 	const locks = [...lockMap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, triggers]) => ({ name, triggers }));
+	// Issue #1409: each trigger's thinking level, by row, so a person sees which triggers think harder than pi's default.
+	const thinking = document.triggers.flatMap((t, index) => (typeof t.run?.thinkingLevel === "string" ? [{ index, type: t.on?.type ?? null, level: t.run.thinkingLevel }] : []));
 	const counts = { triggers: document.triggers.length, cron: 0, forge: 0, watch: 0 };
 	for (const { on } of document.triggers) {
 		if (on.type === "cron") counts.cron++;
@@ -195,7 +199,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
 	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks };
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking };
 }
 
 /**

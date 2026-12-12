@@ -303,7 +303,9 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	}),
 	Object.freeze({
 		token: "fork",
-		needed: (job) => job?.fork !== undefined || job?.thinkingLevel !== undefined,
+		// A fork's chosen level rides PI_THINKING_LEVEL, which this token covers. Since issue #1409 a job WITHOUT a fork may
+		// carry a thinking level too, its trigger's, which rides PI_RUN_THINKING_LEVEL and is the `runThinkingLevel` row's.
+		needed: (job) => job?.fork !== undefined,
 		result: "forkUnsupported",
 		reason: "job-image-fork-unsupported",
 		event: "refused_image_fork_unsupported",
@@ -443,6 +445,13 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	// Issue #789: a workflow dispatcher's step needs the dispatcher_wait tool and the wait file's digest on the signed line,
 	// with `watch` (its read-only investigation path) and `exitAuth` (the signed line that proves its wait), #1226's read.
 	Object.freeze({ token: "dispatcherWorkflow", also: Object.freeze(["watch", "exitAuth"]), needed: (job) => Boolean(job?.workflowStep), result: "dispatcherWorkflowUnsupported", reason: "job-image-dispatcher-workflow-unsupported", event: "refused_image_dispatcher_workflow_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare workflow dispatcher steps (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot say when the workflow waits. Rebuild the image from a version that has this feature. Not run.` }),
+	// Issue #1409: a trigger's `run.thinkingLevel`, which reaches the runner as PI_RUN_THINKING_LEVEL. A runner from before it
+	// reads no such variable and runs the job at pi's default, `medium`, on a record that reads as the trigger's. Refused
+	// here, before spend, so the image is rebuilt rather than the level silently lost. REJECTED: sending a trigger's level
+	// as PI_THINKING_LEVEL, which an image with `fork` already reads, because that runner refuses any model the level does
+	// not fit, after its container started, which is a fork's rule and exactly what a fallback list must not meet. A fork's
+	// own level is the `fork` row's, so this row asks nothing of a fork.
+	Object.freeze({ token: "runThinkingLevel", needed: (job) => job?.thinkingLevel !== undefined && job?.fork === undefined, result: "runThinkingLevelUnsupported", reason: "job-image-run-thinking-level-unsupported", event: "refused_image_run_thinking_level_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a trigger's thinking level (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would run the job at pi's default level instead of \`run.thinkingLevel\`. Rebuild the image from a version that has this feature. Not run.` }),
 ]);
 
 /**

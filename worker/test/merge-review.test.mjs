@@ -33,10 +33,10 @@ function gitRepo() {
 	return { dir, base, head: git("rev-parse", "HEAD") };
 }
 
-function harness({ entries = [CRON], remote = null, settled = null, stopped = false } = {}) {
+function harness({ entries = [CRON], remote = null, settled = null, stopped = false, version = 17 } = {}) {
 	const dir = tempDir("pi-merge-review-");
 	const triggersPath = join(dir, "triggers.json");
-	writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: entries }));
+	writeFileSync(triggersPath, JSON.stringify({ version, triggers: entries }));
 	const reviews = [];
 	const steps = [];
 	const minted = [];
@@ -88,6 +88,15 @@ test("the review takes the trigger's image, venue, routing and limits, and never
 	assert.equal(data.maxMinutes, 20);
 	assert.equal(data.maxSubscriptionUsd, "2", "the trigger's subscription allowance holds the review too");
 	for (const key of ["secrets", "secretFiles", "secretsProfile", "secretBundle", "mcp", "privateEndpoints", "skillsDir", "worker", "folder"]) assert.equal(Object.hasOwn(data, key), false, key);
+});
+
+test("the review takes the trigger's thinking level with its model routing (#1409)", async () => {
+	const h = harness({ entries: [{ ...CRON, run: { ...CRON.run, thinkingLevel: "xhigh" } }], version: 20 });
+	const { data } = await h.runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.equal(data.thinkingLevel, "xhigh");
+	assert.equal(jobDataVersionFor(data), 20, "and is stamped for a worker that reads it");
+	const plain = await harness().runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.equal(Object.hasOwn(plain.data, "thinkingLevel"), false, "a trigger that sets none: the review as before");
 });
 
 test("a trigger that stopped granting the review ends it with no verdict, and the gate looks again", async () => {

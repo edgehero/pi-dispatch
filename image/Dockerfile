@@ -507,7 +507,13 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `resident` row, image-capability). verify-image.sh runs the baked runner's real path offline with a stub fetch
 # (image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs): one bearer, the token's, a renewal from the drop, and no
 # call past the lease's deadline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth"
+# `runThinkingLevel` (issue #1409) tells the worker this runner reads PI_RUN_THINKING_LEVEL, a trigger's run.thinkingLevel,
+# passes it to createAgentSession for pi to clamp to the attempt's model (never refusing a model, unlike a fork's
+# PI_THINKING_LEVEL), writes a level that differs onto a resumed transcript, and puts the level the session started at on
+# its signed exit line. An older runner ignores the variable and runs the job at pi's default, so the worker refuses a
+# trigger job carrying a level on an image without it pre-spend (its `runThinkingLevel` row, reason
+# job-image-run-thinking-level-unsupported). verify-image.sh runs the baked parser and pi's clamp offline.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

@@ -3548,6 +3548,8 @@ and recover flags; cron does not offer statusComment or recover. Its flow, model
 [What its jobs get](#what-a-triggers-jobs-get). What it runs lists the rest under Set by a person here (issue #1293): the
 job image and the skills folder each have a box, every other key but `run.kind` is in one more form as JSON, and each is
 `trigger-run-set`, a person's alone, with a widening said on its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
+A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
+spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its Other kinds card (`trigger-arm`). A random pool's weights are typed beside each
 candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), watch rules and sources on Watch
