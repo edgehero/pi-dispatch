@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { PAGES } from "../src/console/pages.mjs";
-import { overviewNeeds } from "../src/console/panels/overview.mjs";
+import { homeYou } from "../src/console/panels/home.mjs";
 import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
 import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
 import { DOLLAR_RECORDS_TTL_MS, OPEN_RESIDENT_QUESTIONS_MAX, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
@@ -87,7 +87,7 @@ test("Runs by project: the asking run keeps its green completed pill, and the qu
 test("Needs you: a purple row with the cue's words, the item linked, Answer to the Parked page for an operator, and the headline counts it", () => {
   const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
   const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
-  const draw = (role) => String(overviewNeeds({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
+  const draw = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   const operator = draw("operator");
   assert.match(operator, /Awaiting owner decision/);
   assert.match(operator, /href="https:\/\/github\.com\/acme\/web\/issues\/1360" rel="noreferrer noopener" target="_blank"/, "the item, linked out");
@@ -148,7 +148,7 @@ test("a resume chain that asked again under the same key leaves ONE waiting row,
   const all = readParkedRuns({ runs, now: T0, questions: store([reopened]) });
   assert.deepEqual(all.map((r) => [r.jobId, r.answered, r.question.state]), [["gh-B", false, "open"], ["gh-A", true, "asked-again"]]);
   const snapshot = { parked: rows.map((p) => ({ ...p, answering: false })), parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
-  const needs = String(overviewNeeds({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
+  const needs = String(homeYou({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   assert.equal((needs.match(/Awaiting input/g) ?? []).length, 1, "one question, one row");
 });
 
@@ -198,7 +198,7 @@ test("open questions past the console's read bound are counted and said on Parke
   const parked = String(parkedQuestions(view));
   assert.match(parked, /3 more open questions are not shown: the console reads the newest 200 open questions skills asked and the newest 100 residents asked\. Answer some, or withdraw a skill&#39;s, and the rest appear; a resident&#39;s question goes when the resident takes it off its page\./);
   assert.ok(!parked.includes("Nothing is parked."), "not the empty state");
-  const needs = String(overviewNeeds({ ...view, page: "overview" }));
+  const needs = String(homeYou({ ...view, page: "overview" }));
   assert.match(needs, /3 more open questions are not shown/);
   assert.ok(!needs.includes("All clear"));
 });
@@ -221,7 +221,7 @@ test("the fleet reader: a fresh row is never marked answering by an unrelated jo
     assert.equal(row.answering, false, "a job queued on the item answers nothing: only a bound reply does");
     assert.equal(snap.parkedQuestionsMore, 1, "the 201st open question");
     assert.equal(await fleet.parkedCount(), 2, "the row read, and the one past the bound");
-    const needs = String(overviewNeeds({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot: snap } }));
+    const needs = String(homeYou({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot: snap } }));
     assert.match(needs, /Awaiting owner decision/);
     assert.ok(!needs.includes("being answered now"));
   } finally {
@@ -339,7 +339,7 @@ test("issue #1166: a resident's open question is a row of its own on Parked and 
   assert.equal(rows.length, 2, "beside the skill's question");
   assert.equal(JSON.stringify(rows).includes("acme/api#140"), false, "its item is the resident's words too");
   assert.equal(questionViewOf({ ...residentRaw(), choiceKeys: undefined }).resident, "triage");
-  const needs = String(overviewNeeds({ role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
+  const needs = String(homeYou({ role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
   assert.match(needs, /<a class="ny__ref" title="triage" href="\/automation\/residents\/triage">triage<\/a><span class="ny__kind">Always on asks<\/span>/, "its reference leads to its page");
   assert.ok(!needs.includes("ny__acts"), "a viewer's request item has no control (the card's viewer row)");
   assert.ok(!needs.includes("Awaiting decision"), "a viewer reads its kind, never its cue's words");

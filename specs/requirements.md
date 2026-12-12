@@ -2786,6 +2786,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
   The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
   `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
+- **AMENDED 2026-12-12 (#1356), Home**: `/` shall be Home, the WorkHome card, titled Home, its heading a greeting by the
+  console's clock (UTC) and the signed-in name. Given the fixture deployment it draws, after the first run's three, nine
+  panels in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
+  a line and up to three references, and one line of health: the machines' problems Needs you counts, the hosts' busy
+  slots and today's spend against its cap), What should pi do next (`p-wh-new`, the tile of #1358, an operator's on a
+  console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
+  reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
+  (`p-wh-suggest`, the tile of #1314, #1268 and #1313, an operator's), Pinned (`p-wh-pins`), What pi did
+  (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
+  (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
+  UTC hour; the merged bars' tile of #1308) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
+  each project's Now with each item's lane). Home's panels are drawn on a first run too, under the steps. Needs you
+  keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
+  counts both); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
+  agent's writes are in What pi did, Pinned and Coming up. What the clauses of (a) pin of the overview's panels holds
+  of the panel of Home that took each over. A read behind a panel that failed is said there and marks the pill; a
+  panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. Tests:
+  `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
+  the WorkHome ledger (`admin/test/console-ledger.test.mjs`).
 - **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
   as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
   has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
@@ -7779,8 +7798,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   spend, and `status --target` prints it. **PARTIAL** (2026-12-12, issue #1309, This work): a run's page shows its item's
   record (`REQ-OPERATOR-CONSOLE-SCREENS`), and `dispatch_work` reads it for an agent and the fleet chat. **PARTIAL**
   (2026-12-12, issue #1309 part 2, the lanes): each followed or running item is in one of six lanes, counted in
-  `/api/state` and listed by `dispatch_work` with no reference; Home's strip (#1356), the Tasks board (#1357) and a
-  project's views (#1328) draw them. **PARTIAL**
+  `/api/state` and listed by `dispatch_work` with no reference; Home's strip draws them (#1356), and the Tasks board
+  (#1357) and a project's views (#1328) will. **PARTIAL**
   (2026-12-12, issue #1309 part 1, the pull request look): the
   record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
   read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
@@ -13421,3 +13440,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1309, the pull request look) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the record also says where the item's pull request stands (state, checks with counts, review, mergeability) and the merge gate's word, read by a look every 5 to 30 minutes until 7 days after the item last moved, open or not; GitHub measured, every other forge `unknown` for review and mergeability until its lab. The statement's "no text anyone wrote" AMENDED: but the pull request's check names, at most 20 of at most 100 characters, for operators only. |
 | 2026-12-12 (#1309, This work) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the run page shows This work (`p-wr-work`) below Outcome for every role, from the item's work record, with no check name; a failed read is said and marks the page. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the panel and `dispatch_work`. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`, one item's work record by its reference. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the record the console reads holds no check name and no text (`workShown`), so nothing new reaches a viewer, an agent or a page. |
 | 2026-12-12 (#1309, lanes) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the six lanes of work in flight, counted in `/api/state` and listed by `dispatch_work` with no reference, for Home, the board and a project's views to draw. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
+| 2026-12-12 (#1356, Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Home": `/` is the WorkHome card, its nine panels in the card's order under the first run's three, drawn on a first run too; Needs you keeps the overview's reads, items, notes and All clear rule without its two numbers; Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the agent's writes move into What pi did, Pinned and Coming up; the clauses of (a) hold of the panel that took each over. **`REQ-WORK-ITEMS`** status line: Home's strip draws the lanes now, still PARTIAL. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: Home draws references, counts and closed words, the sealed frame of a pin as before, and no title; a viewer reads no request's words, no tool name and no agent writes. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added (49). |

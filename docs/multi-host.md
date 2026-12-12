@@ -566,7 +566,7 @@ name only after setting the expiry. A row with no expiry is one a beat did not f
 writes again a row that expired while its name was still listed, and for good when the worker died between writing the
 row and setting its expiry. A reader that cannot ask, or a key that went between the two reads, leaves all three
 unknown. The console's System page says two of them on its Hosts card: a host whose clock is more than 30 seconds out, by
-how much, and a host whose row has no expiry ([console.md](console.md#the-overview)). And it takes the first as a
+how much, and a host whose row has no expiry ([console.md](console.md#home)). And it takes the first as a
 host's check-in age: every beat sets the row's expiry again, so how long ago that was is how long ago the host beat,
 whatever its clock says. Whether a worker is online, the slots the System page draws as free, each host's row and age on
 its Hosts card, its first-run checklist, the fleet page's hosts table, the `lastBeatAgeMs` of

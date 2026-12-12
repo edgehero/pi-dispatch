@@ -791,7 +791,8 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   for (const name of ["overview", "fleet", "parked", "config"]) {
     const from = modules.fleet.asked.length;
     const data = await realPages.loadPageData(name, {}, deps);
-    assert.deepEqual(modules.fleet.asked.slice(from), [["overview", "fleet"].includes(name) ? { waiting: true } : null], name);
+    // Issue #1356: Home asks the same snapshot for the lanes of work in flight too.
+    assert.deepEqual(modules.fleet.asked.slice(from), [name === "overview" ? { waiting: true, work: true } : name === "fleet" ? { waiting: true } : null], name);
     // The Parked page also reads the answerer's rows with a client of its own, on the deployment's Valkey (issue
     // #1060: here that was the default address, dialled for real). This deployment names none a client can be built
     // for, so the read fails before it connects; an answer from a Valkey would be that Valkey's state, not this one.
@@ -803,7 +804,8 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   assert.deepEqual(modules.insightCalls.map((c) => c.window), ["7d", "30d"], "one assembly per window inside the cache");
   assert.deepEqual(Object.keys(modules.insightCalls[0].opts.pricing).sort(), ["getPricedModel", "isZeroRated", "listPricedModels", "piAiVersion", "reprice"]);
   assert.equal(modules.insightCalls[0].paths, paths);
-  assert.equal(modules.insightCalls[0].opts.fullPaths, undefined, "a names-only assembly asks for no host path");
+  // Issue #1356: Home's week asks first now, through the same cache, which says false where no one asked for paths.
+  assert.notEqual(modules.insightCalls[0].opts.fullPaths, true, "a names-only assembly asks for no host path");
   // An operator's paths=full is its own entry: a full-path assembly is never handed to a names-only request.
   await deps.insights("7d", { fullPaths: true });
   await deps.insights("7d", { fullPaths: true });

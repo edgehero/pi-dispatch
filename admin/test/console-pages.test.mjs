@@ -171,7 +171,10 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   const overview = first["overview.operator"].html;
   // Issue #1356: what the overview drew of its machinery, In line and Waitlists, is the System page's.
   const system = first["system.operator"].html;
-  assert.match(overview, /<h1>Overview<\/h1>/);
+  // Issue #1356: Home's heading is the WorkHome card's greeting, by the fixture's clock (UTC) and the token's name; the
+  // crumb and the document's title keep the page's name.
+  assert.match(overview, /<h1>Good afternoon, ops<\/h1>/);
+  assert.match(overview, /<span aria-current="page">Home<\/span>/);
   assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
   // Issue #1356: the one shell's sidebar, Home current.
   assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg><span>Home<\/span><\/a>/);
@@ -356,9 +359,12 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
     assert.match(r.refusal ?? "", re, qs.slice(0, 60));
     assert.ok(!r.refusal.includes("<script") && !r.refusal.includes(ESC), "a refusal never echoes the value");
   }
-  // Issue #1356: the overview takes no query; the timeline's is the Timeline page's, and the overview's address with it
-  // answers 308 there (the server's, in console-server.test.mjs, signed in and out).
-  assert.match(q("overview", "rows=host").refusal, /the overview page takes no query parameters/);
+  // Issue #1356: Home takes only `week=today` (its Last 7 days on Today); the timeline's query is the Timeline page's,
+  // and the overview's address with it answers 308 there (the server's, in console-server.test.mjs, signed in and out).
+  assert.match(q("overview", "rows=host").refusal, /the overview page takes only week/);
+  assert.deepEqual(q("overview", "").query, {});
+  assert.deepEqual(q("overview", "week=today").query, { week: "today" });
+  assert.match(q("overview", "week=7d").refusal, /week must be today/);
   // timeline (issue #737, the overview's until #1356): the grouping, window and project, each a closed value, each null when not given
   // (the timeline's default), and written back only when given.
   const ov = (over) => ({ rows: null, zoom: null, project: null, ...over });
@@ -495,7 +501,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     assert.ok(calls.snapshot <= 1, `${name}: snapshot at most once`);
     // Issue #737: a screen that reads no snapshot reads the navigation's Parked count, once; one that does takes it from
     // the snapshot, so no screen reads both.
-    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], automation: ["snapshot"] }[name];
+    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], automation: ["snapshot"] }[name];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
     assert.equal(data.parkedCount, expected.includes("parkedCount") ? 2 : undefined, `${name}: the count is in the data where it was read`);

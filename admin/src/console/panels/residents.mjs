@@ -663,12 +663,15 @@ export function overviewResidentOrder(rows, asks = { read: false, counts: new Ma
  */
 export function overviewResidentChip({ r, asks }, view, unsure) {
   const said = residentLastSaid(r, { now: view.now, unknown: unsure });
-  const [tone, , word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
+  const [tone, glyph, word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
   const st = view.role === "operator" && r.state === "running" && !said && !r.elsewhere ? pageStateOf(r, view) : null;
   const page = st !== null && typeof st.summary === "string" && ["live", "stale", "refused"].includes(st.state) ? cardPageLine(r, view) : null;
   const sentence = page === null ? stateSentence(r, view, unsure) : null;
   const line = page ?? (sentence === null ? null : toneLine(sentence.tone, sentence.icon, sentence.text));
-  return { name: r.name, tone: said ? "attention" : tone, word: said ? `Last said: ${word}` : word, asks, line, host: typeof r.host === "string" ? r.host : null };
+  // Issue #1356: the same line as words alone, for Home's chip (its page's summary for an operator, else the state's
+  // sentence), so the chip says what the line says without its own mark.
+  const text = page !== null ? html`${st.summary}${st.state === "live" ? null : ` (its page: ${PAGE_STATE_WORDS[st.state][2].toLowerCase()})`}` : sentence === null ? null : sentence.text;
+  return { name: r.name, tone: said ? "attention" : tone, glyph: said ? "clock" : glyph, word: said ? `Last said: ${word}` : word, asks, line, text, host: typeof r.host === "string" ? r.host : null };
 }
 
 /**

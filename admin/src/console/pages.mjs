@@ -60,7 +60,6 @@ import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/artifact.mjs";
 import { CHAT_PANELS } from "./panels/chat.mjs";
 import { STARTERS_PANELS, STARTER_PANELS } from "./panels/starters.mjs";
-import { overviewPins } from "./panels/pins.mjs";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
@@ -122,12 +121,9 @@ import {
   overviewHeadline,
   TIMELINE_HEADLINE,
   overviewHosts,
-  overviewNeeds,
-  overviewResidents,
   overviewSetup,
   overviewSetupEmpty,
   overviewSetupPi,
-  overviewSpend,
   overviewTimeline,
   overviewWaiting,
   overviewWaitlists,
@@ -166,7 +162,7 @@ import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGE
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
-import { overviewAgentWrites } from "./panels/agent-writes.mjs";
+import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNew, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
 import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
 import { needsYouRequestIds } from "./needs-you.mjs";
@@ -186,7 +182,7 @@ import { needsYouRequestIds } from "./needs-you.mjs";
 export const PAGES = Object.freeze({
   setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home", section: "home" }),
   models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" }),
-  overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home", section: "home" }),
+  overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Home", nav: "Home", icon: "home", section: "home" }),
   // Issue #1356: the machinery the overview drew, held as it was until #1360 builds the WorkSystem card.
   system: Object.freeze({ path: PAGE_PATHS["system"], auth: "viewer", live: true, title: "System", nav: "System", icon: "fleet", section: "system" }),
   // Issue #1356: the overview's run timeline, a page of its own (the WorkRunTimeline card), in Home's section.
@@ -306,7 +302,8 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites]],
+  // Issue #1356: Home (the WorkHome card), the first run's checklist first while it stands.
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-wh-flow", homeFlow], ["p-wh-new", homeNew], ["p-wh-you", homeYou], ["p-wh-work", homeWork], ["p-wh-suggest", homeSuggest], ["p-wh-pins", homePins], ["p-wh-activity", homeActivity], ["p-wh-week", homeWeek], ["p-wh-next", homeNext]],
   timeline: [["p-wrt-chart", overviewTimeline]],
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
@@ -421,10 +418,10 @@ const PAGE_LAYOUT = Object.freeze({
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-wr-work", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
-    Object.freeze({ cls: "cols", slotAfter: true, items: Object.freeze(["p-needs", "p-spend"]) }),
-    // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now"]) }),
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes"]) }),
+    // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
+    // pi's suggestions, the pins, the day's activity, the week and what comes next on the right.
+    Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-flow"]) }),
+    Object.freeze({ cls: "wf-cols", slotAfter: true, items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-new", "p-wh-you", "p-wh-work"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]) })]) }),
   ]),
   // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
   // then Caps beside Waitlists and Hosts on a wide screen (one column under the overview's stack width). Its writes (the kill switch, Start now, Cancel, a cooldown cleared) open under
@@ -474,8 +471,9 @@ export function panelIds(name) {
 const PAGE_PARAMS = Object.freeze({
   setup: [],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
-  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it.
-  overview: [],
+  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own is
+  // `week=today`, its Last 7 days on Today.
+  overview: ["week"],
   system: [],
   timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
@@ -803,6 +801,11 @@ export function parsePageQuery(name, searchParams) {
       // Issue #737: the audit page's own parser (audit-view.mjs) judges every parameter, the cursor exactly as
       // `readConsoleAudit` takes it, so a refused cursor or filter never reaches a read.
       return parseAuditQuery(params);
+    case "overview": {
+      const week = one("week");
+      if (week !== null && week !== "today") return { refusal: "week must be today, or not given for the last 7 days" };
+      return { query: Object.freeze(week === null ? {} : { week }) };
+    }
     default:
       return { query: Object.freeze({}) };
   }
@@ -961,7 +964,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
+  overview: ["snapshot", "waiting", "work", "activeHolds", "weekSpend", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
@@ -1457,7 +1460,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const snapshotRead = async () => {
     if (reads.includes("snapshot")) {
       try {
-        data.snapshot = await asked(() => (reads.includes("waiting") ? deps.fleet.snapshot({ waiting: true }) : deps.fleet.snapshot()));
+        // Issue #1309 part 2: Home asks the same snapshot for the lanes of work in flight.
+        const opts = { ...(reads.includes("waiting") ? { waiting: true } : {}), ...(reads.includes("work") ? { work: true } : {}) };
+        data.snapshot = await asked(() => (Object.keys(opts).length > 0 ? deps.fleet.snapshot(opts) : deps.fleet.snapshot()));
       } catch (err) {
         data.snapshot = null;
         // Issue #737: the page's primary read failed, so the hub may keep the last good panels and say `stale`.
@@ -1975,8 +1980,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   //     each run its page names exists (its page names them), issue #1167.
   // Left as they were, one after another inside one read: the Insights assembly with its what-if estimate, and a
   // run's fork points, re-run check and sandbox check (`actionsRead`), of which the re-run check alone asks Valkey.
+  // Issue #1356: each running job's limit on Home, the hold its run reserved (`run:budget:<run>`, the run page's own
+  // read), for the jobs "pi is working on" lists; a hold not read leaves its limit unsaid, never $0.
+  const activeHoldsRead = async () => {
+    if (!reads.includes("activeHolds") || typeof deps.fleet?.runHolds !== "function") return;
+    const rows = (Array.isArray(data.snapshot?.active) ? data.snapshot.active : []).filter((row) => typeof row?.jobId === "string" && RUN_ID_RE.test(row.jobId)).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).slice(0, HOME_WORK_MAX);
+    const got = await Promise.all(rows.map((row) => askedOr(() => deps.fleet.runHolds(row.jobId, null), null).catch(() => null)));
+    data.activeHolds = Object.fromEntries(rows.map((row, i) => [row.jobId, (Array.isArray(got[i]) ? got[i] : []).filter((h) => h.state === "held" && Number.isSafeInteger(h.amountMicros)).reduce((n, h) => n + h.amountMicros, 0) || null]).filter(([, v]) => v !== null));
+  };
   const snapshotReads = async () => {
     await snapshotRead();
+    await activeHoldsRead();
     if (name === "host") data.host = data.snapshot?.hostBudgets?.find((host) => host.name === q.name) ?? null;
     // The host the page is of, for the pill's rule (`dataUnread`), which has the data and no query: a host's page
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
@@ -2073,6 +2087,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.
   // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
+  // Issue #1356: Home's Last 7 days, the settled spend of each of the 7 UTC days, the days Spend draws (its own cached
+  // read for the 7-day window). Not on Today, which draws the day's hours from the snapshot.
+  const weekSpendRead = async () => {
+    if (!reads.includes("weekSpend") || q.week === "today" || typeof deps.insights !== "function") return;
+    try {
+      const got = await drawn(() => deps.insights("7d", { role: who?.role ?? "viewer", view: "spend", within }));
+      data.weekSpend = Array.isArray(got?.spend?.daily) ? { days: got.spend.daily, partial: got?.partsUnread === true } : { unread: true };
+    } catch {
+      data.weekSpend = { unread: true };
+    }
+  };
   const pinsRead = async () => {
     if (!reads.includes("pins") || typeof deps.pins?.read !== "function") return;
     try { data.pins = await drawn(() => deps.pins.read()); }
@@ -2230,7 +2255,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, fleetChatRead, startersRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
@@ -2471,7 +2496,7 @@ export async function renderPage(name, ctx) {
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
-  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = configOptions ?? triggerListOptions ?? (name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

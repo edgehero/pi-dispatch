@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { answeredWith, consumersPublished, discoveryRedis, emptyRedis, noAnswer, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { fleetBar } from "../src/console/panels/fleet.mjs";
-import { overviewHosts, overviewNeeds } from "../src/console/panels/overview.mjs";
+import { overviewHosts } from "../src/console/panels/overview.mjs";
+import { homeYou } from "../src/console/panels/home.mjs";
 import { killSwitchUnreadForms, pausedStateUnknown } from "../src/console/panels/common.mjs";
 import { KILL_SWITCH_UNREAD_TEXT, queueErrorsLine, queueErrorsOf } from "../src/words.mjs";
 import { queueSwitchErrored, queueSwitchUnconfirmed } from "../src/read-model.mjs";
@@ -2046,8 +2047,8 @@ test("without a snapshot Fleet and the overview's Hosts card offer Pause and Res
       assert.ok(unreadBar.includes("could not be read") && unreadHosts.includes("<h2>Hosts</h2>"));
     }
     // The one exception: no other card of the overview offers a change with nothing read.
-    assert.deepEqual(switchForms(overviewNeeds(panelView(snapshot))), []);
-    assert.ok(!String(overviewNeeds(panelView(snapshot))).includes("data-action"));
+    assert.deepEqual(switchForms(homeYou(panelView(snapshot))), []);
+    assert.ok(!String(homeYou(panelView(snapshot))).includes("data-action"));
   }
   assert.equal(pausedStateUnknown(null), true);
   // The real reader over a registry Valkey answers in part, then not at all, with every queue it read running.

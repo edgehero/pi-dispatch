@@ -86,7 +86,7 @@ test("the static pages say what their card says: who is signed in only where a s
     // Issue #1259: no More menu, so the shell holds no audit link for either role; the audit log is a view of Settings.
     assert.ok(!html.includes('href="/settings/audit"') && html.includes('href="/settings"'), `${shot}: Settings in the sidebar, the audit log a view of it`);
   }
-  assert.ok(pages["error-404.operator"].html.includes(">Go to Runs</a>") && pages["error-404.operator"].html.includes(">Go to Overview</a>"), "404: Runs and Overview");
+  assert.ok(pages["error-404.operator"].html.includes(">Go to Runs</a>") && pages["error-404.operator"].html.includes(">Go to Home</a>"), "404: Runs and Home");
   // The 400 says the parser's own refusal, which names the parameter and never its value, and leads back to the page.
   const bad = pages["error-400.operator"].html;
   assert.match(bad, /The page refused its address, so it read nothing: <span class="code">before<\/span> must be a whole number/);
@@ -225,7 +225,7 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     // The card: the tile, the code, the heading and the sentence, then the search, then the way back.
     const search = `<form class="er-search" method="get" action="/runs" role="search"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr">Search runs</span><input id="q" type="search" name="q" value="gh-2f6a" placeholder="Repository, target or job id" autocomplete="off" spellcheck="false"></label></form>`;
     assert.ok(page.includes(`<h2 class="er-h">No run with this id</h2><p class="er-s">${said.sentence.replaceAll("'", "&#39;")}</p>${search}<div class="er-act"><a class="btn btn--primary" href="/runs">`), `${role}: the card in order`);
-    assert.ok(page.includes(">Go to Runs</a>") && page.includes(">Go to Overview</a>"), `${role}: Runs and Overview`);
+    assert.ok(page.includes(">Go to Runs</a>") && page.includes(">Go to Home</a>"), `${role}: Runs and Home`);
     // The id is the field's value, the person's own query, and appears nowhere else: not the title, not a sentence.
     assert.equal(page.split("gh-2f6a").length - 1, 1, `${role}: the asked id once, as the search field's value`);
     assert.ok(page.includes(`<title>pi-dispatch console: Run not found</title>`) && page.includes("<h1>Run not found</h1>"));

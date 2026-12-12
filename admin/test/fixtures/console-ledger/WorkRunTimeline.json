@@ -1,7 +1,7 @@
 {
   "card": "WorkRunTimeline",
   "pr": 1356,
-  "words": "df709b1c616071042e9a35f2c96a8835242a0bee0691fb13b13cb53c8bcccf05",
+  "words": "92b511b327b0f734134406a11e32eba432f1094b174c26b279673e99b74b082d",
   "elements": [
     {"el":"p-wrt-chart","kind":"panel","status":"real","source":"admin/src/console/panels/overview.mjs#overviewTimeline","golden":["timeline.operator","timeline.viewer"]},
     {"el":"p-wrt-states","kind":"panel","status":"illustrative","reason":"the card's demo of the states around the chart; the console draws each where it applies in p-wrt-chart (the elements below)"},

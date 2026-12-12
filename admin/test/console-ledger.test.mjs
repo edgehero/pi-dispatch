@@ -57,12 +57,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ResidentsScreen: 1136, ResidentDetail: 1136, ResidentsViewer: 1136, ResidentsPhone: 1136,
   ResidentsCompact: 1167, ResidentPage: 1167, ResidentPageStates: 1167,
-  OverviewResidents: 1168,
   DispatcherShadow: 1097,
   ModelPoolChecks: 1108,
   ArtifactPage: 1192,
   ArtifactButtonPreview: 1192,
-  OverviewPins: 1192,
   ArtifactStates: 1192,
   TriggerMergeGrant: 834, RunMergeGate: 834,
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
@@ -70,13 +68,13 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259, AutomationScreen: 1259,
   // Issue #1254: a project's Roadmap tab, its states, its phone layout and its settings.
-  RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254, RoadmapElsewhere: 1254, ProjectsTimeline: 1254,
+  RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254, ProjectsTimeline: 1254,
   // Central lists: Projects > Lists, built by their console half after #1332 (their backend).
   RoadmapLists: 1332,
   DispatcherWorkflow: 789,
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
-  WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356,
+  WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
   Status: 1,
@@ -89,9 +87,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   Actions: 2,
   CardsAndBanners: 2,
   FieldsDiffCommand: 2,
-  OverviewScreen: 3,
-  OverviewAllClear: 3,
-  OverviewPhone: 3,
   SetupScreen: 784,
   TimelineAndWaitlists: 3,
   RunsScreen: 4,

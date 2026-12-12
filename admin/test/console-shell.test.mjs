@@ -189,8 +189,11 @@ test("the head and the crumbs: the page's title, its section and System above it
   assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
   assert.equal(crumbs((await draw("parked")).html), `<span aria-current="page">Parked inbox</span>`, "a Work section's first page: the page alone");
-  // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test.
-  assert.match((await draw("overview")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Overview<\/h1><p class="wf-sub"><span id="p-headline" data-panel>[^<]*(?:<(?!\/span>)[^<]*)*<\/span><\/p><\/div><\/div>/);
+  // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test. Issue
+  // #1356: Home's heading is its greeting, by the page's clock in UTC and the signed-in name; its crumb keeps Home.
+  const home = (await draw("overview")).html;
+  assert.match(home, /<div class="wf-head"><div class="wf-head__lead"><h1>Good (?:morning|afternoon|evening), [^<]+<\/h1><p class="wf-sub"><span id="p-headline" data-panel>[^<]*(?:<(?!\/span>)[^<]*)*<\/span><\/p><\/div><\/div>/);
+  assert.equal(crumbs(home), `<span aria-current="page">Home</span>`, "Home's crumb is the page's name, never the greeting");
   // A viewer refused the audit log: its title, the operators-only card, no wrapper, no audit panel, and no Reload to it.
   const refused = (await draw("audit", { role: "viewer" })).html;
   assert.match(refused, /<h1>Audit log<\/h1><\/div><\/div>\n/);
@@ -224,12 +227,16 @@ test("the headline: a panel span in the head's sub line, drawn for a page that h
   assert.ok(Object.isFrozen(SHELL_PANEL_IDS));
   const ctx = { session: { name: "ops", role: "operator" }, data: { now: 0, env: {} }, query: {} };
   const lead = (page) => /<div class="wf-head"><div class="wf-head__lead">([^]*?)<\/div>(?:<div class="wf-head__end">|<\/div>)/.exec(String(page))[1];
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: "All clear. 4 jobs running, nothing needs you." })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel>All clear. 4 jobs running, nothing needs you.</span></p>`);
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`<b>1</b> question` })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel><b>1</b> question</span></p>`, "a fragment as it is");
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: "All clear. 4 jobs running, nothing needs you." })), `<h1>Home</h1><p class="wf-sub"><span id="p-headline" data-panel>All clear. 4 jobs running, nothing needs you.</span></p>`);
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`<b>1</b> question` })), `<h1>Home</h1><p class="wf-sub"><span id="p-headline" data-panel><b>1</b> question</span></p>`, "a fragment as it is");
   // Empty, it is still drawn, for the stream to fill (the stylesheet hides the empty line); without one, no line.
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`` })), `<h1>Overview</h1><p class="wf-sub"><span id="p-headline" data-panel></span></p>`);
-  assert.equal(lead(shellHtml("overview", ctx, html``)), "<h1>Overview</h1>");
-  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: null })), "<h1>Overview</h1>");
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: html`` })), `<h1>Home</h1><p class="wf-sub"><span id="p-headline" data-panel></span></p>`);
+  assert.equal(lead(shellHtml("overview", ctx, html``)), "<h1>Home</h1>");
+  assert.equal(lead(shellHtml("overview", ctx, html``, { headline: null })), "<h1>Home</h1>");
+  // Issue #1356: a greeting is the heading's words alone; the crumb and the document's title keep the page's name.
+  const greeted = String(shellHtml("overview", ctx, html``, { greeting: "Good morning, ops" }));
+  assert.equal(lead(greeted), "<h1>Good morning, ops</h1>");
+  assert.ok(greeted.includes('<span aria-current="page">Home</span>'), "the crumb keeps Home");
   // Text is escaped; the run detail's line is a div (its headline holds blocks); a page drawn once keeps its end.
   const hostile = String(shellHtml("overview", ctx, html``, { headline: HOSTILE }));
   assert.ok(hostile.includes(`<span id="p-headline" data-panel>&lt;img src=x onerror=alert(1)&gt;&quot;&#39; </span>`), hostile.slice(0, 200));

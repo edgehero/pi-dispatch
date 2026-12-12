@@ -629,7 +629,10 @@ const PAGE_UNREAD = Object.freeze({
   // and the Caps card's, which the System page draws now.
   // A paused flag not read is said in words by In line and Waitlists alone (the overview's timeline names it only in a
   // row's hover title, which no reader of the page's words sees), so the overview keeps the floor's mark only.
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread),
+  // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
+  // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
+  // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.

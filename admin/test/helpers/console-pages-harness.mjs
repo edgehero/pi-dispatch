@@ -207,6 +207,30 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
 }
 
 /**
+ * Issue #1356: the work records' lane facts (#1309), as the worker's look writes them, so Home's strip has a card in
+ * each lane: a pull request in review, one approved and green, two merged in the last day with what they cost, the
+ * chained job's issue (queued behind gh-b3d7), and the parked question's issue (it asks). Each on its forge's due set.
+ */
+async function seedWork(redis, NOW_MS) {
+  const { WORK_RECORD_VERSION, workDueKey, workDueMember, workFactsKey } = await import("../../../worker/src/work-record.mjs");
+  const at = (minutes) => NOW_MS - minutes * 60_000;
+  const facts = (item, project, over = {}) => ({ v: WORK_RECORD_VERSION, item, type: "issue", project, pr: null, checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", closedAt: null, look: null, runs: 1, lastRunAt: at(90), spentMicros: 0, since: at(120), lookedAt: at(4), ...over });
+  const pr = (number, state, over = {}) => ({ number, state, draft: false, ours: true, closedAt: null, movedAt: at(50), ...over });
+  const items = [
+    facts("github:acme/web#521", "web", { pr: pr(529, "open"), checks: { state: "pending", failed: 0, pending: 2 }, review: "none", mergeable: "clean", spentMicros: 640_000 }),
+    facts("github:acme/web#516", "web", { pr: pr(523, "open", { movedAt: at(35) }), checks: { state: "passed", failed: 0, pending: 0 }, review: "approved", mergeable: "clean", spentMicros: 910_000 }),
+    facts("github:acme/api#157", "api", { pr: pr(158, "merged", { closedAt: at(130) }), checks: { state: "passed", failed: 0, pending: 0 }, review: "approved", mergeable: "clean", spentMicros: 1_250_000 }),
+    facts("github:acme/web#512", "web", { pr: pr(514, "merged", { closedAt: at(300) }), checks: { state: "passed", failed: 0, pending: 0 }, review: "approved", mergeable: "clean", spentMicros: 850_000 }),
+    facts("github:acme/web#455", "web", { runs: 0, lastRunAt: null, spentMicros: 0 }),
+    facts("github:acme/api#131", "api", { spentMicros: 420_000 }),
+  ];
+  for (const f of items) {
+    await redis.set(workFactsKey(f.item), JSON.stringify(f));
+    await redis.zadd(workDueKey("github"), String(NOW_MS + 30 * 60_000), workDueMember(f.item, f.project));
+  }
+}
+
+/**
  * Central lists: "Invoicing release" across billing, web and docs (a project projects.json does not name, so the page
  * leaves it out and notes it, and its GET writes nothing), through the worker's own declarations and store, its lanes
  * three of billing's items (each with a bar on the Timeline) and one of its Later, a pin, and a person's move in its log;
@@ -489,6 +513,7 @@ async function renderInChild() {
     await seedRoadmap(admin, paths.logs, NOW);
     await seedLists(admin, paths.logs, NOW);
     await seedBackups(admin, NOW);
+    await seedWork(admin, NOW);
     // Issue #737: the jobs in line, through BullMQ and the worker's own deferral.
     await seedWaiting({ url, W, NOW });
 
@@ -524,7 +549,8 @@ async function renderInChild() {
       const real = name === W.queue.QUEUE ? W.queue.makeQueue(connection) : null;
       if (real) opened.push(real);
       const host = name.includes("@") ? name.slice(name.indexOf("@") + 1) : null;
-      const active = host ? [...(RUNNING[host] ?? [])].sort((a, b) => a.at - b.at).map((e) => ({ id: e.id, processedOn: e.at })) : [];
+      // Issue #1356: gh-b3d7 works on web#520 (its job data's forge target), so Home's Working lane has its card.
+      const active = host ? [...(RUNNING[host] ?? [])].sort((a, b) => a.at - b.at).map((e) => ({ id: e.id, processedOn: e.at, ...(e.id === "gh-b3d7" ? { data: { kind: "github", repo: e.repo, target: { type: "issue", number: 520 } } } : {}) })) : [];
       if (hostile && host === "mini1") active.push({ id: HOSTILE.activeId, processedOn: NOW - 60_000 });
       const canned = { ...(QUEUE_STATE[name]?.counts ?? { waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }) };
       return {
@@ -539,7 +565,9 @@ async function renderInChild() {
         // no `.data` (so it is not steer-armed and its run id is its own), and any other id is not this queue's.
         getJob: async (id) => (active.some((e) => e.id === id) ? { id, data: {}, getState: async () => "active" } : null),
         // The pending-answer scan (issue #647) lists the running and waiting jobs: the running ones, with no `.data`.
-        getJobs: async ([state]) => (state === "active" ? active.map((e) => ({ id: e.id, data: {} })) : []),
+        // Issue #1356: the shared queue's waiting jobs are real (`seedWaiting`), so a scan of the waiting states (Home's In
+        // line lane) meets them as the deployment's would.
+        getJobs: async (states, ...rest) => (states?.[0] === "active" ? active.map((e) => ({ id: e.id, data: {} })) : real ? real.getJobs(states, ...rest) : []),
         getFailed: async () => (name === W.queue.QUEUE ? [hostile ? { ...FAILED, id: HOSTILE.jobId, failedReason: HOSTILE.reason } : { ...FAILED }] : []),
         pause: async () => {},
         resume: async () => {},

@@ -145,7 +145,7 @@ function whenHtml(at, now, since) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true } = {}) {
-  return html`<div class="ny__top">${markHtml(item.kind)}${item.project ? html`<span class="wf-ptag">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${NEED_KINDS[item.kind]?.word ?? item.kind}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${NEED_KINDS[item.kind]?.word ?? item.kind}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**

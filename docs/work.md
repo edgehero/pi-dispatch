@@ -112,7 +112,8 @@ asked) still shows on its run's page.
 The worker writes each item's lane facts with its record (`work:f:<item>`, a few hundred bytes), so the console reads
 every followed item in one go. `/api/state` gives each lane's count ([the state API](console.md#the-state-api)), and
 `dispatch_work` with no reference gives the lanes with their oldest references and the items waiting for you or being
-worked. Home's strip, the Tasks board (#1357) and a project's views (#1328) draw them.
+worked. Home's strip draws them ([Home](console.md#home)), as the Tasks board (#1357) and a project's views (#1328)
+will.
 
 **What is on no lane.** An item past the looks' bounds, one whose looks stopped (nothing moved on it for 7 days), and a
 first run still waiting to start (only items already followed or running are looked for in the queues). Each comes back

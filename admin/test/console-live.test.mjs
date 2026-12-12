@@ -1299,7 +1299,8 @@ test("the REAL loadPageData cut by its deadline is a failed load to the hub: nev
   const time = handTime();
   const silent = () => new Promise(() => {});
   // The runs page reads the day's window too, and a window that was not read is itself said unread (issue #988).
-  const good = { snapshot: async () => ({}), runsPage: async () => ({ runs: [], next: null, mirror: "off", examined: 0 }), runsWindow: async () => ({ partial: false }), runById: async () => ({ missing: true }), parkedCount: async () => 0 };
+  // Issue #1356: Home's lanes, read whole: a good read of everything Home draws.
+  const good = { snapshot: async () => ({ work: { read: "whole", lanes: {}, items: [], projects: 0, byItem: {} } }), runsPage: async () => ({ runs: [], next: null, mirror: "off", examined: 0 }), runsWindow: async () => ({ partial: false }), runById: async () => ({ missing: true }), parkedCount: async () => 0 };
   let fleet = good;
   let loads = 0;
   const now = clock();
