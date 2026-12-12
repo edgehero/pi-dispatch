@@ -225,7 +225,7 @@ import { modelToolRefusal, modelToolReadFailure, publicToolRefusal } from "./too
 import { actionAgentPolicy } from "./action-policy.mjs";
 import { TOOL_ACTIONS, executeToolAction } from "./tool-actions.mjs";
 import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
-import { readOperationalTool, heldForAgent, runForAgent, readHeldForAgent } from "./tool-reads.mjs";
+import { readOperationalTool, heldForAgent, runForAgent, readHeldForAgent, readWorkTool } from "./tool-reads.mjs";
 export { setToolReadDepsForTest } from "./tool-reads.mjs";
 import { readModelsTool } from "./models-tools.mjs";
 export { setModelsToolReadsForTest } from "./models-tools.mjs";
@@ -608,7 +608,7 @@ function registerTools(pi: ExtensionAPI): void {
         const result = await definition.execute(...args);
         // These typed readers rebuild their own records and the setup command catalogue. They still
         // share this exception boundary; their source failures are no more public than file diagnostics.
-        if (["dispatch_failed", "dispatch_waiting", "dispatch_setup", "dispatch_hosts", "dispatch_models"].includes(definition.name)) return result;
+        if (["dispatch_failed", "dispatch_waiting", "dispatch_setup", "dispatch_hosts", "dispatch_models", "dispatch_work"].includes(definition.name)) return result;
         return { ...result, content: (result.content ?? []).map((part: any) => {
           if (part.type !== "text") return part;
           const value = JSON.parse(part.text);
@@ -1418,6 +1418,14 @@ function registerTools(pi: ExtensionAPI): void {
       async execute() { const env = deploymentEnv(); return toolText(JSON.stringify(await readOperationalTool(kind, { paths: resolvePaths(env), env }))); },
     });
   }
+  // Issue #1309: one item's work record, by its reference.
+  registerTool({
+    name: "dispatch_work",
+    label: "pi-dispatch work",
+    description: "Read-only. One issue's or pull request's work record, by its reference (github:owner/repo#12, gitlab:group/project!7): every run on it with why it started (start, answer, comment, follow-up, review, drive) and how it ended, what they cost (spentMicros), its pull request (number, open, a draft, merged or closed, and whether it is the job's own), its head's checks with counts, its review (approved, changes-requested, none, unknown), whether it merges cleanly (clean, conflict, unknown), when it was last looked at, and `says`, the run page's sentences for the same facts. `work` is null with `none` when nothing was recorded on the item, `unread` when the record could not be read, and `newer` when a newer release wrote it. `measured: false` means the forge's review and merging were not read.",
+    parameters: Type.Object({ item: Type.String() }),
+    async execute(_id: string, params: { item: string }) { const env = deploymentEnv(); return toolText(JSON.stringify(await readWorkTool(params.item, { paths: resolvePaths(env) }))); },
+  });
   registerTool({
     name: "dispatch_models",
     label: "pi-dispatch models",

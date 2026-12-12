@@ -97,6 +97,12 @@ record; one that closed, or that nothing touched for 35 days, lets it go. The va
 
 ## Reading it
 
+**On a run's page**, the [This work](console.md#this-work) panel shows the record of the run's item, for an operator and
+a viewer alike, with no check name.
+
+**From an agent or the fleet chat**, `dispatch_work` reads it by its reference (`github:owner/repo#12`,
+`gitlab:group/project!7`): the record without check names, and beside it the panel's own sentences for the same facts.
+
 On the worker's host:
 
 ```sh

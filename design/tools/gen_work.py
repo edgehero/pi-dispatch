@@ -941,9 +941,6 @@ TASK_CSS = """
 .wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
 .wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); }
-.wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
-.wf-att li > :last-child { margin-left: auto; }
 """
 
 

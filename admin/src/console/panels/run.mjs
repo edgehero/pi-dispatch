@@ -39,6 +39,7 @@ import { BUNDLE_SKIPPED_TEXT, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_N
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
+import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workSpentTail } from "../../work-view.mjs";
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { approvalChoicesFor, PARKED_ELSEWHERE_TITLE, QUESTION_EXPIRY_DAYS } from "./parked.mjs";
@@ -60,7 +61,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
@@ -1570,6 +1571,60 @@ export function runMergeGate(view) {
         ["What the default branch requires", MERGE_GATE_FACT_WORDS.branch[d.facts?.branch] ?? "Not known"],
       ])}`,
   );
+}
+
+// ---- this work (issue #1309) -----------------------------------------------------------------------------------------
+
+/**
+ * This work (the WorkRun card's `p-wr-work`): the run's task across every run on it, from the item's work record. The
+ * task's pull request and whether it is the job's own, its head's checks, its review and whether it merges cleanly, what
+ * every run on the task cost, each run with its cause and how it ended, and when the task was last looked at. Every role
+ * reads the same: the record the console reads holds no check name and no text (work-view.mjs `workShown`). A run on no
+ * item (a cron run, a local run) and an item with no record draw nothing; a failed read says so.
+ */
+export function runWork(view) {
+  const got = view.data?.work;
+  if (got === null || got === undefined || got.none) return html``;
+  if (got.unread) return ui.card({ title: WORK_TITLE, sub: WORK_SUB, body: html`<p>${WORK_UNREAD}</p>` });
+  if (got.newer) return ui.card({ title: WORK_TITLE, sub: WORK_SUB, body: html`<p>${WORK_NEWER}</p>` });
+  const r = got.record;
+  // The run the page is about, as the work record names it: a recovery's own record (`<runId>.rN`) is listed under the run
+  // it continues.
+  const record = view.data?.run?.record ?? null;
+  const runId = got.runId ?? record?.recoveryOf ?? record?.jobId ?? view.query?.id ?? null;
+  const item = typeof r.item === "string" ? /^([a-z]+):(.+)([#!])([0-9]+)$/.exec(r.item) : null;
+  const sep = item !== null && (item[1] === "gitlab" || item[1] === "azure") ? "!" : "#";
+  // A record on a pull request is its own pull request, also before the first look says where it stands.
+  const pr = r.pr ?? (r.type === "pull_request" && item !== null ? { number: Number(item[4]), state: null, ours: null } : null);
+  const prHref = pr !== null && item !== null ? forgeLinkOf({ kind: item[1], target: `${item[2]}${sep}${pr.number}` }, view.data?.env ?? view.env ?? {}) : null;
+  const checks = pr !== null && pr.state === "open" ? workChecksText(r.checks) : null;
+  const merges = pr !== null && pr.state !== null ? workMergeText(r) : null;
+  const look = workLookState(r);
+  // Oldest first, as the card lists them: the first run, then what followed it.
+  const runs = (Array.isArray(r.runs) ? [...r.runs] : []).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+  const label = pr === null ? null : `${sep}${pr.number}`;
+  const rows = [
+    // Its own page on its forge opens apart (`outLink`): the forge gets no handle on this window and no Referer.
+    ["Pull request", pr === null ? "none yet" : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
+    ["Checks", checks === null ? null : html`${checks.mark ? workMark(checks.mark) : null} ${checks.text}`],
+    ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
+    ["Merges", merges],
+    ["Spent on it", html`${moneyHtml(r.spentMicros)}${workSpentTail(r)}`],
+  ].filter(([, value]) => value !== null);
+  return ui.card({
+    title: WORK_TITLE,
+    sub: WORK_SUB,
+    body: html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      <h3 class="wf-h3">${WORK_RUNS_HEADING}</h3>
+      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${timeHtml(run.endedAt)}` : null}</span></li>`)}</ul>
+      <p class="wf-sys__l">${look ?? html`Looked at ${timeHtml(r.lookedAt)}.`}</p>`,
+  });
+}
+
+/** The checks' mark, the WorkShell card's: its shape says the state, its word is its name and tooltip. */
+function workMark(kind) {
+  const word = kind === "ready" ? "Ready" : "Needs a fix";
+  return html`<span class="mk mk--${kind}" role="img" aria-label="${word}" title="${word}">${ui.icon(kind === "ready" ? "done" : "attention", { size: "sm" })}</span>`;
 }
 
 // ---- artifacts (issue #920) ------------------------------------------------------------------------------------------

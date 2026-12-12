@@ -2190,6 +2190,25 @@ started collapses the unused panels into one sentence, explains the host rule an
 A viewer banner explains the hidden transcript, phase names, notes, failure details and actions; no form or command
 is sent to a viewer. Every reason shown on this page must be a reason token, so an older worker's error text is hidden.
 
+### This work
+
+Below the Outcome panel, a run on an issue or a pull request has **This work** (issue #1309), while it runs and after:
+its task across every run on it, from the item's [work record](work.md). The task's pull request (open, a draft, merged or closed, and whether it
+is the job's own) with a link to it on its forge, its head's checks ("9 of 9 passed at the head"), its review, whether
+it merges cleanly, what every run on the task cost, and each run with why it started (the first run, an answer, a
+comment, a follow-up, a merge review, the roadmap's drive) and how it ended, oldest first, the page's own run marked as
+this attempt (a recovery's page marks the run it continues). Amounts are written to the cent, every digit on hover.
+Under them, when the task was last looked at, or what stands instead: not looked at yet, could not be read (its forge
+refused the last read), not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing
+moved on it for 7 days); each says what brings it back. Review and
+merging read "not read on this forge" where the forge's reads were not measured yet (GitLab, Forgejo and Azure DevOps
+for now).
+
+A viewer sees the panel as an operator does: the record the console reads holds no check name and no text, and an agent
+token's copy of the page is rebuilt from its closed words and numbers. A cron run, a local run and a run whose item has
+no record draw no panel; a record that could not be read says so, with Reload, and
+marks the page, never as no work.
+
 ### What a run loaded
 
 A job starts with what four places give it, and each changes on its own: the host's overlay and staged packages

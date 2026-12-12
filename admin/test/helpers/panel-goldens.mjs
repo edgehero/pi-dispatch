@@ -1137,7 +1137,26 @@ const artifactsOnMini2 = (artifacts) => ({ rec: record({ jobId: "gh-pulse", host
 // Issue #834: a cron run on a repository whose trigger holds a merge grant, and the gate's decision on its pull request.
 const GATE_FACTS = Object.freeze({ grant: "held", author: "file", clean: "clean", pullRequest: "job", branch: "ready", files: { state: "read", files: 3, lines: 41 }, review: "approve", checks: "passed", stop: "clear" });
 const GATE_RUN = () => record({ jobId: "repeat:docs:1764903600000", kind: "github", target: "acme/web", flow: "tidy-docs" });
+// Issue #1309: This work, the WorkRun card's p-wr-work, from the item's work record as the console reads it (no check
+// names, no ETags). The card's sample: web#516's two runs, its pull request open, checks passed, approved, merging cleanly.
+const WORK_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acme/web#516", flow: "frontend-fix" });
+const WORK_RECORD = () => ({
+  v: 1, item: "github:acme/web#516", type: "issue", project: "web", spentMicros: 890_000, spentEarlierMicros: 0,
+  runs: [
+    { runId: "gh-4c2e", flow: "frontend-fix", triggerIndex: 0, outcome: "completed", reason: "completed", cause: "start", endedAt: NOW - 52 * MIN, settledMicros: 710_000, attempts: ["1"], final: true },
+    { runId: "gh-77d0", flow: "frontend-fix", triggerIndex: 1, outcome: "completed", reason: "completed", cause: "comment", endedAt: NOW - 31 * MIN, settledMicros: 180_000, attempts: ["1"], final: true },
+  ].sort((a, b) => b.endedAt - a.endedAt),
+  pr: { number: 523, state: "open", draft: false, head: "3f2a1c9".padEnd(40, "0"), baseHash: "b".repeat(16), ours: true, closedAt: null, movedAt: NOW - 52 * MIN }, prs: [],
+  checks: { state: "passed", unit: "check", passed: 9, failed: 0, pending: 0 }, review: "approved", mergeable: "clean", measured: true,
+  gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 60 * MIN, updatedAt: NOW - 4 * MIN, lookedAt: NOW - 4 * MIN, closedAt: null,
+});
 const RUN_CARD_STATES = {
+  // Issue #1309: This work, as the WorkRun card draws it; on a forge whose reads were not measured, past the bounds, as a
+  // viewer reads it; and a work record Valkey did not answer for.
+  "run-work.operator": () => runCard({ rec: WORK_RUN(), work: { record: WORK_RECORD() } }),
+  "run-work-unmeasured.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gl-91aa", kind: "gitlab", target: "acme/web!88", flow: "frontend-fix" }), work: { record: { ...WORK_RECORD(), item: "gitlab:acme/web!88", type: "pull_request", runs: [{ ...WORK_RECORD().runs.find((r) => r.runId === "gh-77d0"), runId: "gl-91aa", cause: "follow-up", final: false, outcome: "failed", reason: "infra" }], spentMicros: 180_000, pr: { ...WORK_RECORD().pr, number: 88, ours: null, draft: true }, checks: { state: "pending", unit: "pipeline", passed: null, failed: null, pending: null }, review: "unknown", mergeable: "unknown", measured: false, look: "capped" } } }),
+  "run-work-unread.operator": () => runCard({ rec: WORK_RUN(), work: { unread: true } }),
+  "run-work-newer.operator": () => runCard({ rec: WORK_RUN(), work: { newer: true } }),
   // Issue #834, merging for real: a run its gate merged with the merge identity, in merge mode.
   "run-merge-gate-merged.operator": () => runCard({ rec: GATE_RUN(), mergeGate: { v: 1, runId: "repeat:docs:1764903600000", at: NOW - 30 * MIN, digest: "e".repeat(64), mode: "merge", head: "7e2c19a5b0d4c3e2f1a09b8c7d6e5f4a3b2c1d0e", pullRequest: 512, outcome: "merged", reason: null, mergeCommit: "9a1b2c3d4e5f60718293a4b5c6d7e8f901234567", facts: { ...GATE_FACTS, identity: "held", merge: "merged" } } }),
   "run-merge-gate-would.operator": () => runCard({ rec: GATE_RUN(), mergeGate: { v: 1, runId: "repeat:docs:1764903600000", at: NOW - 30 * MIN, digest: "e".repeat(64), mode: "shadow", head: "7e2c19a5b0d4c3e2f1a09b8c7d6e5f4a3b2c1d0e", pullRequest: 512, outcome: "would-merge", reason: null, facts: GATE_FACTS, agreement: { person: "merged", at: NOW - 5 * MIN } } }),

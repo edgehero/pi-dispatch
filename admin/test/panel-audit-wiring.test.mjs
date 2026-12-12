@@ -861,6 +861,8 @@ const READ_TOOLS = Object.freeze([
   ["dispatch_waiting", {}, (out) => [out.queueErrors, out.complete === false]],
   ["dispatch_setup", {}, null], ["dispatch_hosts", {}, null], ["dispatch_models", {}, null],
   ["dispatch_secrets", {}, null], ["dispatch_connections", {}, null],
+  // Issue #1309: one item's work record by its reference; it reads the record and a pull request's join, nothing else.
+  ["dispatch_work", { item: "github:acme/web#1" }, null],
 ]);
 
 test("every tool registered as read-only is in the census of tools that write nothing (#1036)", () => {

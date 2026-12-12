@@ -1131,6 +1131,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       dispatchers: fleet.dispatchers,
       // Issue #834: a run's merge gate decision and a trigger's (merge-gate-view.mjs).
       mergeGate: fleet.mergeGate,
+      // Issue #1309: an item's work record, for a run page's This work (work-view.mjs).
+      work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,

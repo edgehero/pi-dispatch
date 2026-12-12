@@ -351,7 +351,7 @@ const WRITE_TOOLS = ["dispatch_merge_stop", "dispatch_trigger_fire", "dispatch_s
 test("registers exactly the read/control/enqueue/write tools, and never a raw-log tool", async () => {
   const { calls } = await loadRegistered();
   const names = calls.registerTool.map((t) => t.name).sort();
-  assert.equal(calls.registerTool.length, 48, "all forty-eight documented tools");
+  assert.equal(calls.registerTool.length, 49, "all forty-nine documented tools");
   assert.deepEqual(names, [
     "dispatch_allocation_revert",
     "dispatch_allocations",
@@ -401,6 +401,7 @@ test("registers exactly the read/control/enqueue/write tools, and never a raw-lo
     "dispatch_wait_cancel",
     "dispatch_waiting",
     "dispatch_waits",
+    "dispatch_work",
   ]);
   for (const name of names) {
     assert.ok(!/log/.test(name), `no raw-log tool: ${name}`);
@@ -1661,7 +1662,7 @@ test("the gated context follows pi when it swaps or invalidates its ui (#404)", 
 test("index.ts resolves paths and the worker name only through deploymentEnv (#471)", () => {
   const src = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8").replace(/^\s*(\/\/|\*).*$/gm, "");
   const calls = [...src.matchAll(/\bresolvePaths\(/g)].map((m) => src.slice(m.index, m.index + 30));
-  assert.deepEqual(calls.filter((c) => !c.startsWith("resolvePaths(deploymentEnv())")), ["resolvePaths(env);\n        ret", "resolvePaths(env), env }))); }", "resolvePaths(env), env, deploy", "resolvePaths(env);\n    await c"], "the three shared tool adapters and browser setup opener use the captured deployment environment");
+  assert.deepEqual(calls.filter((c) => !c.startsWith("resolvePaths(deploymentEnv())")), ["resolvePaths(env);\n        ret", "resolvePaths(env), env }))); }", "resolvePaths(env) }))); },\n  }", "resolvePaths(env), env, deploy", "resolvePaths(env);\n    await c"], "the three shared tool adapters, the work read (issue #1309) and browser setup opener use the captured deployment environment");
   assert.match(src, /const env = deploymentEnv\(\);\n\s*const paths = resolvePaths\(env\);/);
   assert.match(src, /const env = deploymentEnv\(\); return toolText/);
   // Two fewer since the rebase over issue #468: the pause and resume tools resolve their Valkeys through `killSwitchSet`

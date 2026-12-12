@@ -51,6 +51,10 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .run-stats .tone-running .mono { color: var(--running-ink); font-weight: 650; }
 .run-stats .plain { margin: 0; }
 .card h3.run-sub { margin: var(--space-4) 0 8px; font-size: 12px; font-weight: 650; color: var(--ink-muted); }
+/* Issue #1309: This work's list heading is the WorkRun card's (bundle.css .wf-h3), which .card h3 above would size. */
+/* And the card's spacing between its parts (its .wf-card is a grid with a 12px gap; a run page card is a block). */
+.card h3.wf-h3 { margin: var(--space-4) 0 var(--space-3); font-size: 12px; }
+.card .wf-att + .wf-sys__l { margin-top: var(--space-3); }
 .run-st { font-weight: 650; }
 .run-at { font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
 .rowpill .end { display: inline-flex; align-items: center; gap: 8px; }

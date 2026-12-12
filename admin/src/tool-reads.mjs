@@ -8,6 +8,8 @@ import { queueErrorsOf, recordReason } from "./words.mjs";
 import { agentReadProjection, agentReasonToken } from "./agent-read.mjs";
 import { WAIT_BUCKETS, WAIT_BUCKET_WORDS, waitBucketOf } from "./console/panels/common.mjs";
 import { waitContextOf, waitForAgent } from "./console/wait-words.mjs";
+import { workForAgent } from "./work-view.mjs";
+import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 
 let testReads = {};
 /** TEST ONLY: process-local I/O injection, never a model tool parameter. */
@@ -179,6 +181,23 @@ export async function readOperationalTool(kind, { paths, env = {}, now = Date.no
     if (kind === "hosts") return hostsForAgent(snapshot);
     if (kind === "setup") return setupForAgent(snapshot);
     throw new RangeError("unknown operational tool");
+  } finally { if (!provided) await fleet.dispose(); }
+}
+
+/**
+ * Issue #1309: one item's work record for an agent (`dispatch_work`), by its reference as the roadmap writes it
+ * (`github:owner/repo#12`, `gitlab:group/project!7`): every run on it with why it started and how it ended, its pull
+ * request with its checks, review and whether it merges, what it cost, and the panel's own sentences. References, ids,
+ * numbers, closed words and times only (work-view.mjs `workShown`): no check name, no text. A reference that is not one
+ * answers a refusal; a read that failed says so, never an empty record.
+ */
+export async function readWorkTool(item, { paths, now = Date.now, fleet: provided, reads = {} } = {}) {
+  reads = { ...testReads, ...reads };
+  const ref = typeof item === "string" ? item.trim().toLowerCase() : "";
+  if (!WORK_ITEM_RE.test(ref)) return { work: null, refusal: "item must be a reference such as github:owner/repo#12 or gitlab:group/project!7" };
+  const fleet = provided ?? (reads.fleet ?? rm.createFleetReader)(paths, { readOnly: true, nowFn: now });
+  try {
+    return { item: ref, ...workForAgent(typeof fleet.work?.ofItem === "function" ? await fleet.work.ofItem(ref) : { unread: true }) };
   } finally { if (!provided) await fleet.dispose(); }
 }
 
