@@ -29,7 +29,8 @@ test("admission: Radius's pi-decision models are unpriced, a name the catalog li
 	for (const ref of ["radius/clef", "radius/jev"]) assert.deepEqual(admit([ref]), { refused: "model-unpriced" }, ref);
 	assert.deepEqual(admit(["radius/pi-decision"]), { refused: "model-unknown" });
 	assert.deepEqual(admit([DREX, "radius/decision-small"]), { refused: "model-unknown" }, "one unknown model refuses the entry");
-	assert.deepEqual(admit(["radius/balanced"]), { refused: "model-unpriced" }, "pi-messages: its cost comes from Radius's server");
+	assert.deepEqual(admit(["radius/deepseek-v4.1-flash"]), { refused: "model-unpriced" }, "pi-messages: its cost comes from Radius's server");
+	assert.deepEqual(admit(["radius/balanced"]), { refused: "model-unknown" }, "pi 1.9.1 retired the virtual model; never silently substitute its replacement");
 	assert.deepEqual(admit(["openrouter/black-forest-labs/flux.2-pro"]), { refused: "model-unpriced" }, "an image call is refused under any cap");
 	assert.deepEqual(admit(["anthropic/claude-fable-5"]), { refused: "model-fallback-unlisted" }, "its server-side fallbacks are not listed");
 	assert.deepEqual(admit(["anthropic/no-such-model"]), { refused: "model-unknown" });

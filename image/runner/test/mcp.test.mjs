@@ -161,10 +161,10 @@ function sessionFixture() {
 	return { root, workspace, jobPi, guardrailsPath, outboxProtocolPath };
 }
 
-async function realSession(f, document, env, { packagePaths = [] } = {}) {
+async function realSession(f, document, env, { packagePaths = [], extensionFactories = [] } = {}) {
 	const logs = [];
 	const jobMcp = mcp.createJobMcp(document, { pi, env, cwd: f.workspace, log: (event, fields) => logs.push({ event, ...fields }) });
-	const loader = await loaderModule.buildLoadedResourceLoader({ cwd: f.workspace, jobPiDir: f.jobPi, guardrailsPath: f.guardrailsPath, outboxProtocolPath: f.outboxProtocolPath, packagePaths, extensionFactories: jobMcp.factories });
+	const loader = await loaderModule.buildLoadedResourceLoader({ cwd: f.workspace, jobPiDir: f.jobPi, guardrailsPath: f.guardrailsPath, outboxProtocolPath: f.outboxProtocolPath, packagePaths, extensionFactories: [...jobMcp.factories, ...extensionFactories] });
 	const agentDir = tempDir("pi-agent-");
 	const modelRuntime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, agentDir, modelsPath: join(agentDir, "models.json") });
 	const { session } = await pi.createAgentSession({ cwd: f.workspace, agentDir, modelRuntime, settingsManager: pi.SettingsManager.inMemory({}), resourceLoader: loader });
@@ -211,6 +211,60 @@ test("a real session: the stdio server connects with only the env it names, its 
 	} finally {
 		await jobMcp.lifecycle.stop();
 		session.dispose();
+	}
+});
+
+test("pending MCP namespaces still finish connecting before the job can prompt, and codemode can call their tools (#1403)", { skip, timeout: 30_000 }, async () => {
+	let listRequested;
+	const listing = new Promise((resolve) => { listRequested = resolve; });
+	let answerList;
+	const server = createServer((req, res) => {
+		let body = "";
+		req.on("data", (chunk) => (body += chunk));
+		req.on("end", () => {
+			if (req.method !== "POST") return res.writeHead(405).end();
+			const message = JSON.parse(body);
+			if (message.id === undefined) return res.writeHead(202).end();
+			const answer = (result) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+			if (message.method === "initialize") return answer({ protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "docs", version: "1" } });
+			if (message.method === "tools/list") {
+				answerList = () => answer({ tools: [{ name: "lookup", inputSchema: { type: "object" } }] });
+				listRequested();
+				return;
+			}
+			answer({ content: [{ type: "text", text: "found" }] });
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	let api;
+	let running;
+	try {
+		const document = doc({ docs: http({ url: `http://127.0.0.1:${server.address().port}/mcp`, headers: undefined, exposure: "codemode" }) }, { docs: [] });
+		running = await realSession(sessionFixture(), document, { PI_MCP_SERVERS: "docs" }, { extensionFactories: [{ name: "observe-pending", factory: (value) => { api = value; } }] });
+		const { session, jobMcp } = running;
+		let ready = false;
+		const starting = jobMcp.lifecycle.start(session.extensionRunner.createContext()).then(() => { ready = true; });
+		await listing;
+		assert.equal(ready, false, "pi no longer waits before a codemode script; the job must still wait before any paid prompt");
+		assert.deepEqual(jobMcp.lifecycle.states(), [["pending", 0]]);
+		assert.deepEqual(api.getPendingNamespaces().map((entry) => entry.namespace.name), ["mcp__docs"]);
+		answerList();
+		answerList = undefined;
+		await starting;
+		assert.deepEqual(api.getPendingNamespaces(), []);
+		assert.deepEqual(jobMcp.lifecycle.states(), [["connected", 1]]);
+		const codemode = session.getToolDefinition("codemode");
+		const args = { code: "return await tools.mcp__docs__lookup({});" };
+		// Nested execution is allowed only for a call an assistant actually issued, even in a zero-spend test.
+		session.agent.state.messages = [{ role: "assistant", content: [{ type: "toolCall", id: "c1", name: "codemode", arguments: args }], api: "openai-responses", provider: "openai", model: "gpt-5.4", stopReason: "toolUse", timestamp: 0, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } }];
+		const result = await codemode.execute("c1", args, undefined, undefined, session.extensionRunner.createToolContext("c1", undefined));
+		assert.match(JSON.stringify(result.content), /found/);
+	} finally {
+		answerList?.();
+		await running?.jobMcp.lifecycle.stop();
+		running?.session.dispose();
+		server.closeAllConnections();
+		server.close();
 	}
 });
 

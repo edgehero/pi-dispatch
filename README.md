@@ -86,7 +86,7 @@ opens your browser on the checklist, already signed in.
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 mkdir my-dispatch && cd my-dispatch && npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.6.2 @edgehero/pi-dispatch-admin@5.6.2 @earendil-works/pi-coding-agent@1.9.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.6.2 @edgehero/pi-dispatch-admin@5.6.2 @earendil-works/pi-coding-agent@1.10.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
@@ -1010,7 +1010,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 **Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md), [named locks](docs/locks.md),
 [pause windows](docs/pause-windows.md), [replicas](docs/replicas.md), [canary](docs/canary.md),
 [excluded tools and extensions](docs/exclude-tools.md), [MCP](docs/mcp.md), [global pi overlay](docs/global-pi-overlay.md),
-[merge grants](docs/merge-grant.md).
+[merge grants](docs/merge-grant.md), [work items](docs/work.md).
 
 **Money and machines:** [costs](docs/costs.md), [insights](docs/insights.md), [graph](docs/graph.md),
 [scoped limits](docs/scoped-limits.md), [projects](docs/projects.md), [allocation](docs/allocation.md),

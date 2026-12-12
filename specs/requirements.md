@@ -196,6 +196,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **pi 1.10.0 review (#1403)**: the suite verifies Astra's API and ChatGPT cost bounds against generated catalog
+  rows, the current model in the job prompt and extension context after a switch, and pending MCP namespaces under
+  the runner's existing wait-before-prompt lifecycle. The interactive artifact must keep the Radius startup intro
+  behind its disabled switch, so a later pi bump that restores the popup fails its review gate. Existing isolation,
+  provider steering, exclusion and accounting contracts are UNCHANGED, checked.
+
 - **When the long checks run (2026-12-09, the owner's decision, to stop spending runners on every pull request)**:
   the long jobs (`pinned assumptions still hold (offline, no API key)`, `the job image holds its contract`, `the
   rootless podman venue holds its declarations` and the advisory `the openshell venue holds its declarations`) run on a
@@ -7717,6 +7723,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   passes with one exempt file. A decision holds reason words, counts, ids and times,
   never a title, a body, a branch or a path.
 
+## REQ-WORK-ITEMS
+
+- **Status**: **PARTIAL** (2026-12-12, issue #1309 part 1, the runs): each item's record lists its runs, their causes and
+  spend, and `status --target` prints it. The pull request look, the This work panel, `dispatch_work` and the lanes are
+  later pieces of #1309.
+- **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
+  every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
+  writes, with no text anyone wrote (`INT-WORK-RECORD`).
+- **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
+  included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
+  local jobs or pi-dispatch's internal runs.
+- **Rationale**: Runs, pull requests, merge decisions and questions are each kept in their own place, so nobody can see
+  where an issue stands or what every attempt on it cost (#1309).
+
 ## REQ-PER-TRIGGER-SKILLS
 
 - **Statement**: A trigger may name a directory of operator-authored skills on the worker host
@@ -12699,6 +12719,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 (#1403, pi 1.10.0) | `REQ-UPSTREAM-CONTRACT-TESTS` gains the bump coverage: Astra API and ChatGPT bounds, prompt model switches, pending MCP namespaces, and the disabled Radius startup promotion. Exclusion, steering, metering and isolation requirements are UNCHANGED, checked. |
 | 2026-12-10 (#1394, named locks: the console) | **`REQ-NAMED-LOCKS` AMENDED**, NEW bullet "Where a person sees and sets them": Fleet's Locks tab (each lock, its triggers, state, holder and claim, who waits oldest first and when each gives up), the lock on every waiting run, One at a time with on a trigger's page (a person's, its removal a widening line), the wait limit in Settings, Connections. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: One at a time with is `trigger-run-set` for the key `locks`, a person's action already, no new action. |
 | 2026-12-10 (#1394, named locks: the field and the carried list) | **NEW `REQ-NAMED-LOCKS`**, beside `REQ-SCOPED-LIMITS`: a trigger names up to four locks in `run.locks`; every job of every trigger naming one runs one at a time in any repository and on any host, held from pickup until its container is gone, given back on every end and kept by a container whose stop did not take; waiting is a deferral, oldest first, several locks taken all at once or none, holding no slot, named `lock-busy` with the lock and its holder; applied at pickup; the list a job takes is the union of the one it was queued with and its own host's live file; fleet-wide through Valkey and waiting when Valkey cannot be read; `PI_LOCK_WAIT_MAX_MS`, 2 hours by default from when the job first met any of its locks on Valkey's clock, then `lock-wait-expired`; the refusal `lock-invalid`, and no refusal for a job whose trigger changed (it takes the locks it carries); the check's refusals; the known gaps; the 10 Dec acceptance. **`REQ-SCOPED-LIMITS` UNCHANGED, checked**: a lock is no limits row, and the `lock:` prefix is reserved there (`INT-SCOPED-LIMITS-FILE-CONTRACT`). |
 | 2026-12-10 (#1322, #1293 PR 11, after PR 10's command fixes) | **`REQ-BACKUP-RESTORE` AMENDED**, "Back up now and Restore in the console": a run the console starts is held to every folder rule and to its own deadline, says which queues it paused until it resumes them, and a restore's doctor runs once its worker says it is back. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS`. |
@@ -13330,3 +13351,4 @@ since every value in it is the console's and the person's.
 | 2026-12-11 (#1356, the Needs you item) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), #1239's wording: operators read a request's fields escaped, scrubbed and cut to their bounds, through the operator-only `requestTexts`; viewers, `/api/state` and agent reads get kind, priority, counts and how long it waited, never text; a read-only console's load drops a request's choices, effects and suggestion as it reads them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Needs you's items": each thing that needs a person drawn as the WorkNeedsYou item, the 5 most urgent, an open More from pi holding its panel. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's controls are the Parked page's, behind the same check, and its summary is read as its named choices are. |
 | 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |
+| 2026-12-12 (#1309, work records) | **`REQ-WORK-ITEMS` NEW**, PARTIAL: one record per issue or pull request with every run on it, why each started and what the item cost, from the run records the worker writes and with no text anyone wrote; `status --target` prints it. The pull request look, the panel, `dispatch_work` and the lanes are later pieces of #1309. |

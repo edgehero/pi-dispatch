@@ -210,6 +210,31 @@ test("a project APPEND_SYSTEM.md cannot delete or displace the guardrails", { sk
 	assert.ok(appended.includes(PERSONA_SENTINEL), "the materialised project persona must still be the persona");
 });
 
+test("the job prompt and extension context name the current model after a switch, with the safety floor intact (#1403)", { skip }, async () => {
+	const pi = await import("@earendil-works/pi-coding-agent");
+	const f = await load();
+	const agentDir = tempDir("pi-agent-");
+	const modelRuntime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, agentDir, modelsPath: join(agentDir, "models.json") });
+	modelRuntime.setRuntimeApiKey("openai", "sk-test");
+	const first = modelRuntime.getModel("openai", "gpt-5.4");
+	const second = modelRuntime.getModel("openai", "gpt-6.3-astra");
+	assert.ok(first && second);
+	const { session } = await pi.createAgentSession({ cwd: f.workspace, agentDir, modelRuntime, model: first, resourceLoader: f.loader, settingsManager: pi.SettingsManager.inMemory({}), sessionManager: pi.SessionManager.inMemory(f.workspace) });
+	try {
+		for (const model of [first, second]) {
+			await session.setModel(model);
+			const ctx = session.extensionRunner.createCommandContext();
+			assert.deepEqual(ctx.getSystemPromptOptions().model, { id: model.id, name: model.name, provider: model.provider });
+			assert.match(session.systemPrompt, new RegExp(`<model>[^]*${model.id.replaceAll(".", "\\.")}[^]*</model>`));
+			assert.equal(ctx.getSystemPrompt(), session.systemPrompt);
+			for (const sentinel of [GUARDRAIL_SENTINEL, PERSONA_SENTINEL, AGENTS_SENTINEL]) assert.ok(session.systemPrompt.includes(sentinel), sentinel);
+		}
+		assert.ok(!session.getAvailableThinkingLevels().includes("off"), "Astra rejects none/minimal: pi must clamp the job's thinking to a supported level");
+	} finally {
+		session.dispose();
+	}
+});
+
 test("the repo's AGENTS.md IS loaded -- context-file discovery is on", { skip }, async () => {
 	// The direct inverse of the assertion this file carried while CONST-NO-CONTEXT-FILES-MANDATORY
 	// mandated noContextFiles:true, and the acceptance clause of the amendment that replaces it: the
