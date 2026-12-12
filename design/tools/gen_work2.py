@@ -333,7 +333,7 @@ def fleet_page():
     wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
     line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
     inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Jobs", "Locks", "Venues"], "Machines", "Fleet views") + grid + line_)
+             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + grid + line_)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -475,6 +475,7 @@ ISSUES = [
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
+    (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),

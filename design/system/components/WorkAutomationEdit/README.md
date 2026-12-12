@@ -7,7 +7,7 @@ A new automation: the sentence, the fields pi fills from it, its chain, what its
 - **Starts when**: on the forge, on a schedule, always on, or watching something; each forge's own words (merge request on GitLab).
 - **Runs**: the skill and its declared steps, models, machine labels, limit.
 - **Its chain** (#1310): plan, build, checks, review, repair, land, each on or off; repair in shadow first.
-- **What its jobs get**: secret bundles by name, hosts it may reach, tools. What the host's files decide is refused here with who can change it.
+- **What its jobs get**: secret bundles by name, hosts it may reach (its own list on top of its project's and everyone's, as Fleet > Network draws them, #1416), tools. What the host's files decide is refused here with who can change it.
 - **The change**: the lines added to triggers.json, what was refused, then Save.
 
 **Panels.** `p-wae-sentence`, `p-wae-start`, `p-wae-runs`, `p-wae-chain`, `p-wae-get`, `p-wae-preview`.
