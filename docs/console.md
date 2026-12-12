@@ -896,7 +896,8 @@ opens the page it pointed at.
 
 | Page | What it shows |
 |---|---|
-| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then two cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, and the agent's writes today. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
+| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then two cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, each project's Now and Pinned, and the agent's writes today. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
+| `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
@@ -1187,7 +1188,7 @@ within a few seconds of Valkey answering again);
 "A list of waiting jobs could not be read: pi-jobs (Valkey answered WRONGTYPE). Jobs waiting there may be missing
 here." when a queue's list was not read; and "Not every waiting job was read, so jobs in line may be missing here."
 when the read stopped at a bound of its own, which is no failed read and leaves the pill Live. The System page's In line
-and Waitlists, the overview's timeline, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
+and Waitlists, the Timeline page, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
 jobs in line and the Models page all follow it, and none says that nothing waits. A job whose queue's paused flag
 could not be read is listed under "A free slot or a pause: the queue's paused flag could not be read", with the queue
 and what Valkey answered: it waits, and which of the two it waits for is not known. A schedule list that was read in
@@ -1465,7 +1466,7 @@ under the chips; a triggers file that could not be read, or does not load, says 
 and when the parked questions could not be read no chip shows a count, and the card says so. On a phone the chips stand
 one per row.
 
-Under them, the [timeline](#the-overviews-timeline) spans the page, and the agent's writes today below it. On the
+Under them, each project's Now and Pinned, and the agent's writes today; the [run timeline](#the-run-timeline) is a page of its own, opened from Spend today's Timeline link. On the
 System page the caps sit beside the [waitlists](#waitlists) and the hosts, under In line and Running.
 
 - **Caps**: a capsule for each window that has a cap, filled to its percent used: the jobs started today, this week
@@ -1553,7 +1554,7 @@ is still here, or one click away:
   connected where those differ;
 - the spend against the caps: Caps, as percentages, and Spend today, in money;
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
-  System page counts them in Running and the overview draws each one on the timeline.
+  System page counts them in Running and the Timeline page draws each one.
 
 ### Pinned
 
@@ -1600,13 +1601,18 @@ pi's suggestion, which its load drops as it reads them, and the item says "This 
 made on one that takes changes." More from pi, opened, holds its card still while you read it, and **Show it now**
 folds it (see Live updates).
 
-### The overview's timeline
+### The run timeline
 
-**Runs by project** uses an interactive timeline across the Overview's width. Drag horizontally or scroll sideways
+The Timeline page, `/timeline` (the overview's until issue #1356; its old addresses, `/` with the timeline's query, answer
+308 there, the query kept; signed out, the sign-in returns there), says under its title "What ran, what runs and what waits, on one
+timeline.", is titled with its window in UTC ("Runs, 13:15 to 16:45 UTC") and uses an interactive timeline across the
+page's width. Drag horizontally or scroll sideways
 with a trackpad to explore retained history. Ordinary vertical scrolling moves through the project rows and page.
-Use **1h**, **3h**, **24h**, **+**, **−**, Ctrl + wheel, or the **Window** selector to zoom. **Now** returns to live following;
-**Expand** gives the timeline more room. The fixed left column keeps project tags visible. **Project / Host** chooses
-the grouping. Runs use the console's original solid rounded pills, with quiet separators, a bottom time ruler and a
+Use **1h**, **3h**, **24h**, **Zoom in**, **Zoom out**, Ctrl + wheel, or the **Window** selector to zoom; **Earlier**
+and **Later** step the window. **Now** returns to live following;
+**Expand** gives the timeline more room. The fixed left column keeps project tags visible. **Project / Machine** chooses
+the grouping. **Runs as a list**, the link in the card's head, opens the Runs page, by the project chosen. Without
+the page's script the same window is drawn with **Earlier**, **Later** and **Now**. Runs use the console's original solid rounded pills, with quiet separators, a bottom time ruler and a
 shaded future area. Short pills show an outcome symbol; the run id appears when it fits and remains in the preview
 and accessible name at every zoom level.
 
@@ -1614,7 +1620,8 @@ Choose a project chip, or type a project id into **Project** and choose **Show**
 Choose **All** or clear the field to return to all projects. The chips and suggestions come from loaded records, so they are not a complete
 catalogue of every retained project. **Previous run** jumps across an empty gap when an earlier run has been found.
 
-Hover or focus a run to preview its identity, target, outcome, timestamps and elapsed duration. Click it or press
+Hover or focus a run to preview its identity, target, outcome, timestamps and elapsed duration, and for a run under
+way that its spend is shown when the run ends. Click it or press
 Enter to open the existing run details. On a touch screen, tap selects the preview; **Open run** opens details.
 Dragging never edits a run or opens its detail page. The preview uses text and an outcome symbol as well as colour.
 Arrow keys inspect runs and move between projects; Shift + Left/Right pans. Escape closes the preview.
@@ -1622,7 +1629,7 @@ Arrow keys inspect runs and move between projects; Shift + Left/Right pans. Esca
 Overlapping runs stack into lanes. A **+N runs · Expand** mark or a project name opens that group, with individual
 runs in the timeline. Extremely dense groups have **Previous runs** and **Next runs** controls, 200 individual runs
 per view. **All projects** returns to the grouped view. More than 50 groups use those same navigation controls.
-**Runs as a list** provides links for the current visual page as an additional way to navigate.
+The **Runs as a list** fold under the chart provides links for the current visual page as an additional way to navigate.
 
 Loaded neighbouring time ranges stay cached, so reversing direction does not replace the entire chart. The browser
 keeps at most eight ranges, each up to 5,000 records, plus the bounded live snapshot; a range still containing more
@@ -2664,7 +2671,7 @@ the fleet at most 10 seconds, as a held job's cancel does, then says the fleet d
 
 ### Answering a question a skill asked
 
-A question a skill asked ([questions.md](questions.md)) is purple on Runs by project, in Needs you and on the Parked page,
+A question a skill asked ([questions.md](questions.md)) is purple on the Timeline page, in Needs you and on the Parked page,
 under its cue's fixed words ("Awaiting owner decision"), never the question itself. Each surface reads the question's
 record: a later run on the item does not clear it, and a record the console could not read says so. On the Parked page
 an operator answers a fresh-mode question there (an answer box, Preview approval and Preview decline for one that
@@ -3115,8 +3122,8 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, overview, System, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update themselves
-while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
+The setup, overview, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update
+themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, and
 Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
@@ -3180,8 +3187,8 @@ dot. On a phone the pill never changes size: it is one small mark whose shape sa
 arrow for Reconnecting, a stop square for Not live and the sign-out arrow for Signed out, and a screen reader still
 hears the word, so neither the first load (drawn Not live, then Live) nor a reconnect moves the page. The console reads
 Valkey once a second for every open page together,
-and only while a page is open, so ten open tabs cost the deployment what one does; the overview's timeline choices
-(`rows`, `zoom`, `project`) only regroup that one read, so every overview tab shares it, while the runs page, whose
+and only while a page is open, so ten open tabs cost the deployment what one does; the Timeline page's choices
+(`rows`, `zoom`, `project`) only regroup that one read, so every Timeline tab shares it, while the runs page, whose
 filters make each view its own read, refreshes about every 5 seconds, a run's page and the setup page about every 2
 seconds, a resident's page, which also reads its living page, its questions and its files, about every 2 seconds, and
 the parked page, which checks up to 20 answers on each read, and Sandboxes about every 5 seconds. Only the parts of the page that changed are sent,

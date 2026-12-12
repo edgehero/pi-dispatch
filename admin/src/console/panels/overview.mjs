@@ -198,6 +198,12 @@ export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
  * drawn only over the reads behind it, each made whole; a read that failed or was cut is said here instead, never drawn
  * as nothing.
  */
+/** Issue #1356: the Timeline page's line under its title, the WorkRunTimeline card's. */
+export const TIMELINE_HEADLINE = "What ran, what runs and what waits, on one timeline.";
+
+/** Issue #1356: the Spend today card's way to the runs behind the day, before and as the link (the WorkHome card's words). */
+export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine on the ", "Timeline"]);
+
 /** The Hosts card's line where the doctor results were not read (issue #1356). */
 export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
 
@@ -234,6 +240,7 @@ const UNREAD = Object.freeze({
 export const OVERVIEW_LINKS = Object.freeze({
   overview: Object.freeze({ path: "/" }),
   system: Object.freeze({ path: "/system" }),
+  timeline: Object.freeze({ path: "/timeline" }),
   runs: Object.freeze({ path: "/runs" }),
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
@@ -307,8 +314,9 @@ function overviewPanel(title, render, { unread = null } = {}) {
   return (view) => {
     const s = view?.data?.snapshot;
     if (!s) return ui.card({ title, body: html`<p class="muted">${snapshotMissingText(view)}</p>${typeof unread === "function" ? unread(view) : null}` });
-    // The first run's checklist stands in for the overview alone: the System page (#1356) shows its machinery whatever.
-    if (view?.page !== "system" && setupOf(view).applies) return html``;
+    // The first run's checklist stands in for the overview alone: the System and Timeline pages (#1356) draw theirs
+    // whatever.
+    if (view?.page !== "system" && view?.page !== "timeline" && setupOf(view).applies) return html``;
     return render(s, view);
   };
 }
@@ -995,7 +1003,7 @@ const pctOf = (used, cap) => (Number.isFinite(used) && Number.isFinite(cap) && c
  * (the reader's `unreachable`, or a day window whose counter came back null), and so is a day of records not read
  * whole (only the newest read, or a side of them unread), whose hours may be short.
  */
-export const overviewSpend = overviewPanel("Spend today", (s) => {
+export const overviewSpend = overviewPanel("Spend today", (s, view) => {
   const d = s.dollars;
   const day = Array.isArray(d?.rows) ? d.rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null : null;
   const windowRead = day !== null && Number.isSafeInteger(day.counterMicros);
@@ -1018,7 +1026,11 @@ export const overviewSpend = overviewPanel("Spend today", (s) => {
   // the note names its number's source as it does for any sum, and `spendShort` says the hours may be missing spend.
   const short = past !== null && (s.spendByHour.floor === true || s.spendByHour.partial === true);
   const note = past === null ? null : html`<p class="card__sub">${settled === 0 && !short ? SPEND_EMPTY.body : windowRead ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT}${unpriced}</p>`;
-  return ui.card({ title: "Spend today", end: chip, body: html`${kpi}${dots}${note}${short ? html`<p class="card__sub">${UNREAD.spendShort}</p>` : null}${countersUnread ? html`<p class="card__sub">${UNREAD.dollars}</p>` : null}` });
+  // Issue #1356: the runs behind the day, by project, window and machine, are on the Timeline page (the WorkHome card's
+  // line under its week).
+  const timeline = hrefTo(view, "timeline");
+  const more = timeline === null ? null : html`<p class="card__sub">${TIMELINE_LINK_TEXT[0]}<a class="link" href="${timeline}">${TIMELINE_LINK_TEXT[1]}</a>.</p>`;
+  return ui.card({ title: "Spend today", end: chip, body: html`${kpi}${dots}${note}${short ? html`<p class="card__sub">${UNREAD.spendShort}</p>` : null}${countersUnread ? html`<p class="card__sub">${UNREAD.dollars}</p>` : null}${more}` });
 });
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------------
@@ -1041,7 +1053,7 @@ function timelineQuery(view) {
  */
 function overviewHref(view, q, over) {
   const next = { ...q, ...over };
-  return hrefTo(view, "overview", { rows: next.rows === TIMELINE_DEFAULTS.rows ? null : next.rows, zoom: next.zoom === TIMELINE_DEFAULTS.zoom ? null : next.zoom, project: next.project, anchor: next.anchor });
+  return hrefTo(view, "timeline", { rows: next.rows === TIMELINE_DEFAULTS.rows ? null : next.rows, zoom: next.zoom === TIMELINE_DEFAULTS.zoom ? null : next.zoom, project: next.project, anchor: next.anchor });
 }
 
 /**
@@ -1058,8 +1070,8 @@ function chipsHtml(view, q, model) {
   return html`<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>${link(overviewHref(view, q, { project: null }), model.project === null, html`All<b>${count(all)}</b>`)}${model.chips.map((c) => link(overviewHref(view, q, { project: c.project }), c.on === true, html`${ui.ptag(c.project)}<b>${count(c.count)}</b>`))}${rest}</div>`;
 }
 
-export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
-  if (!Number.isFinite(view.now)) return ui.card({ title: "Runs by project", body: html`<p class="muted">${snapshotMissingText(view)}</p>` });
+export const overviewTimeline = overviewPanel("Runs", (s, view) => {
+  if (!Number.isFinite(view.now)) return ui.card({ title: "Runs", body: html`<p class="muted">${snapshotMissingText(view)}</p>` });
   const q = timelineQuery(view);
   // A parked run's project is its record's (the parked list carries none), as Needs you reads it.
   const projects = projectsByJob(s);
@@ -1067,9 +1079,9 @@ export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
   // The waiting read whole, for every role: the timeline reads no hold's label or answers (the wait check's profiles,
   // an operator's), so there is nothing in it a viewer may not read.
   const model = timelineModel({ now: view.now, anchor: q.anchor ?? view.now, zoom: q.zoom, rows: q.rows, project: q.project, runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
-  const byHost = model.by === "host";
-  const title = byHost ? "Runs by host" : "Runs by project";
-  const rowsSeg = ui.seg(TIMELINE_ROWS.map((r) => ({ label: r === "host" ? "Host" : "Project", href: overviewHref(view, q, { rows: r }), on: model.by === r })), { label: "Rows" });
+  // Issue #1356, the WorkRunTimeline card: the title says the window in UTC, which the script keeps as it moves.
+  const title = `Runs, ${utcWindowText(model.start, model.end)}`;
+  const rowsSeg = ui.seg(TIMELINE_ROWS.map((r) => ({ label: r === "host" ? "Machine" : "Project", href: overviewHref(view, q, { rows: r }), on: model.by === r })), { label: "Rows" });
   const zoomSeg = ui.seg(Object.keys(TIMELINE_ZOOMS).map((z) => ({ label: z, href: overviewHref(view, q, { zoom: z }), on: model.zoom === z })), { label: "Zoom" });
   // The read rule (`UNREAD`): the empty sentence only over a run history and a waiting read both made whole; each read
   // that was not says so instead, whether or not the timeline is empty.
@@ -1086,9 +1098,24 @@ export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
   ].filter(Boolean);
   const seed = { now: view.now, start: model.start, end: model.end, project: q.project, rows: model.by, notes, items: timelineSeed({ now: view.now, start: model.start, runs: s.runsDay ?? [], active: s.active ?? [], hostJobs: hostsOf(s), waiting: s.waiting, parked }) };
   if (seed.items.length === 2000) seed.notes = [...notes, "The live snapshot reached its 2,000-run limit. Retained history loads separately."];
-  const body = html`${libraryTimelineHtml(seed)}<div data-timeline-fallback>${chipsHtml(view, q, model)}${historyFrame({ model, query: q, runHref: (id) => runHref(view, id), note: q.anchor === null ? null : "Reading this window from retained history…" })}<noscript><p class="card__sub">Enable JavaScript to browse retained history here, or open <a href="/runs">Runs</a>.</p></noscript>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}</div>${timelineLegend()}`;
-  return ui.card({ title, sub: "left of now: what ran; right of now: what is in line", end: html`${rowsSeg}${zoomSeg}`, body });
+  const body = html`${libraryTimelineHtml(seed)}<div data-timeline-fallback><div class="rtl-bar">${rowsSeg}${zoomSeg}</div>${chipsHtml(view, q, model)}${historyFrame({ model, query: q, runHref: (id) => runHref(view, id), note: q.anchor === null ? null : "Reading this window from retained history…" })}<noscript><p class="card__sub">Enable JavaScript to browse retained history here, or open <a href="/runs">Runs</a>.</p></noscript>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}</div>${timelineLegend()}`;
+  // The card's head links to the runs as a list (the Runs page, by project where one is chosen); the rows and zoom of
+  // the page without its script stand over its fallback, since the script's own bar draws them otherwise.
+  const listHref = hrefTo(view, "runs", q.project ? { project: q.project } : null);
+  const list = listHref === null ? null : html`<a class="link" href="${listHref}">Runs as a list</a>`;
+  return ui.card({ title, end: list, body });
 });
+
+/** A window in UTC as the WorkRunTimeline card says it: "13:15 to 16:45 UTC", or with each end's day where they differ. */
+export function utcWindowText(start, end) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const at = (ms) => { const d = new Date(ms); return { day: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`, key: d.toISOString().slice(0, 10), time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }; };
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return "UTC";
+  const a = at(start);
+  const b = at(end);
+  return a.key === b.key ? `${a.time} to ${b.time} UTC` : `${a.day} ${a.time} to ${b.day} ${b.time} UTC`;
+}
 
 // ---- Caps ------------------------------------------------------------------------------------------------------------------
 

@@ -111,7 +111,7 @@ test("docs/triggers.md's example refusal for a pull_request trigger is the trigg
 test("docs/console.md's Live updates names every live page and each read interval as LIVE_DEFAULTS sets them", () => {
   const section = read("docs/console.md").split("\n## Live updates\n")[1].split("\n- **Live**")[0].replace(/\s+/g, " ");
   // Each page by the word the sentence calls it, in the list and in an interval's group.
-  const LISTED = { setup: "setup", overview: "overview", system: "System", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "parked", fleet: "fleet", host: "host", residents: "Residents", resident: "resident" };
+  const LISTED = { setup: "setup", overview: "overview", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "parked", fleet: "fleet", host: "host", residents: "Residents", resident: "resident" };
   const GROUPED = { setup: "the setup page", run: "the run page", resident: "a resident's page", sandboxes: "Sandboxes", runs: "runs", parked: "parked" };
   const live = Object.entries(PAGES).filter(([, page]) => page.live).map(([name]) => name);
   for (const name of live) assert.ok(Object.hasOwn(LISTED, name), `a live page with no word here: ${name}`);

@@ -28,8 +28,8 @@ explains all of it.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-12-12.3">
-    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-12-12.3" alt="The web console's overview page: what needs you, what today has cost, and the residents" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-12-12.4">
+    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-12-12.4" alt="The web console's overview page: what needs you, what today has cost, and the residents" width="820">
   </picture>
 </p>
 

@@ -1300,6 +1300,7 @@ FIRST_CSS = """
 MAP_PAGES = [
     ("Overview", "/", [], "Home", "WorkHome"),
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
+    ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
     ("Parked inbox", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
     ("Projects", "/projects", [], "Projects", "WorkProjects"),

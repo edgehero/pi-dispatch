@@ -154,7 +154,7 @@ say how many more are open and not shown, and count them.
 
 Where a question shows ([console.md](console.md)):
 
-- **Runs by project**: the run that asked keeps its green completed pill, and the question is the purple parked item
+- **The Timeline page**: the run that asked keeps its green completed pill, and the question is the purple parked item
   beside it, under its cue's words.
 - **Needs you**: a purple row with the cue's words and the item, counted in the headline.
 - **The Parked page**: as above.

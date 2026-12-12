@@ -35,6 +35,7 @@ import { sourceSummaries } from "./console/watch.mjs";
 import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
+import { timelineAddressOf } from "./console/addresses.mjs";
 
 /**
  * The most bytes one read's answer takes, as JSON: the runner's `CHAT_MESSAGE_MAX_BYTES`, under its record bound
@@ -836,6 +837,9 @@ export function chatPageOf(path, pages) {
     return { refusal: "that address is not one this console reads" };
   }
   if (url.origin !== "http://console") return { refusal: "a page is an address of this console, starting with one /" };
+  // Issue #1356: the overview with the timeline's query is the Timeline page, where its 308 takes a browser.
+  const moved = url.pathname === "/" ? timelineAddressOf(url.searchParams) : null;
+  if (moved !== null) return chatPageOf(moved, pages);
   const found = pages.pageOfPath(url.pathname, url.searchParams);
   if (found === null) return { refusal: `the console has no page at ${url.pathname}` };
   if (found.refusal) return { refusal: found.refusal };

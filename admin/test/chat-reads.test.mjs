@@ -683,3 +683,11 @@ test("through the chat service: the turn keeps the person's role and the page in
   await redis.set(`${CHAT_TURN_PREFIX}${o.turn}`, JSON.stringify({ person: who, conv: v.conv, at: NOW }), "PX", 60_000);
   assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
 });
+
+test("issue #1356: the fleet chat's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
+  const { chatPageOf } = await import("../src/chat-reads.mjs");
+  const pages = await import("../src/console/pages.mjs");
+  assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });
+  assert.equal(chatPageOf("/", pages).name, "overview", "the overview without it is the overview");
+  assert.match(chatPageOf("/?rows=queue", pages).refusal, /rows must be one of/, "a refused value is the Timeline page's refusal");
+});

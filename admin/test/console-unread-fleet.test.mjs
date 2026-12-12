@@ -33,8 +33,11 @@ async function panelsOf(page, snapshot, session = OP) {
   const panels = await pagePanels(page, { query: {}, session, data: { page, now: NOW, env: {}, snapshot }, readOnly: false });
   return Object.fromEntries(panels.map((p) => [p.id, wordsOf(p.html)]));
 }
-/** Issue #1356: the overview's panels and the System page's, which hold the machinery it drew (Running, Hosts, ...). */
-const homeAndSystemOf = async (snapshot, session = OP) => ({ ...(await panelsOf("overview", snapshot, session)), ...(await panelsOf("system", snapshot, session)) });
+/**
+ * Issue #1356: the overview's panels with the System page's and the Timeline page's, which hold what it drew until then
+ * (Running, the hosts, the timeline).
+ */
+const homeAndSystemOf = async (snapshot, session = OP) => ({ ...(await panelsOf("timeline", snapshot, session)), ...(await panelsOf("system", snapshot, session)), ...(await panelsOf("overview", snapshot, session)) });
 const all = (panels) => Object.values(panels).join(" ");
 const snap = FLEET_CARD_SNAPSHOT;
 const degraded = { ...snap().queue, fleetDegraded: "registry" };
@@ -107,7 +110,7 @@ test("the overview: unread running jobs are not known in Running, the headline a
   assert.match(lost["p-active"], /Running - not known The running jobs could not be read, so what runs is not known\./);
   assert.ok(!all(lost).toLowerCase().includes(RUNNING_EMPTY.title), "nowhere 'nothing is running'");
   assert.ok(lost["p-headline"].toLowerCase().includes(RUNNING_UNREAD_TITLE), lost["p-headline"]);
-  assert.ok(lost["p-timeline"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
+  assert.ok(lost["p-wrt-chart"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
   const empty = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: false }));
   assert.ok(empty["p-headline"].toLowerCase().includes(RUNNING_EMPTY.title), empty["p-headline"]);
   assert.match(empty["p-active"], /Running 0 /);
@@ -296,8 +299,8 @@ test("the console hands the models view the page's snapshot as it is: no default
 test("the overview's empty timeline and the first run's preview say nothing is running only of an active list that was read", async () => {
   const quiet = (over) => overviewSnapshot({ ...OVERVIEW_CALM, runsDay: { runs: [], floor: false, partial: false }, runs: [], parked: [], hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, jobs: [] })), waiting: { at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false }, active: [], ...over });
   const NONE = "No run in this window, and nothing in line.";
-  assert.ok((await panelsOf("overview", quiet({})))["p-timeline"].includes(NONE), "read whole, and empty");
-  const lost = (await panelsOf("overview", quiet({ activeUnreachable: true })))["p-timeline"];
+  assert.ok((await panelsOf("timeline", quiet({})))["p-wrt-chart"].includes(NONE), "read whole, and empty");
+  const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrt-chart"];
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
   // The first run's preview of the panels: Running's line.
   const first = (over) => panelsOf("overview", { ...firstRun(), active: [], ...over });
@@ -322,6 +325,7 @@ const SNAP = Object.freeze({ queue: { fleetDegraded: null }, failures24h: 0, wai
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
   system: { snapshot: SNAP },
+  timeline: { snapshot: SNAP },
   fleet: { snapshot: SNAP },
   setup: { snapshot: SNAP },
   parked: { snapshot: SNAP, answerer: { state: "ok", partial: false, rows: [] }, parkedChecks: {} },
@@ -346,6 +350,12 @@ const MARKS = Object.freeze({
     ["the day's runs, of a fold that failed", { snapshot: { ...SNAP, runsDay: null } }],
     ["the day's runs, folded without a side of the history (what an agent's copy of the data keeps of a mirror that did not answer)", { snapshot: { ...SNAP, runsDay: { runs: [], partial: true } } }],
     ["the spend per hour, of a fold that failed", { snapshot: { ...SNAP, spendByHour: null } }],
+  ],
+  // Issue #1356: the run timeline's notes.
+  timeline: [
+    ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
+    ["the day's runs, of a fold that failed", { snapshot: { ...SNAP, runsDay: null } }],
+    ["the day's runs, folded without a side of the history", { snapshot: { ...SNAP, runsDay: { runs: [], partial: true } } }],
   ],
   // Issue #1356: the overview's machinery, In line, Waitlists, the Hosts card and Caps, which draw these.
   system: [
@@ -512,7 +522,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup", "system"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {
@@ -555,7 +565,7 @@ test("issue #1356: the first run's checklist stands in for the overview's cards,
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
   assert.ok(home["p-setup"].length > 0, "the checklist");
-  for (const id of ["p-needs", "p-spend", "p-timeline"]) assert.equal(home[id], "", `the overview's ${id} waits`);
+  for (const id of ["p-needs", "p-spend"]) assert.equal(home[id], "", `the overview's ${id} waits`);
   const system = await panelsOf("system", s);
   for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

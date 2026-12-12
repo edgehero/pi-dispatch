@@ -615,32 +615,36 @@ test("Spend today with each read behind it failed: the note says where its numbe
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------
 
-test("the timeline card: rows and zoom as links that keep the rest of the query, the project chips with counts", () => {
+test("the timeline card (the Timeline page's since #1356): rows and zoom as links that keep the rest of the query, the project chips with counts", () => {
   const out = draw(overviewTimeline, snapshot());
-  assert.match(out, /<h2>Runs by project<\/h2><span class="card__sub">left of now: what ran; right of now: what is in line<\/span>/);
-  assert.match(out, /<div class="seg" role="group" aria-label="Rows"><a href="\/" aria-current="page">Project<\/a><a href="\/\?rows=host">Host<\/a><\/div>/);
+  // The WorkRunTimeline card's head: the window in UTC, and the runs as a list on the Runs page.
+  assert.match(out, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2><span class="end"><a class="link" href="\/runs">Runs as a list<\/a><\/span>/);
+  assert.match(out, /<div class="seg" role="group" aria-label="Rows"><a href="\/timeline" aria-current="page">Project<\/a><a href="\/timeline\?rows=host">Machine<\/a><\/div>/);
   // 24h is the default (issue #896): its button is the bare page, and the others carry their zoom.
-  assert.match(out, /<div class="seg" role="group" aria-label="Zoom"><a href="\/\?zoom=1h">1h<\/a><a href="\/\?zoom=3h">3h<\/a><a href="\/" aria-current="page">24h<\/a><\/div>/);
-  assert.match(out, /<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project<\/span><a href="\/" aria-current="page">All<b>\d+<\/b><\/a>/);
-  assert.match(out, /<a href="\/\?project=web"><span class="ptag">web<\/span><b>\d+<\/b><\/a>/);
+  assert.match(out, /<div class="seg" role="group" aria-label="Zoom"><a href="\/timeline\?zoom=1h">1h<\/a><a href="\/timeline\?zoom=3h">3h<\/a><a href="\/timeline" aria-current="page">24h<\/a><\/div>/);
+  assert.match(out, /<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project<\/span><a href="\/timeline" aria-current="page">All<b>\d+<\/b><\/a>/);
+  assert.match(out, /<a href="\/timeline\?project=web"><span class="ptag">web<\/span><b>\d+<\/b><\/a>/);
   assert.match(out, /class="tl-wrap"/);
   assert.match(out, /class="keyrow"/);
   const host = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "3h", project: "web" } });
-  assert.match(host, /<h2>Runs by host<\/h2>/);
-  assert.match(host, /<a href="\/\?zoom=3h&amp;project=web">Project<\/a><a href="\/\?rows=host&amp;zoom=3h&amp;project=web" aria-current="page">Host<\/a>/);
-  assert.match(host, /<a href="\/\?rows=host&amp;zoom=3h"( aria-current="page")?>All<b>/);
+  // The window in its title, the grouping in its Rows control, and Runs as a list by the chosen project.
+  assert.match(host, /<h2>Runs, [^<]+ UTC<\/h2><span class="end"><a class="link" href="\/runs\?project=web">Runs as a list<\/a>/);
+  assert.match(host, /<a href="\/timeline\?zoom=3h&amp;project=web">Project<\/a><a href="\/timeline\?rows=host&amp;zoom=3h&amp;project=web" aria-current="page">Machine<\/a>/);
+  assert.match(host, /<a href="\/timeline\?rows=host&amp;zoom=3h"( aria-current="page")?>All<b>/);
   // The default asked for by name is drawn the same and its links leave it out, so one window has one address.
   const named = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "24h", project: "web" } });
-  assert.match(named, /<a href="\/\?project=web">Project<\/a><a href="\/\?rows=host&amp;project=web" aria-current="page">Host<\/a>/);
-  assert.match(named, /<a href="\/\?rows=host&amp;project=web" aria-current="page">24h<\/a>/);
+  assert.match(named, /<a href="\/timeline\?project=web">Project<\/a><a href="\/timeline\?rows=host&amp;project=web" aria-current="page">Machine<\/a>/);
+  assert.match(named, /<a href="\/timeline\?rows=host&amp;project=web" aria-current="page">24h<\/a>/);
   // A value the page parser would refuse never reaches the timeline (it draws the defaults).
-  assert.match(draw(overviewTimeline, snapshot(), { query: { rows: "<x>", zoom: "9y", project: "NOT A PROJECT" } }), /<h2>Runs by project<\/h2>/);
+  const refused = draw(overviewTimeline, snapshot(), { query: { rows: "<x>", zoom: "9y", project: "NOT A PROJECT" } });
+  assert.match(refused, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2>/);
+  assert.match(refused, /<a href="\/timeline" aria-current="page">Project<\/a>/);
 });
 
-test("the timeline card: past the chips it draws, All still counts every project, and the rest are said as more", () => {
+test("the timeline card (the Timeline page's since #1356): past the chips it draws, All still counts every project, and the rest are said as more", () => {
   const runs = Array.from({ length: 30 }, (_, i) => ({ ...RUNS[0], jobId: `gh-p${i}`, project: `p${String(i).padStart(2, "0")}` }));
   const out = draw(overviewTimeline, snapshot({ runsDay: { runs, floor: false, partial: false }, runs: [], active: [], hostBudgets: [], waiting: waitingOf([]), parked: [] }));
-  const chips = out.match(/<a href="\/\?project=p\d\d"><span class="ptag">/g) ?? [];
+  const chips = out.match(/<a href="\/timeline\?project=p\d\d"><span class="ptag">/g) ?? [];
   assert.ok(chips.length > 0 && chips.length < 30, `${chips.length} chips drawn`);
   assert.match(out, /aria-current="page">All<b>30<\/b><\/a>/, "All counts the projects not drawn");
   assert.match(out, new RegExp(`<button[^>]+data-history-reveal>\\+${30 - chips.length} more</button></div>`), "the omitted projects can be revealed");

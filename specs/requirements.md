@@ -2754,6 +2754,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what holds the panel and shows the update, and never drops a changed field: ..."), `admin/test/console-shell.test.mjs`
   ("the live notes: four, each hidden in its box, the limit's from the console's own numbers, ..."). The pill, the other
   three notes and what holds a panel are UNCHANGED, checked.
+- **AMENDED 2026-12-12 (#1356), the run timeline's own page**: the overview's run timeline shall be a live,
+  viewer-readable page of its own, `/timeline`, in Home's section, in the WorkRunTimeline card's words: the card's line
+  under its title, titled with its window in UTC, rows by project or machine, 1h, 3h and 24h, Earlier, Later, Zoom in,
+  Zoom out, Now and Expand, project chips, a project by name, a window from 1 hour to 4 weeks, Runs as a list, and a
+  run's preview on hover or focus whose spend, for a run under way, is shown when the run ends. The card's chart marks
+  (a run's reference on short bars, dashed waiting pills with their reason, arrows and delay gaps, its header row) and
+  its 3h opening window are a later pull request's, so the card stays Planned (its ledger says so). The overview's address with the timeline's query
+  (`rows`, `zoom`, `project`, `anchor`) shall answer 308 to it with the query kept; the overview takes no query, and its
+  Spend today card links to the page. Tests: `admin/test/console-pages.test.mjs`, `admin/test/console-server.test.mjs` (the
+  308, signed in and out).
 - **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
   (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
   be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
@@ -13319,3 +13329,4 @@ since every value in it is the console's and the person's.
 | 2026-12-11 (#1356, a question's summary) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension "a question says itself in short": where its worker writes `PI_REQUEST_SUMMARY`, `await_human_input` takes an optional `summary` (plain text, 16,384 characters at most) that a person reads first, judged, scrubbed and kept privately as the other request fields, an operator's alone; an older worker never writes the flag. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's summary stays its tool's own argument. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the summary is request text, private as the request's other words are. |
 | 2026-12-11 (#1356, the Needs you item) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), #1239's wording: operators read a request's fields escaped, scrubbed and cut to their bounds, through the operator-only `requestTexts`; viewers, `/api/state` and agent reads get kind, priority, counts and how long it waited, never text; a read-only console's load drops a request's choices, effects and suggestion as it reads them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Needs you's items": each thing that needs a person drawn as the WorkNeedsYou item, the 5 most urgent, an open More from pi holding its panel. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's controls are the Parked page's, behind the same check, and its summary is read as its named choices are. |
 | 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
+| 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |

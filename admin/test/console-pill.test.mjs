@@ -109,7 +109,8 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
   // queue's wait list longer than the read takes, on the real reader.
   const line = Array.from({ length: WAITING_PER_LIST_MAX + 1 }, (_, i) => `gh-${1000 + i}`);
   const cut = () => ({ redis: healthy({ ...HOST, "bull:pi-jobs:wait": line }), records: [RUN] });
-  for (const [page, qs] of [["overview", ""], ["fleet", ""], ["host", "name=build3"]]) {
+  // Issue #1356: In line and the timeline, which say it, are the System page's and the Timeline page's.
+  for (const [page, qs] of [["system", ""], ["timeline", ""], ["fleet", ""], ["host", "name=build3"]]) {
     for (const role of rolesOf(page)) {
       const what = `/${page}?${qs} for ${role}`;
       const got = await drawn(page, qs, consoleOn(cut()), role);
@@ -125,7 +126,7 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["overview", "rows=host"], ["system", ""], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for

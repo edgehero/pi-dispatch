@@ -31,11 +31,11 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     const range=()=>evaluate("document.querySelector('[data-rt-range]').textContent");
     const capture=async name=>{
       if(!shots)return;mkdirSync(shots,{recursive:true});
-      await evaluate("document.querySelector('#p-timeline').scrollIntoView({block:'start'})");
-      const clip=await evaluate("(()=>{const r=document.querySelector('#p-timeline').getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()");
+      await evaluate("document.querySelector('#p-wrt-chart').scrollIntoView({block:'start'})");
+      const clip=await evaluate("(()=>{const r=document.querySelector('#p-wrt-chart').getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()");
       const got=await tab.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,clip});writeFileSync(join(shots,name+".png"),Buffer.from(got.data,"base64"));
     };
-    await go("/login");await evaluate(`document.querySelector('#token').value=${JSON.stringify(TIMELINE_BROWSER_TOKENS.viewer)}`);await click("#login-form button");await ready();
+    await go("/login");await evaluate(`document.querySelector('#token').value=${JSON.stringify(TIMELINE_BROWSER_TOKENS.viewer)}`);await click("#login-form button");await until("location.pathname==='/'");await go("/timeline");await ready();
     if(benchmark){
       const initialMs=await evaluate("performance.now()"),samples=[];
       await evaluate("window.frameGaps=[];window.lastFrame=performance.now();window.sampleFrames=true;requestAnimationFrame(function sample(t){if(!sampleFrames)return;frameGaps.push(t-lastFrame);lastFrame=t;requestAnimationFrame(sample)});");
@@ -57,7 +57,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     for(const width of [1440,390])for(const theme of ["light","dark"]){
       stage=`${width}/${theme}`;
       await tab.send("Emulation.setDeviceMetricsOverride",{width,height:1000,deviceScaleFactor:1,mobile:false});
-      await go("/");await ready();await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
+      await go("/timeline");await ready();await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
       const styling=await evaluate(`(()=>{
         const mark=document.querySelector('.vis-range.rt-ok'),button=mark.querySelector('[data-run]');
         const pill=getComputedStyle(mark),chart=getComputedStyle(document.querySelector('.vis-timeline'));
@@ -72,7 +72,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       })()`);
       assert.ok(Object.values(styling).every(Boolean),JSON.stringify({width,theme,styling}));
       await capture("overview-"+width+"-"+theme);
-      await click('[data-rt-rows="host"]');assert.equal(await evaluate("document.querySelector('#p-timeline h2').textContent"),"Runs by host");
+      await click('[data-rt-rows="host"]');assert.match(await evaluate("document.querySelector('#p-wrt-chart h2').textContent"),/^Runs, .+ UTC$/);assert.equal(await evaluate("document.querySelector('[data-rt-rows=host]').getAttribute('aria-pressed')"),"true");
       await click('[data-rt-rows="project"]');
       await click('[data-rt-filter="billing"]');await ready();assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-group]')].map(b=>b.dataset.group)"),["billing"]);
       await click('[data-rt-filter=""]');await ready();
@@ -96,7 +96,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       paints.push({width,theme});
     }
     stage="keyboard reveals vertical lanes without changing time";
-    await go("/");await ready();await click("[data-group=dense]");
+    await go("/timeline");await ready();await click("[data-group=dense]");
     await evaluate("document.querySelector('[data-rt-chart]').focus()");const keyboardRange=await range();
     for(let i=0;i<16;i++)await press("ArrowRight","ArrowRight",39);
     await new Promise(resolve=>setTimeout(resolve,200));
@@ -104,13 +104,13 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     assert.ok(await evaluate("(()=>{const b=document.activeElement.getBoundingClientRect(),c=document.querySelector('.vis-panel.vis-center').getBoundingClientRect();return !!document.activeElement.dataset.run&&b.top>=c.top-1&&b.bottom<=c.bottom+1})()"));
     stage="pointer and trackpad boundaries";
     await tab.send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await go("/");await ready();
+    await go("/timeline");await ready();
     await evaluate("document.querySelector('[data-rt-chart]').scrollIntoView({block:'center'})");
     const xy=await point(".vis-panel.vis-center"),beforeDrag=await range();
     await tab.send("Input.dispatchMouseEvent",{type:"mouseMoved",...xy});await tab.send("Input.dispatchMouseEvent",{type:"mousePressed",...xy,button:"left",clickCount:1});
     for(let i=1;i<=15;i++)await tab.send("Input.dispatchMouseEvent",{type:"mouseMoved",x:xy.x-i*10,y:xy.y,button:"left",buttons:1});
     await tab.send("Input.dispatchMouseEvent",{type:"mouseReleased",x:xy.x-150,y:xy.y,button:"left",clickCount:1});
-    assert.notEqual(await range(),beforeDrag);assert.equal(await evaluate("location.pathname"),"/","a drag never opens a run");
+    assert.notEqual(await range(),beforeDrag);assert.equal(await evaluate("location.pathname"),"/timeline","a drag never opens a run");
     const calls=fixture.calls.length;
     for(let i=0;i<3;i++){await click("[data-rt-action=older]");await ready();}
     assert.ok(fixture.calls.length>calls,"crossing range boundaries fetches history");
@@ -119,25 +119,26 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     const beforeZoom=await range();await click("[data-rt-action=in]");assert.notEqual(await range(),beforeZoom);
     stage="winter and summer time";
     for(const [name,at,offsets] of [["autumn","2026-10-25T01:00:00Z",["GMT+2","GMT+1"]],["spring","2026-03-29T01:00:00Z",["GMT+1","GMT+2"]],["winter","2026-01-15T12:00:00Z",["GMT+1"]],["summer","2026-07-15T12:00:00Z",["GMT+2"]]]){
-      await go("/?project=clock&zoom=1h&anchor="+Date.parse(at));await ready();
+      // Issue #1356: an old address with the timeline's query answers 308 to the Timeline page, the query kept.
+      await evaluate(`location.assign(${JSON.stringify("/?project=clock&zoom=1h&anchor="+Date.parse(at))})`);await until("document.readyState==='complete'&&location.pathname==='/timeline'&&location.search.includes('project=clock')");await ready();
       await evaluate("document.querySelector('[data-rt-chart]').focus()");await press("ArrowRight","ArrowRight",39);
       const words=await evaluate("document.querySelector('[data-rt-preview]').textContent");for(const offset of offsets)assert.ok(words.includes(offset),words);
-      if(name==="autumn"||name==="spring")assert.match(words,/3[,.]?600 seconds/);
+      if(name==="autumn"||name==="spring")assert.match(words,/1h 0m/);
       if(name==="autumn")await capture("autumn-desktop");
     }
     stage="UTC and repeated-hour axis";
     await tab.send("Emulation.setTimezoneOverride",{timezoneId:"UTC"});
-    await go("/?project=clock&zoom=1h&anchor="+Date.parse("2026-10-25T01:00:00Z"));await ready();
+    await go("/timeline?project=clock&zoom=1h&anchor="+Date.parse("2026-10-25T01:00:00Z"));await ready();
     await evaluate("document.querySelector('[data-rt-chart]').focus()");await press("ArrowRight","ArrowRight",39);
     assert.equal(await evaluate("document.querySelector('[data-rt-zone]').textContent"),"UTC");
-    assert.match(await evaluate("document.querySelector('[data-rt-preview]').textContent"),/3[,.]?600 seconds/);
+    assert.match(await evaluate("document.querySelector('[data-rt-preview]').textContent"),/1h 0m/);
     assert.ok(await evaluate("document.querySelector('[data-rt-chart]').textContent.includes('UTC+00:00')"));
     await tab.send("Emulation.setTimezoneOverride",{timezoneId:"Europe/Amsterdam"});
-    await go("/?project=clock&zoom=1h&anchor="+Date.parse("2026-10-25T01:00:00Z"));await ready();
+    await go("/timeline?project=clock&zoom=1h&anchor="+Date.parse("2026-10-25T01:00:00Z"));await ready();
     const ticks=await evaluate("document.querySelector('[data-rt-chart]').textContent");
     assert.ok(ticks.includes('UTC+02:00')&&ticks.includes('UTC+01:00'),ticks);
     stage="cancelled reads and focused live updates";
-    fixture.delay(250);await go("/");await until("!!document.querySelector('.vis-timeline')");
+    fixture.delay(250);await go("/timeline");await until("!!document.querySelector('.vis-timeline')");
     for(let i=0;i<4;i++)await click("[data-rt-action=older]");
     fixture.delay(0);await ready();
     await evaluate("document.querySelector('[data-rt-chart]').focus()");await press("ArrowRight","ArrowRight",39);
@@ -145,7 +146,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     await fixture.refresh(5000);await new Promise(resolve=>setTimeout(resolve,500));
     assert.equal(await evaluate("document.activeElement.dataset.run"),focused);
     stage="abandoned cursor resumes without losing records";
-    await go("/?project=billing");await ready();
+    await go("/timeline?project=billing");await ready();
     await evaluate("const select=document.querySelector('[data-rt-span]');select.value='604800000';select.dispatchEvent(new Event('change',{bubbles:true}));");await ready();
     fixture.delay(200);const beforeRetry=fixture.calls.length;await click("[data-rt-action=retry]");
     for(let i=0;i<100&&fixture.calls.length<beforeRetry+2;i++)await new Promise(resolve=>setTimeout(resolve,25));
@@ -156,26 +157,26 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     stage="touch pan and explicit open";
     await tab.send("Emulation.setDeviceMetricsOverride",{width:390,height:1000,deviceScaleFactor:1,mobile:true});
     await tab.send("Emulation.setTouchEmulationEnabled",{enabled:true});
-    await go("/");await ready();
+    await go("/timeline");await ready();
     const touch=await point(".vis-panel.vis-center"),beforeTouch=await range();
     await tab.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[touch]});
     for(let i=1;i<=10;i++)await tab.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:touch.x-i*10,y:touch.y}]});
     await tab.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-    assert.notEqual(await range(),beforeTouch);assert.equal(await evaluate("location.pathname"),"/");
+    assert.notEqual(await range(),beforeTouch);assert.equal(await evaluate("location.pathname"),"/timeline");
     await click("[data-rt-action=now]");await ready();
     await point("[data-rt-chart]");
     const hit=await evaluate("(()=>{for(const b of document.querySelectorAll('.rt-run[data-run]')){if(b.closest('.rt-aggregate'))continue;const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(x>0&&x<innerWidth&&y>0&&y<innerHeight&&document.elementFromPoint(x,y)?.closest('[data-run]')===b)return{x,y};}throw new Error('No selectable run at phone width')})()");
     await tab.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[hit]});
     await tab.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     await until("!document.querySelector('[data-rt-preview]').hidden");
-    assert.equal(await evaluate("location.pathname"),"/","touch previews before opening");
+    assert.equal(await evaluate("location.pathname"),"/timeline","touch previews before opening");
     await click("[data-rt-preview] a");await until("location.pathname==='/run'");
     await tab.send("Emulation.setTouchEmulationEnabled",{enabled:false});
     await tab.send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     stage="offline source and retry";fixture.offline(true);
-    await go("/?anchor="+(TIMELINE_AT-5*86400000));await until("document.querySelector('[data-rt-status]')?.textContent.includes('Unavailable: build3')");
+    await go("/timeline?anchor="+(TIMELINE_AT-5*86400000));await until("document.querySelector('[data-rt-status]')?.textContent.includes('Unavailable: build3')");
     fixture.offline(false);await click("[data-rt-action=retry]");await ready();
-    stage="hostile text";await go("/");await ready();await click("[data-group=dense]");
+    stage="hostile text";await go("/timeline");await ready();await click("[data-group=dense]");
     await evaluate("[...document.querySelectorAll('[data-run]')].find(b=>b.dataset.run.includes('gh-timeline-0\"')).focus()");
     assert.equal(await evaluate("document.querySelector('[data-rt-preview] img')===null&&!window.timelineInjected"),true);
     assert.match(await evaluate("document.querySelector('[data-rt-preview]').textContent"),/<img src=x/);

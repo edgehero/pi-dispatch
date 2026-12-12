@@ -1601,7 +1601,7 @@ const WHOAMI_AT_LOAD = "[data-sandbox-gateway-mode]";
  *     the server's first", because the server draws many live goldens in another state already (Live, Reconnecting,
  *     Signed out), and those would be measured in the drawn state or the opened one as the stream was slow or fast.
  *     So every live page is measured with its stream open, in the state the script then shows.
- *   - A fixed `SETTLE_WAIT_MS` more where no event marks the end: a page with `#p-timeline` (the overview loads the
+ *   - A fixed `SETTLE_WAIT_MS` more where no event marks the end: a page with `#p-wrt-chart` (the Timeline page loads the
  *     timeline's stylesheet and script after its own and draws from them), a sign-in page (`SIGN_IN`: it asks
  *     `/api/whoami` or posts its code as it loads) and a page marked `WHOAMI_AT_LOAD` (the sandbox gateway's, which
  *     asks `/api/whoami` and writes what it learned). On a live page that wait starts after the pill's frame: the
@@ -1617,7 +1617,7 @@ export function settleSource() {
 		const seen = window.__pdLive;
 		const live = body.hasAttribute("data-live");
 		const watched = live && seen !== undefined && document.getElementById("live-status") !== null;
-		const fixed = document.getElementById("p-timeline") !== null
+		const fixed = document.getElementById("p-wrt-chart") !== null
 			|| ${JSON.stringify(SIGN_IN.map(([page]) => page))}.includes(body.getAttribute("data-page"))
 			|| document.querySelector(${JSON.stringify(WHOAMI_AT_LOAD)}) !== null
 			|| (live && !watched);
@@ -1663,7 +1663,7 @@ export function measureSource(width, slack) {
 			const ox = getComputedStyle(a).overflowX;
 			// vis overscans axis cells and run bars inside this clipped, interactive viewport. The real-console
 			// timeline check proves its pointer, wheel and touch panning; generic hidden overflow stays an error.
-			const pan = a.matches("#p-timeline.timeline-enhanced [data-rt-chart] > .vis-timeline") && ox === "hidden";
+			const pan = a.matches("#p-wrt-chart.timeline-enhanced [data-rt-chart] > .vis-timeline") && ox === "hidden";
 			if (ox === "auto" || ox === "scroll" || pan) scrollers.push(Object.assign(name(a), { overflowX: ox, pan, rect: box(a.getBoundingClientRect()) }));
 		}
 		let text = false;

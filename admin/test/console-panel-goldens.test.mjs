@@ -268,7 +268,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   for (const state of ["setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer"]) {
     const page = pages[state];
     assert.match(panelOf(page, "p-setup"), /<h2>Getting ready<\/h2>/, state);
-    for (const id of ["p-needs", "p-spend", "p-timeline"]) assert.equal(panelOf(page, id), "", `${state}: ${id} is empty`);
+    for (const id of ["p-needs", "p-spend"]) assert.equal(panelOf(page, id), "", `${state}: ${id} is empty`);
     assert.match(headlineOf(page), /^The console is up\. /, state);
   }
   assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /<b class="su-big">3<\/b> of 8 ready/);

@@ -1,6 +1,6 @@
 The Needs you item: one request as Home, the board and its task draw it, in three sizes, with its parts, each kind, its preview, every state and the rules it keeps.
 
-**Planned (#1356).** Not built. The Needs you item of the one layout of #1352: Home's Needs you, the board's Needs you lane, the shell's task card and the task page draw it with one part, `need()`, in three sizes: row, lane card, full. Images in More from pi wait on #1405.
+**Built (#1356).** In the console's Home, light and dark, as this card draws it: Home's Needs you draws the row, and the board's Needs you lane and a task's page draw the lane card and the full item with #1357, from the same part. Images in More from pi wait on #1405.
 
 **How a person uses it.**
 - **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.

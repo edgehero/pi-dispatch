@@ -108,7 +108,7 @@ import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
 import * as realPages from "./pages.mjs";
-import { OLD_ADDRESSES, PAGE_PATTERNS, hrefOf, newAddressOf, pathParamOf } from "./addresses.mjs";
+import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
 import { themeOf } from "./theme.mjs";
@@ -937,6 +937,11 @@ function pageHandler(name) {
       }
       searchParams = page.searchParams;
     }
+    // Issue #1356: the overview's timeline is a page of its own; a view saved with its query opens there, query kept.
+    if (name === "overview") {
+      const moved = timelineAddressOf(searchParams);
+      if (moved !== null) return redirect(ctx.res, moved, {}, 308);
+    }
     const parsed = pageQueryOr400(ctx, name, searchParams);
     if (!parsed) return;
     // Saved flow estimates must keep answering after Spend and Breakdown became separate pages.
@@ -1119,6 +1124,9 @@ async function getEvents(ctx) {
   if (role) return sendError(res, 403, role);
   const rest = new URLSearchParams(ctx.searchParams);
   rest.delete("page");
+  // Issue #1356: a tab opened on the overview before its timeline moved reconnects with the timeline's query; the
+  // overview takes none now, and draws the same without it.
+  if (name === "overview") for (const key of TIMELINE_QUERY_KEYS) rest.delete(key);
   const parsed = pageQueryOr400(ctx, name, rest);
   if (!parsed) return;
   const presented = req.headers["last-event-id"];

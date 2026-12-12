@@ -18661,6 +18661,14 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     content is the window less fixed parts, which a window query says as well); and page phone layouts kept at 760 px,
     where a window from 761 to 988 px leaves less content than any phone's layout was measured for (the triggers list's
     When column was 80 px wide at 800 px).
+  - **The run timeline's own page (AMENDED 2026-12-12, #1356).** The timeline moves from the overview to `/timeline`,
+    with its renderer, its script and its history reads; the panel id becomes the card's, `p-wrt-chart`, and both
+    scripts write the page's own path, never `/`. The overview answers 308 to it for a view saved with the timeline's
+    query, so no link breaks. The card's words replace the arrows (Earlier, Later, Zoom in, Zoom out) and Host
+    (Machine); its title says the window in UTC, written by the server and kept by the script with one rule. REJECTED:
+    keeping the timeline on the overview beside a link (Home's card shows a week, not the timeline); a 404 for the old
+    query (it would break every saved view); marking the card Built before its chart's marks are (the timeline library
+    draws its own bars and glyphs, which the card replaces).
   - **The System holding page (AMENDED 2026-12-12, #1356).** The owner decided on 11 Dec that the overview's machinery
     moves as it is to `/system` until #1360 builds the WorkSystem card, so Home can lead with work. The page reuses the
     overview's renderers and page stylesheet, and `overviewPanel` skips its first-run blank there, since the machinery is
@@ -25785,3 +25793,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-11 (#1356, the bar and the live states) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The bar and the live states as WorkConfirm and WorkLive draw them": why the audit line stands in only where an action says none (its own lines are also an agent's and the fleet chat's summary), the kept-still note from the shell's parts, why Show it now never drops a changed field (REJECTED: discarding it, a second confirm), why the limit note names the operators' reserve. **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, a dated bullet "the reader's side of a quiet run": the page judges quiet after `PROGRESS_STALE_MS` without an entry or a progress write, with no call open, the stream open and the page not stale, naming the host from `runLiveFacts` (REJECTED: a worker heartbeat entry, judging quiet while a call is open, the record's host). `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: nothing stored changes. |
 | 2026-12-11 (#1356, the Needs you item) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The Needs you item": one renderer in three sizes, the facts built where the snapshot's helpers are, one operator-only read of a request's words kept 10 seconds, the Parked page's own controls; REJECTED: moving `needsOf` now, a forge title, a hold for any fold inside an item. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: the record is read as `questionRequestOf` hands it over. |
 | 2026-12-12 (#1356, the System holding page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The System holding page": the machinery as it was at `/system`, opened by the System heading; REJECTED: a System item among the eight, new renderers before #1360. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the page's panels stream as the overview's did, by id. |
+| 2026-12-12 (#1356, the run timeline's own page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The run timeline's own page": `/timeline` with the overview's timeline in the WorkRunTimeline card's words, a 308 for the old query; REJECTED: the timeline beside a link on the overview, a 404 for the old query, the card Built before its chart's marks. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the panel streams by its id, now `p-wrt-chart`. |

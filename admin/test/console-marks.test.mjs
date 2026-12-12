@@ -44,7 +44,7 @@ const card = (got, id) => { const at = got.whole.indexOf(`id="${id}"`); const en
 test("the pill holds the three parts of a snapshot page by page: a part no card of a page draws does not mark it", () => {
   const registry = { queue: { fleetDegraded: "Command timed out" }, hostsReadAt: null };
   const marks = { registry, active: { activeUnreachable: true }, parked: { parkedUnreachable: "the run mirror could not be read" } };
-  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["parked"], runs: [], sandboxes: [], run: [] };
+  const drawnBy = { overview: ["registry", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["parked"], runs: [], sandboxes: [], run: [] };
   for (const [name, parts] of Object.entries(drawnBy)) {
     for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
   }
@@ -87,8 +87,9 @@ test("a host's page is Not live over the fleet's running jobs only where its Job
     assert.match(card(busy, "p-hostjobs"), /build3 says it runs 1 job that is not listed here: the running jobs could not be read whole\./, role);
     assert.deepEqual([busy.pill, busy.marked], [true, true], role);
   }
-  // Fleet draws the whole list: Not live either way.
-  assert.deepEqual([(await page("fleet", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true]);
+  // Fleet draws the whole list, and Running and the timeline (the System and Timeline pages' since #1356): Not live
+  // either way. The overview draws no list of running jobs now, and its headline counts them as not known.
+  assert.deepEqual([(await page("fleet", "", state([]))).pill, (await page("system", "", state([]))).pill, (await page("timeline", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true, true, false]);
 });
 
 test("a host with no row whose run files could not be listed says its run records could not be read, never that no record names it", async () => {
@@ -136,12 +137,14 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   assert.ok(card(system, "p-waiting").includes(WAITING_QUEUES_SHORT_TEXT));
   assert.doesNotMatch(card(system, "p-waiting"), /Nothing is waiting|Free slot 0/);
   assert.ok(card(system, "p-waitlists").includes(`${WAITING_QUEUES_SHORT_TEXT} The counts are a floor.`));
-  assert.ok(!system.words.includes(WAITLISTS_CALM) && !overview.words.includes("No run in this window, and nothing in line."));
-  assert.ok(card(overview, "p-timeline").includes(WAITING_QUEUES_SHORT_TEXT));
+  // Issue #1356: the timeline is its own page.
+  const timeline = await page("timeline", "", QUEUES_SHORT());
+  assert.ok(!system.words.includes(WAITLISTS_CALM) && !timeline.words.includes("No run in this window, and nothing in line."));
+  assert.ok(card(timeline, "p-wrt-chart").includes(WAITING_QUEUES_SHORT_TEXT));
   // With no run in the window either, the timeline does not say that nothing is in line; over a read made whole it does.
   const NOTHING = "No run in this window, and nothing in line.";
-  assert.ok(!(await page("overview", "", QUEUES_SHORT({ records: [] }))).words.includes(NOTHING));
-  assert.ok((await page("overview", "", { redis: healthy(ROUTED), records: [] })).words.includes(NOTHING), "the sentence of a read that showed none (vacuous otherwise)");
+  assert.ok(!(await page("timeline", "", QUEUES_SHORT({ records: [] }))).words.includes(NOTHING));
+  assert.ok((await page("timeline", "", { redis: healthy(ROUTED), records: [] })).words.includes(NOTHING), "the sentence of a read that showed none (vacuous otherwise)");
   // Fleet's Delayed card, a host's Jobs card, for every role.
   for (const role of ["operator", "viewer", "agent"]) {
     for (const [name, qs, id] of [["fleet", "", "p-delayed"], ["host", "name=build3", "p-hostjobs"]]) {
@@ -210,7 +213,7 @@ test("a list Valkey answers with an error is named with its code where the waiti
 test("a job whose queue's paused flag was not read is drawn under neither a free slot nor a reason this console does not know (#1036)", async () => {
   // Issue #1356: In line and Waitlists on the System page; the timeline's title on the overview.
   const overview = await page("system", "", QUEUE_ERRORED(WAITING_JOB));
-  const home = await page("overview", "", QUEUE_ERRORED(WAITING_JOB));
+  const home = await page("timeline", "", QUEUE_ERRORED(WAITING_JOB));
   const row = overview.data.snapshot.waiting.rows.find((r) => r.jobId === "gh-77");
   assert.deepEqual([row.bucket, row.pausedUnknown, overview.data.snapshot.waiting.pausedUnread], ["unknown", true, [{ queue: "pi-jobs@build3", error: "WRONGTYPE" }]], "the reader's own row and mark");
   // In line: one job, under its own reason; a free slot has none of it, and the unknown reason has none of it either.

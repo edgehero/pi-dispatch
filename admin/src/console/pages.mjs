@@ -120,6 +120,7 @@ import {
   overviewActive,
   overviewCaps,
   overviewHeadline,
+  TIMELINE_HEADLINE,
   overviewHosts,
   overviewNeeds,
   overviewResidents,
@@ -166,7 +167,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { overviewAgentWrites } from "./panels/agent-writes.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
-import { BECAUSE_RUN_PAGES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
 import { needsYouRequestIds } from "./needs-you.mjs";
 
 /**
@@ -187,6 +188,8 @@ export const PAGES = Object.freeze({
   overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home", section: "home" }),
   // Issue #1356: the machinery the overview drew, held as it was until #1360 builds the WorkSystem card.
   system: Object.freeze({ path: PAGE_PATHS["system"], auth: "viewer", live: true, title: "System", nav: "System", icon: "fleet", section: "system" }),
+  // Issue #1356: the overview's run timeline, a page of its own (the WorkRunTimeline card), in Home's section.
+  timeline: Object.freeze({ path: PAGE_PATHS["timeline"], auth: "viewer", live: true, title: "Timeline", nav: null, icon: "runs", section: "home" }),
   runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs", section: "runs" }),
   sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box", section: "runs" }),
   "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag", section: "runs" }),
@@ -302,7 +305,8 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites]],
+  timeline: [["p-wrt-chart", overviewTimeline]],
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
@@ -358,7 +362,7 @@ function hostHeadline(view) {
   return html`${venues.length ? venues.map((name) => `${name}${host.backends.default === name ? " (default)" : ""}`).join(", ") : "Venues not published"} · worker ${host.version ?? "not published"} · ${occupied} · last beat ${beat === null ? "not known" : `${ageText(beat)} ago`}`;
 }
 
-const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
+const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
 
 /**
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under
@@ -418,7 +422,7 @@ const PAGE_LAYOUT = Object.freeze({
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     Object.freeze({ cls: "cols", slotAfter: true, items: Object.freeze(["p-needs", "p-spend"]) }),
     // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-timeline"]) }),
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now"]) }),
     Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes"]) }),
   ]),
   // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
@@ -428,6 +432,8 @@ const PAGE_LAYOUT = Object.freeze({
     Object.freeze({ cls: "cols", items: Object.freeze(["p-waiting", "p-active"]) }),
     Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
   ]),
+  // Issue #1356: the run timeline, the WorkRunTimeline card's chart across the page.
+  timeline: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-wrt-chart"]) })]),
 });
 
 /** The panel ids a layout places, in the order it draws them. */
@@ -467,8 +473,10 @@ export function panelIds(name) {
 const PAGE_PARAMS = Object.freeze({
   setup: [],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
-  overview: ["rows", "zoom", "project", "anchor"],
+  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it.
+  overview: [],
   system: [],
+  timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
@@ -546,7 +554,7 @@ function asParams(searchParams) {
  *   - insights: `range`, one of 7d, 30d, mtd, default 30d; `whatif` (`<provider>/<model>`, `WHATIF_MODEL_RE`) and `flow`
  *     (the skill-name charset), together or not at all; `paths`, only `full`; `{ range, whatif, flow, paths }`, each
  *     absent one null. `paths=full` is ACCEPTED from anyone, and honoured for an operator alone (`insightsFullPaths`).
- *   - overview (issue #737): the timeline's grouping, `rows`, one of `TIMELINE_ROWS`; its window, `zoom`, a key of
+ *   - timeline (issue #737, the overview's until issue #1356, which takes none now): the grouping, `rows`, one of `TIMELINE_ROWS`; its window, `zoom`, a key of
  *     `TIMELINE_ZOOMS`; and its project filter, `project`, a project id (`PROJECT_ID_RE`); `{ rows, zoom, project }`,
  *     each absent one null (the timeline's default). Closed values, so the timeline is never handed one it refuses.
  *   - audit: `before` (an audit position, `YYYY-MM:<line>`, `readConsoleAudit`'s cursor), `who`, `role`, `action`,
@@ -772,8 +780,8 @@ export function parsePageQuery(name, searchParams) {
       return { query: Object.freeze(query) };
     }
 
-    case "overview": {
-      // Issue #737: the timeline's three, each a closed value. The refusal names the parameter and what it takes, never
+    case "timeline": {
+      // Issue #737 (the overview's until #1356): the timeline's three, each a closed value. The refusal names the parameter and what it takes, never
       // what was sent.
       const rows = one("rows");
       if (rows !== null && !TIMELINE_ROWS.includes(rows)) return { refusal: `rows must be one of ${TIMELINE_ROWS.join(", ")}` };
@@ -852,7 +860,7 @@ export function pageQueryString(name, query) {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
   else if (name === "audit") return auditQueryString(q);
-  else if (name === "overview") {
+  else if (name === "timeline") {
     for (const k of ["rows", "zoom", "project"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
   return p.toString();
@@ -861,12 +869,13 @@ export function pageQueryString(name, query) {
 /**
  * The query screen `name`'s DATA is read with (issue #737), for the live hub, which reads each screen once per tick
  * for each distinct data query (`live.mjs` `dataQueryOf`) and draws each stream with its own whole query. The
- * overview's query only chooses how the same snapshot is drawn (the timeline's grouping, window and project), so its
- * data query is `{}`: one read per tick however many groupings are open, where its whole query would read the snapshot
- * once for each. Every other screen reads what its query names, so its data query is its query.
+ * Timeline page's query (the overview's until issue #1356) only chooses how the same snapshot is drawn (the grouping,
+ * window and project), so its data query is `{}`: one read per tick however many groupings are open, where its whole
+ * query would read the snapshot once for each. Every other screen reads what its query names, so its data query is its
+ * query.
  */
 export function dataQueryOf(name, query) {
-  return name === "overview" ? Object.freeze({}) : query;
+  return name === "timeline" ? Object.freeze({}) : query;
 }
 
 // ---- where a sign-in lands ------------------------------------------------------------------------------------------
@@ -901,6 +910,11 @@ export function returnPathOf(raw) {
   if (Object.hasOwn(OLD_ADDRESSES, url.pathname)) {
     const moved = newAddressOf(url.pathname, url.searchParams);
     return moved === null || moved.length > RETURN_PATH_MAX || Object.hasOwn(OLD_ADDRESSES, new URL(moved, "http://console.invalid").pathname) ? null : returnPathOf(moved);
+  }
+  // Issue #1356: the overview with the timeline's query returns to the Timeline page, as its 308 would take it.
+  if (url.pathname === PAGE_PATHS.overview) {
+    const moved = timelineAddressOf(url.searchParams);
+    if (moved !== null) return moved.length > RETURN_PATH_MAX ? null : returnPathOf(moved);
   }
   const page = pageOfPath(url.pathname, url.searchParams);
   if (page === null) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
@@ -948,6 +962,7 @@ export const PAGE_READS = Object.freeze({
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
+  timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],

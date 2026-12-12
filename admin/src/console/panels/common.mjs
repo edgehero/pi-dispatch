@@ -632,6 +632,8 @@ const PAGE_UNREAD = Object.freeze({
   overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread),
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
+  // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
+  timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
   system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot),
   // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
@@ -733,9 +735,13 @@ const PAGE_UNREAD = Object.freeze({
 const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === "object" && (Boolean(s.residents.unreadable) || s.residents.unknown === true || s.residents.state === "file-unreadable" || s.residents.state === "file-invalid");
 
 const PAGE_PARTS = Object.freeze({
-  overview: ["registry", "active", "parked"],
-  // Issue #1356: the Hosts card and Running.
+  // Issue #1356: the running jobs are Running's (the System page's) and the timeline's (the Timeline page's) now; the
+  // overview's headline counts them as a floor or not known, which is no read it says failed.
+  overview: ["registry", "parked"],
+  // Issue #1356: the Hosts card and Running; the timeline the running jobs, whose read it says when it failed (it says
+  // nothing of the registry, so the registry is no mark there).
   system: ["registry", "active"],
+  timeline: ["active"],
   fleet: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],
