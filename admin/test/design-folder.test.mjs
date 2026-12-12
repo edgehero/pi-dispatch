@@ -17,12 +17,8 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/**
- * The design's bundle.css waiting to be pasted, or null when the paste is current. Issue #1356: the Needs you item's,
- * Home's and the run timeline's rules (moved from the Work cards' page style), which the console pastes when it builds
- * the Needs you item.
- */
-const DESIGN_CSS_WAITING_SHA256 = "e4915d6e96dd3bb71b684f6ef7e97bbc1fcf0183f8964dd39d96309e206db8c3";
+/** The design's bundle.css waiting to be pasted, or null when the paste is current. */
+const DESIGN_CSS_WAITING_SHA256 = null;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

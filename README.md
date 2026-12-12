@@ -170,8 +170,8 @@ A flow is a short text file of instructions in your project, such as `.pi/skills
 [`examples/`](examples/) folder has one to copy.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-run-live.png?v=2026-12-11" alt="A running job in the console: its progress through the phases of its plan, the agent's note that three of ten tables are migrated, a box for sending it a message, the message it already received, and its live transcript">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-12">
+  <img src="docs/images/console/console-run-live.png?v=2026-12-12" alt="A running job in the console: its progress through the phases of its plan, the agent's note that three of ten tables are migrated, a box for sending it a message, the message it already received, and its live transcript">
 </picture>
 
 ### 2. Near the loop: it comes to you when it needs you
@@ -247,8 +247,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-overview.png?v=2026-12-11" alt="The console's overview page: one question and two things to fix that need you, five jobs waiting and why, four running, 15 dollars spent of a 25 dollar daily limit, two residents running on one machine, and a timeline of every project's runs with the jobs in line after the now line">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12">
+  <img src="docs/images/console/console-overview.png?v=2026-12-12" alt="The console's overview page: one question and two things to fix that need you, five jobs waiting and why, four running, 15 dollars spent of a 25 dollar daily limit, two residents running on one machine, and a timeline of every project's runs with the jobs in line after the now line">
 </picture>
 
 <sub>The overview: what needs you, what is waiting, what is running and what today has cost.</sub>
@@ -433,8 +433,8 @@ unless you set it up otherwise, so reaching it from a phone takes a private tunn
 ([from another machine](docs/console.md#from-another-machine)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-overview-phone.png?v=2026-12-11" alt="The overview page on a phone, one column, with the questions that need you at the top" width="320">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-12">
+  <img src="docs/images/console/console-overview-phone.png?v=2026-12-12" alt="The overview page on a phone, one column, with the questions that need you at the top" width="320">
 </picture>
 
 ## Bring your own pi setup
@@ -513,8 +513,8 @@ machine the console runs on, and says how to undo it. One
 **Confirm** saves it, the console records who did, and **Undo** puts it back, or says what to edit by hand where it cannot.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-trigger-change.png?v=2026-12-11" alt="The preview of that change, in words: linear on and where its jobs would now connect, bash off, when the change takes effect, a waiting job that would now be refused, that a job on a machine without linear is refused and which machines have it, who it is recorded under, the lines of the file as they would change, the way to undo it, and one Confirm button">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-12">
+  <img src="docs/images/console/console-trigger-change.png?v=2026-12-12" alt="The preview of that change, in words: linear on and where its jobs would now connect, bash off, when the change takes effect, a waiting job that would now be refused, that a job on a machine without linear is refused and which machines have it, who it is recorded under, the lines of the file as they would change, the way to undo it, and one Confirm button">
 </picture>
 
 **Some changes that would only fail later are refused before they cost you anything.** A job cap can only lower the limit you set for all jobs. If a trigger's model is too
@@ -895,8 +895,8 @@ The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.m
 of every write, and Settings. Each write is a preview and a confirm, and paid and destructive ones look different.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-11" alt="The two step preview of a steer: what will be sent, what it costs, how to undo it, and Confirm">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-12">
+  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-12" alt="The two step preview of a steer: what will be sent, what it costs, how to undo it, and Confirm">
 </picture>
 
 <picture>

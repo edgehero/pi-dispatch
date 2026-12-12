@@ -5514,6 +5514,8 @@ export function createFleetReader(
     return sandboxQueues.get(host);
   };
   const watchStore = makeWatchStore(redis, { now: nowFn });
+  // Issue #1356: what `requestTexts` read, by request id, `{ at, value }`, kept REQUEST_TEXTS_KEEP_MS.
+  const requestTextsKept = new Map();
   const watch = { ...watchStore,
     async listSources() {
       let config;
@@ -7193,6 +7195,65 @@ export function createFleetReader(
       } catch {
         return { unreachable: true };
       }
+    },
+    /**
+     * Issue #1356: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say in
+     * words, for the Needs you item: `{ texts }`, id to `{ text?, summary?, request? }` (a question's text and its request
+     * fields, #1238 and its summary, #1356; an approval's summary and its request fields), each scrubbed by the worker,
+     * with `partial` (`["questions"]` or `["approvals"]`) where one store could not be read, or `{ unreachable: true }`. Model text, private like a question's words: an operator's read only, drawn escaped, never a
+     * viewer's, an agent's or a log's (REQ-CONSOLE-SECURITY (l)). At most `REQUEST_TEXTS_MAX` of each kind, the ones a
+     * page draws, each kept `REQUEST_TEXTS_KEEP_MS`, so a live page asks Valkey for them at most that often. Never throws.
+     */
+    async requestTexts({ questions = [], approvals = [] } = {}) {
+      const ids = (list) => [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, REQUEST_TEXTS_MAX);
+      const q = ids(questions);
+      const a = ids(approvals);
+      const t = nowFn();
+      const kept = (id) => { const hit = requestTextsKept.get(id); return hit && t - hit.at < REQUEST_TEXTS_KEEP_MS ? hit : null; };
+      const texts = {};
+      for (const id of [...q, ...a]) { const hit = kept(id); if (hit && hit.value !== null) texts[id] = hit.value; }
+      const wantQ = q.filter((id) => !kept(id));
+      const wantA = a.filter((id) => !kept(id));
+      // Each store is read on its own, so one that fails leaves the other's words in place: `partial` names what was not
+      // read, and `{ unreachable: true }` is for a read that got nothing at all.
+      const partial = [];
+      if (wantQ.length > 0) {
+        try {
+          const got = await withTimeout(makeQuestionStore({ redis }).readMany(wantQ), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+          if (!got?.ok) throw new Error("unread");
+          const read = new Map(got.records);
+          for (const id of wantQ) {
+            const record = read.get(id) ?? null;
+            const request = questionRequestOf(record);
+            const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}) } : null;
+            requestTextsKept.set(id, { at: t, value });
+            if (value !== null) texts[id] = value;
+          }
+        } catch {
+          partial.push("questions");
+        }
+      }
+      if (wantA.length > 0) {
+        try {
+          const store = makeApprovalStore({ redis });
+          const got = await withTimeout(Promise.all(wantA.map((id) => store.read(id))), FLEET_READ_TIMEOUT_MS, null);
+          // The store answers a failure as `{ error }` rather than throwing: unread, never kept as "no record".
+          if (!Array.isArray(got) || got.some((read) => typeof read?.error === "string")) throw new Error("unread");
+          got.forEach((read, i) => {
+            const r = read?.ok ? read.request : null;
+            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}) } : null;
+            requestTextsKept.set(wantA[i], { at: t, value });
+            if (value !== null) texts[wantA[i]] = value;
+          });
+        } catch {
+          partial.push("approvals");
+        }
+      }
+      // The keep is bounded: entries past their time go as new ones come.
+      for (const [id, hit] of requestTextsKept) if (t - hit.at >= REQUEST_TEXTS_KEEP_MS) requestTextsKept.delete(id);
+      const asked = (wantQ.length > 0 ? 1 : 0) + (wantA.length > 0 ? 1 : 0);
+      if (asked > 0 && partial.length === asked && Object.keys(texts).length === 0) return { unreachable: true };
+      return partial.length > 0 ? { texts, partial } : { texts };
     },
     /**
      * Issue #1292: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say they
@@ -9424,6 +9485,12 @@ export const RESIDENT_THREAD_SHOWN = 30;
 export const RESIDENT_LIVING_KEPT = 32;
 /** The most open questions skills asked that the console reads off the question store's index in one read (issue #917). */
 export const OPEN_QUESTIONS_MAX = 200;
+
+/** Issue #1356: how many requests of each kind `requestTexts` reads at once (Home shows the 5 most urgent). */
+export const REQUEST_TEXTS_MAX = 5;
+
+/** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
+export const REQUEST_TEXTS_KEEP_MS = 10_000;
 /**
  * The most open questions residents asked that the console reads beside them (issue #1166), off the residents' own
  * index, so a resident's full page never takes a skill's place on Parked, nor the other way: two residents at their cap

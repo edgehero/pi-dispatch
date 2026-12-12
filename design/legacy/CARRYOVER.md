@@ -9,8 +9,8 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 - [x] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.
 - [ ] **Filter row.** WorkShell: the title bar's filter row (project chips with run counts, an outcome select) is not in the kit. Source: Shell.
 - [ ] **Always on, on Home.** WorkHome: draw resident chips (state, question count, one line, host), ordered waiting, then problems, then name, at most 6 then +N, hidden when none is declared, Not known when Valkey does not answer. What pi did shows no always-on activity. Source: OverviewResidents, OverviewScreen.
-- [ ] **Resident problems and questions in Needs you.** WorkHome: a crash loop, exit 2, lost egress, a shared worker name and a resident's question are absent from Needs you, with no Resume or Open. Source: OverviewResidents, ResidentPage.
-- [ ] **Retry from Needs you.** WorkHome: a failed job in Needs you offers no Retry with its reserve. Source: `panels/overview.mjs` p-needs.
+- [x] **Resident problems and questions in Needs you.** WorkHome: a crash loop, exit 2, lost egress, a shared worker name and a resident's question are absent from Needs you, with no Resume or Open. Source: OverviewResidents, ResidentPage.
+- [x] **Retry from Needs you.** WorkHome: a failed job in Needs you offers no Retry with its reserve. Source: `panels/overview.mjs` p-needs.
 - [ ] **Agent writes today.** WorkHome: confirmed agent writes per host, a link to the agent audit, partial or unavailable never shown as zero. Source: `panels/agent-writes.mjs`, `panels/overview.mjs` p-agent-writes, OverviewScreen.
 - [ ] **Spend per hour and filters.** WorkHome: the spend-per-hour chart and the project, window and host filters. Source: OverviewScreen.
 - [ ] **All clear.** WorkHome: no state for when nothing needs you: the headline, the empty Needs you, the panels kept in place. Source: OverviewAllClear.
@@ -20,7 +20,7 @@ The eight largest items got their own cards on 9 Dec and left this list: WorkCon
 - [x] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
 - [x] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
 - [x] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.
-- [ ] **Waits only a person can clear.** WorkHome: Needs you rows for a used-up subscription past its retest, a sign-in to renew, and a wait check unreadable three times, each with how many jobs wait and a link; the All clear headline says what still waits ("8 wait on a time or a check, the longest 8h 24m"). Source: PR #1306, PR #1345.
+- [x] **Waits only a person can clear.** WorkHome: Needs you rows for a used-up subscription past its retest, a sign-in to renew, and a wait check unreadable three times, each with how many jobs wait and a link; the All clear headline says what still waits ("8 wait on a time or a check, the longest 8h 24m"). Source: PR #1306, PR #1345.
 
 ## #1357: Tasks, Needs you and the council
 

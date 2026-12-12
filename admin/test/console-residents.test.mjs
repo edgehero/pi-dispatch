@@ -483,12 +483,12 @@ test("Overview's needs you: a resident in a crash loop, refused or stopped after
   ];
   assert.deepEqual(residentsNeedingAPerson({ state: "read", rows, unreadable: null }), [{ name: "a1", state: "crash-loop", reason: "crash-loop", stored: true, need: "crash-loop", resume: true }, { name: "b1", state: "refused", reason: "host-budget", stored: false, need: "refused", resume: false }, { name: "c1", state: "paused", reason: "exit-2", stored: true, need: "exit-2", resume: true }]);
   const page = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
-  assert.match(page, /<span class="muted"><b>a1<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/automation\/residents\/a1">Resume<\/a>/, "the name whole beside its words, and a plain Resume link to its page");
-  assert.match(page, /<b>b1<\/b> resident refused<\/span><a class="rowpill__act" href="\/automation\/residents\/b1">Open<\/a>/);
+  assert.match(page, /<b class="ny__t">a1 resident in a crash loop<\/b>[^]*?<form class="act" data-action="resident-resume" autocomplete="off"><input type="hidden" name="name" value="a1"><button class="btn btn--sm" type="submit"><svg[^]*?<\/svg>Resume<\/button><\/form><a class="btn btn--sm btn--ghost" href="\/automation\/residents\/a1">[^]*?Open its page<\/a><span class="ny__after">Resume opens a preview first\.<\/span>/, "the name whole beside its words, and Resume itself, through its preview, beside its page");
+  assert.match(page, /<b class="ny__t">b1 resident refused<\/b>[^]*?href="\/automation\/residents\/b1"><svg[^]*?<\/svg>Open its page<\/a>/);
   assert.match(page, /resident exited 2/);
   assert.match(page, /or a resident stopped in a crash loop, refused or stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, or on a worker name two workers carry; a resident counts once for each of these it needs\./, "to fix's definition counts residents, once per need");
   const viewer = String((await renderPage("overview", { query: {}, session: { name: "watcher", role: "viewer" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
-  assert.doesNotMatch(viewer, />Resume<\/a>/, "a viewer is offered Open, no Resume");
+  assert.doesNotMatch(viewer, /resident-resume|>Resume</, "a viewer is offered its page, no Resume");
   // The residents not read whole: "to fix" is a floor, and the card says why.
   const unread = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: "ETIMEDOUT" } } } })).html);
   assert.match(unread, /The residents could not be read whole, so a resident that needs a person may not be counted\./);
@@ -537,7 +537,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
       const snapshot = { queue: {}, residents: unread, parked: [] };
       assert.equal(/egress grant unconfirmed since/.test(String(residentsNeeds({ role, now: NOW, data: { snapshot } }))), named, `${ago} ms, ${role}: Needs a look`);
       const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
-      assert.equal(/<b>triage<\/b> resident whose egress grant no check can confirm/.test(page), named, `${ago} ms, ${role}: Needs you`);
+      assert.equal(/<b class="ny__t">triage resident whose egress grant no check can confirm/.test(page), named, `${ago} ms, ${role}: Needs you`);
       assert.match(String(residentGets({ role, now: NOW, query: { name: "triage" }, data: { snapshot } })), /<b>Unconfirmed since/, `${ago} ms, ${role}: its page at once`);
     }
   }
@@ -597,17 +597,17 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   // Needs you: each need one to fix, Open to its page, the same fixed words for both roles.
   for (const role of ["operator", "viewer"]) {
     const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: view } } })).html);
-    assert.match(page, /<span class="muted"><b>triage<\/b> resident with its egress grant lost: it reaches no host<\/span><a class="rowpill__act" href="\/automation\/residents\/triage">Open<\/a>/, role);
-    assert.match(page, /<span class="muted"><b>triage<\/b> resident whose egress grant no check can confirm: its proxy could not be inspected<\/span><a class="rowpill__act" href="\/automation\/residents\/triage">Open<\/a>/, role);
-    assert.match(page, /<span class="muted"><b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Open<\/a>/, role);
+    assert.match(page, /<b class="ny__t">triage resident with its egress grant lost: it reaches no host<\/b>[^]*?href="\/automation\/residents\/triage"><svg[^]*?<\/svg>Open its page<\/a>/, role);
+    assert.match(page, /<b class="ny__t">triage resident whose egress grant no check can confirm: its proxy could not be inspected<\/b>[^]*?href="\/automation\/residents\/triage"><svg[^]*?<\/svg>Open its page<\/a>/, role);
+    assert.match(page, /<b class="ny__t">labeler resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/, role);
     assert.match(page.replace(/<[^>]+>/g, " "), /\b3\s+to fix\b/, role);
   }
   const stayedPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: stayed } } })).html);
-  assert.match(stayedPage, /<b>triage<\/b> resident with its egress grant lost: it may reach more than its own hosts<\/span>/);
+  assert.match(stayedPage, /<b class="ny__t">triage resident with its egress grant lost: it may reach more than its own hosts/);
   // A crash loop's stored pause offers Resume on its own row, never on the twin row beside it.
   const loopPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: looping } } })).html);
-  assert.match(loopPage, /<b>labeler<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Resume<\/a>/);
-  assert.match(loopPage, /<b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Open<\/a>/);
+  assert.match(loopPage, /<b class="ny__t">labeler resident in a crash loop<\/b>[^]*?data-action="resident-resume"[^]*?value="labeler"><button class="btn btn--sm" type="submit"><svg[^]*?<\/svg>Resume<\/button>/);
+  assert.match(loopPage, /<b class="ny__t">labeler resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/b>[^]*?href="\/automation\/residents\/labeler"><svg[^]*?<\/svg>Open its page<\/a>/);
 });
 
 test("Spend's Capacity: residents' share of memory, from the registry rows the capacity view itself reads; nothing said where none reserves (#1136)", async () => {
