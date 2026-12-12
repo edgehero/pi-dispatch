@@ -81,6 +81,12 @@ test("the pinned package exports everything the runner imports", { skip }, () =>
 	assert.deepEqual(missing, [], `pinned ${pkg} is missing value exports the runner needs: ${missing}`);
 });
 
+test("the pinned interactive pi keeps the Radius startup promotion disabled (#1403)", { skip }, () => {
+	const interactive = agentDistFile("modes", "interactive", "interactive-mode.js");
+	assert.match(interactive, /const RADIUS_INTRO_ENABLED = false;/, "pi enabled its Radius promotion again: suppress it before moving the pin");
+	assert.match(interactive, /if \(RADIUS_INTRO_ENABLED && !this\.settingsManager\.getRadiusIntroShown\(\) && this\.playRadius\(\)\)/, "the startup promotion must stay behind the disabled switch");
+});
+
 test("model/auth wiring is the ModelRuntime shape the runner builds (0.99.1), not the 0.80.7 one", { skip }, () => {
 	// OQ-005's migration shipped between 0.80.7 and this pin (issue #509): AuthStorage left the exports
 	// (0.80.8) and ModelRegistry.create(auth, path) is gone, replaced by an async ModelRuntime.create handed
@@ -2614,8 +2620,11 @@ test("McpExtensionOptions is the set the runner fills, and codemode takes its mo
 test("the transports the runner builds: stdio takes inheritEnv and kills its process group at exit; HTTP takes a fetch", { skip }, async () => {
 	const stdio = mcpDistFile("transports", "stdio.js");
 	assert.match(stdio, /const env = this\.options\.inheritEnv === false \? \{ \.\.\.this\.options\.env \} : \{ \.\.\.process\.env, \.\.\.this\.options\.env \};/, "inheritEnv:false no longer keeps the runner's environment from a stdio server");
-	assert.match(stdio, /process\.once\("exit", \(\) => \{/, "pi-mcp no longer kills live servers at exit: a SIGTERM'd runner would leave them");
-	assert.match(stdio, /process\.kill\(-pid, "SIGTERM"\)/);
+	// pi 1.9.1 extracted the hook and keeps a Unix group until its pipes close, including after its leader exits.
+	assert.match(stdio, /process\.once\("exit", killLiveServers\);/, "pi-mcp no longer kills live servers at exit: a SIGTERM'd runner would leave them");
+	assert.match(piFunction(stdio, "killLiveServers"), /for \(const pid of liveServers\) \{[\s\S]*?process\.kill\(-pid, "SIGTERM"\)/);
+	assert.match(stdio, /detached: USE_PROCESS_GROUPS,/);
+	assert.match(stdio, /child\.once\(USE_PROCESS_GROUPS \? "close" : "exit", \(\) => liveServers\.delete\(pid\)\);/, "an exited Unix wrapper must not remove its still-live process group from the exit hook");
 	// The stop releases a server's pipes through the transport's child (src/mcp.mjs lifecycle.stop).
 	assert.match(stdio, /this\.child = child;/, "the stdio transport no longer keeps its child where the runner's stop reaches it");
 	const http = mcpDistFile("transports", "streamable-http.js");

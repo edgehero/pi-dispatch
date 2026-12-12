@@ -215,6 +215,14 @@ Status values: `OPEN` (unanswered) · `WATCH` (not a question — a known-incomi
 
 ## OQ-005 — pi's `modelRuntime` migration: NOT in the pin; lands when we bump
 
+- **Re-checked at pi 1.10.0 (2026-12-12, #1403)**: reviewed both 1.9.1 and 1.10.0 and their published artifacts.
+  The SDK's model/runtime wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog
+  host or provider key candidate changed. Astra uses the existing OpenAI Responses and ChatGPT paths, whose output
+  limits and tiered prices the cost guard already bounds. The terminal width logic retains its cluster widths and
+  cuts while sharing faster segmentation, verified by the exhaustive renderer sweeps. MCP's pending namespaces and
+  extracted process-group exit hook are covered under `DES-MCP-TARGETED-LIFECYCLE`. The Radius startup intro is
+  disabled in this artifact and pinned disabled by a contract test.
+
 - **Status**: **CLOSED (landed at 0.99.1, issue #509)**
 - **Closed (2026-09-30)**: The migration shipped between 0.80.7 and 0.99.1 (AuthStorage left the exports
   at 0.80.8; ModelRuntime.create replaces ModelRegistry.create). The runner migrated in issue #509;
@@ -3311,6 +3319,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 (#1403, pi 1.10.0) | `OQ-005` records review of 1.9.1 and 1.10.0 against their published artifacts. `OQ-018` UNCHANGED, checked: the package-path and enablement mirrors still match the pinned artifact. |
 | 2026-12-08 (#1254, drive in force) | **`OQ-057`**: the pointer now says the "Roadmap drive exception" is in force (accepted on PR #1280) with that day's widening (a job's and a resident's item in Now counts; the switch opens at its bar to anyone). Dispatchers still gain nothing: both questions stay open for them. |
 | 2026-12-07 (#1254, drive, PROPOSED) | **`OQ-057`**: a pointer to the proposed "Roadmap drive exception" of `CONST-TRIGGER-AUTHOR-GATE`, the roadmap's own door; the entry stays open for dispatchers. |
 | 2026-12-05 (#1166, the question cap) | **`OQ-061` AMENDED**, a dated bullet "a resident's keys": its claim that the cap bounds model-chosen keys did not hold for a resident once its cap rose from three, since a page that names new keys on every read made records faster than they expired; bounded now by its cap of 50 open, 100 opened an hour, a day's keep of one that ended unanswered as its block left, and no scan below the cap. Status UNCHANGED, ACCEPTED RISK. UNCHANGED, checked: `OQ-059`, `OQ-060` (a skill's questions as they were), `OQ-062` (a resident's residuals: none of them is about its questions). **Code evidence**: worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_DROPPED_TTL_MS. |

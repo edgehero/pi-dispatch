@@ -374,13 +374,13 @@ test("gitlabApiV4 adds /api/v4 once, and gitlabUrlProblem refuses a GITLAB_URL t
 	}
 });
 
-// pi 1.9.0: a connected server's description is its line in the `codemode` section, as the `mcp_servers` section was
-// already, and pi cuts it at 250 characters in both (shorter in `mcp_servers` when many servers share it). The overlay's
+// pi 1.10.0 supplies the codemode section through a namespace, shared by a connected server and one still connecting.
+// It still cuts the description at 250 characters (shorter in `mcp_servers` when many servers share it). The overlay's
 // bound is that number, so no description has an end pi never shows. Read from the installed artifact, not a copy.
 test("the description bound is the one pi cuts a server's description at, in both sections that list it", { skip: piMcpIndex ? false : "pinned pi artifact not installed; CI requires it" }, () => {
 	assert.match(piMcpIndex, /\nconst MAX_SERVER_DESCRIPTION_CHARS = 250;\n/, "pi's description cut moved: move MCP_DESCRIPTION_MAX_CHARS, docs/mcp.md and the spec with it");
 	assert.equal(MCP_DESCRIPTION_MAX_CHARS, 250);
 	assert.equal(piMcpIndex.split("MAX_SERVER_DESCRIPTION_CHARS").length - 1, 3, "pi reads its cut in one more place, or one fewer: re-read where a description is shown");
 	assert.match(piMcpIndex, /: Math\.min\(MAX_SERVER_DESCRIPTION_CHARS, /, "the mcp_servers section no longer cuts at it");
-	assert.match(piMcpIndex, /const description = truncate\(mcpServerSummary\(entry\.config\.description, connection\.instructions\), MAX_SERVER_DESCRIPTION_CHARS\);/, "the codemode section no longer cuts at it");
+	assert.match(piMcpIndex, /function serverNamespace\(entry, instructions\) \{\s*const description = truncate\(mcpServerSummary\(entry\.config\.description, instructions\), MAX_SERVER_DESCRIPTION_CHARS\);/, "the codemode namespace no longer cuts at it");
 });
