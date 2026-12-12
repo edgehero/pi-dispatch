@@ -207,7 +207,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false } = {}) {
+function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -243,6 +243,7 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		},
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		enqueueReview: async (reference) => reviews.push(reference),
+		...(onDecision !== undefined && { onDecision }),
 		mergeAccess: async (repo) => (accessed.push(repo), access),
 		merge: async (args) => (merges.push({ ...args, stoppedNow: await args.stopped() }), merged),
 	});
@@ -254,6 +255,23 @@ test("an author or a jobs' identity that could not be read is never the run's ow
 	const h = harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: null, draft: false }) } });
 	assert.deepEqual(await h.gate.check(subject), { outcome: "left", reason: "unknown" });
 	assert.equal(h.recorded.at(-1).decision.facts.pullRequest, "unknown");
+});
+
+test("every decision the gate records is handed on after its own store has it, and a handler that throws or rejects changes nothing (issue #1309)", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), pin: "push", head: SHA };
+	const handed = [];
+	const h = harness({ onDecision: (d) => { handed.push(d); throw new Error("a work record that cannot be written"); } });
+	const outcome = await h.gate.check(subject);
+	assert.equal(handed.length, h.recorded.length);
+	assert.ok(handed.length >= 1);
+	assert.deepEqual(handed.map((d) => d.decision), h.recorded.map((r) => r.decision));
+	assert.equal(handed[0].subject.runId, subject.runId);
+	assert.equal(handed[0].kept, true);
+	const rejecting = harness({ onDecision: async () => { throw new Error("rejected"); } });
+	assert.deepEqual(await rejecting.gate.check(subject), outcome, "the step's outcome is the gate's alone");
+	const kept = harness({ keepsMerged: true, onDecision: (d) => handed.push(d) });
+	await kept.gate.check(subject);
+	assert.equal(handed.at(-1).kept, false, "a merged decision the store kept is said so");
 });
 
 test("a granted cron run is queued for its gate; an ungranted, local or failed run is not", async () => {

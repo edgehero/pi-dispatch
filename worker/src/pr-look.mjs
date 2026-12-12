@@ -1,0 +1,325 @@
+/**
+ * The pull request look (issue #1309, `DES-WORK-RECORD-LOOK`): every so often the worker reads where an item's pull
+ * request stands (open, draft, merged or closed, its head, its checks, its reviews, whether it merges cleanly) and writes
+ * it to the item's work record (work-record.mjs). Reads only: nothing here writes to a forge, merges or approves.
+ *
+ * The items to look at sit in one due set per forge (`work:due:<kind>`), put there when a run on the item ends. A loop of
+ * its own, started at boot, claims the due items a few at a time with a lease, so two workers never look at one item at
+ * once, and a fleet-wide count a minute bounds how often the fleet reads a forge. A look reads with the jobs' own
+ * credentials (the merge gate's `reads(repo)`), and is handed only `{ kind, reads, read, selfId }`, never anything that
+ * merges.
+ *
+ * A field a forge did not answer is `unknown` or `unreadable`, never passed. GitHub was measured on 2026-12-12 (#1309's
+ * lab); the forges not measured yet answer `unknown` for review and mergeability (`limitedWorkReads`).
+ */
+import { createHash } from "node:crypto";
+import { issueBranch } from "./branch.mjs";
+import { WORK_ITEM_RE, workItemOf } from "./work-record.mjs";
+
+/** How soon the next look: while something is about to change, otherwise, and how long after the end it stops. */
+export const WORK_LOOK_BUSY_MS = 5 * 60_000;
+export const WORK_LOOK_IDLE_MS = 30 * 60_000;
+export const WORK_LOOK_UNREADABLE_MS = 60 * 60_000;
+export const WORK_LOOK_STOP_MS = 7 * 86_400_000;
+/** The check names a record keeps, for operators only: at most 20, each cut to 100 characters. */
+export const WORK_CHECK_NAMES_KEPT = 20;
+export const WORK_CHECK_NAME_MAX = 100;
+/**
+ * The looks' bounds. `perMinute` is the whole fleet's, counted in Valkey; `perTick` one worker's take each minute;
+ * `floor` the calls left in a forge's hour under which no look starts (GitHub's 5,000 an hour is shared with the jobs).
+ */
+export const WORK_LOOK_LIMITS = Object.freeze({ tickMs: 60_000, perTick: 10, perMinute: 10, leaseMs: 10 * 60_000, floor: 1_000 });
+
+const SHA = /^[0-9a-f]{40,64}$/;
+
+/** `github:acme/web#12` as `{ kind, repo, number }`, or null. The repository is lower case, as the item is. */
+export function parseWorkItem(item) {
+	if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return null;
+	const m = /^([a-z]+):(.+)[#!]([0-9]+)$/u.exec(item);
+	return m ? { kind: m[1], repo: m[2], number: Number(m[3]) } : null;
+}
+
+/** A forge's reads where it was not measured yet: the merge gate's, with review and mergeability `unknown`. */
+export function limitedWorkReads(gate) {
+	return Object.freeze({
+		measured: false,
+		defaultBranchOf: gate.defaultBranchOf,
+		async findWorkPullRequest(args) {
+			const pr = await gate.findJobPullRequest(args);
+			return pr === null || pr?.ambiguous ? null : { number: pr.number, state: "open", draft: pr.draft === true, head: pr.head, base: pr.base, authorId: pr.authorId };
+		},
+		async lookPullRequestOf({ request, repo, number }) {
+			const got = await gate.pullRequestStateOf({ request, repo, number });
+			if (got === null || !SHA.test(got.head ?? "")) return null;
+			const state = got.merged ? "merged" : got.closed ? "closed" : "open";
+			return { etag: null, number, state, draft: null, head: got.head, base: null, authorId: null, headRepo: null, mergeable: state === "open" ? "unknown" : null, closedAt: null };
+		},
+		async checkCountsOf({ request, repo, sha }) {
+			const { state, names } = await gate.checksStateOf({ request, repo, sha });
+			return { etags: {}, state, names, passed: null, failed: null, pending: null };
+		},
+		reviewStateOf: async () => ({ etag: null, review: "unknown" }),
+		itemStateOf: async () => null,
+	});
+}
+
+/** The unit a forge's checks are counted in. */
+const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "pipeline", azure: "policy" });
+
+/**
+ * One look at `record`'s item: `{ facts, join, rate }`. `facts` is what `applyLookFacts` writes; `join` the pull request
+ * reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried. Throws on an
+ * infrastructure failure, a spent budget carrying the budget it saw as `error.rate`; a 403 or 404 reads as unreadable
+ * and is said so. The base branch is kept as a hash, never as the name: only whether it moved and whether it is the
+ * default branch matter.
+ */
+export async function lookAt({ record, forge, at }) {
+	const item = parseWorkItem(record.item);
+	if (item === null) return { facts: { unreadable: true }, join: null, rate: null };
+	const { repo, number } = item;
+	const rate = { remaining: null, resetAt: null };
+	const { request: raw } = await forge.reads(repo);
+	const request = trackRate(raw, rate);
+	const read = forge.read;
+	const facts = { etags: { ...(record.etags ?? {}) }, prs: record.prs ?? [], unreadable: false, measured: read.measured !== false };
+	let pr = record.pr === null || record.pr === undefined ? null : { ...record.pr };
+	let found = null;
+	if (record.type === "pull_request") {
+		if (pr === null) pr = { number, state: "open", draft: null, head: null, baseHash: null, ours: null, closedAt: null, movedAt: at };
+	} else if (pr === null || pr.state !== "open") {
+		// An issue's pull request is the one on the branch the worker named for it; a newer one replaces a closed one.
+		found = await read.findWorkPullRequest({ request, repo, branch: issueBranch(number) });
+		if (found !== null && (pr === null || found.number !== pr.number)) {
+			if (pr !== null) facts.prs = [pr.number, ...facts.prs.filter((n) => n !== pr.number)].slice(0, 10);
+			pr = { number: found.number, state: found.state, draft: found.draft, head: found.head, baseHash: hashOf(found.base), ours: null, closedAt: null, movedAt: at };
+			facts.etags = { item: facts.etags.item };
+		}
+	}
+	let authorId = found !== null && pr !== null && found.number === pr.number ? found.authorId : null;
+	let headRepo = null;
+	let base = null;
+	if (pr !== null) {
+		// Ownership is worked out while it is not known: a pull request new to the record, one whose base moved, or one
+		// judged before this worker's identity or the default branch could be read. That needs the author, which a 304
+		// does not carry, so its ETag is dropped until it is known.
+		let judge = pr.ours === null || pr.ours === undefined;
+		if (judge && authorId === null) delete facts.etags.pr;
+		const got = await read.lookPullRequestOf({ request, repo, number: pr.number, etag: facts.etags.pr ?? null });
+		if (got === null) {
+			facts.unreadable = true;
+			delete facts.etags.pr;
+		} else if (!got.notModified) {
+			if (pr.head !== null && got.head !== pr.head) {
+				delete facts.etags.runs;
+				delete facts.etags.statuses;
+				pr.movedAt = at;
+			}
+			if (got.base !== null && pr.baseHash !== null && hashOf(got.base) !== pr.baseHash) judge = true;
+			pr = { ...pr, state: got.state, draft: got.draft ?? pr.draft, head: got.head, baseHash: got.base !== null ? hashOf(got.base) : pr.baseHash, closedAt: got.closedAt ?? (got.state !== "open" ? pr.closedAt ?? at : null) };
+			facts.mergeable = got.mergeable;
+			facts.etags.pr = got.etag ?? undefined;
+			authorId = got.authorId ?? authorId;
+			headRepo = got.headRepo;
+			base = got.base;
+		}
+		// Ours: opened by this worker's identity, from the run's own repository, to the default branch: the merge gate's own
+		// test. A judgement that could not be made (no identity or no default branch read yet) stays null and is made again.
+		if (judge && authorId !== null) {
+			const self = forge.selfId();
+			const defaultBranch = await read.defaultBranchOf({ request, repo });
+			const onBase = base !== null ? base === defaultBranch : pr.baseHash !== null && pr.baseHash === hashOf(defaultBranch);
+			pr.ours = self === null || defaultBranch === null ? null : authorId === self && (headRepo === null || headRepo === repo) && onBase;
+		}
+		if (pr.state === "open" && SHA.test(pr.head ?? "")) {
+			const checks = await read.checkCountsOf({ request, repo, sha: pr.head, etags: { runs: facts.etags.runs, statuses: facts.etags.statuses } });
+			if (!checks.notModified) {
+				facts.checks = { state: checks.state, unit: CHECK_UNITS[forge.kind] ?? "check", passed: checks.passed, failed: checks.failed, pending: checks.pending, names: boundedNames(checks.names) };
+				facts.etags.runs = checks.etags?.runs ?? undefined;
+				facts.etags.statuses = checks.etags?.statuses ?? undefined;
+			}
+			const review = await read.reviewStateOf({ request, repo, number: pr.number, etag: facts.etags.reviews ?? null, exclude: [forge.selfId()].filter((id) => id !== null) });
+			// An unread list keeps no ETag: the next look reads it in full, never a 304 that would keep `unknown`.
+			if (review === null) {
+				facts.review = "unknown";
+				delete facts.etags.reviews;
+			} else if (!review.notModified) {
+				facts.review = review.review;
+				facts.etags.reviews = review.etag ?? undefined;
+			}
+		} else if (pr.state !== "open") {
+			facts.mergeable = null;
+		}
+		facts.pr = pr;
+	}
+	if (record.type === "pull_request") {
+		facts.itemState = pr?.state === "open" ? "open" : pr === null ? null : "closed";
+		facts.closedAt = pr?.closedAt ?? null;
+	} else {
+		const state = await read.itemStateOf({ request, repo, number, etag: facts.etags.item ?? null });
+		if (state === null) delete facts.etags.item;
+		else if (!state.notModified) {
+			facts.itemState = state.state;
+			facts.closedAt = state.closedAt ?? (state.state === "closed" ? record.closedAt ?? at : null);
+			facts.etags.item = state.etag ?? undefined;
+		}
+	}
+	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
+	return { facts, join, rate: rate.remaining === null ? null : rate };
+}
+
+/** A branch name kept only as a short hash: whether it moved, and whether it is the default branch. */
+function hashOf(branch) {
+	return typeof branch === "string" && branch !== "" ? createHash("sha256").update(branch).digest("hex").slice(0, 16) : null;
+}
+
+/** At most 20 names of at most 100 characters each, for operators; the rest are counted, never kept. */
+function boundedNames(names) {
+	return (Array.isArray(names) ? names : []).filter((n) => typeof n === "string").slice(0, WORK_CHECK_NAMES_KEPT).map((n) => n.slice(0, WORK_CHECK_NAME_MAX));
+}
+
+/**
+ * `request` that notes the budget each answer carries (GitHub's `x-ratelimit-remaining` and `-reset`), and that turns a
+ * 403 sent because the budget is spent into a 429 the reads do not take for unreadable (a 403 is a permission the
+ * repository withholds; a spent budget is the hour, and must not record the item as unreadable).
+ */
+function trackRate(request, rate) {
+	const note = (headers) => {
+		const remaining = Number(headers?.["x-ratelimit-remaining"]);
+		const reset = Number(headers?.["x-ratelimit-reset"]);
+		if (Number.isSafeInteger(remaining) && (rate.remaining === null || remaining < rate.remaining)) rate.remaining = remaining;
+		if (Number.isSafeInteger(reset)) rate.resetAt = reset * 1000;
+	};
+	return async (...args) => {
+		try {
+			const res = await request(...args);
+			note(res?.headers);
+			return res;
+		} catch (error) {
+			const headers = error?.response?.headers;
+			note(headers);
+			const spent = (error?.status === 403 || error?.status === 429) && headers?.["x-ratelimit-remaining"] === "0";
+			if (spent) throw Object.assign(new Error("the forge's hourly budget is spent"), { status: 429, rateLimited: true, rate: { remaining: 0, resetAt: rate.resetAt } });
+			throw error;
+		}
+	};
+}
+
+/** `current` with a look's facts written in, `lookedAt` set. */
+export function applyLookFacts(current, facts, at) {
+	const next = { ...current, lookedAt: at, updatedAt: at, etags: Object.fromEntries(Object.entries(facts.etags ?? {}).filter(([, v]) => typeof v === "string")) };
+	for (const key of ["pr", "prs", "checks", "review", "mergeable", "itemState", "closedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
+	next.unreadable = facts.unreadable === true;
+	return next;
+}
+
+/**
+ * When to look at `record` next, or null to stop: every 5 minutes while any of its checks runs, a measured forge is
+ * still working out whether it merges, or the merge gate waits on it; every 30 minutes otherwise; an hour after an
+ * unreadable answer; and never again 7 days after the item last moved. An item moves when a run on it ends, when its
+ * pull request is found or its head changes, and when its pull request ends; an open pull request nobody touches for 7
+ * days is not looked at forever, and a new run follows it again.
+ */
+export function nextLookOf(record, at) {
+	const pr = record.pr ?? null;
+	const lastRun = Math.max(0, ...(record.runs ?? []).map((r) => r.endedAt ?? 0));
+	const ended = pr !== null ? (pr.state !== "open" ? pr.closedAt ?? null : null) : record.itemState === "closed" ? record.closedAt ?? null : null;
+	const moved = Math.max(lastRun, pr?.movedAt ?? 0, ended ?? 0, record.since ?? 0);
+	if (at - moved >= WORK_LOOK_STOP_MS) return null;
+	if (record.unreadable) return at + WORK_LOOK_UNREADABLE_MS;
+	if (pr !== null && pr.state === "open") {
+		// A check still running is about to change, even beside one that already failed (the state is then `failed`). A
+		// forge whose mergeability is not measured answers `unknown` for good, which is not a forge still working it out.
+		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false) || record.gate?.outcome === "waiting";
+		return at + (busy ? WORK_LOOK_BUSY_MS : WORK_LOOK_IDLE_MS);
+	}
+	return at + WORK_LOOK_IDLE_MS;
+}
+
+/**
+ * The loop: `tick()` claims each forge's due items and looks at them one at a time. Never throws; logs a code and the
+ * forge, never an item, a name or a value. `forges` maps a kind to `{ kind, reads, read, selfId }`.
+ */
+export function makeWorkLook({ store, forges, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
+	let running = false;
+	// One credential per repository a tick: the looks at one repository share the token its first look minted (a token
+	// lives an hour; a tick lasts seconds), and the next tick mints afresh.
+	let minted = new Map();
+	const readsOf = (kind) => (repo) => {
+		const key = `${kind}:${repo}`;
+		if (!minted.has(key)) minted.set(key, Promise.resolve(forges[kind].reads(repo)).catch((error) => { minted.delete(key); throw error; }));
+		return minted.get(key);
+	};
+	/** Stop following an item, unless a run moved it while it was looked at; say so on its record. */
+	async function stop(kind, { item, project, leasedTo }) {
+		const answer = await store.unschedule(item, kind, project, { leasedTo });
+		if (answer === "ok") await store.update(item, (current) => (current.look === "stopped" ? current : { ...current, look: "stopped" }));
+	}
+	/** Look at one claimed item. Answers "spent" when the forge's hour is spent, so the rest of its items wait. */
+	async function lookOne(kind, claimed) {
+		const { item, project } = claimed;
+		const got = await store.read(item);
+		if (got.error !== undefined) return log("work_look_skipped", { forge: kind, reason: `valkey-${got.error}` });
+		// A newer release's record is its own to follow.
+		if (got.newer) return;
+		if (got.record === null || !got.record.type) return void (await store.unschedule(item, kind, project));
+		const record = got.record;
+		let result;
+		try {
+			result = await lookAt({ record, forge: { ...forges[kind], reads: readsOf(kind) }, at: now() });
+		} catch (error) {
+			if (error?.rateLimited) {
+				if (Number.isSafeInteger(error.rate?.resetAt)) await store.noteRate(kind, 0, error.rate.resetAt);
+				log("work_look_failed", { forge: kind, reason: "rate-limited" });
+				return "spent";
+			}
+			log("work_look_failed", { forge: kind, reason: Number.isSafeInteger(error?.status) ? `status-${error.status}` : "error" });
+			// A look that keeps failing (a repository the credentials no longer reach) waits an hour each time and stops
+			// with the item's other looks, 7 days after it last moved, rather than coming back with every lease.
+			const next = nextLookOf(record, now());
+			if (next === null) await stop(kind, claimed);
+			else await store.schedule(item, kind, Math.max(next, now() + WORK_LOOK_UNREADABLE_MS), project, { leasedTo: claimed.leasedTo });
+			return;
+		}
+		if (result.rate !== null && result.rate.resetAt !== null) await store.noteRate(kind, result.rate.remaining, result.rate.resetAt);
+		if (result.join !== null && result.join !== item) {
+			await store.joinPullRequest(result.join, item);
+			await store.foldPullRequest(result.join, item, kind);
+		}
+		let written = null;
+		const answer = await store.update(item, (current, at) => (written = applyLookFacts(current, result.facts, at)));
+		if (answer === "gone") return void (await store.unschedule(item, kind, project));
+		if (answer !== "ok") return log("work_look_skipped", { forge: kind, reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+		const next = nextLookOf(written, now());
+		if (next === null) await stop(kind, claimed);
+		// A run that ended during this look set the item's time to now: that stands, rather than this look's later time.
+		else await store.schedule(item, kind, next, project, { leasedTo: claimed.leasedTo });
+	}
+	return {
+		async tick() {
+			if (running) return;
+			running = true;
+			minted = new Map();
+			try {
+				for (const kind of Object.keys(forges)) {
+					const items = await store.claim(kind, { limit: limits.perTick, leaseMs: limits.leaseMs, perMinute: limits.perMinute, floor: limits.floor });
+					if (!Array.isArray(items)) {
+						log("work_look_skipped", { forge: kind, reason: `valkey-${items?.error ?? "error"}` });
+						continue;
+					}
+					for (const claimed of items.slice(0, limits.perTick)) {
+						let outcome;
+						try {
+							outcome = await lookOne(kind, claimed);
+						} catch {
+							log("work_look_failed", { forge: kind, reason: "error" });
+						}
+						// The forge's hour is spent: its other claimed items wait for their lease, the floor stops new claims.
+						if (outcome === "spent") break;
+					}
+				}
+			} finally {
+				running = false;
+			}
+		},
+	};
+}

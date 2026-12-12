@@ -778,13 +778,15 @@ async function targetWork(item, url, controlClients, timeoutMs) {
 	let timer;
 	try {
 		const store = makeWorkStore({ redis: client });
-		const reads = Promise.all(FORGE_KINDS.map((kind) => store.read(`${kind}:${item}`.toLowerCase())));
+		// A job's own pull request joined to its issue (`work:pr:`) is read as the issue's record, where its runs went.
+		const followed = async (ref) => store.read((await store.aliasOf(ref).catch(() => null)) ?? ref);
+		const reads = Promise.all(FORGE_KINDS.map((kind) => followed(`${kind}:${item}`.toLowerCase())));
 		const out = await Promise.race([reads, new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); })]);
 		if (out === null) return { workUnavailable: "timeout" };
 		const failed = out.find((got) => got.error !== undefined && got.error !== "item-invalid");
 		if (failed) return { workUnavailable: failed.error };
 		if (out.some((got) => got.newer)) return { workUnavailable: "newer" };
-		return { work: out.filter((got) => got.record).map(({ record }) => { const { gen, ...shown } = record; return shown; }) };
+		return { work: out.filter((got) => got.record).map(({ record }) => { const { gen, etags, ...shown } = record; return shown; }) };
 	} finally {
 		clearTimeout(timer);
 		client.disconnect?.();

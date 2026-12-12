@@ -61,7 +61,12 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	assert.match(start, /mergeAuth\.mintToken\(\{ kind: "github", repo, permissions: \{ contents: "write", pull_requests: "write", administration: "read", metadata: "read" \} \}\)/);
 	assert.match(start, /catch \(error\) \{ if \(error\?\.piDispatchConfig === true\) return null; throw error; \}/, "an App not installed there is no access; anything else retries the step");
 	assert.match(start, /\n\t+merge: mergeGrantedPullRequest,\n/);
-	assert.match(start, /forges: \{\n\t+github: githubGateAdapter\(\{/, "GitHub's adapter carries the one merging file (issue #1231)");
+	assert.match(start, /const gateForges = \{\n\t+github: githubGateAdapter\(\{/, "GitHub's adapter carries the one merging file (issue #1231)");
+	assert.match(start, /\n\t+forges: gateForges,\n/, "the gate is handed those adapters");
+	// Issue #1309: the work look reads with the same credentials and is handed the reads and the identity alone, never
+	// an adapter that holds `merge`.
+	assert.match(start, /\[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: kind === "github" \? mergeGateReads : limitedWorkReads\(adapter\.read\) \}\]/);
+	assert.doesNotMatch(start.slice(start.indexOf("const workLook = makeWorkLook("), start.indexOf("const workLookTicker")), /merge(Access)?[:,]|adapter\.merge|\.\.\.adapter/, "nothing that merges reaches the look");
 	assert.match(start, /mergeIdentity: loadMergeIdentity\(env, fileExists\)|config\.mergeIdentity/);
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");
 	assert.match(config, /mergeIdentity: loadMergeIdentity\(env, fileExists\),/, "loaded at boot, so a broken identity refuses the worker's start");

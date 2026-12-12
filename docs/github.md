@@ -87,13 +87,14 @@ names them:
 | Pull requests | Read and write | the agent opens its pull request |
 | Issues | Read and write | the worker's status comments and the agent's replies |
 | Metadata | Read-only | GitHub gives it to every App; the worker reads the default branch's ruleset rules with it |
-| Checks | Read-only | the [merge gate](merge-grant.md) reads a pull request's head checks (asked for since issue #834) |
+| Checks | Read-only | the [merge gate](merge-grant.md) and the [work look](work.md#the-pull-request-look) read a pull request's head checks (asked for since issue #834) |
 | Commit statuses | Read-only | the same, for checks reported as commit statuses |
 
 When the worker starts under `GITHUB_AUTH_SOURCE=app`, it reads what the App's installation was granted and logs a
 `github_app_permission_missing` line naming any of the first four it lacks. Checks and Commit statuses are asked for
-by `pi-dispatch setup github` since issue #834 and are not in that check: only a trigger with a merge grant needs them,
-and without them its gate records the checks as unreadable. To add one, set it in the App's settings on GitHub
+by `pi-dispatch setup github` since issue #834 and are not in that check, since no job needs them: without them the
+merge gate and the work look record every pull request's checks as unreadable, which the worker says once at boot in a
+`github_app_check_reads_missing` line (issue #1309). To add one, set it in the App's settings on GitHub
 (Developer settings, GitHub Apps, then the App, then Permissions & events), save, and accept the new permission on
 the App's installation. Until the installation accepts it, its tokens do not carry it.
 

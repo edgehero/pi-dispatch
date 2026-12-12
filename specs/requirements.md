@@ -7726,11 +7726,17 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 ## REQ-WORK-ITEMS
 
 - **Status**: **PARTIAL** (2026-12-12, issue #1309 part 1, the runs): each item's record lists its runs, their causes and
-  spend, and `status --target` prints it. The pull request look, the This work panel, `dispatch_work` and the lanes are
-  later pieces of #1309.
+  spend, and `status --target` prints it. **PARTIAL** (2026-12-12, issue #1309 part 1, the pull request look): the
+  record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
+  read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
+  ending), open or not; GitHub measured, the other forges `unknown` for review and
+  mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309.
 - **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
   every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
-  writes, with no text anyone wrote (`INT-WORK-RECORD`).
+  writes, with no text anyone wrote (`INT-WORK-RECORD`). **AMENDED 2026-12-12 (#1309, the pull request look)**: but the
+  names of its pull request's checks, at most 20 of at most 100 characters, which whoever wrote the workflow chose (a
+  fork's author, or the agent on a job's own branch): they are for operators only, escaped wherever drawn, and never in
+  a viewer's or an agent's copy or a log line.
 - **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
   included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
   local jobs or pi-dispatch's internal runs.
@@ -13352,3 +13358,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |
 | 2026-12-12 (#1309, work records) | **`REQ-WORK-ITEMS` NEW**, PARTIAL: one record per issue or pull request with every run on it, why each started and what the item cost, from the run records the worker writes and with no text anyone wrote; `status --target` prints it. The pull request look, the panel, `dispatch_work` and the lanes are later pieces of #1309. |
+| 2026-12-12 (#1309, the pull request look) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the record also says where the item's pull request stands (state, checks with counts, review, mergeability) and the merge gate's word, read by a look every 5 to 30 minutes until 7 days after the item last moved, open or not; GitHub measured, every other forge `unknown` for review and mergeability until its lab. The statement's "no text anyone wrote" AMENDED: but the pull request's check names, at most 20 of at most 100 characters, for operators only. |

@@ -208,7 +208,8 @@ import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
 import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
-import { makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
+import { makeWorkGateNote, makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
+import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -2255,7 +2256,8 @@ export async function startWorker(
 	// Issue #1309: every run on an issue or a pull request, listed on its item's work record (work-record.mjs). Armed on
 	// every deployment, a single host's too: the record is what `status --target` and the run page read an item's runs
 	// and spend from, and no file holds them together.
-	const noteWorkRun = makeWorkRecorder({ store: makeWorkStore({ redis }), log });
+	const workStore = makeWorkStore({ redis, now });
+	const noteWorkRun = makeWorkRecorder({ store: workStore, log, now });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2454,7 +2456,7 @@ export async function startWorker(
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
-		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job) });
+		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId });
 		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never
 		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
 		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
@@ -2600,6 +2602,92 @@ export async function startWorker(
 		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`),
 		now, log,
 	});
+	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
+	// identity's access, and the one merging file. Named here so the work look (issue #1309) reads with the same
+	// credentials, handed only the reads and the identity.
+	const gateForges = {
+		github: githubGateAdapter({
+			reads: async (repo) => {
+				const auth = await ensureAuth("github");
+				if (!auth) throw new InfraRetry("github auth is unavailable for the merge gate");
+				const ask = { kind: "github", repo, permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" } };
+				let token;
+				try { token = await auth.mintToken({ ...ask, permissions: { ...ask.permissions, checks: "read", statuses: "read" } }); }
+				catch { token = await auth.mintToken(ask); }
+				return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
+			},
+			read: mergeGateReads,
+			selfId: () => forges.github?.auth?.selfId ?? null,
+			// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
+			// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
+			// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.
+			mergeAccess: async (repo) => {
+				if (config.mergeIdentity === null || config.github?.source !== "app") return null;
+				mergeAuth ??= await makeAuth(config.mergeIdentity, { log });
+				let token;
+				try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
+				catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
+				return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
+			},
+			merge: mergeGrantedPullRequest,
+		}),
+		// Forgejo's (issue #1231): the jobs' token for the reads, and the merge identity, FORGEJO_MERGE_TOKEN, a second
+		// account that is an admin of the repository: only an admin reads an issue author's permission and the rule that
+		// protects a branch, and only it approves. It is refused while its account cannot be read or is the jobs' own.
+		...(config.forgejo && {
+			forgejo: forgejoGateAdapter({
+				reads: async (repo) => {
+					const auth = await ensureAuth("forgejo");
+					if (!auth) throw new InfraRetry("forgejo auth is unavailable for the merge gate");
+					const token = await auth.mintToken({ kind: "forgejo", repo });
+					return { request: makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token }), token };
+				},
+				selfId: () => forges.forgejo?.auth?.selfId ?? null,
+				admin: async () => {
+					if (config.forgejoMergeIdentity === null) return null;
+					const request = forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token });
+					if (forgejoMergeSelf === null) {
+						try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) forgejoMergeSelf = user.id; }
+						catch (error) { log("merge_identity_unread", { forge: "forgejo", status: error?.status ?? null }); }
+					}
+					if (forgejoMergeSelf === null || forgejoMergeSelf === (forges.forgejo?.auth?.selfId ?? null)) return null;
+					return { request };
+				},
+				merge: mergeGrantedForgejoPullRequest,
+				remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
+			}),
+		}),
+		// GitLab's (issue #1231), shadow mode until its lab (#1250): the jobs' token for every read. The merging file is
+		// handed in, and no grant reaches it while the loader refuses merge mode on GitLab.
+		...(config.gitlab && {
+			gitlab: gitlabGateAdapter({
+				reads: async (repo) => {
+					const auth = await ensureAuth("gitlab");
+					if (!auth) throw new InfraRetry("gitlab auth is unavailable for the merge gate");
+					const token = await auth.mintToken({ kind: "gitlab", repo });
+					return { request: makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
+				},
+				selfId: () => forges.gitlab?.auth?.selfId ?? null,
+				merge: mergeGrantedGitLabMergeRequest,
+				remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
+			}),
+		}),
+		// Azure DevOps' (issue #1231), shadow mode on cron runs until its lab (#1253): the jobs' PAT for every read. The
+		// merging file is handed in, and no grant reaches it while the loader refuses merge mode on Azure.
+		...(config.azure && {
+			azure: azureGateAdapter({
+				reads: async (repo) => {
+					const auth = await ensureAuth("azure");
+					if (!auth) throw new InfraRetry("azure auth is unavailable for the merge gate");
+					const token = await auth.mintToken({ kind: "azure", repo });
+					return { request: makeAzureRequest({ orgUrl: config.azure.orgUrl, token }), token };
+				},
+				selfId: () => forges.azure?.auth?.selfId?.id ?? null,
+				merge: mergeGrantedAzurePullRequest,
+				remoteUrl: azureRepoUrl,
+			}),
+		}),
+	};
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
@@ -2607,93 +2695,20 @@ export async function startWorker(
 		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
-		// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
-		// identity's access, and the one merging file.
-		forges: {
-			github: githubGateAdapter({
-				reads: async (repo) => {
-					const auth = await ensureAuth("github");
-					if (!auth) throw new InfraRetry("github auth is unavailable for the merge gate");
-					const ask = { kind: "github", repo, permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" } };
-					let token;
-					try { token = await auth.mintToken({ ...ask, permissions: { ...ask.permissions, checks: "read", statuses: "read" } }); }
-					catch { token = await auth.mintToken(ask); }
-					return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
-				},
-				read: mergeGateReads,
-				selfId: () => forges.github?.auth?.selfId ?? null,
-				// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
-				// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
-				// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.
-				mergeAccess: async (repo) => {
-					if (config.mergeIdentity === null || config.github?.source !== "app") return null;
-					mergeAuth ??= await makeAuth(config.mergeIdentity, { log });
-					let token;
-					try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
-					catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
-					return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
-				},
-				merge: mergeGrantedPullRequest,
-			}),
-			// Forgejo's (issue #1231): the jobs' token for the reads, and the merge identity, FORGEJO_MERGE_TOKEN, a second
-			// account that is an admin of the repository: only an admin reads an issue author's permission and the rule that
-			// protects a branch, and only it approves. It is refused while its account cannot be read or is the jobs' own.
-			...(config.forgejo && {
-				forgejo: forgejoGateAdapter({
-					reads: async (repo) => {
-						const auth = await ensureAuth("forgejo");
-						if (!auth) throw new InfraRetry("forgejo auth is unavailable for the merge gate");
-						const token = await auth.mintToken({ kind: "forgejo", repo });
-						return { request: makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token }), token };
-					},
-					selfId: () => forges.forgejo?.auth?.selfId ?? null,
-					admin: async () => {
-						if (config.forgejoMergeIdentity === null) return null;
-						const request = forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token });
-						if (forgejoMergeSelf === null) {
-							try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) forgejoMergeSelf = user.id; }
-							catch (error) { log("merge_identity_unread", { forge: "forgejo", status: error?.status ?? null }); }
-						}
-						if (forgejoMergeSelf === null || forgejoMergeSelf === (forges.forgejo?.auth?.selfId ?? null)) return null;
-						return { request };
-					},
-					merge: mergeGrantedForgejoPullRequest,
-					remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
-				}),
-			}),
-			// GitLab's (issue #1231), shadow mode until its lab (#1250): the jobs' token for every read. The merging file is
-			// handed in, and no grant reaches it while the loader refuses merge mode on GitLab.
-			...(config.gitlab && {
-				gitlab: gitlabGateAdapter({
-					reads: async (repo) => {
-						const auth = await ensureAuth("gitlab");
-						if (!auth) throw new InfraRetry("gitlab auth is unavailable for the merge gate");
-						const token = await auth.mintToken({ kind: "gitlab", repo });
-						return { request: makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
-					},
-					selfId: () => forges.gitlab?.auth?.selfId ?? null,
-					merge: mergeGrantedGitLabMergeRequest,
-					remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
-				}),
-			}),
-			// Azure DevOps' (issue #1231), shadow mode on cron runs until its lab (#1253): the jobs' PAT for every read. The
-			// merging file is handed in, and no grant reaches it while the loader refuses merge mode on Azure.
-			...(config.azure && {
-				azure: azureGateAdapter({
-					reads: async (repo) => {
-						const auth = await ensureAuth("azure");
-						if (!auth) throw new InfraRetry("azure auth is unavailable for the merge gate");
-						const token = await auth.mintToken({ kind: "azure", repo });
-						return { request: makeAzureRequest({ orgUrl: config.azure.orgUrl, token }), token };
-					},
-					selfId: () => forges.azure?.auth?.selfId?.id ?? null,
-					merge: mergeGrantedAzurePullRequest,
-					remoteUrl: azureRepoUrl,
-				}),
-			}),
-		},
+		forges: gateForges,
+		onDecision: makeWorkGateNote({ store: workStore, log }),
 		now, log,
 	});
+	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
+	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
+	// was measured (merge-gate-reads.mjs's work reads); every other forge answers review and mergeability `unknown` until
+	// its lab (limitedWorkReads).
+	const workLook = makeWorkLook({
+		store: workStore, now, log,
+		forges: Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: kind === "github" ? mergeGateReads : limitedWorkReads(adapter.read) }])),
+	});
+	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
+	workLookTicker.unref?.();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes

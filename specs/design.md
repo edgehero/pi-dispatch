@@ -9055,6 +9055,45 @@ decision model is still refused under a cap as `unboundable`.
   recovery's first record (attempt 1 again, the recovery being a job of its own) read as an attempt already counted and
   its cost was dropped.
 
+## DES-WORK-RECORD-LOOK
+
+- **Decision** (#1309, owner decisions of 2026-12-09 and 2026-12-12): the work record's pull request fields are read by
+  a look of their own, on a due set per forge that a loop started at boot claims a few items at a time with a lease.
+  REJECTED: a delayed BullMQ job per item per look, as the merge gate's steps are, which adds a job kind (and a job data
+  version an older worker refuses) for something that runs no container and spends nothing.
+- **The gate keeps its own look; the record takes the gate's word.** REJECTED: writing the gate's reads through to the
+  record (#1309 asked for one look serving both). The gate's `check-N` reads only the open list (no mergeability, no
+  review), and its checks mean something else: only what the branch requires, and passed on two looks
+  (`passed-once`). Written through, the record would flip between two meanings. Grants are few, so the double read is
+  small; #1308's outcome record reuses `pr-look.mjs`, never a look of its own.
+- **Measured, then read.** Each new read was measured against a live forge before anything reads it (#1274's way): GitHub
+  on 2026-12-12. A forge not measured answers `unknown` for review and mergeability (`limitedWorkReads`) rather than a
+  guess from its documentation.
+- **Skipped by ETag, never by `updated_at`.** Measured: a commit status never moved a pull request's `updated_at`, and a
+  review moved it only some time later, so a look that skipped the reviews while `updated_at` stood still would read a
+  stale review. A conditional read's 304 was measured to cost nothing of the hour's budget, with one personal token
+  (across the fresh installation token each tick mints it was not measured; the minute's cap bounds the looks either
+  way). REJECTED: skipping by `updated_at`, which the plan first proposed.
+- **GitHub's hour is shared with the jobs** (one installation): the fleet's looks are counted a minute in Valkey (a cap
+  per worker would grow with the fleet), no look starts under 1,000 calls left, and one token serves a repository's
+  looks within a tick. A 403 that says the hour is spent is not an unreadable repository.
+- **Only an open pull request merges or not.** Measured: a closed one answers `clean` and a merged one `unknown`, so
+  `mergeable` is null once it ended. A pending check beside a failed one still makes the next look 5 minutes away: it is
+  about to change.
+- **Ours, then joined.** The merge gate's own test (this worker's identity, the issue's repository, the default branch)
+  decides the join; another identity's pull request on the branch the worker named is recorded and never joined. The
+  pull request's own record, made by runs on it before the join, is folded into the issue's, so its review runs are
+  listed with the issue's.
+- **An item stops 7 days after it last moved, open or not.** REJECTED: following an open pull request until it ends,
+  which kept an abandoned one (and its record, rewritten by every look) forever and filled the bounds until every new
+  item was capped. A run, a new head or the pull request ending moves it; a new run follows it again.
+- **The project rides in the due member.** REJECTED: reading an item's project from its record when it leaves the sets,
+  which is exactly when the record may be gone, and which left the item counted in its project's set for good.
+- **A forge not measured is not busy.** Its `mergeable` is `unknown` for good, so it never makes the next look 5 minutes.
+- **Bounds that do not go stale.** 500 items across every forge and 200 of a project, counted in sets the same script
+  writes; an item of no project is held by the first bound alone. REJECTED: deriving the per-project count from the
+  projects file at read time, which would move an item's bound when the file changes.
+
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
 - **Decision**: A trigger's `run.skillsDir` is **copied**, per job, into `<jobDir>/trigger-skills`, and
@@ -25828,3 +25867,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-12 (#1356, the System holding page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The System holding page": the machinery as it was at `/system`, opened by the System heading; REJECTED: a System item among the eight, new renderers before #1360. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the page's panels stream as the overview's did, by id. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The run timeline's own page": `/timeline` with the overview's timeline in the WorkRunTimeline card's words, a 308 for the old query; REJECTED: the timeline beside a link on the overview, a 404 for the old query, the card Built before its chart's marks. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the panel streams by its id, now `p-wrt-chart`. |
 | 2026-12-12 (#1309, work records) | **`DES-WORK-RECORD` NEW**: an item's runs kept in a Valkey record of its own, written as each run record is; the cause read from job data (REJECTED: a run record field); one lower-case spelling, the roadmap's (REJECTED: the webhook's case, which split items); spend once per attempt, an attempt being its number and a recovery job's `rN` (REJECTED: the number alone, which dropped every recovery's cost), and only a final record ends a run; merged in JavaScript and written by a compare-and-set on `gen` (REJECTED: a script merge, a lock); kept 35 days after the last write. |
+| 2026-12-12 (#1309, the pull request look) | **`DES-WORK-RECORD-LOOK` NEW**: a due set per forge claimed by a loop with a lease (REJECTED: a BullMQ job per look); the gate keeps its look and the record takes its word (REJECTED: writing the gate's reads through, which mean required checks and `passed-once`); measured before read, `unknown` where not measured; skipped by ETag (REJECTED: by `updated_at`, which a status never moves and a review moves late); the fleet's looks counted a minute with a budget floor; `mergeable` only while open; the gate's own test decides the join, and the pull request's record folds into the issue's; bounds counted in sets the same script writes; an item stops 7 days after it last moved, open or not (REJECTED: following an open pull request until it ends, which filled the bounds); the project rides in the due member (REJECTED: reading it from a record that may be gone); a forge not measured is never busy. |

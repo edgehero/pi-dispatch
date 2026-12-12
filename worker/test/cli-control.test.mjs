@@ -856,6 +856,8 @@ test("status --target prints the item's work record on each forge that holds one
 	const { gen, ...shown } = record;
 	// The item as a person types it names no forge, and is read without case.
 	assert.deepEqual((await run({ "work:i:github:owner/repo#12": JSON.stringify(record) })).work, [shown]);
+	// A job's own pull request joined to its issue reads as the issue's record (issue #1309, the look's join).
+	assert.deepEqual((await run({ "work:pr:github:owner/repo#12": "github:owner/repo#3", "work:i:github:owner/repo#3": JSON.stringify({ ...record, item: "github:owner/repo#3", etags: { pr: "W/\"x\"" } }) })).work, [{ ...shown, item: "github:owner/repo#3" }], "the ETags are the look's alone");
 	assert.deepEqual((await run({})).work, [], "no record: an empty list, the item has no work recorded");
 	assert.equal((await run({ "work:i:forgejo:owner/repo#12": JSON.stringify({ v: 2 }) })).workUnavailable, "newer");
 	const failed = await run(Object.assign(new Error("down"), { code: "ECONNRESET" }));

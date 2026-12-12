@@ -249,6 +249,9 @@ nothing reaches it.
   and whether a person agreed. A day and a week after each decision, the gate reads the pull request again. Merging a
   would-merge, or closing one that was left, is agreement.
 - **The run page's Merge gate card:** the decision on that run's pull request, its head commit, and each condition.
+- **The item's [work record](work.md):** each decision's word, reason and mode go to the record of the item the run was
+  on, as `gate`, so the item's other facts sit beside it. The work look reads the pull request on its own schedule and
+  is not the gate's look: the gate's checks count only what its branch requires.
 
 ## Setup
 

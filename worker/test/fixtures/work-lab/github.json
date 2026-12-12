@@ -1,0 +1,1121 @@
+{
+ "forge": "github.com",
+ "measured": "2026-12-12",
+ "repository": "edgehero/work-look-lab, a private scratch repository made for this lab and deleted after, and public pull requests of cli/cli and edgehero/pi-dispatch read only",
+ "maker": "the repository owner with a personal token (scopes repo, read:org); the jobs App token production mints reads the same routes",
+ "note": "Issue #1309: the work look reads (findWorkPullRequest, lookPullRequestOf, reviewStateOf, checkCountsOf, itemStateOf) as the real routes answered, each answer trimmed to the fields the readers read. A review needs a second account, so approving and changes-requested answers come from public pull requests read only, their reviewers replaced by stand-in ids (1001 on). `rate.used` is the hour count after the read, `conditional` the same read sent again with its ETag: a 304 left the count where it was every time.",
+ "calls": [
+  {
+   "label": "pr1 first read after open",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/1",
+   "status": 200,
+   "rate": {
+    "used": 7,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "updated_at": "2026-12-12T09:29:03Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 7
+   }
+  },
+  {
+   "label": "pr2 draft first read",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/2",
+   "status": 200,
+   "rate": {
+    "used": 8,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 2,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": true,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "updated_at": "2026-12-12T09:29:04Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-2",
+     "sha": "00cb745eb794600c92dd2d5ed1a3da8c019d9f98",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 8
+   }
+  },
+  {
+   "label": "find by head, state all",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=all&head=edgehero:pi/issue-1&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 21,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "number": 1,
+     "state": "open",
+     "merged_at": null,
+     "draft": false,
+     "updated_at": "2026-12-12T09:29:03Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     },
+     "head": {
+      "ref": "pi/issue-1",
+      "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+      "repo": {
+       "full_name": "edgehero/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 21
+   }
+  },
+  {
+   "label": "find open only (the gate's)",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=open&head=edgehero:pi/issue-1&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 22,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "number": 1,
+     "state": "open",
+     "merged_at": null,
+     "draft": false,
+     "updated_at": "2026-12-12T09:29:03Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     },
+     "head": {
+      "ref": "pi/issue-1",
+      "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+      "repo": {
+       "full_name": "edgehero/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 22
+   }
+  },
+  {
+   "label": "reviews, none",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/1/reviews?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 23,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [],
+   "conditional": {
+    "status": 304,
+    "used": 23
+   }
+  },
+  {
+   "label": "pr1 right after main moved",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/1",
+   "status": 200,
+   "rate": {
+    "used": 14,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "updated_at": "2026-12-12T09:29:03Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 200,
+    "used": 15
+   }
+  },
+  {
+   "label": "pr1 in conflict, settled",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/1",
+   "status": 200,
+   "rate": {
+    "used": 21,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": false,
+    "mergeable_state": "dirty",
+    "updated_at": "2026-12-12T09:29:03Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 21
+   }
+  },
+  {
+   "label": "pr2 draft in conflict",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/2",
+   "status": 200,
+   "rate": {
+    "used": 22,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 2,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": true,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "updated_at": "2026-12-12T09:29:04Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-2",
+     "sha": "00cb745eb794600c92dd2d5ed1a3da8c019d9f98",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 22
+   }
+  },
+  {
+   "label": "pr3 closed unmerged",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/3",
+   "status": 200,
+   "rate": {
+    "used": 23,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 3,
+    "state": "closed",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "updated_at": "2026-12-12T09:29:49Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-3",
+     "sha": "f40941432bfb7997b280c61de9a0c33240ef80a8",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 23
+   }
+  },
+  {
+   "label": "pr4 merged",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/4",
+   "status": 200,
+   "rate": {
+    "used": 24,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 4,
+    "state": "closed",
+    "merged": true,
+    "merged_at": "2026-12-12T09:29:52Z",
+    "draft": false,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "updated_at": "2026-12-12T09:29:53Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-4",
+     "sha": "cd895f721deda673999ac528de529d76f1155c09",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 24
+   }
+  },
+  {
+   "label": "pr5 open, statuses failing",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/5",
+   "status": 200,
+   "rate": {
+    "used": 25,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 5,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": true,
+    "mergeable_state": "unstable",
+    "updated_at": "2026-12-12T09:29:48Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-5",
+     "sha": "b38f1308de6bcda4d975d14293ffc4697a73e98a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 25
+   }
+  },
+  {
+   "label": "pr5 comment review",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/5/reviews?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 26,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "id": 6312181494,
+     "state": "COMMENTED",
+     "commit_id": "b38f1308de6bcda4d975d14293ffc4697a73e98a",
+     "submitted_at": "2026-12-12T09:29:48Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 26
+   }
+  },
+  {
+   "label": "pr5 check runs",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/commits/b38f1308de6bcda4d975d14293ffc4697a73e98a/check-runs?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 26,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "total_count": 0,
+    "check_runs": []
+   },
+   "conditional": {
+    "status": 304,
+    "used": 26
+   }
+  },
+  {
+   "label": "pr5 statuses",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/commits/b38f1308de6bcda4d975d14293ffc4697a73e98a/status?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 27,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "state": "failure",
+    "statuses": [
+     {
+      "context": "build",
+      "state": "success"
+     },
+     {
+      "context": "lint",
+      "state": "pending"
+     },
+     {
+      "context": "test",
+      "state": "failure"
+     }
+    ]
+   },
+   "conditional": {
+    "status": 304,
+    "used": 27
+   }
+  },
+  {
+   "label": "find merged by head, state all",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=all&head=edgehero:pi/issue-4&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 28,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "number": 4,
+     "state": "closed",
+     "merged_at": "2026-12-12T09:29:52Z",
+     "draft": false,
+     "updated_at": "2026-12-12T09:29:53Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     },
+     "head": {
+      "ref": "pi/issue-4",
+      "sha": "cd895f721deda673999ac528de529d76f1155c09",
+      "repo": {
+       "full_name": "edgehero/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 28
+   }
+  },
+  {
+   "label": "find merged, open only (the gate's)",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=open&head=edgehero:pi/issue-4&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 29,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [],
+   "conditional": {
+    "status": 304,
+    "used": 29
+   }
+  },
+  {
+   "label": "find closed by head, state all",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=all&head=edgehero:pi/issue-3&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 30,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "number": 3,
+     "state": "closed",
+     "merged_at": null,
+     "draft": false,
+     "updated_at": "2026-12-12T09:29:49Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     },
+     "head": {
+      "ref": "pi/issue-3",
+      "sha": "f40941432bfb7997b280c61de9a0c33240ef80a8",
+      "repo": {
+       "full_name": "edgehero/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 30
+   }
+  },
+  {
+   "label": "issue read of a pull request",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/issues/4",
+   "status": 200,
+   "rate": {
+    "used": 31,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 4,
+    "state": "closed",
+    "state_reason": null,
+    "pull_request": true
+   },
+   "conditional": {
+    "status": 304,
+    "used": 31
+   }
+  },
+  {
+   "label": "public: approved and changes requested by two reviewers",
+   "method": "GET",
+   "path": "/repos/cli/cli/pulls/15267/reviews?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 127,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "state": "COMMENTED",
+     "commit_id": "d9c7fe7766a7cdacb2bff79c68e594b328cd7573",
+     "submitted_at": "2026-12-07T19:55:46Z",
+     "user": {
+      "id": 1001,
+      "type": "Bot"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "1ded876bd25cf464f65eb0fde88b0c618d1d7420",
+     "submitted_at": "2026-12-08T21:03:39Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "CHANGES_REQUESTED",
+     "commit_id": "1ded876bd25cf464f65eb0fde88b0c618d1d7420",
+     "submitted_at": "2026-12-09T09:42:45Z",
+     "user": {
+      "id": 1003,
+      "type": "User"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "ce63298f0478534339808cc5c1b1833259bf2b27",
+     "submitted_at": "2026-12-09T16:55:14Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "ce63298f0478534339808cc5c1b1833259bf2b27",
+     "submitted_at": "2026-12-09T16:55:14Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "ce63298f0478534339808cc5c1b1833259bf2b27",
+     "submitted_at": "2026-12-09T16:55:14Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "ce63298f0478534339808cc5c1b1833259bf2b27",
+     "submitted_at": "2026-12-09T16:55:14Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "COMMENTED",
+     "commit_id": "ce63298f0478534339808cc5c1b1833259bf2b27",
+     "submitted_at": "2026-12-09T16:55:15Z",
+     "user": {
+      "id": 1002,
+      "type": "User"
+     }
+    },
+    {
+     "state": "APPROVED",
+     "commit_id": "8882652f89788eb55323ecef9e1c735144185a53",
+     "submitted_at": "2026-12-10T08:51:15Z",
+     "user": {
+      "id": 1003,
+      "type": "User"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 127
+   }
+  },
+  {
+   "label": "public: open, protected base",
+   "method": "GET",
+   "path": "/repos/cli/cli/pulls/15267",
+   "status": 200,
+   "rate": {
+    "used": 42,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 15267,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "updated_at": "2026-12-10T08:51:16Z",
+    "user": {
+     "id": 1002,
+     "type": "User"
+    },
+    "head": {
+     "ref": "bagtoad/ma-08-owner-bindings",
+     "sha": "8882652f89788eb55323ecef9e1c735144185a53",
+     "repo": {
+      "full_name": "cli/cli"
+     }
+    },
+    "base": {
+     "ref": "bagtoad/ma-07-reset-edit-attribution"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 42
+   }
+  },
+  {
+   "label": "public: approved",
+   "method": "GET",
+   "path": "/repos/cli/cli/pulls/15108/reviews?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 128,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "state": "COMMENTED",
+     "commit_id": "31514b61d0d70cd4150b473d0f61488a72b0116d",
+     "submitted_at": "2026-11-19T17:49:58Z",
+     "user": {
+      "id": 1001,
+      "type": "Bot"
+     }
+    },
+    {
+     "state": "APPROVED",
+     "commit_id": "31514b61d0d70cd4150b473d0f61488a72b0116d",
+     "submitted_at": "2026-11-23T14:11:27Z",
+     "user": {
+      "id": 1004,
+      "type": "User"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 128
+   }
+  },
+  {
+   "label": "public: changes requested",
+   "method": "GET",
+   "path": "/repos/cli/cli/pulls/15293/reviews?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 129,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "state": "COMMENTED",
+     "commit_id": "ddceebc1ad243234760878da1e893f50f50e84f6",
+     "submitted_at": "2026-12-08T13:32:13Z",
+     "user": {
+      "id": 1001,
+      "type": "Bot"
+     }
+    },
+    {
+     "state": "CHANGES_REQUESTED",
+     "commit_id": "ddceebc1ad243234760878da1e893f50f50e84f6",
+     "submitted_at": "2026-12-10T10:57:44Z",
+     "user": {
+      "id": 1003,
+      "type": "User"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 129
+   }
+  },
+  {
+   "label": "public: check runs of Actions on a merged head",
+   "method": "GET",
+   "path": "/repos/edgehero/pi-dispatch/commits/20b33924487887b29e63c647a0f0360ef17288c4/check-runs?per_page=100",
+   "status": 200,
+   "rate": {
+    "used": 43,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "total_count": 14,
+    "check_runs": [
+     {
+      "name": "the rootless podman venue holds its declarations",
+      "status": "completed",
+      "conclusion": "skipped"
+     },
+     {
+      "name": "durable runs come back once after a crash",
+      "status": "completed",
+      "conclusion": "skipped"
+     },
+     {
+      "name": "pinned assumptions still hold (offline, no API key)",
+      "status": "completed",
+      "conclusion": "skipped"
+     },
+     {
+      "name": "the job image holds its contract",
+      "status": "completed",
+      "conclusion": "skipped"
+     },
+     {
+      "name": "the openshell venue holds its declarations",
+      "status": "completed",
+      "conclusion": "skipped"
+     },
+     {
+      "name": "the job's MCP survives latest pi (canary)",
+      "status": "completed",
+      "conclusion": "failure"
+     },
+     {
+      "name": "which long checks this run needs",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "host-pi mirrors survive latest pi (canary)",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "pins are exact (CONST-PI-VERSION-PINNED)",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "the admin extension survives latest pi (canary)",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "no automatic merge (CONST-MERGE-NEVER-AUTOMATIC)",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "which long checks this run needs",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "which long checks this run needs",
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "which long checks this run needs",
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   },
+   "conditional": {
+    "status": 304,
+    "used": 43
+   }
+  },
+  {
+   "label": "pr1 after a second comment review",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/1",
+   "status": 200,
+   "rate": {
+    "used": 44,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "mergeable": false,
+    "mergeable_state": "dirty",
+    "updated_at": "2026-12-12T09:30:40Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 44
+   }
+  },
+  {
+   "label": "pr3 closed unmerged, with closed_at",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/3",
+   "status": 200,
+   "rate": {
+    "used": 48,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 3,
+    "state": "closed",
+    "merged": false,
+    "merged_at": null,
+    "closed_at": "2026-12-12T09:29:49Z",
+    "draft": false,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "updated_at": "2026-12-12T09:29:49Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-3",
+     "sha": "f40941432bfb7997b280c61de9a0c33240ef80a8",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 48
+   }
+  },
+  {
+   "label": "pr4 merged, with closed_at",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/4",
+   "status": 200,
+   "rate": {
+    "used": 49,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 4,
+    "state": "closed",
+    "merged": true,
+    "merged_at": "2026-12-12T09:29:52Z",
+    "closed_at": "2026-12-12T09:29:53Z",
+    "draft": false,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "updated_at": "2026-12-12T09:29:53Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-4",
+     "sha": "cd895f721deda673999ac528de529d76f1155c09",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 49
+   }
+  },
+  {
+   "label": "issue read of a pull request, with closed_at",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/issues/4",
+   "status": 200,
+   "rate": {
+    "used": 144,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 4,
+    "state": "closed",
+    "state_reason": null,
+    "closed_at": "2026-12-12T09:29:53Z",
+    "pull_request": true
+   },
+   "conditional": {
+    "status": 304,
+    "used": 144
+   }
+  },
+  {
+   "label": "find by head with the owner in capitals",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls?state=all&head=EdgeHero:pi/issue-1&per_page=10",
+   "status": 200,
+   "rate": {
+    "used": 173,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": [
+    {
+     "number": 1,
+     "state": "open",
+     "merged_at": null,
+     "closed_at": null,
+     "draft": false,
+     "updated_at": "2026-12-12T09:30:40Z",
+     "user": {
+      "id": 6673123,
+      "type": "User"
+     },
+     "head": {
+      "ref": "pi/issue-1",
+      "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+      "repo": {
+       "full_name": "edgehero/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ],
+   "conditional": {
+    "status": 304,
+    "used": 173
+   }
+  },
+  {
+   "label": "the path with the owner and repository in capitals",
+   "method": "GET",
+   "path": "/repos/EdgeHero/Work-Look-Lab/pulls/1",
+   "status": 200,
+   "rate": {
+    "used": 52,
+    "resource": "core"
+   },
+   "etag": true,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "draft": false,
+    "mergeable": false,
+    "mergeable_state": "dirty",
+    "updated_at": "2026-12-12T09:30:40Z",
+    "user": {
+     "id": 6673123,
+     "type": "User"
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "3020b769e78287cc03479346dd13827a41f32e0a",
+     "repo": {
+      "full_name": "edgehero/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   "conditional": {
+    "status": 304,
+    "used": 52
+   }
+  }
+ ]
+}

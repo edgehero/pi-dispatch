@@ -8582,11 +8582,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 ## INT-WORK-RECORD
 
 - **Status**: **LANDED** (2026-12-12, issue #1309 part 1, the runs) in `worker/src/work-record.mjs`, written from
-  `recordRun` (`worker/src/start.mjs`) and read by `pi-dispatch status --target`. The pull request fields are written by
-  the pull request look, a later piece of #1309; until it lands they are null.
+  `recordRun` (`worker/src/start.mjs`) and read by `pi-dispatch status --target`. **AMENDED, LANDED** (2026-12-12, issue
+  #1309 part 1, the pull request look) in `worker/src/pr-look.mjs`: the pull request fields, the due sets and the gate's
+  word (below).
 - **Keys**, all under `work:` (`WORK_PREFIX`): `work:i:<item>` the record, JSON; `work:pr:<item>` a job's own pull
-  request joined to its issue's item, written only after the look's own-pull-request test (`joinPullRequest`): read
-  from this release, written once the look lands, so until then a run on a pull request has a record of its own. Both
+  request joined to its issue's item, written only after the look's own-pull-request test (`joinPullRequest`). Both
   expire `WORK_KEPT_MS` (35 days, `worker/src/retention.mjs`) after their last write. `<item>` is `workItemOf`:
   `<forge>:<repo><sep><number>` in lower case, the roadmap's reference spelling (`ROADMAP_REF_RE`), `#` for an issue and
   for a pull request on GitHub and Forgejo, `!` for a GitLab merge request or an Azure DevOps pull request
@@ -8617,6 +8617,57 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   answers `contended`. A record over 32 KiB is not written (`too-large`). A stored record of a newer `v` is never
   overwritten (`newer`); a value this release cannot parse is replaced. The hook never throws and is never awaited; a
   write that did not land logs `work_record_skipped` with a code.
+- **The pull request look (AMENDED 2026-12-12, #1309)**: the record also holds `type` (`issue` or `pull_request`, its
+  first run's), `project` (its first run's, `isProjectId`), `pr` `{ number, state: open|merged|closed, draft, head,
+  baseHash, ours, closedAt, movedAt }` (`baseHash` the first 16 hex of the base branch's sha256, never its name;
+  `movedAt` when the pull request was found or its head last changed), `prs` (earlier numbers, at most 10), `checks` `{ state, unit, passed, failed, pending, names }`
+  (`unit` `check`, `pipeline` or `policy`; at most 20 names of at most 100 characters, operator-only), `review`
+  (`approved`, `changes-requested`, `none`, `unknown`), `mergeable` (`clean`, `conflict`, `unknown`, null when not
+  open), `itemState` (`open`, `closed`), `gate` `{ runId, outcome, reason, mode, at }` (the merge gate's latest decision,
+  written by `makeWorkGateNote` from the gate's `onDecision`, never making a record and never replaced by an older one),
+  `look` (`capped`, `stopped` or null), `unreadable` (the last look's read of the pull request met a 403 or 404),
+  `measured` (false where the forge's review and mergeability reads were not measured) and `etags` (the last answers'
+  ETags, the look's alone, left out of `status --target`). More keys under `work:`: `work:due:<forge>`, a sorted set
+  of followed items by their next look, each member `<project> <item>` (`-` for no project: the record's own project,
+  fixed by its first run, so an item always leaves its project's set even once its record is gone);
+  `work:open:<project>` (`-` for none), the items followed per project; `work:rate:<forge>`, the forge's calls left
+  as its last answer said, until its reset; `work:looks:<forge>:<minute>`, the fleet's looks that minute. The due and
+  open sets have no expiry; an item leaves them when its looks stop, when a look finds its record gone, or when its
+  pull request's record is folded into its issue's. `status --target` follows `work:pr:` to the issue's record.
+- **The look's reads**, GitHub's in `worker/src/merge-gate-reads.mjs` (**MEASURED** 2026-12-12 against github.com,
+  `worker/test/fixtures/work-lab/github.json`): `findWorkPullRequest` (`GET /repos/{o}/{r}/pulls?state=all&head=<o>:<b>`,
+  the gate's own head and repository filter, an open one before a closed one, then the newest), `lookPullRequestOf`
+  (`GET .../pulls/{n}`: `mergeable` `false` or `mergeable_state` `dirty` is `conflict`, `true` is `clean`, `null` is
+  `unknown`, measured as `null` with `unknown` for seconds after the base moved and longer for a draft; `unstable`,
+  `blocked` and `behind` are not conflicts; a closed pull request answers `clean` and a merged one `unknown`, so neither is
+  kept), `reviewStateOf` (`GET .../pulls/{n}/reviews`, 100 a page, more is `unknown`: each reviewer by their latest
+  `APPROVED` or `CHANGES_REQUESTED`, `DISMISSED` clearing it, `COMMENTED` deciding nothing, the jobs' identity left
+  out; a dismissal was not met in the lab), `checkCountsOf` (`checksStateOf`'s two reads with counts, through the
+  shared `tallyChecks`), `itemStateOf` (`GET .../issues/{n}`). Each but the find and `defaultBranchOf` sends the last
+  ETag; a 304 answers `{ notModified: true }` and was measured to leave `x-ratelimit-used` unchanged with one personal
+  token (whether a 304 holds across the fresh installation token each tick mints was not measured; if not, a look costs
+  its full reads, which the minute's cap bounds). An unread list drops its ETag, so the next look reads it in full; while
+  ownership is not yet judged the pull request is read without one, since a 304 carries no author. Measured too: the
+  owner in `head=` and in the path is read without case. Neither a status nor a review moves
+  `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
+  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab, Forgejo
+  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state and checks,
+  with `review` and `mergeable` `unknown` and no counts, until each forge's lab.
+- **The loop** (`makeWorkLook`, started at boot, every 60 s): per forge, one script takes at most 10 due items with a
+  10-minute lease, none past 10 looks a minute of that forge across the fleet or while `work:rate:<forge>` is under
+  1,000; a spent hour (a 403 or 429 with `x-ratelimit-remaining` 0) writes the rate as 0 until its reset and ends that
+  forge's looks for the tick; a look that fails otherwise waits an hour; each look
+  uses the merge gate's `reads(repo)` (one token per repository per tick) and its jobs' identity, never an adapter that
+  merges. A run's end puts its item on the due set at once (`schedule`), refused past 500 items across every forge or 200
+  of a project (none for an item of no project), which the record says as `look: "capped"`. Next look: 5 minutes while a
+  check is pending, a measured forge's `mergeable` is `unknown` or the gate waits; 30 minutes otherwise; an hour after an
+  unreadable answer; none 7 days after the item last moved, the latest of its last run's end, its pull request found or
+  its head changed, and its pull request or issue ending (`look: "stopped"`), so an open pull request nobody touches is
+  not followed forever and a new run follows it again. A stop is skipped when a run moved the item's time off the look's
+  lease (`unschedule` with `leasedTo`), and the look's next time never replaces a run's (`schedule` with `leasedTo`
+  answers `kept`). A record's `project` is its first run's, even when that was none, so an item is one due member. An issue's pull request found `ours` (`authorId` this worker's identity, head repository
+  the issue's, base the default branch) is joined (`work:pr:`), and the pull request's own record folded in (its runs
+  not already listed, then deleted).
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
   `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
@@ -21816,3 +21867,4 @@ is said before a run draws it.
 | 2026-12-11 (#1356, the one shell) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**: the Parked count's panel is the sidebar's Tasks badge (`wf-badge`, its number `aria-hidden` beside its sentence), hidden empty by `.wf-nav [data-panel]:empty`, and a page is reloaded only for the person menu's name and role. **`INT-CONSOLE-CHAT-API` AMENDED**: Ask pi is drawn in the top line and the sidebar (and a phone's tab bar), and the dock's column stands beside the page from 1,440 px; on a phone the dock's rules stay the window's and its rail stands above the tab bar. `INT-CONSOLE-STATE-API` UNCHANGED, checked: no field added or removed. **Code evidence**: admin/src/console/shell.mjs -> navParkedHtml; admin/src/console/kit.mjs -> sideBadge; admin/src/console/chat-dock.mjs -> chatButtonHtml; admin/src/console/chat-css.mjs -> DOCK_NARROW_MAX. |
 | 2026-12-11 (#1356, a question's summary) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**, a dated bullet "a question's summary": a question's wire form may carry `summary` (1 to 16,384 characters, plain text that may break lines), judged by `requestFieldProblems`, offered only under `PI_REQUEST_SUMMARY`, scrubbed by `scrubRequest` and kept in the question record's private `request`; an approval's wire form refuses one. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_SUMMARY`, `1` exactly where `PI_REQUEST_FIELDS` is written, a flag of its own because a runner of an earlier release reads `PI_REQUEST_FIELDS` strictly; reserved, non-secret, refused by a resident. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the ask's `request` may carry it; the file stays at version 1 and its bound, and no record version moves. `INT-APPROVAL-STATE-CONTRACT` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: an approval's file and the run record's counts are as they were. |
 | 2026-12-12 (#1309, work records) | **`INT-WORK-RECORD` NEW**: one record per issue or pull request, `work:i:<item>` (and `work:pr:<item>`, a job's own pull request joined to its issue), version 1, 35 days after the last write: the newest 50 runs with their causes, outcome words and spend (settled micros, or the metered cost where no dollar window settled it), counted once per attempt and ended by the final record only; no title, text or branch. Written from `recordRun` by a compare-and-set on `gen`; read by `status --target` as `work` or `workUnavailable`. The pull request fields stay null until the look. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked (the cause is read from job data), and `INT-MERGE-GATE-STATE` UNCHANGED, checked. |
+| 2026-12-12 (#1309, the pull request look) | **`INT-WORK-RECORD` AMENDED**: the look's fields (`type`, `project`, `pr`, `prs`, `checks` with counts and a unit, `review`, `mergeable`, `itemState`, `gate`, `look`, `unreadable`, `etags`), the keys `work:due:<forge>`, `work:open:<project>`, `work:rate:<forge>` and `work:looks:<forge>:<minute>`, GitHub's reads MEASURED on 2026-12-12 (state all find, mergeability of an open pull request only, each reviewer's latest decision, ETags whose 304 cost nothing with one token, the owner read without case, nothing skipped by `updated_at`), the other forges `unknown` for review and mergeability until their labs, the loop's bounds (10 looks a minute of each forge across the fleet, 500 items and 200 a project, a budget floor of 1,000, a spent hour written as 0) and its intervals (stopped 7 days after the item last moved, open or not), due members that carry their project, a stop a run's end keeps from happening, the base branch as a hash, and the join with its fold, which `status --target` follows. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate's keys and records are as they were, and its decisions are also handed to `onDecision`. |
