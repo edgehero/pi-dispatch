@@ -696,17 +696,18 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 /* Moved from the Work cards' page style (#1352): the item in its three sizes, Home's panels and the timeline's controls. */
 /* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
 .nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.nys:not(:last-child) { margin-bottom: 12px; }
 .ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
 .ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked); }
 .ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
-.ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
+.ny__ref { min-width: 0; max-width: min(100%, 40ch); overflow: hidden; text-overflow: ellipsis; color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
 .ny__kind { color: var(--ink); font-weight: 700; }
 .ny__prio { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-weight: 700; white-space: nowrap; }
 .ny__when { margin-left: auto; color: var(--ink-muted); font-weight: 650; white-space: nowrap; }
-.ny__t { font-size: 14px; line-height: 20px; font-weight: 700; }
+.ny__t { overflow-wrap: anywhere; font-size: 14px; line-height: 20px; font-weight: 700; }
 .ny__q { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface); }
 .ny--card .ny__q { padding: 8px 10px; background: var(--surface-2); }
-.ny__q p, .ny__lead { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
+.ny__q p, .ny__lead { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
 .ny--card .ny__q p, .ny--card .ny__lead { font-size: 14px; line-height: 20px; }
 .ny__q footer { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 20px; }
 .ny__q footer .wf-pi { margin-right: 6px; vertical-align: middle; }

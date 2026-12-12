@@ -19,10 +19,10 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 
 /**
  * The design's bundle.css waiting to be pasted, or null when the paste is current. Issue #1356: the Needs you item's,
- * Home's and the run timeline's rules (moved from the Work cards' page style), which the console pastes when it builds
- * the Needs you item.
+ * Home's and the run timeline's rules (moved from the Work cards' page style), and a Needs you item's long reference
+ * cut on its first line, its long title or ask wrapped, and a gap under the list; the console pastes it with the item.
  */
-const DESIGN_CSS_WAITING_SHA256 = "e4915d6e96dd3bb71b684f6ef7e97bbc1fcf0183f8964dd39d96309e206db8c3";
+const DESIGN_CSS_WAITING_SHA256 = "d1f4148c642859b068591af94da2879c67c0fe2b069abbbd8af1312d28789e26";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
