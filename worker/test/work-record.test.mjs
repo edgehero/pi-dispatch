@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
 
 const AT = Date.parse("2026-12-12T10:00:00.000Z");
 const ISSUE = { type: "issue", number: 12 };
@@ -227,4 +227,17 @@ test("issue #1309: a run's end puts its item on its forge's due set at once, wit
 	const capped = makeWorkRecorder({ store: { ...store, schedule: async () => "capped" }, now: () => AT });
 	await capped({ job: forgeJob({ repo: "acme/full" }), record: runRecord(), final: true, runId: "gh-full-1", project: "web" });
 	assert.equal((await store.read("github:acme/full#12")).record.look, "capped");
+});
+
+test("issue #1309 part 2: an item's lane facts are written with its record, in the same script, and kept as long", { skip }, async () => {
+  const { store } = await setup();
+  const fact = workRunOf({ job: forgeJob({ repo: "acme/facts" }), record: runRecord(), final: true, runId: "gh-f-1" });
+  assert.equal(await store.noteRun(fact), "ok");
+  const facts = JSON.parse(await redis.get(workFactsKey("github:acme/facts#12", PREFIX)));
+  assert.equal(facts.item, "github:acme/facts#12");
+  assert.equal(facts.runs, 1);
+  const ttl = await redis.pttl(workFactsKey("github:acme/facts#12", PREFIX));
+  assert.ok(ttl > WORK_KEPT_MS - 60_000 && ttl <= WORK_KEPT_MS, String(ttl));
+  assert.equal(await store.update("github:acme/facts#12", (c) => ({ ...c, review: "approved" })), "ok");
+  assert.equal(JSON.parse(await redis.get(workFactsKey("github:acme/facts#12", PREFIX))).review, "approved", "every write moves them together");
 });

@@ -122,3 +122,84 @@ test("issue #1309, the review: a run still going reads its item's work record fr
   assert.deepEqual(asked, [{ kind: "github", target: "acme/web#516" }]);
   assert.equal(data.work.record.item, "github:acme/web#516");
 });
+
+// ---- lanes (issue #1309 part 2) ----
+const LANE_NOW = Date.parse("2026-12-12T12:00:00.000Z");
+const factsOf = (item, over = {}) => JSON.stringify({ v: 1, item, pr: { number: 9, state: "open", draft: false, ours: true, closedAt: null, movedAt: LANE_NOW - 1000 }, checks: { state: "pending", failed: 0, pending: 1 }, review: "none", mergeable: "clean", gate: null, lookedAt: LANE_NOW - 100, since: LANE_NOW - 5000, spentMicros: 10, runs: 1, ...over });
+function laneRedis(facts, aliases = {}) {
+  return {
+    zrange: async (key) => (key.endsWith("due:github") ? Object.keys(facts).map((item) => `web ${item}`) : []),
+    mget: async (...keys) => keys.map((k) => (k.startsWith("work:pr:") ? aliases[k.slice("work:pr:".length)] ?? null : facts[k.replace(/^work:f:/, "")] ?? null)),
+  };
+}
+
+test("issue #1309 part 2: the lanes read places every followed item and every running one, oldest first, with what waits on the queues", async () => {
+  const { readWorkLanes } = await import("../src/work-view.mjs");
+  const facts = {
+    "github:acme/web#1": factsOf("github:acme/web#1"),
+    "github:acme/web#2": factsOf("github:acme/web#2", { checks: { state: "passed", failed: 0, pending: 0 }, review: "approved" }),
+    "github:acme/web#3": factsOf("github:acme/web#3", { pr: { number: 30, state: "merged", closedAt: LANE_NOW - 60_000 } }),
+    "github:acme/web#4": factsOf("github:acme/web#4"),
+    "github:acme/web#5": factsOf("github:acme/web#5", { pr: { number: 50, state: "open", movedAt: LANE_NOW - 9000 } }),
+  };
+  const asked = [];
+  const got = await readWorkLanes({
+    redis: laneRedis(facts), now: LANE_NOW,
+    active: [{ kind: "github", target: "Acme/Web#7", startedAt: LANE_NOW - 50 }, { kind: "local", target: "local:x" }],
+    parked: [{ kind: "github", target: "acme/web#4", parkedAt: LANE_NOW - 70 }, { kind: null, target: null, resident: "r" }],
+    pending: async (targets) => (asked.push(...targets), { byKey: new Map([["github\u0000acme/web#1", "gh-q"]]), complete: true }),
+  });
+  assert.equal(got.read, "whole");
+  assert.deepEqual(Object.fromEntries(Object.entries(got.lanes).map(([k, v]) => [k, v.count])), { line: 1, work: 1, you: 1, review: 1, merge: 1, done: 1 });
+  assert.deepEqual(got.lanes.work.refs, [{ item: "github:acme/web#7", since: LANE_NOW - 50 }], "a first run with no record, by its job");
+  assert.equal(got.lanes.you.refs[0].item, "github:acme/web#4");
+  assert.equal(got.lanes.review.refs[0].item, "github:acme/web#5");
+  assert.equal(got.lanes.line.refs[0].item, "github:acme/web#1");
+  assert.ok(!asked.some((t) => t.target === "acme/web#7"), "a running item is not looked for in the queues");
+  assert.deepEqual(got.items.map((i) => [i.item, i.lane]), [["github:acme/web#4", "you"], ["github:acme/web#7", "work"]]);
+  // A part not read says partial; Valkey down says unreadable, never empty lanes.
+  assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, pending: null })).read, "partial");
+  assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, pending: async () => ({ byKey: new Map(), complete: false }) })).read, "partial");
+  const down = await readWorkLanes({ redis: { zrange: async () => { throw new Error("down"); } }, now: LANE_NOW });
+  assert.deepEqual(down, { read: "unreadable", lanes: null, items: [] });
+});
+
+test("issue #1309 part 2: /api/state carries each lane's count for every role, the agent's rebuilt, and dispatch_work with no item answers the lanes", async () => {
+  const { stateOf } = await import("../src/console/live.mjs");
+  const { readWorkLanes, agentWorkLanes } = await import("../src/work-view.mjs");
+  const block = await readWorkLanes({ redis: laneRedis({ "github:acme/web#1": factsOf("github:acme/web#1") }), now: LANE_NOW, pending: async () => ({ byKey: new Map(), complete: true }) });
+  for (const role of ["operator", "viewer", "agent"]) {
+    const state = stateOf({ work: block }, role, { now: LANE_NOW });
+    assert.deepEqual(state.work, { read: "whole", lanes: { line: { count: 0 }, work: { count: 0 }, you: { count: 0 }, review: { count: 1 }, merge: { count: 0 }, done: { count: 0 } } }, role);
+  }
+  assert.deepEqual(stateOf({}, "viewer", { now: LANE_NOW }).work, { read: "unreadable", lanes: null }, "a snapshot that did not read the lanes says so");
+  const hostile = agentWorkLanes({ ...block, lanes: { ...block.lanes, review: { count: 1, refs: [{ item: HOSTILE, since: 1 }], oldestSince: 1 } }, items: [{ item: HOSTILE }] });
+  assert.equal(JSON.stringify(hostile).includes(HOSTILE), false);
+  const fleet = { snapshot: async (opts) => (opts?.work === true ? { work: block } : {}), dispose: async () => {} };
+  const lanes = await readWorkTool(undefined, { fleet });
+  assert.equal(lanes.lanes.lanes.review.count, 1);
+  assert.equal(lanes.lanes.lanes.review.refs[0].item, "github:acme/web#1");
+  const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_work");
+  assert.deepEqual(await tool.read({}, { fleet }), lanes, "the chat reads the same lanes");
+});
+
+test("issue #1309 part 2, the review: an answer being worked asks nobody, a job's own pull request counts for its issue, and a read short of the running jobs says partial", async () => {
+  const { readWorkLanes } = await import("../src/work-view.mjs");
+  const facts = { "github:acme/web#12": factsOf("github:acme/web#12", { checks: { state: "failed", failed: 1, pending: 0 }, pr: { number: 40, state: "open", draft: false, ours: true, closedAt: null, movedAt: LANE_NOW - 1000 } }) };
+  // The question is being answered by gh-ans, which runs on the joined pull request #40.
+  const got = await readWorkLanes({
+    redis: laneRedis(facts, { "github:acme/web#40": "github:acme/web#12" }), now: LANE_NOW,
+    active: [{ kind: "github", target: "acme/web#40", startedAt: LANE_NOW - 30 }],
+    parked: [{ kind: "github", target: "acme/web#12", parkedAt: LANE_NOW - 90, answering: "gh-ans" }],
+    pending: async () => ({ byKey: new Map(), complete: true }),
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(got.lanes).map(([k, v]) => [k, v.count])), { line: 0, work: 1, you: 0, review: 0, merge: 0, done: 0 }, "one card, in Working");
+  assert.deepEqual(got.lanes.work.refs, [{ item: "github:acme/web#12", since: LANE_NOW - 30 }]);
+  // A review trigger's job queued on the joined pull request puts the issue in line.
+  const asked = [];
+  const queued = await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, pending: async (targets) => (asked.push(...targets), { byKey: new Map([["github\u0000acme/web#40", "gh-r"]]), complete: true }) });
+  assert.equal(queued.lanes.line.count, 1);
+  assert.ok(asked.some((t) => t.target === "acme/web#40"), "the pull request's own target is looked for too");
+  assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, activeUnread: true, pending: async () => ({ byKey: new Map(), complete: true }) })).read, "partial");
+  assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, parkedUnread: true, pending: async () => ({ byKey: new Map(), complete: true }) })).read, "partial");
+});

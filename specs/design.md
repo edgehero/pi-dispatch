@@ -5197,7 +5197,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   three wires through the forge title, the five badges on their loops and the mention pair; with the title
   rule removed it reports the long name on the climbing mention wire; with the reading rule removed it
   reports labels beside other edges on five of its pages; after the fix, nothing. The
-  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**, compared both ways with registrations in `admin/test/wiring.test.mjs`.
   The shared `ACTIONS` table declares unattended, confirm or person for every action, with a reason and tool
   mapping. `action-policy.mjs` judges the normalized transition; HTTP and pi adapters use the same judgment.
@@ -9093,6 +9093,29 @@ decision model is still refused under a cap as `unboundable`.
 - **Bounds that do not go stale.** 500 items across every forge and 200 of a project, counted in sets the same script
   writes; an item of no project is held by the first bound alone. REJECTED: deriving the per-project count from the
   projects file at read time, which would move an item's bound when the file changes.
+
+## DES-WORK-LANES
+
+- **Decision** (#1309 part 2, owner decisions of 2026-12-09 and 2026-12-12): an item's lane is worked out on every read,
+  by one pure function the worker and the console share (`worker/src/work-lanes.mjs` `laneOf`), from the item's lane
+  facts and what the fleet's own rows say runs, waits and asks now. REJECTED: storing the lane, which goes stale the
+  moment a job starts or ends between two looks.
+- **Lane facts beside the record.** Each record write also sets `work:f:<item>`, a few hundred bytes, in the same
+  script, so a page reads every followed item in one MGET. REJECTED: reading every whole record (up to 32 KiB each, 500
+  of them) on a live page's tick; and one hash with a TTL per field, which the pinned Valkey does not have (`HEXPIRE`
+  answers `ERR unknown command`, `DES-HOST-REGISTRY`).
+- **Kept 15 seconds in the reader** (`WORK_LANES_KEEP_MS`): a lane moves when a run starts or ends or a look writes,
+  minutes apart; a page's ticks need not list the queues each second.
+- **Failed checks and a conflict ask a person, until follow-ups.** An open pull request whose checks failed, or that
+  does not merge cleanly, with nothing running or waiting on it, is in Needs you; #1309 part 3's follow-ups will send
+  both back to its job first. A shadow gate's `left` asks nobody: in shadow mode a person merges anyway. A question
+  asked comes before a job running or waiting; a job running or waiting comes before what its pull request needs.
+- **One card for an issue and its own pull request.** A run, a question or a waiting job on a joined pull request
+  counts for its issue, as its runs are one record. A lane's `since` comes from times a look does not rewrite, so the
+  longest waiting comes first.
+- **What is on no lane, said.** An item past the bounds, one whose looks stopped, and a first run not started yet
+  (only items already followed or running are looked for in the queues) are on no lane, which the docs say; each comes
+  back with its next run. REJECTED: scanning every waiting job's data to find items nobody follows yet.
 
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
@@ -25939,3 +25962,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-12 (#1309, work records) | **`DES-WORK-RECORD` NEW**: an item's runs kept in a Valkey record of its own, written as each run record is; the cause read from job data (REJECTED: a run record field); one lower-case spelling, the roadmap's (REJECTED: the webhook's case, which split items); spend once per attempt, an attempt being its number and a recovery job's `rN` (REJECTED: the number alone, which dropped every recovery's cost), and only a final record ends a run; merged in JavaScript and written by a compare-and-set on `gen` (REJECTED: a script merge, a lock); kept 35 days after the last write. |
 | 2026-12-12 (#1309, the pull request look) | **`DES-WORK-RECORD-LOOK` NEW**: a due set per forge claimed by a loop with a lease (REJECTED: a BullMQ job per look); the gate keeps its look and the record takes its word (REJECTED: writing the gate's reads through, which mean required checks and `passed-once`); measured before read, `unknown` where not measured; skipped by ETag (REJECTED: by `updated_at`, which a status never moves and a review moves late); the fleet's looks counted a minute with a budget floor; `mergeable` only while open; the gate's own test decides the join, and the pull request's record folds into the issue's; bounds counted in sets the same script writes; an item stops 7 days after it last moved, open or not (REJECTED: following an open pull request until it ends, which filled the bounds); the project rides in the due member (REJECTED: reading it from a record that may be gone); a forge not measured is never busy. |
 | 2026-12-12 (#1309, This work) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "This work on today's run page": the WorkRun card's panel built now on the run page, in its card frame with the card's own parts inside, every role reading the same record with no check name; REJECTED: check names for operators, and waiting for #1360. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`. |
+| 2026-12-12 (#1309, lanes) | **`DES-WORK-LANES` NEW**: a lane worked out on every read by one shared pure function (REJECTED: storing it); lane facts beside the record, `work:f:<item>` (REJECTED: whole records on every tick, and a hash with per-field TTLs, which the pinned Valkey lacks); 15 seconds kept in the reader; failed checks and a conflict in Needs you until follow-ups, a question before a running job, a shadow gate's left in no person's lane; one card for an issue and its own pull request; a lane's since from times a look does not rewrite; what is on no lane, said (REJECTED: reading job data for a first run's item). **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
