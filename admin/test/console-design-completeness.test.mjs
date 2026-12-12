@@ -39,7 +39,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   RequestTool: "Built by #1238: the contract of request_approval and await_human_input, checked by image/runner/test/request-fields.test.mjs and worker/test/request-contract.test.mjs; not a console route.",
   RequestStates: "Planned by #1239: every state a request can be in; its ledger arrives when it is built.",
   WorkSkills: "Planned by #1355: a project's skills and the steps each declares; its ledger arrives when it is built.",
-  WorkNeedsYou: "Planned by #1356, part of #1352: the Needs you item Home, the board and the shell draw, its kinds, states and rules; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
   WorkAutomationEdit: "Planned by #1359, part of #1352: a new automation from a sentence; its ledger arrives when it is built.",

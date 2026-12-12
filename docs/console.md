@@ -1355,20 +1355,24 @@ Four cards come first, in a row:
   on, or from a retest or trial claimed since, which may still be running; over an older worker it is not shown), a
   subscription whose sign-in must be renewed (or whose renewal is uncertain), and a wait check that answered
   unreadably three times in a row, each with how many jobs wait on it and a link to where it is changed; a wait that
-  clears by itself stays under In line), then up to four of them, each with its
-  project (where a run record the console read names one; a line says so once when a row has none) and id and one way
-  on: on a console that takes changes a question's **Answer** opens its run's page, whose Chat panel takes the answer
-  ([The Chat panel](#the-chat-panel)), and a failed job's **Retry** puts it back in the queue and can cost money
-  ([Actions](#actions)); elsewhere (for a viewer, and on a read-only console) each is **Open**, its run's page; a
-  failing host's **Open** goes to Fleet. A resident that needs a person is to fix too, one row per need: stopped in a
+  clears by itself stays under In line), then up to five of them, the most urgent first (Blocking, then High, then the
+  oldest), each drawn as the Needs you item ([The Needs you item](#the-needs-you-item)), with its
+  project (where a run record the console read names one; a line says so once when a row has none), its reference and
+  its way on: on a console that takes changes a question is answered from the item, or its **Answer** opens its run's
+  page, whose Chat panel takes the answer ([The Chat panel](#the-chat-panel)), and a failed job's **Retry** puts it back
+  in the queue and can cost money ([Actions](#actions)); a viewer's question has no control, and on a read-only console
+  it says where its choices are made; a failed job's **Open the run** goes to its run's page, and a failing host's
+  **Open the machine** to Fleet. A resident that needs a person is to fix too, one row per need: stopped in a
   crash loop, refused or stopped after an exit 2; running with its egress grant lost, with what it reaches meanwhile (no
   host, or more than its own hosts where the proxy stayed on its network), or unconfirmed, since no check has read its
   egress proxy for more than a minute, two of its worker's checks (its page says so from the first check that could
   not); or held under a worker name two workers carry, with "give each host its own `PI_WORKER_NAME`". For an operator
-  on a console that takes changes its row offers **Resume** over a crash loop's or an exit 2's stored pause, and
-  **Open** otherwise, both to the resident's page ([Residents](residents.md#in-the-console)); an egress fact is not
+  on a console that takes changes its row offers **Resume** over a crash loop's or an exit 2's stored pause (the
+  residents page's own action, through its preview, which refuses while the kill switch holds it) beside **Open its
+  page**, and **Open its page** otherwise ([Residents](residents.md#in-the-console)); an egress fact is not
   counted from a status that is only what its worker last said, and a spent hold, which Needs a look on the Residents
-  tab names, is not counted. Past four it says how many more, with links to Parked and Fleet (the two numbers link there
+  tab names, is not counted. Past five it says how many of how many ("5 of 8"), with **All on Tasks** (the Parked page until
+  Tasks is built) and Fleet where something to fix is not shown (the two numbers link there
   too). A question that a queued or running job is already answering is not counted: a line says
   how many more are being answered now. Under them, the last 24 hours: "Last 24 hours: 2 failed and 9 refused, not
   counting runs an operator cancelled.", each count linked to those runs on the runs list, and "at least" when the run
@@ -1557,6 +1561,36 @@ unpins it. Pin and Unpin each open a preview first, audited as `artifact-pin` an
 refused: unpin one first. When a person unpins a page its resident pinned, that resident cannot pin it again for 7
 days. The pins live in Valkey (`artifact:pins`); the row never reads a file to draw itself. An agent's page names each
 pin and where it points, never the file.
+
+### The Needs you item
+
+Everything Needs you lists is drawn as one item (issue #1356), the same one the board and a task's page will draw. Its
+top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
+`api#131`, the whole name on hover), its kind, its priority when it is Blocking or High, and how long it has waited
+(on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
+decision") or an approval's action until work records name a task's title (#1309); and the text it says first.
+
+For a question or an approval an operator reads the agent's own words, quoted, with the run that asked, then **Why
+you**, **pi suggests** (the answer the agent recommends, how sure it is and why) and **Blocks** (what the request holds
+up), and folded under **More from pi**: In short (the request's summary), its details, what each choice does, what
+would change pi's mind, its links (opened in a new tab and never fetched), and **Checked by pi-dispatch**, when it was
+asked and by which run. All of the agent's text is scrubbed of the job's secrets and cut to its bounds by the worker,
+and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
+
+Where the console can take the answer, the item's choices are one row of small buttons, pi's suggestion first, each
+opening the same preview as the Parked page's; only the first item's suggestion is solid. An approval offers Approve,
+Decline and its named choices; a reason for declining, or a question back, is given on Parked. Elsewhere **Answer**
+goes where the question is answered. What pi-dispatch raises itself (a failed job, a failing doctor, an always-on
+automation's need, a wait only you can clear) says so in its own fixed words, with **What to do** and its action:
+**Retry** (its preview says what it holds), **Open the machine**, **Resume** or **Open its page**, **Open
+Connections** or **Open the trigger**.
+
+A viewer reads an item's kind, project, reference, priority and how long it has waited: no request's words, title,
+suggestion or choices, and no control. The console never reads a request's words for a viewer's page, an agent's or
+`/api/state`. On a read-only console an operator reads the ask and its words without its choices, their effects or
+pi's suggestion, which its load drops as it reads them, and the item says "This console is read-only: the choices are
+made on one that takes changes." More from pi, opened, holds its card still while you read it, and **Show it now**
+folds it (see Live updates).
 
 ### The overview's timeline
 

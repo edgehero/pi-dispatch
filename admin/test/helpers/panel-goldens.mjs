@@ -838,6 +838,43 @@ async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = 
   return markLive(String(page.html), "on");
 }
 
+/**
+ * Issue #1356: Needs you with what an operator's load reads of its requests (the WorkNeedsYou card's api#131 and
+ * web#415): a blocking choice question with its words, summary, suggestion, blocks, details, links and each choice's
+ * effect, and a high approval with its summary and a named choice; each answerable here (the planner's check). The
+ * texts hold markup a request might carry, drawn escaped.
+ */
+const NY_QUESTION_ID = "a".repeat(64);
+const NY_APPROVAL_ID = "b".repeat(64);
+const NY_PARKED = Object.freeze([
+  { target: "acme/api#131", kind: "github", jobId: "gh-2f6a", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, pendingScan: { jobId: null },
+    question: { id: NY_QUESTION_ID, state: "open", mode: "resume", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: ["per-key", "per-account"], generation: 1, askCount: 1 },
+    request: { priority: "blocking", blocks: 1, choices: 2, details: 1, links: 1 } },
+  { target: "acme/web#415", kind: "github", jobId: "gh-7b21", project: "web", parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, pendingScan: { jobId: null },
+    reason: "awaiting-approval", approval: { requestId: NY_APPROVAL_ID, action: "budget-raise" }, request: { priority: "high", blocks: 1, choices: 1, details: 0, links: 0 } },
+]);
+const NY_TEXTS = Object.freeze({
+  [NY_QUESTION_ID]: { text: "Per API key, or per account? The issue mentions both. <b>not bold</b>", request: {
+    summary: "The export limit is 60 a minute, and the issue asks for it both per key and per account.\nThe code counts per key today.",
+    recommendation: { choice: "per-key", sure: "likely", why: "the issue's examples count requests per key, and billing meters per key", change: "billing needs the limit per account" },
+    blocks: [{ ref: "#140", kind: "issue", why: "the fix cannot start until the scope is known" }],
+    effects: { "per-key": "each key gets its own 60 a minute", "per-account": "every key of an account shares one 60 a minute" },
+    details: [{ title: "What the code does now", body: "src/limits/rate.ts counts per key.\nA shared key would hit the limit for everyone." }],
+    links: [{ label: "The rate limiter", url: "https://github.com/acme/api/blob/main/src/limits/rate.ts" }] } },
+  [NY_APPROVAL_ID]: { summary: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests.", request: {
+    recommendation: { choice: "approve", sure: "sure", why: "the 14 tests left fail the same way as the 11 it fixed" },
+    blocks: [{ ref: "#433", kind: "issue", why: "New checkout tests start after it" }],
+    choices: [{ key: "ship-what-works", label: "Ship what works", effect: "opens the pull request with the 11 fixed and files the rest" }] } },
+});
+const NY_FLEET = (snapshot) => ({
+  snapshot: async () => snapshot,
+  parkedAnswerCheck: async () => ({ ok: true }),
+  questionChoices: async () => ({ choices: { [NY_QUESTION_ID]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } }),
+  approvalChoices: async () => ({ choices: { [NY_APPROVAL_ID]: NY_TEXTS[NY_APPROVAL_ID].request.choices } }),
+  requestTexts: async () => ({ texts: NY_TEXTS }),
+});
+const nySnapshot = () => overviewSnapshot({ parked: NY_PARKED });
+
 /** The overview's problem state with only bucket `bucket`'s jobs in line. */
 const waitlist = (bucket) => overviewLive(overviewSnapshot({
   waiting: waitingOf(WAITING_BY_BUCKET[bucket]),
@@ -1468,6 +1505,9 @@ const DRAW = {
   // checklist with nothing ready but the console itself, then the card's own moment, for both roles; the waitlists
   // with each kind of wait alone (TimelineAndWaitlists, the OverviewScreen card's Waitlists); a host whose clock is out
   // of step, and one whose registry row has no expiry (the OverviewScreen card's Hosts).
+  // Issue #1356: Home's Needs you with an operator's texts, and as a viewer reads it: the same items, no words.
+  "needs-you-texts.operator": async () => overviewLive(nySnapshot(), { fleet: NY_FLEET(nySnapshot()) }),
+  "needs-you-texts.viewer": async () => overviewLive(nySnapshot(), { session: VIEWER, fleet: NY_FLEET(nySnapshot()) }),
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its

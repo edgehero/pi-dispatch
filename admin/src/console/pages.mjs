@@ -167,6 +167,7 @@ import { runAnswerDraft } from "./panels/run.mjs";
 import { overviewAgentWrites } from "./panels/agent-writes.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
 import { BECAUSE_RUN_PAGES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
+import { needsYouRequestIds } from "./needs-you.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -934,7 +935,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "pins", "roadmapNow"],
+  overview: ["snapshot", "waiting", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
@@ -1103,6 +1104,21 @@ export async function childrenOf(fleet, record, { readPage = (opts) => fleet.run
 function formsDrawn(who) {
   if (who?.readOnly === true) return false;
   return who?.role === undefined || who?.role === null || who.role === "operator";
+}
+
+/** Issue #1356: request texts without what a read-only console may not carry: choices, their effects, pi's suggestion. */
+function withoutChoices(texts) {
+  const out = {};
+  for (const [id, value] of Object.entries(texts)) {
+    const request = value?.request && typeof value.request === "object" ? value.request : null;
+    if (request === null) {
+      out[id] = value;
+      continue;
+    }
+    const { choices: _c, effects: _e, recommendation: _r, ...rest } = request;
+    out[id] = { ...value, request: rest };
+  }
+  return out;
 }
 
 /**
@@ -1886,7 +1902,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
     // Issue #1166: and a resident's question's own words, in the same read, on the same terms.
     if (!reads.includes("questionChoices") || !data.snapshot || !formsDrawn(who) || typeof deps.fleet?.questionChoices !== "function") return;
-    const ids = [...new Set([...parkedChoiceIds(data.snapshot), ...parkedResidentIds(data.snapshot)])];
+    // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
+    // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
+    const choiceIds = parkedChoiceIds(data.snapshot);
+    const ids = name === "overview" ? needsYouRequestIds(data.snapshot).questions.filter((id) => choiceIds.includes(id)) : [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])];
     if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
   };
   const approvalChoicesRead = async () => {
@@ -1897,6 +1916,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!reads.includes("approvalChoices") || !formsDrawn(who) || typeof deps.fleet?.approvalChoices !== "function") return;
     const ids = name === "run" ? (data.run?.record?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(data.run.record.approval?.requestId ?? "") ? [data.run.record.approval.requestId] : []) : data.snapshot ? parkedApprovalIds(data.snapshot) : [];
     if (ids.length > 0) data.approvalChoices = await askedOr(() => deps.fleet.approvalChoices(ids), { unreachable: true });
+  };
+  const requestTextsRead = async () => {
+    // Issue #1356: what the open requests Needs you draws say in words (`requestTexts`), for an operator alone, as the
+    // agent writes are read: a viewer's or an agent's load never holds one, and a live load for many tabs reads it where
+    // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
+    if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
+    if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    const ids = needsYouRequestIds(data.snapshot);
+    if (ids.questions.length + ids.approvals.length === 0) return;
+    const got = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    // A read-only console carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED
+    // 2026-12-06): they are dropped as they are read, so no page of it holds them.
+    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
   };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
@@ -1921,7 +1953,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead, listsRead, residentItemsRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, requestTextsRead, roadmapRead, listsRead, residentItemsRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

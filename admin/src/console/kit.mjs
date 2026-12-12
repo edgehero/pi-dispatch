@@ -1099,6 +1099,25 @@ export function approvalForms({ jobId, id, choices = [] }) {
   return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why should the agent change course?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>${named}${answerForm({ jobId, id: `${fid}-question`, hint: "Ask a question back: the run resumes with your question and no approval is granted." })}`;
 }
 
+/**
+ * Issue #1356: a Needs you item's answer, as the WorkNeedsYou card draws it: one small button a choice, in one row, pi's
+ * suggested choice first, each posting `parked-answer` through the same preview and Confirm the Parked page's forms take
+ * (`parkedChoiceForms`, `approvalForms`). The suggestion is solid only where `solid` says this item holds its card's one
+ * solid button (on Home, the first item's). `approve` draws Approve and Decline before an approval's named choices; a
+ * decline's reason and a question back are the Parked page's. `choices` are `[{ key, label? }]`, labels model text
+ * escaped as every value here is; `suggested` is a key, `"approve"` or `"decline"`.
+ */
+export function needAnswerForms({ jobId, choices = [], approve = false, suggested = null, solid = false }) {
+  const hidden = hiddenOf(["jobId", plainOf(jobId, "a job id", "needAnswerForms")]);
+  const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
+  const named = listed.map((c) => ({ fields: hiddenOf(["choice", c.key]), key: c.key, label: typeof c.label === "string" && c.label !== "" ? c.label : c.key }));
+  const all = approve ? [{ fields: hiddenOf(["decision", "approve"]), key: "approve", label: "Approve" }, { fields: hiddenOf(["decision", "decline"]), key: "decline", label: "Decline" }, ...named] : named;
+  if (all.length === 0) throw new TypeError("kit.needAnswerForms: an approval or a choice question's choices");
+  const first = all.findIndex((c) => c.key === suggested);
+  const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
+  return html`${ordered.map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], label: c.label })}</form>`)}`;
+}
+
 /** A choice question's key, as the contract holds one (issue #1165). */
 const CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
 
@@ -1155,6 +1174,20 @@ export function outLink({ href, label, code = false, btn: kind = null }) {
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.outLink: unknown button kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = kind === null ? classes("link", code && "code") : classes("btn", ...kinds.map((k) => `btn--${k}`), code && "code");
   return html`<a class="${cls}" href="${outHrefOf(href, "outLink")}" rel="noreferrer noopener" target="_blank">${label}</a>`;
+}
+
+/**
+ * Issue #1356: a Needs you item's reference, plain text in the one element that cuts it (`.ny__ref`: an ellipsis, and the
+ * whole reference in its title, or `title` where the words name it otherwise), a link where it has a page. Never an inline element inside the cut one: that box would
+ * stand past a narrow screen's edge however its text is cut. An `out` link leaves the console as `outLink`'s do, its
+ * checks and all.
+ */
+export function needRef({ ref, title = null, href = null, out = false }) {
+  const words = String(ref);
+  const whole = typeof title === "string" && title !== "" ? title : words;
+  if (typeof href === "string" && out) return html`<a class="ny__ref" title="${whole}" href="${outHrefOf(href, "needRef")}" rel="noreferrer noopener" target="_blank">${words}</a>`;
+  if (typeof href === "string") return html`<a class="ny__ref" title="${whole}" href="${href}">${words}</a>`;
+  return html`<span class="ny__ref" title="${whole}">${words}</span>`;
 }
 
 /**

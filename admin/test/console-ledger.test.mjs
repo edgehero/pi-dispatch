@@ -76,7 +76,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   DispatcherWorkflow: 789,
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
-  WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356,
+  WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,
