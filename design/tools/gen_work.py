@@ -895,8 +895,10 @@ def task_page():
     side = f"""<aside class="wf-card wf-side2" id="p-wt-props" data-panel aria-label="About this task">
   {props([("Status", badge("awaiting", "Needs you") + " 26m"), ("Project", ptag("api") + " acme/api"), ("Who", pi_avatar("sm") + " pi, flow triage"),
           ("Started by", '<a class="link" href="#">Triage new api issues</a>'), ("Spent", "$0.12 of its $1.00 limit"), ("On the roadmap", "Now, on the launch path")])}
-  <h3 class="wf-h3">Attempts</h3>
-  <ul class="wf-att"><li>{code("gh-2f6a")}<span>asked you</span><span class="muted">15:02</span></li></ul>
+  <h3 class="wf-h3">This work</h3>
+  {props([("Pull request", "none yet: pi asked before it pushed"), ("Spent on it", "$0.12 across 1 run")])}
+  <ul class="wf-att"><li>{code("gh-2f6a")}<span>the first run: asked you</span><span class="muted">$0.12 · 26m ago</span></li></ul>
+  <p class="wf-sys__l">Looked at 6m ago.</p>
   {fold("Under the hood", hood, sub="run, machine, model")}
 </aside>"""
     inner = (head(t["title"], f'{ptag("api")} <span class="tk__ref">api#131</span> · opened by lee · pi has been on it 26m',
@@ -1575,7 +1577,8 @@ README = {
 
 **How a person uses it.**
 - **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then Details with their images (#1405), Links and Checked by pi-dispatch as an accordion, the first detail open.
-- **Story** lists what happened, in order. The side lists the task's facts, its attempts, and Under the hood.
+- **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
+- **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
 
 - **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
 

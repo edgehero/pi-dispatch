@@ -4,13 +4,14 @@ One attempt on a task: its outcome, what pi did, what the agent could read, and 
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
+- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not read), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, a comment, a follow-up, a merge review, the roadmap's drive. Under it, when the task was last looked at, or what stands instead: not looked at yet, could not be read, not followed (past the bounds), no longer followed, or not read on this forge (review and merging, where a forge was not measured). A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with pi's note, and the transcript folded.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
-**Panels.** `p-wr-outcome`, `p-wr-did`, `p-wr-could`, `p-wr-props`.
+**Panels.** `p-wr-outcome`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`.
 
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record's follow-ups (#1309).
+**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
 

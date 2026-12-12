@@ -242,6 +242,15 @@ def run_page():
                                               ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "approved by sam"),
                                               ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
   <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
+    # #1309's This work: the task's pull request, its checks, review and whether it merges, and every run on the task with
+    # why it started, how it ended and what it cost. A cause is drawn in the words the README lists for the record's word.
+    work_runs = [("gh-4c2e", "the first run", "completed", "$0.71", "52m ago", True), ("gh-77d0", "a comment", "completed", "$0.18", "31m ago", False)]
+    wr = "".join(f'<li>{code(r)}<span>{c}: {o}{" (this attempt)" if me else ""}</span><span class="muted">{d} · {w}</span></li>' for r, c, o, d, w, me in work_runs)
+    work = wcard("This work", f"""{props([("Pull request", '<a class="link" href="#">#523</a> open, the job&#39;s own'), ("Checks", mark("ready") + " 9 of 9 passed at the head"),
+                                          ("Review", "approved"), ("Merges", "cleanly"), ("Spent on it", "$0.89 across 2 runs")])}
+  <h3 class="wf-h3">Every run on this task</h3>
+  <ul class="wf-att">{wr}</ul>
+  <p class="wf-sys__l">Looked at 4m ago.</p>""", id_="p-wr-work", sub="the task, every run on it")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
     did = steps_list([f'{n}<small class="wf-stepnote">{x}</small>' for n, x in zip(STEPS_WEB, notes)], 5)
@@ -260,7 +269,7 @@ def run_page():
 </aside>"""
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{what}{could}</div>{side}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{work}{what}{could}</div>{side}</div>')
     return wshell("Tasks", ["Tasks", "web#516", "Attempt gh-4c2e"], inner)
 
 
@@ -701,13 +710,14 @@ README2 = {
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
+- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not read), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, a comment, a follow-up, a merge review, the roadmap's drive. Under it, when the task was last looked at, or what stands instead: not looked at yet, could not be read, not followed (past the bounds), no longer followed, or not read on this forge (review and merging, where a forge was not measured). A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with pi's note, and the transcript folded.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
-**Panels.** `p-wr-outcome`, `p-wr-did`, `p-wr-could`, `p-wr-props`.
+**Panels.** `p-wr-outcome`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`.
 
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record's follow-ups (#1309).
+**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
 
