@@ -1410,6 +1410,10 @@ test("a page acts only as the person it was drawn for (issue #737): a stream tha
   assert.equal(subscribed.at(-1).jobId, "gh-1");
   // Saying none: not checked (the terminal chat, curl).
   assert.equal((await open("/api/events?page=overview", { cookie })).status, 200);
+  // Issue #1356: a tab opened on the overview before its timeline moved reconnects with the timeline's query; the stream
+  // opens, its query without it, where the overview's parser would refuse it.
+  assert.equal((await open("/api/events?page=overview&rows=host&zoom=3h", { cookie })).status, 200);
+  assert.deepEqual([subscribed.at(-1).page, subscribed.at(-1).query], ["overview", {}]);
   const before = subscribed.length;
   // Another person, a role that differs, a name that only looks the same, two values one of which differs, or an empty
   // one: 401 with ended "switched", before any slot or subscription is taken.
@@ -2380,9 +2384,23 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
   assert.equal((await c.send({ path: "/config/trigger" })).status, 400, "no subject to move to");
   // Signed out, the new address asks for a sign-in that returns to it.
   assert.equal((await c.send({ path: "/settings/secrets" })).headers.location, "/login?next=%2Fsettings%2Fsecrets");
+  // Issue #1356: signed out, the overview with the timeline's query asks for a sign-in that returns to the Timeline page.
+  assert.equal((await c.send({ path: "/?rows=host&zoom=3h" })).headers.location, "/login?next=%2Ftimeline%3Frows%3Dhost%26zoom%3D3h");
   assert.equal((await c.send({ path: "/automation/residents/triage" })).headers.location, "/login?next=%2Fautomation%2Fresidents%2Ftriage");
   const { cookie } = await c.login();
   assert.equal((await c.send({ path: "/settings/secrets", headers: { cookie } })).status, 200);
+  // Issue #1356: the overview with the timeline's query answers 308 to the Timeline page, its query kept; without it the
+  // overview is the overview, and a refused value is the Timeline page's 400.
+  for (const qs of ["rows=host", "zoom=3h&project=web", "anchor=1791473948000", "rows="]) {
+    const moved = await c.send({ path: `/?${qs}`, headers: { cookie } });
+    assert.equal(moved.status, 308, qs);
+    assert.equal(moved.headers.location, `/timeline?${qs}`, qs);
+  }
+  assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200, "the overview with no query");
+  assert.equal((await c.send({ path: "/timeline?rows=host", headers: { cookie } })).status, 200);
+  const refused = await c.send({ path: "/timeline?rows=queue", headers: { cookie, accept: "text/html" } });
+  assert.equal(refused.status, 400);
+  assert.ok(refused.text.includes(">Go to Timeline</a>"), "a page with no nav label is named by its title on its error page");
   assert.equal((await c.send({ path: "/automation/triggers/3?index=1", headers: { cookie } })).status, 400, "the path names the trigger once");
   assert.equal((await c.send({ path: "/automation/triggers/0", headers: { cookie } })).status, 400, "rows count from 1");
 });

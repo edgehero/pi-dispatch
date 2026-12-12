@@ -69,7 +69,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkEventCheck: "Planned by #1359, part of #1352: which automation an event would start, kept whole; its ledger arrives when it is built.",
   WorkProjectSettings: "Planned by #1363, part of #1352: a project's Settings with its council, kept whole; its ledger arrives when it is built.",
   WorkRoadmapItem: "Planned by #1363, part of #1352: one roadmap item, its parent and parts; its ledger arrives when it is built.",
-  WorkRunTimeline: "Planned by #1356, part of #1352: Home's run timeline, expanded; its ledger arrives when it is built.",
   WorkRunActions: "Planned by #1360, part of #1352: a run's steer, inbox, re-run and fork; its ledger arrives when it is built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
   WorkModelsEdit: "Planned by #1361, part of #1352: model roles and pools as editors; its ledger arrives when it is built.",

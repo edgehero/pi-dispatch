@@ -133,7 +133,7 @@ function settlingPage({ live = false, page = "fleet", pill = false, timeline = f
 	const document = {
 		body: { hasAttribute: (name) => name === "data-live" && live, getAttribute: (name) => (name === "data-page" ? page : null) },
 		fonts: { ready: fonts.promise },
-		getElementById: (id) => ((id === "live-status" && pill) || (id === "p-timeline" && timeline) ? {} : null),
+		getElementById: (id) => ((id === "live-status" && pill) || (id === "p-wrt-chart" && timeline) ? {} : null),
 		querySelector: (selector) => (gateway && selector === "[data-sandbox-gateway-mode]" ? {} : null),
 	};
 	const setTimeout = (fn, ms) => { const timer = { fn, ms, cleared: false, fired: false }; timers.push(timer); return timer; };

@@ -799,16 +799,16 @@ main>.cards-4>section>.card{height:100%}
 .tl-wrap .tl{min-width:720px}
 .tl__h>.ptag,.tl__h>.code{display:block;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
 .tl__h>.tl__repo{max-width:calc(100% - 8px);overflow-wrap:anywhere}
-#p-timeline .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
-#p-timeline .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
-#p-timeline .projseg::-webkit-scrollbar{display:none}
+#p-wrt-chart .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
+#p-wrt-chart .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
+#p-wrt-chart .projseg::-webkit-scrollbar{display:none}
 #p-waiting .rowpill>span:not([class]){min-width:0;flex:0 1 auto;white-space:normal}
 .projseg a{display:inline-flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 12px;border-radius:var(--radius-pill);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}
 .projseg a b{color:var(--ink-muted);font-weight:600;font-size:12px}
 .projseg a[aria-current="page"]{background:var(--primary);color:var(--on-primary)}
 .projseg a[aria-current="page"] b{color:var(--on-primary);opacity:.75}
 @media (max-width: ${OVERVIEW_LAYOUT.stackMax}px){main>.cols{grid-template-columns:minmax(0,1fr)}main>.cards-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}.wl__l li>.wl__t{flex:1 1 100%;order:2}.wl__g>.card__sub{padding-left:0}#p-timeline .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
+@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}.wl__l li>.wl__t{flex:1 1 100%;order:2}.wl__g>.card__sub{padding-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
 
 /** Venue declaration treatments and local switch wrapping, from gen_fleet2.py's card rules. */
@@ -824,8 +824,17 @@ ${FLEET_CSS}
 .venue-compare--local th:nth-child(2),.venue-compare--local td:nth-child(2),.venue-compare--podman th:nth-child(3),.venue-compare--podman td:nth-child(3),.venue-compare--openshell th:nth-child(4),.venue-compare--openshell td:nth-child(4),.venue-compare--openshell-bind th:nth-child(5),.venue-compare--openshell-bind td:nth-child(5){background:var(--surface-2)}
 `;
 
+/**
+ * Issue #1356: the Timeline page's own rule. The history styles (the design's `gen_overview.py` bytes) hide the card
+ * head's end once the script's timeline runs, since it held a second set of the rows and zoom controls; on the Timeline
+ * page those stand in the fallback, and the head's end holds the WorkRunTimeline card's Runs as a list, which stays.
+ */
+const TIMELINE_PAGE_CSS = `
+#p-wrt-chart.timeline-enhanced>.card>.card__head .end{display:flex}
+`;
+
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HISTORY_CSS}${OVERVIEW_RESIDENTS_CSS}${PINS_CSS}`, system: OVERVIEW_CSS, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, trigger: `${LOADED_CSS}
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HISTORY_CSS}${OVERVIEW_RESIDENTS_CSS}${PINS_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, trigger: `${LOADED_CSS}
 ${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, parked: `${PARKED_CSS}${ANSWERER_CSS}`, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, starters: STARTERS_CSS, starter: STARTERS_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 

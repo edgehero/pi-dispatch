@@ -571,8 +571,8 @@ The threat model, and what answers each part:
   look for the fleet's queues that is itself kept a minute, and the ones that do not find their job in it sharing one
   more look, made after they asked, so a job on a newer queue is not called gone; it refreshes at most every 5
   seconds, and reads no such check at all for a viewer or a read-only console, which draw no answer form. The
-  overview's timeline choices (`rows`, `zoom`, `project`, each a closed value) only regroup one read, so every overview
-  stream shares it whatever they say. A
+  Timeline page's choices (`rows`, `zoom`, `project`, each a closed value; the overview's until #1356) only regroup one
+  read, so every Timeline stream shares it whatever they say. A
   run id outside the shapes the worker mints is
   refused before any file path or Valkey key is built from it. No page read writes: the console's reader is built
   read-only, so it reads the run mirror without pruning it and leaves the held-jobs set as it finds it (the panel's

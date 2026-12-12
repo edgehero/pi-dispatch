@@ -247,8 +247,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-overview.png?v=2026-12-12.3" alt="The console's overview page: one question and two things to fix that need you, each with why and what to do, 15 dollars spent of a 25 dollar daily limit, and two residents running on one machine">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12.4">
+  <img src="docs/images/console/console-overview.png?v=2026-12-12.4" alt="The console's overview page: one question and two things to fix that need you, each with why and what to do, 15 dollars spent of a 25 dollar daily limit, and two residents running on one machine">
 </picture>
 
 <sub>The overview: what needs you and what today has cost. What is waiting and what is running are one click away.</sub>

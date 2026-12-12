@@ -97,7 +97,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs, parked), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "system", "run", "project", "trigger", "runs", "parked", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger", "runs", "parked", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
   assert.equal(PAGE_CSS.parked, PARKED_CSS + ANSWERER_CSS);
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
@@ -106,7 +106,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown|-flows)?|login|login-code|error|audit|overview|system|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown|-flows)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });
@@ -657,13 +657,13 @@ test("the overview's page rules: the first run's checklist as SetupScreen writes
   const chipH = Number(/^(\d+)px$/.exec(bundleRule(".projseg button").height)[1]);
   assert.equal(bundleRule(".projseg").height, "var(--control-h)");
   assert.equal(bundleRule(".projseg").display, "inline-flex");
-  assert.deepEqual(O.top["#p-timeline .projseg"], { "max-width": "100%", height: "auto", "min-height": "var(--control-h)", "padding-top": `${(controlH - chipH) / 2}px`, "padding-bottom": `${(controlH - chipH) / 2}px`, "flex-wrap": "wrap", "border-radius": "var(--radius-lg)", background: "var(--surface-2)" });
+  assert.deepEqual(O.top["#p-wrt-chart .projseg"], { "max-width": "100%", height: "auto", "min-height": "var(--control-h)", "padding-top": `${(controlH - chipH) / 2}px`, "padding-bottom": `${(controlH - chipH) / 2}px`, "flex-wrap": "wrap", "border-radius": "var(--radius-lg)", background: "var(--surface-2)" });
   assert.ok(Number(/(?:^|;)--radius-lg:(\d+)px/.exec(tokenCss())[1]) >= controlH / 2, "one line's corners are a pill's");
   assert.deepEqual(bundleRule(".projseg", { phone: true }), { "max-width": "100%", "overflow-x": "auto", "scrollbar-width": "none", flex: "none" });
-  assert.deepEqual(O.media[PHONE]["#p-timeline .projseg"], { "flex-wrap": "nowrap" });
-  assert.deepEqual(O.top["#p-timeline .projseg::-webkit-scrollbar"], { display: "none" });
+  assert.deepEqual(O.media[PHONE]["#p-wrt-chart .projseg"], { "flex-wrap": "nowrap" });
+  assert.deepEqual(O.top["#p-wrt-chart .projseg::-webkit-scrollbar"], { display: "none" });
   // The "+N more" after the chips is one word that never wraps ("+10" over "more" at 375 px), a chip's padding clear.
-  assert.deepEqual(O.top["#p-timeline .projseg>.muted"], { flex: "none", "white-space": "nowrap", padding: `0 ${/^0 (\d+px)$/.exec(bundleRule(".projseg button").padding)[1]}` });
+  assert.deepEqual(O.top["#p-wrt-chart .projseg>.muted"], { flex: "none", "white-space": "nowrap", padding: `0 ${/^0 (\d+px)$/.exec(bundleRule(".projseg button").padding)[1]}` });
   // The focus ring (bundle.css's 2 px outline 2 px out) of a chip at the row's end or edge stays inside the scroll box
   // on a phone: the row is control-h high around its 38 px chips and padded 5 px at its right.
   const ring = /\n:focus-visible \{ outline: (\d+)px solid var\(--focus\); outline-offset: (\d+)px; \}/.exec(PULSE_CSS).slice(1).map(Number);

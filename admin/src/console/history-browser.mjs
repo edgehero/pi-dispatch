@@ -9,8 +9,10 @@ export function timelineLocalTime(ms, compact = false) {
 
 // This function is served as code by script.mjs. Keep it self-contained so the browser and tests execute one copy.
 export function historyBrowser({ document, location, history, fetch, render, zooms, time, localTimes, personHeader, person, onAuth, now = () => Date.now() }) {
-  const panel = document.getElementById("p-timeline");
+  const panel = document.getElementById("p-wrt-chart");
   if (!panel) return null;
+  // Issue #1356: the page this timeline is on (the Timeline page's own path), which its addresses keep.
+  const base = location.pathname;
   let pinned = new URLSearchParams(location.search).has("anchor");
   let loading = false, generation = 0, controller = null;
   let pages = [], pageIndex = -1, touched = null;
@@ -35,7 +37,7 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
     localTimes(panel);
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
     const label = panel.querySelector("[data-history-zone]");
-    if (label) label.textContent = zone + ". Times use the offset at each instant. Scroll sideways, or use Older and Newer.";
+    if (label) label.textContent = zone + ". Times use the offset at each instant. Scroll sideways, or use Earlier and Later.";
     const ticks = [...panel.querySelectorAll("[data-timeline-at]")];
     const counts = new Map();
     for (const t of ticks) { const word = time(Number(t.getAttribute("data-timeline-at")), true); counts.set(word, (counts.get(word) || 0) + 1); }
@@ -92,7 +94,7 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
       scroll.addEventListener("keydown", (e) => {
         if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); move(-1); }
         if (["ArrowRight", "PageDown"].includes(e.key)) { e.preventDefault(); move(1); }
-        if (e.key === "End") { e.preventDefault(); navigate("/"); }
+        if (e.key === "End") { e.preventDefault(); navigate(base); }
       });
       scroll.addEventListener("scroll", () => {
         if (!armed || loading) return;
@@ -106,7 +108,7 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
     const f = frame(); if (!f) return;
     const p = query(), span = zooms[f.getAttribute("data-history-zoom")].pastMs;
     p.set("anchor", String(Math.max(span, Math.min(now(), Number(f.getAttribute("data-history-anchor")) + direction * span))));
-    navigate("/?" + p);
+    navigate(base + "?" + p);
   }
   async function load(cursor = null, resetScroll = false) {
     if (loading) return;
@@ -134,7 +136,7 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
       const scroll = panel.querySelector(".history-window"); if (scroll && keep !== null) scroll.scrollLeft = keep;
       if (focused) panel.querySelector("[data-history-load], [data-history-restart]")?.focus({ preventScroll: true });
       const own = query(); own.set("anchor", anchor);
-      history.replaceState(null, "", "/?" + own);
+      history.replaceState(null, "", base + "?" + own);
       // Keep a bounded page-back cache. Every page can also be revisited by rescanning this window.
       pages = pages.slice(0, pageIndex + 1); pages.push(result.html); if (pages.length > 8) pages.shift(); pageIndex = pages.length - 1;
       if (pages.length > 1) addPrevious();
@@ -150,12 +152,12 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
   }
   function navigate(href) {
     const destination = new URL(href, location.origin);
-    if (destination.origin !== location.origin || destination.pathname !== "/") return;
+    if (destination.origin !== location.origin || destination.pathname !== base) return;
     href = destination.pathname + destination.search;
     controller?.abort(); generation++; loading = false; pages = []; pageIndex = -1;
     history.replaceState(null, "", href);
     pinned = new URLSearchParams(location.search).has("anchor");
-    if (!pinned) { location.assign("/" + destination.search); return; }
+    if (!pinned) { location.assign(base + destination.search); return; }
     load(null, true);
   }
   panel.addEventListener("click", (e) => {
@@ -177,7 +179,7 @@ export function historyBrowser({ document, location, history, fetch, render, zoo
   });
   panel.addEventListener("submit", (e) => {
     if (!e.target.matches("[data-history-project]")) return;
-    e.preventDefault(); const p = new URLSearchParams(new FormData(e.target)); if (!p.get("project")) p.delete("project"); navigate("/?" + p);
+    e.preventDefault(); const p = new URLSearchParams(new FormData(e.target)); if (!p.get("project")) p.delete("project"); navigate(base + "?" + p);
   });
   for (const event of ["pointerover", "focusin"]) panel.addEventListener(event, (e) => { const link = e.target.closest?.(".tl-run"); if (link) preview(link); });
   panel.addEventListener("touchstart", (e) => { const link = e.target.closest?.(".tl-run"); if (link) { touched = link; preview(link); } }, { passive: true });
