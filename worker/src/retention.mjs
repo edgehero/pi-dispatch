@@ -31,6 +31,14 @@ export const FORGE_JOB_RETENTION_MS = FORGE_JOB_RETENTION_S * 1000;
 export const MODEL_ATTEMPT_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000;
 
 /**
+ * How long an item's work record is kept after its last write, in MILLISECONDS (a Valkey `PX`, issue #1309,
+ * `INT-WORK-RECORD`): 35 days, the merge gate's own decision life, so the record of a run and the gate's decision on
+ * it go together. Every run and every look writes the record again, so an item still being worked on keeps it; one
+ * that closed, or that nothing touched, lets it go 35 days later.
+ */
+export const WORK_KEPT_MS = 35 * 86_400_000;
+
+/**
  * A local or cron job's retention, in seconds. Local jobs are not redelivered, so their window only has to cover a
  * repeated `pi-dispatch run` and the console's re-run, not a forge's redelivery. Named here so the console can say how
  * long a re-run's data is kept by the same values the queue uses.

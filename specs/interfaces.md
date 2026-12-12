@@ -8573,6 +8573,49 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
   that still exists, keeping its expiry). The console reads both and writes neither.
 
+## INT-WORK-RECORD
+
+- **Status**: **LANDED** (2026-12-12, issue #1309 part 1, the runs) in `worker/src/work-record.mjs`, written from
+  `recordRun` (`worker/src/start.mjs`) and read by `pi-dispatch status --target`. The pull request fields are written by
+  the pull request look, a later piece of #1309; until it lands they are null.
+- **Keys**, all under `work:` (`WORK_PREFIX`): `work:i:<item>` the record, JSON; `work:pr:<item>` a job's own pull
+  request joined to its issue's item, written only after the look's own-pull-request test (`joinPullRequest`): read
+  from this release, written once the look lands, so until then a run on a pull request has a record of its own. Both
+  expire `WORK_KEPT_MS` (35 days, `worker/src/retention.mjs`) after their last write. `<item>` is `workItemOf`:
+  `<forge>:<repo><sep><number>` in lower case, the roadmap's reference spelling (`ROADMAP_REF_RE`), `#` for an issue and
+  for a pull request on GitHub and Forgejo, `!` for a GitLab merge request or an Azure DevOps pull request
+  (`targetSeparator`). Folded because every forge here reads a repository's path without case.
+- **The record**, version 1: `{ v, gen, item, runs, spentMicros, spentEarlierMicros, pr, checks, review, mergeable, gate,
+  since, updatedAt, lookedAt, closedAt }`. `runs` holds the newest `WORK_RUNS_KEPT` (50), newest first, each `{ runId,
+  flow, triggerIndex, outcome, reason, cause, endedAt, settledMicros, attempts, final }`: `runId` is `runIdOf(job)` (a
+  recovery's `.rN` record lands on its run), `outcome` and `reason` the run record's words, `cause` one of
+  `WORK_CAUSES` (`start`, `answer`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
+  is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
+  record is attempt 1 again), `final` whether the run ended. `settledMicros` is the record's `dollars.settledMicros`, or its
+  metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
+  `spentEarlierMicros`, the runs past the newest 50.
+- **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
+  own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
+- **Which runs.** Every run record whose job is on an issue or a pull request, through `workRunOf`: a forge job's
+  `target`, or a merge review's subject (a local job; a cron subject's pull request). Not a cron run, a roadmap job, a
+  local job, or the purposes in `WORK_UNFOLLOWED_PURPOSES`. A record that is not final (`isFinalOutcome`: an infra retry
+  with attempts left, `recovery-enqueued`, `recovery-superseded`) adds its attempt's spend and the run's latest words,
+  and leaves `final` false; a later record never reopens a final run. A run whose job is on a pull request joined to an
+  issue is written to the issue's record.
+- **The cause** (`causeOf`, from job data only): `answer` when `questionContinuation`, `questionAnswer`,
+  `approvalRequestId` or `parkedReply` is present (checked first: a continuation keeps the first run's `matched.type`,
+  and an answer arrives as a comment); `review` for `purpose: merge-review`, or a merge review refused before it resolves (`kind: merge-review`); `drive` for `startedBy: roadmap-drive`;
+  `comment` for `trigger.matched.type` comment; else `start`. `follow-up` is written by #1309 part 3 only.
+- **The write** reads, merges in JavaScript (`mergeWorkRun`, pure) and writes with one script that compares the
+  record's `gen` and sets it with its TTL; a lost race reads again, at most 16 times with a short random wait, then
+  answers `contended`. A record over 32 KiB is not written (`too-large`). A stored record of a newer `v` is never
+  overwritten (`newer`); a value this release cannot parse is replaced. The hook never throws and is never awaited; a
+  write that did not land logs `work_record_skipped` with a code.
+- **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
+  `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
+  `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
+  a Valkey error code, or `valkey` when the error had none).
+
 ## INT-DISPATCHER-WAIT-FILE
 
 - **Status**: **LANDED** (2026-12-05, issue #789). How a workflow step says what its workflow does next
@@ -21765,3 +21808,4 @@ is said before a run draws it.
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED** in two places: the `subscription-allowance` row says a call on a route with a twin (the Google AI Ultra plan, whose models pi prices at $0; the route table's `notionalTwin`) is counted at the twin's list price for the same model id, `google/<id>`, from the table pinned at install with pi's own `calculateCost` on the reported tokens, and is refused before it is sent (`why: "unboundable"`) when the twin cannot bound it, never counted as 0; and `costNotional` says such a call is priced at its twin in `cost`, its `usage` row and `costNotional` alike, its billed part 0, or counted `unpriced` and `unpricedNotional` when the twin cannot price it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, `run.maxSubscriptionUsd`: the list price of a plan call is the Gemini API's, so the allowance holds a plan job as a ChatGPT or Claude one. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, the Google row: a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, which replaces `auth-allowance-unmeasured`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `auth-allowance-unmeasured` leaves the reason enum; it was added by the job path for the plan on the same day and never shipped in a release, so no record carries it. UNCHANGED, checked: the exit line's key order and every key's presence rule (`costNotional` and `allowanceMicros` are written when they were), `notionalProviders` (its members already included `google-ai-ultra`), `INT-CONTAINER-RUNTIME-CONTRACT` (no new capability: an image that declares `googleAiUltraAuth` with this runner counts the twin, and the worker asks nothing new of it), `INT-CREDENTIAL-DROP`. **Code evidence**: image/runner/src/usage-meter.mjs -> notionalTwinEntry, notionalCallBound, createUsageMeter, createAllowanceGuard; worker/src/subscription-routes.mjs (`notionalTwin`); worker/src/subscription-runtime.mjs; worker/src/reason-catalog.mjs. |
 | 2026-12-11 (#1356, the one shell) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**: the Parked count's panel is the sidebar's Tasks badge (`wf-badge`, its number `aria-hidden` beside its sentence), hidden empty by `.wf-nav [data-panel]:empty`, and a page is reloaded only for the person menu's name and role. **`INT-CONSOLE-CHAT-API` AMENDED**: Ask pi is drawn in the top line and the sidebar (and a phone's tab bar), and the dock's column stands beside the page from 1,440 px; on a phone the dock's rules stay the window's and its rail stands above the tab bar. `INT-CONSOLE-STATE-API` UNCHANGED, checked: no field added or removed. **Code evidence**: admin/src/console/shell.mjs -> navParkedHtml; admin/src/console/kit.mjs -> sideBadge; admin/src/console/chat-dock.mjs -> chatButtonHtml; admin/src/console/chat-css.mjs -> DOCK_NARROW_MAX. |
 | 2026-12-11 (#1356, a question's summary) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**, a dated bullet "a question's summary": a question's wire form may carry `summary` (1 to 16,384 characters, plain text that may break lines), judged by `requestFieldProblems`, offered only under `PI_REQUEST_SUMMARY`, scrubbed by `scrubRequest` and kept in the question record's private `request`; an approval's wire form refuses one. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_SUMMARY`, `1` exactly where `PI_REQUEST_FIELDS` is written, a flag of its own because a runner of an earlier release reads `PI_REQUEST_FIELDS` strictly; reserved, non-secret, refused by a resident. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the ask's `request` may carry it; the file stays at version 1 and its bound, and no record version moves. `INT-APPROVAL-STATE-CONTRACT` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: an approval's file and the run record's counts are as they were. |
+| 2026-12-12 (#1309, work records) | **`INT-WORK-RECORD` NEW**: one record per issue or pull request, `work:i:<item>` (and `work:pr:<item>`, a job's own pull request joined to its issue), version 1, 35 days after the last write: the newest 50 runs with their causes, outcome words and spend (settled micros, or the metered cost where no dollar window settled it), counted once per attempt and ended by the final record only; no title, text or branch. Written from `recordRun` by a compare-and-set on `gen`; read by `status --target` as `work` or `workUnavailable`. The pull request fields stay null until the look. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked (the cause is read from job data), and `INT-MERGE-GATE-STATE` UNCHANGED, checked. |
