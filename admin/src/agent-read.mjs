@@ -10,6 +10,7 @@ import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.
 import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
+import { agentWork } from "./work-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -213,6 +214,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);
+  // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
+  // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
+  if (key === "work") return agentWork(value);
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
   // Central lists (the Lists tab, the fleet's Timeline): ids, projects, limits and lanes by reference, never a list's

@@ -586,6 +586,6 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 57);
+  assert.equal(CHAT_TOOLS.length, 58);
   unwatch();
 });

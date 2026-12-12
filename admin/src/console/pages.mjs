@@ -143,6 +143,7 @@ import {
   runLoaded,
   runArtifacts,
   runMergeGate,
+  runWork,
   runInbox,
   runOutcome,
   runWorkspace,
@@ -310,7 +311,7 @@ const PAGE_PANELS = Object.freeze({
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
-  run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
+  run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   parked: [["p-questions", parkedQuestions], ["p-parked-roadmap", parkedRoadmap]],
   "answer-rules": [["p-questions", parkedQuestions]],
   ...SPEND_PANELS,
@@ -417,7 +418,7 @@ const PAGE_LAYOUT = Object.freeze({
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
-  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
+  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-wr-work", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     Object.freeze({ cls: "cols", slotAfter: true, items: Object.freeze(["p-needs", "p-spend"]) }),
@@ -2016,16 +2017,33 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const mergeGateRead = async () => {
     if (name === "run" && data.run?.record?.kind === "github" && deps.mergeGate) data.mergeGate = await askedOr(() => deps.mergeGate.decision(q.id), { unread: true });
   };
+  // Issue #1309: the run's item's work record (every run on it, its pull request, checks, review and merging), for every
+  // role; null for a run on no item. A failed read is said so on the panel and marks the page (`PAGE_UNREAD.run`).
+  const workRead = async () => {
+    if (name === "run" && data.run?.record && deps.work) {
+      const record = data.run.record;
+      const got = await askedOr(() => deps.work.ofRun(record), { unread: true });
+      // The run the page is about, as the work record names it (a recovery's own record is listed under the run it
+      // continues), carried with the read so every copy of the page, an agent token's too, marks the same run.
+      data.work = got !== null && typeof got === "object" ? { ...got, runId: record.recoveryOf ?? record.jobId ?? null } : got;
+    }
+  };
+  const liveWorkRead = async () => {
+    const live = data.activeRun;
+    if (name === "run" && !data.run?.record && live && typeof live.kind === "string" && typeof live.target === "string" && deps.work) data.work = await askedOr(() => deps.work.ofRun({ kind: live.kind, target: live.target }), { unread: true });
+  };
   const recordReads = async () => {
     await runRead();
     await together([
-      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, workRead, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         // The live facts of a run with no record look the job up by its id, as the chat facts just did (issue #988):
         // after them they are answered from that lookup, where beside them both missed and each scanned the hosts'
         // queues for itself.
         await together([continuationRead, liveFactsRead]);
+        // Issue #1309: a run still going has no record yet; its item comes from the live job's own kind and target.
+        await liveWorkRead();
       },
     ]);
   };
@@ -2243,7 +2261,7 @@ function viewOf(name, ctx) {
 }
 
 /** The viewer card's fixed visible panels. The other ids remain empty for live state swaps. */
-export const RUN_VIEWER_PANELS = Object.freeze(["p-viewer", "p-outcome", "p-progress", "p-transcript", "p-chat", "p-inbox", "p-run", "p-loaded", "p-artifacts", "p-run-merge"]);
+export const RUN_VIEWER_PANELS = Object.freeze(["p-viewer", "p-outcome", "p-wr-work", "p-progress", "p-transcript", "p-chat", "p-inbox", "p-run", "p-loaded", "p-artifacts", "p-run-merge"]);
 
 /**
  * The run page's panels for a record a NEWER pi-dispatch wrote (issue #761), for both roles: the outcome banner and the

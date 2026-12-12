@@ -663,6 +663,9 @@ const PAGE_UNREAD = Object.freeze({
     // snapshot, and how often the same reason refused from the day's window.
     const refused = record !== null && record.outcome === "policy" && refusedBeforeSpend(record);
     if (Boolean(d.run?.unreadable) || unreached(d.inbox)) return true;
+    // Issue #1309: the work record, which the This work card says it could not read (or that a newer release wrote, which
+    // this console does not read), for every role.
+    if (d.work?.unread === true || d.work?.newer === true) return true;
     // An inbox that was found and is a steer-armed run's: its messages, or whether it takes one now, not read.
     if (d.inbox?.found === true && d.inbox.steer === true && (d.inbox.entries === null || d.inbox.open === null)) return true;
     // Three reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds none of them): the search for

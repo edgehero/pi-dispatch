@@ -23,6 +23,9 @@ saying what to do.
   clears by itself (when only you can clear it, or that the console does not know) and the console pages where it is
   changed. `dispatch_status` says beside its counts what each one is, and the chat is told never to
   guess a reason from them.
+- **Where one task stands.** Asked about one issue or pull request, it reads `dispatch_work` with its reference: every
+  run on it with why it started and how it ended, its pull request with its checks, review and whether it merges, and
+  what it cost, as the run page's This work panel says it ([work items](work.md)).
 - **What it may use.** The tools the console offers it, and pi's reads (`read`, `grep`, `glob`, `ls`) of the docs and
   skills it was given. Never a write, an edit or a shell: its files are an emulated shell over an in-memory folder,
   with no network and no file of the host.

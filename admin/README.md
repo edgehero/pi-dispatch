@@ -280,7 +280,8 @@ One command puts a live terminal view over the whole deployment:
   [`SECURITY.md`](https://github.com/edgehero/pi-dispatch/blob/main/SECURITY.md) before enabling it.
   The bundled `operate-pi-dispatch` skill explains each action mark and refusal.
 - **Agent reads expose operational facts.** Failed jobs, all waiting jobs, hosts and setup have dedicated
-  read tools. A read tool writes nothing to Valkey: it creates no queue key and removes no stale entry. What
+  read tools, and `dispatch_work` reads one issue's or pull request's work record by its reference (its runs, its pull
+  request's checks, review and merging, and what it cost; no check name). A read tool writes nothing to Valkey: it creates no queue key and removes no stale entry. What
   does remove one depends on the index. A `host:live` member whose row is gone: the worker (when it starts
   serving a cron schedule, and on a triggers reload), the receiver (on a delivery that binds a secret or a wait
   profile), `pi-dispatch status`, doctor, the panel, `/dispatch status`, `/dispatch triggers`, the setup wizard,

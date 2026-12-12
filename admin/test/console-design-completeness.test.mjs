@@ -94,7 +94,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkProject: "Planned by #1363, part of #1352: a project's Overview; its ledger arrives when it is built.",
   WorkAutomation: "Planned by #1359, part of #1352: one automation's page; its ledger arrives when it is built.",
   WorkRuns: "Planned by #1360, part of #1352: Runs in the new shell; its ledger arrives when it is built.",
-  WorkRun: "Planned by #1360, part of #1352: one attempt's page; its ledger arrives when it is built.",
   WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
   WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",

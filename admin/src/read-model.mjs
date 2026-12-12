@@ -29,6 +29,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { makeWorkService } from "./work-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
@@ -6291,6 +6292,8 @@ export function createFleetReader(
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     mergeGate: makeMergeGateService({ redis }),
+    // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
+    work: makeWorkService({ redis }),
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked

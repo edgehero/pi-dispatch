@@ -1605,7 +1605,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -2760,6 +2760,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what holds the panel and shows the update, and never drops a changed field: ..."), `admin/test/console-shell.test.mjs`
   ("the live notes: four, each hidden in its box, the limit's from the console's own numbers, ..."). The pill, the other
   three notes and what holds a panel are UNCHANGED, checked.
+- **AMENDED 2026-12-12 (#1309), This work on the run page**: a run on an issue or a pull request shall show, below its
+  Outcome panel, for every role, while it runs (its item read from the live job's kind and target) and after, This work
+  (`p-wr-work`, the WorkRun card's), from its item's work record
+  (`INT-WORK-RECORD`): the task's pull request and whether it is the job's own, with a link on its forge, its head's
+  checks, its review, whether it merges cleanly, what every run on the task cost, each run with its cause in plain words
+  and how it ended, the page's own run marked, and when the task was last looked at or the state that stands instead. No
+  check name reaches the console. A record that could not be read is said and marks the page; a run on no item, or an
+  item with no record, draws nothing. Tests: `admin/test/work-view.test.mjs`, the panel goldens `run-work.operator`,
+  `run-work-unmeasured.viewer` and `run-work-unread.operator`, `admin/test/console-ledger.test.mjs` (WorkRun).
 - **AMENDED 2026-12-12 (#1356), the run timeline's own page**: the overview's run timeline shall be a live,
   viewer-readable page of its own, `/timeline`, in Home's section, in the WorkRunTimeline card's words: the card's line
   under its title, titled with its window in UTC, rows by project or machine, 1h, 3h and 24h, Earlier, Later, Zoom in,
@@ -7767,7 +7776,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 ## REQ-WORK-ITEMS
 
 - **Status**: **PARTIAL** (2026-12-12, issue #1309 part 1, the runs): each item's record lists its runs, their causes and
-  spend, and `status --target` prints it. **PARTIAL** (2026-12-12, issue #1309 part 1, the pull request look): the
+  spend, and `status --target` prints it. **PARTIAL** (2026-12-12, issue #1309, This work): a run's page shows its item's
+  record (`REQ-OPERATOR-CONSOLE-SCREENS`), and `dispatch_work` reads it for an agent and the fleet chat. **PARTIAL**
+  (2026-12-12, issue #1309 part 1, the pull request look): the
   record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
   read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
   ending), open or not; GitHub measured, the other forges `unknown` for review and
@@ -13405,3 +13416,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |
 | 2026-12-12 (#1309, work records) | **`REQ-WORK-ITEMS` NEW**, PARTIAL: one record per issue or pull request with every run on it, why each started and what the item cost, from the run records the worker writes and with no text anyone wrote; `status --target` prints it. The pull request look, the panel, `dispatch_work` and the lanes are later pieces of #1309. |
 | 2026-12-12 (#1309, the pull request look) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the record also says where the item's pull request stands (state, checks with counts, review, mergeability) and the merge gate's word, read by a look every 5 to 30 minutes until 7 days after the item last moved, open or not; GitHub measured, every other forge `unknown` for review and mergeability until its lab. The statement's "no text anyone wrote" AMENDED: but the pull request's check names, at most 20 of at most 100 characters, for operators only. |
+| 2026-12-12 (#1309, This work) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the run page shows This work (`p-wr-work`) below Outcome for every role, from the item's work record, with no check name; a failed read is said and marks the page. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the panel and `dispatch_work`. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`, one item's work record by its reference. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the record the console reads holds no check name and no text (`workShown`), so nothing new reaches a viewer, an agent or a page. |
