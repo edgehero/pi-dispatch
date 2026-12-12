@@ -631,29 +631,17 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: pi 1.10.0 (#1403)
+### Unreleased: work records (#1309)
 
-Jobs, the worker and the console move from pi 1.9.0 to 1.10.0, including 1.9.1's changes. Upgrade the job image,
-worker and console together as [the order](#the-order) describes.
-
-- **Review Radius references before upgrading, then run doctor before resuming.** Radius retired `radius/balanced`; a trigger or resident that still names it is
-  refused as an unknown model. Choose its replacement explicitly. Radius's current default is
-  `radius/deepseek-v4.1-flash`, which still has no verified local cost bound and remains refused under a dollar cap.
-- **GPT-6.3 Astra is available** as `openai/gpt-6.3-astra` and `openai-codex/gpt-6.3-astra`, with the existing API-key
-  and ChatGPT connection paths. It has no thinking level `off`; pi clamps the session to a supported level. The cost
-  guard covers its tiered prices, cache writes and the full output limit when ChatGPT drops an explicit output cap.
-  No trigger, model list, connection binding or spend cap is changed for you.
-- **The Radius terminal startup popup is disabled.** The pinned pi artifact turns its intro off; a regression test
-  refuses a later bump that restores it. No user settings file is rewritten.
-- **MCP still connects before a job can spend.** pi now exposes connecting servers as pending namespaces to
-  codemode. The job waits for every enabled server as before, and keeps its existing failure reasons and bounded
-  shutdown. The terminal also gains pi's faster transcript rendering and model-switch prompt corrections.
+Each issue or pull request a job ran on gets a [work record](work.md): every run on it, why each started and what the
+item cost so far, read by `pi-dispatch status --target`. Nothing is refused and nothing needs moving.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Run records, job data, triggers and settings | UNCHANGED, checked. No migration or older-state detector is needed. A retired catalog reference is an operator's model choice, not a stored format to rewrite. |
-| Desk state and sessions | UNCHANGED, checked against pi-durable 1.10.0 and pi's session contract. The rollback restriction across pi 1.9.0 below still applies. |
-| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
+| Valkey keys | NEW `work:i:<item>` (an item's record, JSON version 1), kept 35 days after its last write. A record written by a newer release is read as unreadable and left as it is, never shown as no work. The worker also reads `work:pr:<item>`, a job's own pull request joined to its issue, which nothing writes until the pull request look lands. |
+| Run records, job data, triggers file | UNCHANGED, checked: a run's cause is read from its job when the record is written, so no run record gains a field. |
+| Mixed versions | Safe in every order. A worker of an earlier release writes no record, so until every host is upgraded an item lists only the runs that ended on upgraded hosts. |
+| Rolling back | Safe: an earlier release never reads the keys, and they expire 35 days after their last write. |
 
 ### Unreleased: the Google AI Ultra plan as a subscription connection (#1397)
 
@@ -702,6 +690,33 @@ together to have it, in either order.
 | Session folder | `question.json`'s ask `request` may carry `summary`. The file stays at version 1 and at 256 KiB at most. |
 | Valkey keys | `run:question:q:<id>`'s private `request` may hold `summary`. No record version changes: a worker or console of an earlier release keeps it and draws the fields it knows. |
 | Mixed versions | Safe in every order: a summary is sent only by a runner whose worker wrote the flag, which only a worker of this release does. |
+
+### Unreleased: pi 1.10.0 (#1403)
+
+Jobs, the worker and the console move from pi 1.9.0 to 1.10.0, including 1.9.1's changes. Upgrade the job image,
+worker and console together as [the order](#the-order) describes.
+
+- **Review Radius references before upgrading, then run doctor before resuming.** Radius retired `radius/balanced`; a trigger or resident that still names it is
+  refused as an unknown model. Choose its replacement explicitly. Radius's current default is
+  `radius/deepseek-v4.1-flash`, which still has no verified local cost bound and remains refused under a dollar cap.
+- **GPT-6.3 Astra is available** as `openai/gpt-6.3-astra` and `openai-codex/gpt-6.3-astra`, with the existing API-key
+  and ChatGPT connection paths. It has no thinking level `off`; pi clamps the session to a supported level. The cost
+  guard covers its tiered prices, cache writes and the full output limit when ChatGPT drops an explicit output cap.
+  No trigger, model list, connection binding or spend cap is changed for you.
+- **The Radius terminal startup popup is disabled.** The pinned pi artifact turns its intro off; a regression test
+  refuses a later bump that restores it. No user settings file is rewritten.
+- **MCP still connects before a job can spend.** pi now exposes connecting servers as pending namespaces to
+  codemode. The job waits for every enabled server as before, and keeps its existing failure reasons and bounded
+  shutdown. Extensions that registered late tools from codemode's `reachesTools` hints need to declare them with
+  `pi.registerPendingNamespace(namespace, ready)` instead: codemode no longer returns reached tools. The job's guarded
+  API passes the new registration through. The terminal also gains pi's faster transcript rendering and model-switch
+  prompt corrections.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records, job data, triggers and settings | UNCHANGED, checked. No migration or older-state detector is needed. A retired catalog reference is an operator's model choice, not a stored format to rewrite. |
+| Desk state and sessions | UNCHANGED, checked against pi-durable 1.10.0 and pi's session contract. The rollback restriction across pi 1.9.0 below still applies. |
+| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
 
 ### 5.6.2
 
@@ -2679,6 +2694,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
 - [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
+- [work.md](work.md#upgrading): a mixed fleet lists only the runs that ended on upgraded hosts.
 
 ## For maintainers
 

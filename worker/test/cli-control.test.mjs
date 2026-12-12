@@ -805,7 +805,7 @@ test("status --target against a Valkey that answers nothing ends at the same dea
 	assert.ok(left > 0 && left <= 300, "the refusal check's PING is held to the deadline");
 	assert.equal(silent.code, 0, "complete false already says the line may be short");
 	// Issue #917: past the deadline the item's questions are not read either, and the line says so rather than list none.
-	assert.deepEqual(silent.status, { item: "owner/repo#12", jobs: [], windows: [], complete: false, unavailableQueues: ["pi-jobs"], questionsUnavailable: "deadline", discoveryIncomplete: true, queuesMayBeShort: true, fleet: "registry timeout" });
+	assert.deepEqual(silent.status, { item: "owner/repo#12", jobs: [], windows: [], complete: false, unavailableQueues: ["pi-jobs"], questionsUnavailable: "deadline", workUnavailable: "deadline", discoveryIncomplete: true, queuesMayBeShort: true, fleet: "registry timeout" });
 	assert.equal(silent.err, `warning: ${statusShortNote(true)}\n`, "the sentence under the line, as plain status says it (issue #1043)");
 	assert.deepEqual(silent.closed, []);
 	// The discovery answers and the queue does not: the read ends at the deadline, and the probe, the queue and the
@@ -836,6 +836,31 @@ test("status --target lists an item's open questions beside a resident's open qu
 	const status = JSON.parse(output);
 	assert.equal(status.questionsUnavailable, undefined, output);
 	assert.deepEqual(status.questions.map((q) => q.id), [forge.id], "the item's question, and not the resident's");
+});
+
+test("status --target prints the item's work record on each forge that holds one, and says when it could not read one (issue #1309)", { timeout: 15_000 }, async () => {
+	const record = { v: 1, gen: 3, item: "github:owner/repo#12", runs: [{ runId: "gh-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "start", endedAt: 1_700_000_000_000, settledMicros: 420000, attempts: [1], final: true }], spentMicros: 420000, spentEarlierMicros: 0, pr: null, checks: null, review: null, mergeable: null, gate: null, since: 1_700_000_000_000, updatedAt: 1_700_000_000_000, lookedAt: null, closedAt: null };
+	const run = async (stored) => {
+		const client = { on() {}, disconnect() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, async zrevrange() { return []; }, async zcard() { return 0; }, async get(key) { if (stored instanceof Error) throw stored; return stored[key] ?? null; } };
+		let output = "";
+		const code = await main(["status", "--target", "Owner/Repo#12", "--valkey-url", "redis://127.0.0.1:6379"], { VALKEY_URL: "redis://127.0.0.1:6379" }, {
+			now: () => new Date(1_800_000_000_000), statusDeadlineMs: 3_000, write: (text) => { output += text; }, valkeyRefusal: async () => null,
+			controlClients: {
+				makeRedisClient: () => client,
+				makeQueue: (connection, { name }) => ({ name, client: { async zrange() { return []; } }, isPaused: async () => false, getJobCounts: async () => ({ waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }), async close() {} }),
+			},
+		});
+		assert.equal(code, 0);
+		return JSON.parse(output);
+	};
+	const { gen, ...shown } = record;
+	// The item as a person types it names no forge, and is read without case.
+	assert.deepEqual((await run({ "work:i:github:owner/repo#12": JSON.stringify(record) })).work, [shown]);
+	assert.deepEqual((await run({})).work, [], "no record: an empty list, the item has no work recorded");
+	assert.equal((await run({ "work:i:forgejo:owner/repo#12": JSON.stringify({ v: 2 }) })).workUnavailable, "newer");
+	const failed = await run(Object.assign(new Error("down"), { code: "ECONNRESET" }));
+	assert.equal(failed.work, undefined);
+	assert.equal(failed.workUnavailable, "ECONNRESET", "never an empty list that reads as no work");
 });
 
 test("status --target drops a queue whose Valkey stops answering after it is ready instead of waiting on its QUIT (issue #1003, VALKEY_TEST_URL)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL", timeout: 20_000 }, async () => {

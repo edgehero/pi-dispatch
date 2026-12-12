@@ -7723,6 +7723,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   passes with one exempt file. A decision holds reason words, counts, ids and times,
   never a title, a body, a branch or a path.
 
+## REQ-WORK-ITEMS
+
+- **Status**: **PARTIAL** (2026-12-12, issue #1309 part 1, the runs): each item's record lists its runs, their causes and
+  spend, and `status --target` prints it. The pull request look, the This work panel, `dispatch_work` and the lanes are
+  later pieces of #1309.
+- **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
+  every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
+  writes, with no text anyone wrote (`INT-WORK-RECORD`).
+- **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
+  included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
+  local jobs or pi-dispatch's internal runs.
+- **Rationale**: Runs, pull requests, merge decisions and questions are each kept in their own place, so nobody can see
+  where an issue stands or what every attempt on it cost (#1309).
+
 ## REQ-PER-TRIGGER-SKILLS
 
 - **Statement**: A trigger may name a directory of operator-authored skills on the worker host
@@ -13337,3 +13351,4 @@ since every value in it is the console's and the person's.
 | 2026-12-11 (#1356, the Needs you item) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), #1239's wording: operators read a request's fields escaped, scrubbed and cut to their bounds, through the operator-only `requestTexts`; viewers, `/api/state` and agent reads get kind, priority, counts and how long it waited, never text; a read-only console's load drops a request's choices, effects and suggestion as it reads them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Needs you's items": each thing that needs a person drawn as the WorkNeedsYou item, the 5 most urgent, an open More from pi holding its panel. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's controls are the Parked page's, behind the same check, and its summary is read as its named choices are. |
 | 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
 | 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |
+| 2026-12-12 (#1309, work records) | **`REQ-WORK-ITEMS` NEW**, PARTIAL: one record per issue or pull request with every run on it, why each started and what the item cost, from the run records the worker writes and with no text anyone wrote; `status --target` prints it. The pull request look, the panel, `dispatch_work` and the lanes are later pieces of #1309. |
