@@ -974,8 +974,8 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 chat's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-11">
-  <img src="images/console/console-residents.png?v=2026-12-11" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-12.3">
+  <img src="images/console/console-residents.png?v=2026-12-12.3" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
 </picture>
 
 A resident's page opens with one status line: its segment, its beat, its restarts and today's money (a spent hold said
@@ -1000,7 +1000,7 @@ here once), and where its state holds it, the sentence that says what. Then:
 - **More**, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, the files on its own host
   alone (a console on another host names the host that has them).
 
-Overview shows every resident too, in its Residents card under its four numbers: one chip each, a link to its page,
+Overview shows every resident too, in its Residents card under its first two cards: one chip each, a link to its page,
 with its state, how many questions it asks on its page, one line (an operator's its page's summary line where its card
 here shows that, else its state's sentence, the card's own words) and its host. Those waiting on a person come first,
 then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Residents". The card

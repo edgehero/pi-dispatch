@@ -1991,6 +1991,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   path, environment or token. What a writer of Valkey can still do is `OQ-063`. PR 1 builds none of this; it is what the
   round's later pull requests meet.
 
+- **AMENDED 2026-12-11 (#1356, #1239), clause (l)**: operators read a request's fields as escaped plain text, scrubbed
+  and cut to their bounds: Home's Needs you draws a question's words and an approval's summary, each request's summary
+  (In short), recommendation, blocks, details, links and each choice's effect, read by the operator-only `requestTexts`
+  for the 5 most urgent requests of each kind and kept 10 seconds. Viewers, `/api/state` and agent reads get a request's
+  kind, priority, counts and how long it waited, never its text: a viewer's, an agent's or a stream's viewer-only load
+  never reads it, and an item drawn for a viewer draws none of it, and no control, whatever it holds (`needItemHtml`).
+  A read-only console keeps the 2026-12-06 rule: its load drops a request's choices, their effects and pi's suggestion
+  as it reads them, and its page draws the ask and the rest of the request's words with no choice, label, effect or
+  suggestion, even from an operator's full data. Nothing of it is logged. Tests: `admin/test/console-needs-you.test.mjs`
+  (the hostile-text walk, through operator, viewer, agent, a live load, a read-only console and `/api/state`).
 - **AMENDED 2026-12-06 (#1238), clause (l)**: an approval's named choices, their labels and their effects (model text,
   scrubbed with the job's secret redactor) reach an operator's page load alone, read for the approval forms Parked and
   the run page draw, and are drawn escaped; a viewer, a read-only console, `/api/state` and every agent read carry none.
@@ -2744,6 +2754,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what holds the panel and shows the update, and never drops a changed field: ..."), `admin/test/console-shell.test.mjs`
   ("the live notes: four, each hidden in its box, the limit's from the console's own numbers, ..."). The pill, the other
   three notes and what holds a panel are UNCHANGED, checked.
+- **AMENDED 2026-12-12 (#1356), the run timeline's own page**: the overview's run timeline shall be a live,
+  viewer-readable page of its own, `/timeline`, in Home's section, in the WorkRunTimeline card's words: the card's line
+  under its title, titled with its window in UTC, rows by project or machine, 1h, 3h and 24h, Earlier, Later, Zoom in,
+  Zoom out, Now and Expand, project chips, a project by name, a window from 1 hour to 4 weeks, Runs as a list, and a
+  run's preview on hover or focus whose spend, for a run under way, is shown when the run ends. The card's chart marks
+  (a run's reference on short bars, dashed waiting pills with their reason, arrows and delay gaps, its header row) and
+  its 3h opening window are a later pull request's, so the card stays Planned (its ledger says so). The overview's address with the timeline's query
+  (`rows`, `zoom`, `project`, `anchor`) shall answer 308 to it with the query kept; the overview takes no query, and its
+  Spend today card links to the page. Tests: `admin/test/console-pages.test.mjs`, `admin/test/console-server.test.mjs` (the
+  308, signed in and out).
+- **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
+  (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
+  be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
+  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card.
+  The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
+  Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
+  `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
+- **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
+  as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
+  has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
+  controls, the 5 most urgent of them (Blocking, then High, then the oldest), the rest counted as "5 of 8" with All on
+  Tasks. Only the first item's suggested answer is solid. A resident's Resume in Needs you is the `resident-resume`
+  action itself through its preview, as Needs a look offers it, where it was a link to the resident's page. A request's words are an operator's (`REQ-CONSOLE-SECURITY`
+  (l)). A Needs you item with More from pi open holds its panel still, and Show it now folds it. Tests:
+  `admin/test/console-needs-you.test.mjs`, `admin/test/console-overview.test.mjs`.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -8850,6 +8885,12 @@ holds back a link or ref the redactor changed (counted), and keeps them in the r
 gains only the priority and four counts. A runner without the flag sends none and parks as before; an older worker
 never writes the flag, so its runner offers the tools as they were.
 
+**Extension (#1356, AMENDED 2026-12-11):** a question says itself in short. Where its worker also writes
+`PI_REQUEST_SUMMARY`, `await_human_input` takes an optional `summary`, plain text of at most 16,384 characters, which a
+person reads first, In short, before the question (as an approval's summary already is). It is judged, scrubbed and kept
+privately as the other fields are, and it reaches an operator alone. An older worker never writes the flag, so its
+runner offers the tool as it was.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -13330,3 +13371,7 @@ since every value in it is the console's and the person's.
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**, clause (d) and its acceptance: the list price of a Google AI Ultra plan call, which pi prices at $0, is the Gemini API list price of the same model id, so the subscription allowance, a resident's day hold and the run's `costNotional` count the plan's calls, and a plan call that price cannot bound is refused before it is sent, never counted as 0; acceptance names the plan job admitted and stopped at its allowance and the call with no priced twin refused. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its Google AI Ultra bullet: a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, which replaces `auth-allowance-unmeasured` (the owner's decision 4; the reason never shipped in a release). UNCHANGED, checked: every other clause of both (the cost cap, the dollar windows, the billed counters and the plan's sign-in, job path and quota are as they were). **Code evidence**: image/runner/src/usage-meter.mjs; worker/src/subscription-runtime.mjs; image/runner/test/notional-twin.test.mjs; image/runner/test/google-ai-ultra-auth.test.mjs. |
 | 2026-12-11 (#1356, the one shell) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "the one shell": every page in the WorkShell card's frame (the sidebar's Work and System items, Tasks opening the Parked inbox with its count, the person menu with when the session signed in, the top line with a search form to the runs page, the head, a section's other pages as views, a phone's tab bar), with no other layout, no New task until #1358, and each page's breakpoints held to the content they were measured on; clause (o) rewritten for the one shell's sweep (fifteen desktop widths, the sidebar and the top line read in every state, the person menu's click, each negative control a shell). The health dot and the projects under Projects are later pull requests of #1356. `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-APPROVAL-GATES` UNCHANGED, checked: no route, write, audit row or role rule moved. **Code evidence**: admin/src/console/shell.mjs -> shellHtml, frameHtml; admin/src/console/sections.mjs -> SIDEBAR; admin/src/console/shell-geometry.mjs -> shellMedia; .github/scripts/console-width-check.mjs. |
 | 2026-12-11 (#1356, the bar and the live states) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet "the bar says the audit name": every preview bar ends its list with "Audited as <kind>, with your name." (one row a job for an action over many), once, an action's own audit line kept where it has one. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "the live states as the WorkLive card draws them": the kept-still note's Show it now, which never drops a changed field, and the stream limit's note naming the 8 streams kept for operators, and a run page with its transcript counting as one. **`REQ-LIVE-TRANSCRIPT` AMENDED**, a dated bullet "following and quiet": the bar counts entries that arrive below a reader scrolled up, with Jump to newest, and a run quiet for 3 minutes with no call open says the worker may be gone, naming its host, with Open Fleet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the transcript and its quiet line stay an operator's, and the host name is one the progress panel already shows. `INT-LIVE-TRANSCRIPT-STREAM` and `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the quiet check is the page's own and adds no event. |
+| 2026-12-11 (#1356, a question's summary) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension "a question says itself in short": where its worker writes `PI_REQUEST_SUMMARY`, `await_human_input` takes an optional `summary` (plain text, 16,384 characters at most) that a person reads first, judged, scrubbed and kept privately as the other request fields, an operator's alone; an older worker never writes the flag. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's summary stays its tool's own argument. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the summary is request text, private as the request's other words are. |
+| 2026-12-11 (#1356, the Needs you item) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), #1239's wording: operators read a request's fields escaped, scrubbed and cut to their bounds, through the operator-only `requestTexts`; viewers, `/api/state` and agent reads get kind, priority, counts and how long it waited, never text; a read-only console's load drops a request's choices, effects and suggestion as it reads them. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Needs you's items": each thing that needs a person drawn as the WorkNeedsYou item, the 5 most urgent, an open More from pi holding its panel. `REQ-APPROVAL-GATES` UNCHANGED, checked: an approval's controls are the Parked page's, behind the same check, and its summary is read as its named choices are. |
+| 2026-12-12 (#1356, the System holding page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's machinery (In line, Running, the caps, Waitlists, the hosts) moves as it is to a live `/system` page the sidebar's System heading opens, until #1360. `REQ-CONSOLE-SECURITY` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: the same panels, roles and writes, on another page. |
+| 2026-12-12 (#1356, the run timeline's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the overview's run timeline is a live page at `/timeline` in the WorkRunTimeline card's words (its chart's marks later, the card Planned), the overview with the timeline's query answers 308 there, and Spend today links to it. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the same timeline, roles and reads. |

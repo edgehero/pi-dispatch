@@ -1,4 +1,4 @@
-<!-- @dsCard group="Start here" height=7220 width=1440 subtitle="The redesign on one page: why, the loop, the lanes, where pages go, fewer words" -->
+<!-- @dsCard group="Start here" height=7310 width=1440 subtitle="The redesign on one page: why, the loop, the lanes, where pages go, fewer words" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,75 +9,6 @@
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
-
-/* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
-.nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
-.ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked); }
-.ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
-.ny__ref { color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
-.ny__kind { color: var(--ink); font-weight: 700; }
-.ny__prio { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-weight: 700; white-space: nowrap; }
-.ny__when { margin-left: auto; color: var(--ink-muted); font-weight: 650; white-space: nowrap; }
-.ny__t { font-size: 14px; line-height: 20px; font-weight: 700; }
-.ny__q { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface); }
-.ny--card .ny__q { padding: 8px 10px; background: var(--surface-2); }
-.ny__q p, .ny__lead { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
-.ny--card .ny__q p, .ny--card .ny__lead { font-size: 14px; line-height: 20px; }
-.ny__q footer { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 20px; }
-.ny__q footer .wf-pi { margin-right: 6px; vertical-align: middle; }
-.ny--card .ny__q footer { display: none; }
-.ny__f { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; line-height: 20px; }
-.ny__f > div { display: contents; }
-.ny__f dt { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
-.ny__f dd { margin: 0; min-width: 0; }
-.ny__s { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.ny__s .ic { margin-right: 4px; vertical-align: -3px; }
-.ny__s b { color: var(--ink); }
-.ny__acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ny__after { margin-left: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-/* More from pi: the request's own fields, folded (#1239: details as <details>, no script) */
-.ny__more .wf-fold { background: var(--surface); }
-.ny__more > .wf-fold > summary b { color: var(--ink); }
-.ny__more .wf-fold summary > span, .wf-task-more .wf-fold summary > span { color: var(--ink-muted); }
-.ny__acc { display: grid; }
-.ny__acc .wf-fold { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
-.ny__acc .wf-fold summary { padding: 10px 2px; }
-.ny__acc .wf-fold__b { padding: 0 2px 12px 26px; }
-.ny__short { margin: 0; font-size: 14px; line-height: 20px; }
-.ny__short b { margin-right: 6px; }
-.ny__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ny__figs { display: flex; flex-wrap: wrap; gap: 12px; }
-.ny__fig { display: grid; gap: 6px; width: min(100%, 320px); margin: 0; }
-.ny__img { display: block; border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
-.ny__img:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ny__fig figcaption { display: grid; gap: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.ny__fig figcaption span { font-family: var(--font-mono); }
-.ny-img { display: block; width: 100%; height: auto; }
-.ny-img .bg { fill: var(--surface); }
-.ny-img .ln { fill: var(--surface-3); }
-.ny-img .hl { fill: var(--attention-tint); }
-.ny-img .av { fill: var(--surface-3); }
-.ny-img .ok { fill: var(--ok); }
-.ny-img .bad { fill: var(--failed); }
-.ny-img .t { fill: var(--ink); font-family: var(--font-sans); font-size: 11px; }
-.ny-img .t.b { font-weight: 700; }
-.ny-img .t.f { fill: var(--ink-muted); }
-.ny-img .t.m { font-family: var(--font-mono); }
-.ny__list { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
-.ny__host { color: var(--ink-muted); font: 12px/16px var(--font-mono); }
-.ny__src { margin: 4px 0 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-/* the item in full (its task): no frame of its own, the card is its frame */
-.ny--full { gap: 12px; padding: 0; background: none; box-shadow: none; }
-.ny--full .ny__q { background: var(--surface-2); }
-.ny__opts { display: grid; gap: 8px; }
-.ny__opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
-.ny__opt input { margin-top: 3px; accent-color: var(--parked); }
-.ny__opt > span { display: grid; gap: 2px; font-size: 14px; line-height: 20px; }
-.ny__opt em { justify-self: start; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; }
-.ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
-.ny--full .ny__acc { margin-top: 4px; }
 
 /* panel */
 .wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
@@ -94,95 +25,7 @@
 
 @media (max-width: 760px) { .wf-panel { padding: 16px; } }
 
-.fl { gap: 14px; }
-.fl__row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
-.fl__s { position: relative; display: grid; gap: 2px; align-content: start; padding: 12px 14px 22px; border-radius: 12px; color: var(--ink); text-decoration: none; }
-.fl__s--you { background: var(--parked-tint); }
-.fl__l { display: flex; gap: 6px; align-items: center; color: var(--tone-ink); font-size: 13px; font-weight: 750; }
-.fl__s b { font-size: 32px; line-height: 38px; font-weight: 800; letter-spacing: -.02em; }
-.fl__s small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.fl__refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.fl__refs i { font-style: normal; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-muted); }
-.fl__s--you .fl__refs i { background: var(--surface); }
-.fl__t { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; background: var(--tone); }
-.fl__s:first-child .fl__t { border-radius: 4px 0 0 4px; }
-.fl__s:last-child .fl__t { border-radius: 0 4px 4px 0; }
-.fl__t::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--surface); transform: translate(-1px, -50%); }
-.fl__s:first-child .fl__t::before { transform: translate(0, -50%); }
-.fl__h { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 19px; }
-.fl__h .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
-.fl__hm { color: var(--ink-muted); font-size: 12.5px; }
-.fl__h .link { margin-left: auto; }
-.pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.pin { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 13px; }
-.pin small { display: block; color: var(--ink-muted); font-size: 12px; }
-.pin__f { height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: linear-gradient(180deg, transparent 55%, var(--running-tint) 55%); }
-.pin--image .pin__f { background: var(--surface-3); }
-.sgs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.sg { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.sg > .ic { margin-top: 2px; color: var(--primary); }
-.sg__m { display: grid; gap: 4px; min-width: 0; }
-.sg__m b { font-size: 14px; }
-.sg__m p { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.sg__m small { color: var(--ink-faint); font-size: 12px; }
-.sg .tk__acts { margin-top: 4px; }
-.wk__tot { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0; color: var(--ink-muted); font-size: 13px; }
-.wk__tot b { color: var(--ink); font-size: 18px; font-weight: 800; }
-.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: end; margin: 0; padding: 0; list-style: none; }
-.wk li { display: grid; justify-items: center; gap: 3px; }
-.wk__v { min-height: 16px; color: var(--ink); font-size: 12px; font-weight: 750; }
-.wk__b { width: 70%; max-width: 32px; border-radius: 4px 4px 0 0; background: var(--ok); }
-.wk small { padding-top: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
-.wk__s { color: var(--ink-faint); font-size: 11.5px; }
-.wf-compose { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
-.wf-compose--big { padding: 20px 22px; box-shadow: 0 0 0 2px var(--ink); }
-.wf-compose__l { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 750; }
-.wf-compose__t { width: 100%; box-sizing: border-box; min-height: 52px; padding: 4px 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 22px; resize: vertical; outline: none; }
-.wf-compose__t::placeholder { color: var(--ink-faint); }
-.wf-compose__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wf-compose__row .btn { margin-left: auto; }
-.wf-compose__hint { color: var(--ink-faint); font-size: 12.5px; }
-.wf-compose__hint code { font: 600 12px var(--font-mono); }
-.wf-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
-.wf-pick b { color: var(--ink); }
-.wf-kept { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
-.wf-kept .wf-h4 { margin: 0; }
-.wf-kept ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.wf-kept li .ic { flex: none; }
-.wf-kept li b { margin-right: 6px; color: var(--ink); }
-.wf-kept--on { background: var(--surface-2); }
-.wf-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
-.wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.wf-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--tone); }
-.wf-tile__l { color: var(--tone-ink); font-size: 13px; font-weight: 750; }
-.wf-tile b { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -.02em; }
-.wf-tile small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wf-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-row__m { display: grid; gap: 5px; min-width: 0; }
-.wf-row__t { font-size: 15px; line-height: 21px; }
-.wf-row__why { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12.5px; }
-.wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
-.wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
-.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
-.wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
-.wf-goal .ic { flex: none; margin-top: 2px; }
-.wf-sys { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
-.wf-sys .dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px var(--tone-tint); }
-@media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
-@media (max-width: 760px) {
-  .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fl__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wf-row { grid-template-columns: minmax(0, 1fr); }
-  .wf-row__a, .wf-row__n { justify-content: flex-start; justify-items: start; }
-  .wf-compose__row .btn { margin-left: 0; }
-}
 
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
 .wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
@@ -392,7 +235,7 @@
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
   <div class="wf-nav"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
-  <div class="wf-navh"><span>System</span><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
+  <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
     <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
@@ -438,7 +281,7 @@
 </div>
 <p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
 <h3 class="wm-h">Every page, its address and where it lives</h3>
-<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody><tr><th scope="row">Overview</th><td><code>/</code></td><td><span class=wm-none>none</span></td><td>Home</td><td>WorkHome</td></tr><tr><th scope="row">Set up pi-dispatch</th><td><code>/setup</code></td><td><span class=wm-none>none</span></td><td>Home, before the first task</td><td>WorkSetup</td></tr><tr><th scope="row">Parked inbox</th><td><code>/parked</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; Needs you</td><td>WorkRequests</td></tr><tr><th scope="row">Answer rules</th><td><code>/parked/rules</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; a task&#39;s answer rule</td><td>WorkTask<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td></tr><tr><th scope="row">Projects</th><td><code>/projects</code></td><td><span class=wm-none>none</span></td><td>Projects</td><td>WorkProjects</td></tr><tr><th scope="row">Timeline</th><td><code>/projects/timeline</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Timeline</td><td>WorkTimeline</td></tr><tr><th scope="row">Lists</th><td><code>/projects/lists</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Lists</td><td>WorkLists</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project</td><td>WorkProject</td></tr><tr><th scope="row">Project runs</th><td><code>/projects/:id/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs, filtered to the project</td><td>WorkRuns</td></tr><tr><th scope="row">Roadmap</th><td><code>/projects/:id/roadmap</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Roadmap</td><td>WorkRoadmap</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id/settings</code></td><td><code>/config/project</code></td><td>Projects &gt; a project &gt; Settings</td><td>WorkProjectSettings</td></tr><tr data-planned="#1357"><th scope="row">Council</th><td><code>/projects/:id/council</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Council<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td><td>WorkCouncil</td></tr><tr><th scope="row">Automation</th><td><code>/automation</code></td><td><span class=wm-none>none</span></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Triggers</th><td><code>/automation/triggers</code></td><td><code>/triggers</code></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Trigger</th><td><code>/automation/triggers/:index</code></td><td><code>/config/trigger</code></td><td>Automations &gt; an automation</td><td>WorkAutomation, WorkAutomationHistory</td></tr><tr><th scope="row">Add a trigger</th><td><code>/automation/triggers/new</code></td><td><code>/config/trigger-add</code></td><td>Automations &gt; New automation</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">Check an event</th><td><code>/automation/check</code></td><td><code>/triggers/check</code></td><td>Automations &gt; Check an event</td><td>WorkEventCheck</td></tr><tr><th scope="row">Watch</th><td><code>/automation/watch</code></td><td><code>/watch</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Watch board</th><td><code>/automation/watch/board</code></td><td><code>/watch/board</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Dispatchers</th><td><code>/automation/dispatchers</code></td><td><code>/dispatchers</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Residents</th><td><code>/automation/residents</code></td><td><code>/fleet/residents</code></td><td>Automations &gt; All, always on</td><td>WorkAutomations, WorkResidentEdit</td></tr><tr><th scope="row">Resident</th><td><code>/automation/residents/:name</code></td><td><code>/fleet/resident</code></td><td>Automations &gt; an always-on automation</td><td>WorkResident</td></tr><tr><th scope="row">Starters</th><td><code>/automation/starters</code></td><td><code>/starters</code></td><td>Automations &gt; All, Start from a template</td><td>WorkAutomations</td></tr><tr><th scope="row">Starter</th><td><code>/automation/starters/:name</code></td><td><code>/starters/starter</code></td><td>Automations &gt; New automation, from a template</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">Runs</th><td><code>/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs</td><td>WorkRuns</td></tr><tr><th scope="row">Run</th><td><code>/run</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; an attempt</td><td>WorkRun, WorkRunLive</td></tr><tr><th scope="row">Sandboxes</th><td><code>/runs/sandboxes</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Sandboxes</td><td>WorkSandboxes</td></tr><tr><th scope="row">Zero touch</th><td><code>/runs/zero-touch</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Zero touch</td><td>WorkZeroTouch</td></tr><tr><th scope="row">Kept file</th><td><code>/runs/kept</code></td><td><code>/artifact</code></td><td>System &gt; Runs &gt; Kept pages</td><td>WorkKeptPage</td></tr><tr><th scope="row">Fleet</th><td><code>/fleet</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Machines, Jobs</td><td>WorkFleet, WorkJobs</td></tr><tr><th scope="row">Host</th><td><code>/fleet/host</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; a machine</td><td>WorkHost</td></tr><tr><th scope="row">Venue</th><td><code>/fleet/venue</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Venues</td><td>WorkHost</td></tr><tr><th scope="row">Locks</th><td><code>/fleet/locks</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Locks</td><td>WorkLocks</td></tr><tr><th scope="row">Spend</th><td><code>/spend</code></td><td><code>/insights</code></td><td>System &gt; Spend</td><td>WorkSpend</td></tr><tr><th scope="row">Spend</th><td><code>/spend/budget-split</code></td><td><code>/insights/budget-split</code></td><td>System &gt; Spend &gt; Budget split</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/capacity</code></td><td><code>/insights/capacity</code></td><td>System &gt; Spend &gt; Capacity</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/breakdown</code></td><td><code>/insights/breakdown</code></td><td>System &gt; Spend &gt; Breakdown</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/flows</code></td><td><code>/insights/flows</code></td><td>Automations &gt; Map</td><td>WorkFlowsMap</td></tr><tr><th scope="row">Models</th><td><code>/spend/models</code></td><td><code>/models</code></td><td>System &gt; Spend &gt; Models</td><td>WorkModels</td></tr><tr><th scope="row">Settings</th><td><code>/settings</code></td><td><code>/config</code></td><td>System &gt; Settings &gt; General</td><td>WorkSettings, WorkSettingsEdit</td></tr><tr><th scope="row">Secrets</th><td><code>/settings/secrets</code></td><td><code>/config/secrets</code></td><td>System &gt; Settings &gt; Secrets</td><td>WorkSecurity</td></tr><tr><th scope="row">Connections</th><td><code>/settings/connections</code></td><td><code>/config/connections</code></td><td>System &gt; Settings &gt; Connections</td><td>WorkConnectionsEdit</td></tr><tr><th scope="row">Remembered browsers</th><td><code>/settings/access</code></td><td><code>/config/devices</code></td><td>System &gt; Settings &gt; Access</td><td>WorkSignIn</td></tr><tr><th scope="row">Audit log</th><td><code>/settings/audit</code></td><td><code>/audit</code></td><td>System &gt; Settings &gt; Audit log</td><td>WorkSecurity</td></tr><tr><th scope="row">Updates</th><td><code>/settings/updates</code></td><td><code>/config/updates</code></td><td>System &gt; Settings &gt; Updates</td><td>WorkSecurity</td></tr><tr><th scope="row">Fleet chat</th><td><code>/chat</code></td><td><span class=wm-none>none</span></td><td>Ask pi</td><td>WorkAssistant</td></tr></tbody></table></div>
+<div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody><tr><th scope="row">Overview</th><td><code>/</code></td><td><span class=wm-none>none</span></td><td>Home</td><td>WorkHome</td></tr><tr><th scope="row">Set up pi-dispatch</th><td><code>/setup</code></td><td><span class=wm-none>none</span></td><td>Home, before the first task</td><td>WorkSetup</td></tr><tr><th scope="row">Timeline</th><td><code>/timeline</code></td><td><span class=wm-none>none</span></td><td>Home &gt; Timeline</td><td>WorkRunTimeline</td></tr><tr><th scope="row">Parked inbox</th><td><code>/parked</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; Needs you</td><td>WorkRequests</td></tr><tr><th scope="row">Answer rules</th><td><code>/parked/rules</code></td><td><span class=wm-none>none</span></td><td>Tasks &gt; a task&#39;s answer rule</td><td>WorkTask<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td></tr><tr><th scope="row">Projects</th><td><code>/projects</code></td><td><span class=wm-none>none</span></td><td>Projects</td><td>WorkProjects</td></tr><tr><th scope="row">Timeline</th><td><code>/projects/timeline</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Timeline</td><td>WorkTimeline</td></tr><tr><th scope="row">Lists</th><td><code>/projects/lists</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; Lists</td><td>WorkLists</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project</td><td>WorkProject</td></tr><tr><th scope="row">Project runs</th><td><code>/projects/:id/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs, filtered to the project</td><td>WorkRuns</td></tr><tr><th scope="row">Roadmap</th><td><code>/projects/:id/roadmap</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Roadmap</td><td>WorkRoadmap</td></tr><tr><th scope="row">Project</th><td><code>/projects/:id/settings</code></td><td><code>/config/project</code></td><td>Projects &gt; a project &gt; Settings</td><td>WorkProjectSettings</td></tr><tr data-planned="#1357"><th scope="row">Council</th><td><code>/projects/:id/council</code></td><td><span class=wm-none>none</span></td><td>Projects &gt; a project &gt; Council<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1357</span></td><td>WorkCouncil</td></tr><tr><th scope="row">Automation</th><td><code>/automation</code></td><td><span class=wm-none>none</span></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Triggers</th><td><code>/automation/triggers</code></td><td><code>/triggers</code></td><td>Automations &gt; All</td><td>WorkAutomations</td></tr><tr><th scope="row">Trigger</th><td><code>/automation/triggers/:index</code></td><td><code>/config/trigger</code></td><td>Automations &gt; an automation</td><td>WorkAutomation, WorkAutomationHistory</td></tr><tr><th scope="row">Add a trigger</th><td><code>/automation/triggers/new</code></td><td><code>/config/trigger-add</code></td><td>Automations &gt; New automation</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">Check an event</th><td><code>/automation/check</code></td><td><code>/triggers/check</code></td><td>Automations &gt; Check an event</td><td>WorkEventCheck</td></tr><tr><th scope="row">Watch</th><td><code>/automation/watch</code></td><td><code>/watch</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Watch board</th><td><code>/automation/watch/board</code></td><td><code>/watch/board</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Dispatchers</th><td><code>/automation/dispatchers</code></td><td><code>/dispatchers</code></td><td>Automations &gt; a learning automation</td><td>WorkWatchLearn</td></tr><tr><th scope="row">Residents</th><td><code>/automation/residents</code></td><td><code>/fleet/residents</code></td><td>Automations &gt; All, always on</td><td>WorkAutomations, WorkResidentEdit</td></tr><tr><th scope="row">Resident</th><td><code>/automation/residents/:name</code></td><td><code>/fleet/resident</code></td><td>Automations &gt; an always-on automation</td><td>WorkResident</td></tr><tr><th scope="row">Starters</th><td><code>/automation/starters</code></td><td><code>/starters</code></td><td>Automations &gt; All, Start from a template</td><td>WorkAutomations</td></tr><tr><th scope="row">Starter</th><td><code>/automation/starters/:name</code></td><td><code>/starters/starter</code></td><td>Automations &gt; New automation, from a template</td><td>WorkAutomationEdit</td></tr><tr><th scope="row">System</th><td><code>/system</code></td><td><span class=wm-none>none</span></td><td>System</td><td>WorkSystem<span class="wm-st tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned, #1360</span></td></tr><tr><th scope="row">Runs</th><td><code>/runs</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs</td><td>WorkRuns</td></tr><tr><th scope="row">Run</th><td><code>/run</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; an attempt</td><td>WorkRun, WorkRunLive</td></tr><tr><th scope="row">Sandboxes</th><td><code>/runs/sandboxes</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Sandboxes</td><td>WorkSandboxes</td></tr><tr><th scope="row">Zero touch</th><td><code>/runs/zero-touch</code></td><td><span class=wm-none>none</span></td><td>System &gt; Runs &gt; Zero touch</td><td>WorkZeroTouch</td></tr><tr><th scope="row">Kept file</th><td><code>/runs/kept</code></td><td><code>/artifact</code></td><td>System &gt; Runs &gt; Kept pages</td><td>WorkKeptPage</td></tr><tr><th scope="row">Fleet</th><td><code>/fleet</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Machines, Jobs</td><td>WorkFleet, WorkJobs</td></tr><tr><th scope="row">Host</th><td><code>/fleet/host</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; a machine</td><td>WorkHost</td></tr><tr><th scope="row">Venue</th><td><code>/fleet/venue</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Venues</td><td>WorkHost</td></tr><tr><th scope="row">Locks</th><td><code>/fleet/locks</code></td><td><span class=wm-none>none</span></td><td>System &gt; Fleet &gt; Locks</td><td>WorkLocks</td></tr><tr><th scope="row">Spend</th><td><code>/spend</code></td><td><code>/insights</code></td><td>System &gt; Spend</td><td>WorkSpend</td></tr><tr><th scope="row">Spend</th><td><code>/spend/budget-split</code></td><td><code>/insights/budget-split</code></td><td>System &gt; Spend &gt; Budget split</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/capacity</code></td><td><code>/insights/capacity</code></td><td>System &gt; Spend &gt; Capacity</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/breakdown</code></td><td><code>/insights/breakdown</code></td><td>System &gt; Spend &gt; Breakdown</td><td>WorkSpendViews</td></tr><tr><th scope="row">Spend</th><td><code>/spend/flows</code></td><td><code>/insights/flows</code></td><td>Automations &gt; Map</td><td>WorkFlowsMap</td></tr><tr><th scope="row">Models</th><td><code>/spend/models</code></td><td><code>/models</code></td><td>System &gt; Spend &gt; Models</td><td>WorkModels</td></tr><tr><th scope="row">Settings</th><td><code>/settings</code></td><td><code>/config</code></td><td>System &gt; Settings &gt; General</td><td>WorkSettings, WorkSettingsEdit</td></tr><tr><th scope="row">Secrets</th><td><code>/settings/secrets</code></td><td><code>/config/secrets</code></td><td>System &gt; Settings &gt; Secrets</td><td>WorkSecurity</td></tr><tr><th scope="row">Connections</th><td><code>/settings/connections</code></td><td><code>/config/connections</code></td><td>System &gt; Settings &gt; Connections</td><td>WorkConnectionsEdit</td></tr><tr><th scope="row">Remembered browsers</th><td><code>/settings/access</code></td><td><code>/config/devices</code></td><td>System &gt; Settings &gt; Access</td><td>WorkSignIn</td></tr><tr><th scope="row">Audit log</th><td><code>/settings/audit</code></td><td><code>/audit</code></td><td>System &gt; Settings &gt; Audit log</td><td>WorkSecurity</td></tr><tr><th scope="row">Updates</th><td><code>/settings/updates</code></td><td><code>/config/updates</code></td><td>System &gt; Settings &gt; Updates</td><td>WorkSecurity</td></tr><tr><th scope="row">Fleet chat</th><td><code>/chat</code></td><td><span class=wm-none>none</span></td><td>Ask pi</td><td>WorkAssistant</td></tr></tbody></table></div>
 <p class="wf-sys__l">Every page keeps its address. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>
 </section><section class="wf-card" id="p-wm-words" data-panel>
   <div class="wf-card__h"><h2>Fewer words on the first layer</h2></div>

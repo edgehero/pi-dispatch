@@ -1974,9 +1974,12 @@ ${FIT_JS}
   // Explicit data-live-hold opts native GET pickers into the same rule without giving them filterbar styling.
   var HELD_FORMS = "form[data-action], form.filterbar, form[data-live-hold]";
   function inUse(panel) {
-    if (panel.id === "p-timeline" && historyUi && historyUi.held()) return true;
+    if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && !slot.hidden && slotOwner === panel) return true;
     if (panel.querySelector("details[open] form[data-action]")) return true;
+    // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
+    // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
+    if (panel.querySelector(".ny__more > details[open]")) return true;
     var active = document.activeElement;
     if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS)) return true;
     return changedField(panel) !== null;
@@ -2022,7 +2025,7 @@ ${FIT_JS}
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
       if (el.id === "p-transcript") tstate = null;
       try { enableAnswererControls(el); enableConfigControls(el); } catch (e) { /* actions remain disabled if they cannot be armed */ }
-      if (el.id === "p-timeline" && historyUi) historyUi.init();
+      if (el.id === "p-wrt-chart" && historyUi) historyUi.init();
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
@@ -2074,6 +2077,10 @@ ${FIT_JS}
   function release() {
     for (var id in pending) {
       var el = document.getElementById(id);
+      // The panel under a press still down keeps its update until the release (see pressEnded), so a release heard
+      // elsewhere meanwhile (a fold toggled, the focus moved) never swaps what is being pressed. Only that panel: a
+      // release the browser never sends (a context menu takes it) then holds no other.
+      if (pressed && el && typeof el.contains === "function" && el.contains(pressed)) continue;
       if (!el || !el.hasAttribute("data-panel")) delete pending[id];
       else if (!inUse(el)) swapPanel(el, pending[id]);
     }
@@ -2081,6 +2088,9 @@ ${FIT_JS}
   // Focus leaving a field ends that hold once focus has landed (a tick later: during focusout it has not yet moved). On
   // every page, the slot or none: a viewer's runs filters are held too.
   document.addEventListener("focusout", function () { later(release, 0); });
+  // Issue #1356: a fold closed (a Needs you item's More from pi) ends its hold too, by keyboard as by pointer: toggle does
+  // not bubble, so it is heard as it is dispatched.
+  document.addEventListener("toggle", function () { later(release, 0); }, true);
   // The held note's Show it now (issue #1356, the WorkLive card; confirm-view.mjs HELD_SHOW_NOW): what holds the panel
   // open and unchanged is closed (its preview, an editor in it, the focus in a field of it) and the waiting update is
   // shown. A field changed and not applied is never dropped: such a panel stays still, and the note's sentence says what
@@ -2105,6 +2115,9 @@ ${FIT_JS}
     }
     var editors = panel.querySelectorAll("details[open]");
     for (var i = 0; i < editors.length; i++) if (editors[i].querySelector("form[data-action]")) editors[i].removeAttribute("open");
+    // A Needs you item's More from pi, opened to read, holds the panel too (inUse): Show it now folds it.
+    var reading = panel.querySelectorAll(".ny__more > details[open]");
+    for (var r = 0; r < reading.length; r++) reading[r].removeAttribute("open");
     // A field of the panel that holds the focus would hold the panel: the focus goes to the panel itself (focusable by
     // script alone), which the swap keeps. The button, or the panel a swap in closeSlot already focused, keeps it as it
     // is: swapPanel never drops the focus, and blurring here would send the keyboard to the top of the page.
@@ -3388,7 +3401,7 @@ ${FIT_JS}
       if (!el || !el.hasAttribute("data-panel")) return;
       connected();
       unnote("retry");
-      if (msg.id === "p-timeline" && historyUi && historyUi.updateMarkup) { historyUi.updateMarkup(msg.html); return; }
+      if (msg.id === "p-wrt-chart" && historyUi && historyUi.updateMarkup) { historyUi.updateMarkup(msg.html); return; }
       // Waits without the held note: inserting it would move the very thing being pressed.
       if (pressed && typeof el.contains === "function" && el.contains(pressed)) pending[el.id] = msg.html;
       else if (inUse(el)) hold(el, msg.html);
@@ -3727,7 +3740,7 @@ ${FIT_JS}
     filterTranscript();
   }
   var historyUi = null;
-  function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-timeline"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
+  function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-wrt-chart"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
   // Issue #1191: the fleet chat docked on every page (chat-dock.mjs): its mode on the page's class and the dock, kept in
   // a cookie that names this person (read by the server as it draws the next page), and its script loaded once the dock
   // is open. Escape over the page returns an overlay to the sidebar; the top bar's button opens and closes it.
@@ -3837,8 +3850,9 @@ ${FIT_JS}
       document.head.appendChild(chatJs);
     }
   }
-  if (page === "overview") {
-    var timelinePanel = document.getElementById("p-timeline");
+  // Issue #1356: the run timeline is the Timeline page's (the overview's until then).
+  if (page === "timeline") {
+    var timelinePanel = document.getElementById("p-wrt-chart");
     if (timelinePanel && timelinePanel.querySelector("[data-timeline-seed]") && typeof ResizeObserver === "function") {
       var latestTimeline = null;
       historyUi = { held: function () { return true; }, init: function () {}, updateMarkup: function (markup) { latestTimeline = markup; } };

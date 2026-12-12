@@ -7,6 +7,15 @@ const TILE_LIMIT = 5000, TILE_COUNT = 8, GROUP_COUNT = 50, DETAIL_COUNT = 200;
 const symbols = { ok: "✓", failed: "×", refused: "⊘", parked: "?", run: "▶", wait: "◷", held: "!" };
 const dateFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "shortOffset" });
 const local = (ms) => ms == null ? "Not recorded" : dateFormat.format(ms);
+// Issue #1356: the window in UTC as the WorkRunTimeline card titles it ("13:15 to 16:45 UTC"), each end's day where they
+// differ; the server's `utcWindowText` writes the same words, so a page drawn once and a page the script moved agree.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const utcWindow = (start, end) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  const at = (ms) => { const d = new Date(ms); return { day: d.getUTCDate() + " " + MONTHS[d.getUTCMonth()], key: d.toISOString().slice(0, 10), time: pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) }; };
+  const a = at(start), b = at(end);
+  return a.key === b.key ? a.time + " to " + b.time + " UTC" : a.day + " " + a.time + " to " + b.day + " " + b.time + " UTC";
+};
 const intersects = (r, start, end) => r.start < end && (r.end ?? r.start) >= start;
 
 /** Plain DOM text is the only sink for record strings; neither vis templates nor tooltips receive HTML from data. */
@@ -95,12 +104,16 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     if (following) p.delete("anchor"); else p.set("anchor", String(Math.max(DAY, Math.min(seed.now, Math.round(end)))));
     if (project) p.set("project", project); else p.delete("project");
     if (rows === "host") p.set("rows", rows); else p.delete("rows");
-    history.replaceState({ ...history.state, runTimeline: state }, "", "/" + (p.size ? "?" + p : ""));
+    // Issue #1356: the page's own path (the Timeline page's), never the overview's.
+    history.replaceState({ ...history.state, runTimeline: state }, "", location.pathname + (p.size ? "?" + p : ""));
     savedValue = value; savedAt = performance.now();
   }
   function orientation() {
-    panel.querySelector(".card__head h2").textContent = rows === "host" ? "Runs by host" : "Runs by project";
-    $("[data-rt-action=all-groups]").textContent = rows === "host" ? "All hosts" : "All projects";
+    panel.querySelector(".card__head h2").textContent = "Runs, " + utcWindow(start, end);
+    // Issue #1356: the card's Runs as a list follows the project chosen here, as the server first drew it.
+    const list = panel.querySelector(".card__head .end a.link");
+    if (list) list.setAttribute("href", "/runs" + (project ? "?project=" + encodeURIComponent(project) : ""));
+    $("[data-rt-action=all-groups]").textContent = rows === "host" ? "All machines" : "All projects";
     $("[data-rt-range]").textContent = local(start) + " – " + local(end);
     $("[data-rt-mode]").textContent = following ? "Live" : "Browsing history";
     const span = end - start, option = [...$("[data-rt-span]").options].find(o => Number(o.value) === Math.round(span));
@@ -174,7 +187,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
         draw.push({id:r.id,group:name,subgroup:lane, start:r.start,end:Math.max(r.end ?? r.start,r.start+1),type:"range",className:"rt-item rt-"+r.kind,run:r});
       }
       if (overflow.length) {
-        const r={id:"group:"+name,aggregate:true,group:name,start:Math.min(...overflow.map(r=>r.start)),end:Math.max(...overflow.map(r=>r.end??r.start)),word:"+"+overflow.length+" runs · Expand"};
+        const r={id:"group:"+name,aggregate:true,group:name,start:Math.min(...overflow.map(r=>r.start)),end:Math.max(...overflow.map(r=>r.end??r.start)),word:"+"+overflow.length+(overflow.length===1?" run":" runs")+" · Expand"};
         visible.set(r.id,r);draw.push({id:r.id,group:name,subgroup:3,start:r.end,type:"box",align:"right",className:"rt-item rt-aggregate",run:r});
       }
     }
@@ -194,7 +207,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     }
     const density = $("[data-rt-density]"), expandedRuns = byGroup.get(expanded) ?? [];
     density.hidden = !expanded && names.length <= GROUP_COUNT;
-    density.querySelector("span").textContent = expanded ? expanded+" · Runs "+(detailPage*DETAIL_COUNT+1)+"–"+Math.min((detailPage+1)*DETAIL_COUNT,expandedRuns.length)+" of "+expandedRuns.length+" loaded" : (rows === "host" ? "Hosts " : "Projects ")+(groupPage*GROUP_COUNT+1)+"–"+Math.min((groupPage+1)*GROUP_COUNT,names.length)+" of "+names.length;
+    density.querySelector("span").textContent = expanded ? expanded+" · Runs "+(detailPage*DETAIL_COUNT+1)+"–"+Math.min((detailPage+1)*DETAIL_COUNT,expandedRuns.length)+" of "+expandedRuns.length+" loaded" : (rows === "host" ? "Machines " : "Projects ")+(groupPage*GROUP_COUNT+1)+"–"+Math.min((groupPage+1)*GROUP_COUNT,names.length)+" of "+names.length;
     $("[data-rt-action=back-page]").disabled = expanded ? detailPage===0 : groupPage===0;
     $("[data-rt-action=next-page]").disabled = expanded ? (detailPage+1)*DETAIL_COUNT>=expandedRuns.length : (groupPage+1)*GROUP_COUNT>=names.length;
     if (changed) {
@@ -244,10 +257,14 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     const box=$("[data-rt-preview]"), value=JSON.stringify(r);
     if (value!==previewValue || box.hidden) {
     previewValue=value;box.replaceChildren();box.hidden=false;
-    box.append(element("strong",r.jobId),element("p",(r.project??"No project")+" · "+(r.host??"Host not recorded")),element("p",r.target),element("p",(symbols[r.kind]??"·")+" "+r.word,"rt-outcome"));
+    box.append(element("strong",r.jobId),element("p",(r.project??"No project")+", "+(r.host?"on "+r.host:"machine not recorded")),element("p",r.target),element("p",(symbols[r.kind]??"·")+" "+r.word,"rt-outcome"));
     const dl=element("dl");
-    const fields=[[r.kind==="wait"?"Due / next check":"Started",r.kind==="wait"?local(r.start):local(r.startedAt)],["Ended",local(r.endedAt)]];
-    if(r.startedAt!=null&&r.endedAt!=null) fields.push(["Duration",Math.max(0,(r.endedAt-r.startedAt)/1000).toLocaleString()+" seconds"]);
+    const fields=[[r.kind==="wait"?"Due, or its next check":"Started",r.kind==="wait"?local(r.start):local(r.startedAt)],["Ended",local(r.endedAt)]];
+    // Issue #1356: a duration as the console's ageText words one: 45s, 12m, 1h 20m, 1d 2h.
+    const took=(ms)=>{const s=Math.max(0,Math.round(ms/1000));if(s<60)return s+"s";const m=Math.floor(s/60),h=Math.floor(m/60),d=Math.floor(h/24);return d>0?d+"d "+(h%24)+"h":h>0?h+"h "+(m%60)+"m":m+"m";};
+    if(r.startedAt!=null&&r.endedAt!=null) fields.push(["Duration",took(r.endedAt-r.startedAt)]);
+    // Issue #1356, the WorkRunTimeline card: a run under way has no spend yet; its record says it once it ends.
+    if(r.kind==="run") fields.push(["Spent","shown when the run ends"]);
     for(const [k,v] of fields) dl.append(element("dt",k),element("dd",v));box.append(dl);
     const open=element("a","Open run","btn");open.href=r.href;open.addEventListener("click",()=>remember(true));
     const close=element("button","Close","btn btn--sm btn--ghost");close.type="button";close.addEventListener("click",()=>{selected=null;box.hidden=true;suppressFocus=true;chartEl.focus({preventScroll:true});suppressFocus=false;remember();});

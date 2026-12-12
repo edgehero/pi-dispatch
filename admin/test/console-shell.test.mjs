@@ -62,7 +62,8 @@ const sideOf = (page) => /<nav class="wf-side" aria-label="Console">([^]*?)<\/na
 test("the sidebar is the eight sections, Work then System, and every page is in one section (issues #1259, #1356)", () => {
   assert.deepEqual(NAV, ["home", "parked", "projects", "automation", "runs", "fleet", "spend", "settings"]);
   assert.deepEqual([...SIDEBAR.work, ...SIDEBAR.system].map(([, label]) => label), ["Home", "Tasks", "Projects", "Automations", "Runs", "Fleet", "Spend", "Settings"]);
-  assert.deepEqual([...NAV].sort(), SECTIONS.map((s) => s.id).sort(), "an item for every section, and none that is not one");
+  // Issue #1356: the System heading opens the System page, its section's, so every section has its way in.
+  assert.deepEqual([...NAV, "system"].sort(), SECTIONS.map((s) => s.id).sort(), "an item for every section, the System heading for System's, and none that is not one");
   assert.ok(Object.isFrozen(NAV) && Object.isFrozen(SECTIONS) && Object.isFrozen(SIDEBAR) && Object.isFrozen(SIDEBAR.work) && Object.isFrozen(SIDEBAR.system));
   for (const [id, , glyph] of [...SIDEBAR.work, ...SIDEBAR.system]) assert.ok(ICON_NAMES.includes(glyph), `${id}'s icon ${glyph} is in the sprite`);
   const labelled = Object.keys(PAGES).filter((n) => PAGES[n].nav !== null).sort();
@@ -85,14 +86,14 @@ test("the sidebar is the eight sections, Work then System, and every page is in 
 });
 
 test("every page, both roles: the sidebar's eight items in order, aria-current on its section, no More menu, and the phone's tab bar", async () => {
-  const paths = NAV.map((id) => PAGES[sectionOf(id).page].path);
+  const paths = [...SIDEBAR.work.map(([id]) => PAGES[sectionOf(id).page].path), PAGES.system.path, ...SIDEBAR.system.map(([id]) => PAGES[sectionOf(id).page].path)];
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       const { html } = await draw(name, { role });
       const side = sideOf(html);
       assert.ok(side !== null, `${name}.${role} has the sidebar`);
       assert.ok(side.startsWith(`<a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">`), `${name}.${role}: the mark, then Work`);
-      assert.ok(side.includes(`</div><div class="wf-navh"><span>System</span></div><div class="wf-nav wf-nav--sys">`), `${name}.${role}: the System heading between the groups`);
+      assert.ok(new RegExp(`</div><div class="wf-navh"><a href="/system"${name === "system" ? ' aria-current="page"' : ""}>System</a></div><div class="wf-nav wf-nav--sys">`).test(side), `${name}.${role}: the System heading between the groups, the System page's way in`);
       const hrefs = [...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
       assert.deepEqual(hrefs, paths, `${name}.${role}: the items, in order`);
       assert.ok(!html.includes('<details class="more">') && !html.includes("pillnav"), `${name}.${role}: no More menu, no pill bar`);
@@ -103,14 +104,14 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       // Issue #1191: the fleet chat's page is none of the items, so it marks none.
       else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the fleet chat`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
-      // The phone's tab bar: Home, Tasks and System (Runs), with no fleet chat declared; the System tab lights for each
-      // System section.
+      // The phone's tab bar: Home, Tasks and System (the System page), with no fleet chat declared; the System tab lights
+      // for the System page and each System section.
       const tabs = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<\/nav>/.exec(html)?.[1] ?? null;
       assert.ok(tabs !== null, `${name}.${role}: the tab bar`);
-      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/parked", "Tasks"], ["/runs", "System"]]);
+      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/parked", "Tasks"], ["/system", "System"]]);
       const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
-      const want = section === "home" ? ["Home"] : section === "parked" ? ["Tasks"] : SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
+      const want = section === "home" ? ["Home"] : section === "parked" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
       assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
     }
   }
@@ -536,7 +537,7 @@ test("frameHtml: a page that is not a screen, with the sign-in frame, or the one
   for (const role of ROLES) {
     const signed = String(frameHtml({ name: "error", title: "Page not found", nav: true, session: { name: "ops", role }, readOnly: true, theme: "dark" }, inner));
     const side = sideOf(signed);
-    assert.deepEqual([...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), NAV.map((id) => PAGES[sectionOf(id).page].path), role);
+    assert.deepEqual([...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), [...SIDEBAR.work.map(([id]) => PAGES[sectionOf(id).page].path), PAGES.system.path, ...SIDEBAR.system.map(([id]) => PAGES[sectionOf(id).page].path)], role);
     assert.ok(!side.includes("aria-current"), `${role}: this page is no screen, so no item is current`);
     assert.ok(signed.includes("Read-only console") && signed.includes('id="logout"') && signed.includes('<nav class="wf-crumbs" aria-label="Where you are"><span aria-current="page">Page not found</span></nav>'));
     assert.ok(signed.includes(`<main id="main" class="wf-main" tabindex="-1">\n<div class="wf-top">`) && signed.includes(`</div>\n<div class="wf-head"><div class="wf-head__lead"><h1>Page not found</h1></div></div>\n<div class="banner banner--sm tone-attention" role="status">`));

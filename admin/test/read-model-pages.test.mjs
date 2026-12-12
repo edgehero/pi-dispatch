@@ -2133,11 +2133,11 @@ test("a fleet whose every read queue is paused beside one Valkey answered with a
   };
   try {
     assert.deepEqual([(await reader.snapshot()).queue.pausedState, (await reader.snapshot()).queue.pausedPartial], [false, true]);
-    assert.deepEqual(await offered("overview", "p-hosts"), ["fleet-pause", "fleet-resume"], "the overview: resume what is paused, and pause the queue nobody read");
+    assert.deepEqual(await offered("system", "p-hosts"), ["fleet-pause", "fleet-resume"], "the System page's Hosts card (the overview's until #1356): resume what is paused, and pause the queue nobody read");
     assert.ok((await offered("fleet", "p-fleetbar")).includes("fleet-resume"), "Fleet's bar");
     // The control: read whole and all paused, Resume alone, as before.
     state["pi-jobs@hostb"] = true;
-    assert.deepEqual(await offered("overview", "p-hosts"), ["fleet-resume"]);
+    assert.deepEqual(await offered("system", "p-hosts"), ["fleet-resume"]);
     assert.deepEqual(await offered("fleet", "p-fleetbar"), ["fleet-resume"]);
   } finally {
     await reader.dispose();

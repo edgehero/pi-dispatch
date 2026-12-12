@@ -115,6 +115,6 @@ The next-candidate explanation is advisory: it reflects the displayed price/cool
 nothing. Credentials, egress, per-job dollar bounds, windows and endpoint slots are checked again at pickup.
 A role with no fallback may still be used by a trigger with its own fallback list; the page distinguishes
 those effective policies. Jobs with no effective fallback start on their primary and do not consult cooldowns.
-Waiting cooldown/window jobs link to Overview. Run detail uses the same model-choice and provider-failure
+Waiting cooldown/window jobs link to the System page's Waitlists. Run detail uses the same model-choice and provider-failure
 words. A provider's message is kept only in the run record and the worker log, never in a comment, on the console's
 pages or in what the console's tools hand a model; a cooldown start time is not stored or invented.

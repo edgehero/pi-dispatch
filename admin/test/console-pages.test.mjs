@@ -169,6 +169,8 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.doesNotMatch(first["audit.viewer"].html, /serve-started|login-failed/, "a viewer's audit page shows no row");
   // What the screens show, spot-checked against the fixture.
   const overview = first["overview.operator"].html;
+  // Issue #1356: what the overview drew of its machinery, In line and Waitlists, is the System page's.
+  const system = first["system.operator"].html;
   assert.match(overview, /<h1>Overview<\/h1>/);
   assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
   // Issue #1356: the one shell's sidebar, Home current.
@@ -180,25 +182,33 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // Issue #737: the overview in the Pulse markup, its title's headline a panel, and its jobs in line the worker's own
   // (the harness's WAITING_SEEDS, deferred through BullMQ and `makeDeferTo`), read by the real `readWaiting`: each kind
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
-  for (const key of ["overview.operator", "overview.viewer", "overview-host.operator", "overview-host.viewer"]) {
+  for (const key of ["overview.operator", "overview.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
     assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question and 2 to fix\. 4 jobs running\.<\/span>/, key);
+    // Issue #1356: the machinery is the System page's now, and drawn there whole (below).
+    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(!first[key].html.includes(`id="${id}"`), `${key}: no ${id}`);
+  }
+  for (const key of ["system.operator", "system.viewer"]) {
+    assert.match(first[key].html, /<body data-page="system" data-live="system" data-query="">/, key);
+    assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><\/div>/, `${key}: the System heading current`);
+    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
     // Issue #1298: seven, a model pool's wait and a repository limit's among them; each row with jobs says what they wait
     // on and links to its own group in Waitlists.
     assert.match(first[key].html, /<p class="kpi"><b>7<\/b><span>jobs waiting to start<\/span><\/p>/, `${key}: seven in line`);
     for (const [word, n, bucket] of [["Free slot", 2, "slot"], ["Another run", 1, "run"], ["Time or check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<span>${word}</span><span class="end"><b>${n}</b></span><a class="rowpill__act" href="#wl-${bucket}">See why</a>`), `${key}: ${word} ${n}`);
     assert.match(first[key].html, /<p class="card__sub"><b>Time or check<\/b>: 1 held until a time, 1 on models cooling down<\/p>/, `${key}: what the time-or-check jobs wait on`);
   }
-  assert.ok(overview.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
-  assert.ok(overview.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
-  assert.ok(overview.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z">'), "the retry, its backoff from the worker's record");
+  assert.ok(system.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
+  assert.ok(system.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
+  assert.ok(system.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z">'), "the retry, its backoff from the worker's record");
   // Issue #1298: the model pool's wait names each model, what holds it and until when; the limit's names its row.
-  assert.ok(overview.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z">'), "the pool's models");
-  assert.ok(overview.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
-  assert.ok(first["overview.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["overview.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
-  assert.ok(!first["overview.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["overview.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
-  assert.match(first["overview-host.operator"].html, /<h2>Runs by host<\/h2>/, "the other grouping, through the query");
-  assert.match(first["overview-host.operator"].html, /<body data-page="overview" data-live="overview" data-query="rows=host&amp;zoom=24h">/);
+  assert.ok(system.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z">'), "the pool's models");
+  assert.ok(system.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
+  assert.ok(first["system.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["system.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
+  assert.ok(!first["system.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
+  // Issue #1356: the timeline on its own page, its other grouping through its query.
+  assert.match(first["timeline-host.operator"].html, /<a href="\/timeline">Project<\/a><a href="\/timeline\?rows=host" aria-current="page">Machine<\/a>/, "the other grouping, through the query (24h, the default, left out)");
+  assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
   // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count; since
   // #1356 it is Tasks' badge in the sidebar.
   const parkedPill = /<a href="\/parked"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">1<\/span><span class="sr">1 needs you<\/span><\/span><\/span><\/a>/;
@@ -301,7 +311,7 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
 test("parsePageQuery: each screen takes only its own parameters, bounded and charset-checked, and refuses without echoing", async () => {
   const { PAGES, QUERY_LIMITS, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
   const q = (name, qs) => parsePageQuery(name, new URLSearchParams(qs));
-  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "runs", "sandboxes", "zero-touch", "run", "artifact", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "locks", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "automation"]);
+  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "locks", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "automation"]);
   assert.ok(Object.isFrozen(PAGES) && Object.values(PAGES).every(Object.isFrozen));
   assert.equal(PAGES.audit.auth, "operator");
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
@@ -346,19 +356,22 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
     assert.match(r.refusal ?? "", re, qs.slice(0, 60));
     assert.ok(!r.refusal.includes("<script") && !r.refusal.includes(ESC), "a refusal never echoes the value");
   }
-  // overview (issue #737): the timeline's grouping, window and project, each a closed value, each null when not given
+  // Issue #1356: the overview takes no query; the timeline's is the Timeline page's, and the overview's address with it
+  // answers 308 there (the server's, in console-server.test.mjs, signed in and out).
+  assert.match(q("overview", "rows=host").refusal, /the overview page takes no query parameters/);
+  // timeline (issue #737, the overview's until #1356): the grouping, window and project, each a closed value, each null when not given
   // (the timeline's default), and written back only when given.
   const ov = (over) => ({ rows: null, zoom: null, project: null, ...over });
-  assert.deepEqual(q("overview", "").query, ov({}));
-  assert.equal(pageQueryString("overview", q("overview", "").query), "", "the default overview carries no query");
-  assert.ok(Object.isFrozen(q("overview", "").query));
-  for (const rows of ["project", "host"]) assert.deepEqual(q("overview", `rows=${rows}`).query, ov({ rows }));
-  for (const zoom of ["1h", "3h", "24h"]) assert.deepEqual(q("overview", `zoom=${zoom}`).query, ov({ zoom }));
-  const grouped = q("overview", "rows=host&zoom=24h&project=web");
+  assert.deepEqual(q("timeline", "").query, ov({}));
+  assert.equal(pageQueryString("timeline", q("timeline", "").query), "", "the default timeline carries no query");
+  assert.ok(Object.isFrozen(q("timeline", "").query));
+  for (const rows of ["project", "host"]) assert.deepEqual(q("timeline", `rows=${rows}`).query, ov({ rows }));
+  for (const zoom of ["1h", "3h", "24h"]) assert.deepEqual(q("timeline", `zoom=${zoom}`).query, ov({ zoom }));
+  const grouped = q("timeline", "rows=host&zoom=24h&project=web");
   assert.deepEqual(grouped.query, ov({ rows: "host", zoom: "24h", project: "web" }));
-  assert.equal(pageQueryString("overview", grouped.query), "rows=host&zoom=24h&project=web");
-  assert.deepEqual(q("overview", pageQueryString("overview", grouped.query)).query, grouped.query, "the string round-trips");
-  assert.deepEqual(q("overview", "rows=&zoom=").query, ov({}), "an empty value is the default");
+  assert.equal(pageQueryString("timeline", grouped.query), "rows=host&zoom=24h&project=web");
+  assert.deepEqual(q("timeline", pageQueryString("timeline", grouped.query)).query, grouped.query, "the string round-trips");
+  assert.deepEqual(q("timeline", "rows=&zoom=").query, ov({}), "an empty value is the default");
   for (const [qs, re] of [
     [`rows=${encodeURIComponent(hostile)}`, /^rows must be one of project, host$/],
     ["rows=Host", /^rows must be one of project, host$/],
@@ -373,9 +386,9 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
     [`project=${"a".repeat(33)}`, /^project must be a project id/],
     ["project=-web", /^project must be a project id/],
     ["rows=host&rows=project", /rows is given more than once/],
-    ["x=1", /the overview page takes only rows, zoom, project/],
+    ["x=1", /the timeline page takes only rows, zoom, project/],
   ]) {
-    const r = q("overview", qs);
+    const r = q("timeline", qs);
     assert.match(r.refusal ?? "", re, qs);
     assert.ok(!r.refusal.includes("<script") && !r.refusal.includes(ESC), `${qs}: a refusal never echoes the value`);
   }
@@ -482,7 +495,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     assert.ok(calls.snapshot <= 1, `${name}: snapshot at most once`);
     // Issue #737: a screen that reads no snapshot reads the navigation's Parked count, once; one that does takes it from
     // the snapshot, so no screen reads both.
-    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], automation: ["snapshot"] }[name];
+    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], automation: ["snapshot"] }[name];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
     assert.equal(data.parkedCount, expected.includes("parkedCount") ? 2 : undefined, `${name}: the count is in the data where it was read`);
@@ -509,21 +522,21 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
   }
 });
 
-test("the overview's query draws, never reads: every overview query has one data query, and loadPageData reads the same for each", async () => {
+test("the timeline's query draws, never reads: every Timeline query has one data query, and loadPageData reads the same for each (the overview's until #1356)", async () => {
   // Issue #737: the live hub reads a screen once per tick for each distinct DATA key (`live.mjs` `dataQueryOf`, wired in
   // `cli.mjs` to this module's), so the timeline's groupings, windows and projects must share one read: three open
   // groupings would otherwise read the snapshot three times a tick.
   const { dataQueryOf, loadPageData, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
-  const queries = ["", "rows=host", "zoom=1h", "zoom=24h", "project=web", "rows=host&zoom=24h&project=billing", "rows=project&zoom=3h"].map((qs) => parsePageQuery("overview", qs).query);
+  const queries = ["", "rows=host", "zoom=1h", "zoom=24h", "project=web", "rows=host&zoom=24h&project=billing", "rows=project&zoom=3h"].map((qs) => parsePageQuery("timeline", qs).query);
   const snap = { parked: [], hostBudgets: [{ name: "mini1" }] };
   const reads = [];
   const deps = { fleet: { snapshot: async () => (reads.push("snapshot"), snap) }, now: () => 1234, env: {}, deployment: { folder: "acme-prod" } };
-  const first = await loadPageData("overview", dataQueryOf("overview", queries[0]), deps);
+  const first = await loadPageData("timeline", dataQueryOf("timeline", queries[0]), deps);
   assert.equal(first.deployment.folder, "acme-prod", "the deployment's folder is in the data");
   for (const q of queries) {
-    assert.deepEqual(dataQueryOf("overview", q), {}, JSON.stringify(q));
-    assert.equal(pageQueryString("overview", dataQueryOf("overview", q)), "", `${JSON.stringify(q)}: one data key`);
-    assert.deepEqual(await loadPageData("overview", q, deps), first, `${JSON.stringify(q)}: the same data, whatever the query`);
+    assert.deepEqual(dataQueryOf("timeline", q), {}, JSON.stringify(q));
+    assert.equal(pageQueryString("timeline", dataQueryOf("timeline", q)), "", `${JSON.stringify(q)}: one data key`);
+    assert.deepEqual(await loadPageData("timeline", q, deps), first, `${JSON.stringify(q)}: the same data, whatever the query`);
   }
   assert.deepEqual(reads, Array(queries.length + 1).fill("snapshot"), "each load reads the snapshot once, and nothing else");
   // Every other screen reads what its query names: its data query is its query, the same object.
@@ -532,7 +545,7 @@ test("the overview's query draws, never reads: every overview query has one data
     assert.equal(dataQueryOf(name, q), q, name);
   }
   // A caller that passes no deployment gets null, never a folder of this machine.
-  assert.equal((await loadPageData("overview", {}, { ...deps, deployment: undefined })).deployment, null);
+  assert.equal((await loadPageData("timeline", {}, { ...deps, deployment: undefined })).deployment, null);
 });
 
 test("the run page says the transcript could not be read when transcriptMeta is unreachable, never that it has not started", async () => {

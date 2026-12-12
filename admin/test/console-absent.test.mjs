@@ -496,14 +496,15 @@ test("one word per case wherever a page words a file: Models, a project's page, 
   assert.ok(!/The triggers file (?:could not be read|does not load|could not be loaded)/.test(noFile.words) && !noFile.words.includes("is unknown"), "absent is said as absent, and nothing is unknown of it");
   const read = await drawn("project", "id=web", on({}), "operator");
   assert.ok(!/The triggers file (?:could not be read|does not load|does not exist|could not be loaded)/.test(read.words), "a file that was read is not worded at all");
-  // The overview's Caps card, with the pill: an overlay that was read and is refused is not a read that failed.
+  // The Caps card (the System page's since #1356), with the pill: an overlay that was read and is refused is not a read
+  // that failed.
   const CAPS = { invalid: "The settings overlay does not load, so its caps are not drawn.", unreadable: "The settings overlay could not be read, so its caps are not drawn." };
   for (const state of ["invalid", "unreadable"]) {
-    const got = await drawn("overview", "", on({ settings: state }), "operator");
+    const got = await drawn("system", "", on({ settings: state }), "operator");
     assert.ok(got.words.includes(CAPS[state]) && !got.words.includes(CAPS[state === "invalid" ? "unreadable" : "invalid"]), state);
     assert.deepEqual([got.pill, got.marked], state === "unreadable" ? [true, true] : [false, false], state);
   }
-  const noOverlay = await drawn("overview", "", on({ settings: "absent" }), "operator");
+  const noOverlay = await drawn("system", "", on({ settings: "absent" }), "operator");
   assert.ok(!Object.values(CAPS).some((line) => noOverlay.words.includes(line)) && noOverlay.pill === false, "a settings file that does not exist is an empty overlay");
   // A parked answer's refusal, which Parked and the run's page draw: by the read's error, and never the host's path.
   const answer = (files) => parkedAnswerRefusalOf({ jobId: "gh-1", data: { kind: "github", target: { type: "issue" } }, triggersPath: on(files).paths.triggersPath }).refusal;

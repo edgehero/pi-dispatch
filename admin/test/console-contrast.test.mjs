@@ -404,7 +404,7 @@ function rulesIn(css) {
   return cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? (/^@media[\s(]/.test(prelude) ? rulesIn(body) : []) : splitSelectors(prelude).map((sel) => [sel, body])));
 }
 
-test("on the overview a running pill's host is at full opacity, so its label is the on-running on running pair (a placement check)", () => {
+test("on the Timeline page (the overview's until #1356) a running pill's host is at full opacity, so its label is the on-running on running pair (a placement check)", () => {
   // bundle.css draws a pill's second word (`.tp-sub`, the host a run is on) at 85% opacity, inside the running pill's
   // label: on its fill that is 3.94:1 in the light theme, under AA.
   assert.match(PULSE_CSS, /\n\.tp-sub \{[^}]*fill-opacity: \.85; \}/);
@@ -421,7 +421,9 @@ test("on the overview a running pill's host is at full opacity, so its label is 
   assert.ok(specificity('body[data-page="overview"] .tp-l--run .tp-sub') > specificity(".tp-sub"));
   // Nothing else in the console's own rules touches that opacity, so the effective one there is 1.
   const others = [SHELL_CSS, pageCss(), CONFIG_CSS].flatMap(rulesIn).filter(([sel, body]) => /\.tp-sub(?![\w-])/.test(sel) && /fill-opacity/.test(body));
-  assert.deepEqual(others.map(([sel]) => sel), ['body[data-page="overview"] .tp-l--run .tp-sub']);
+  // Issue #1356: the System and Timeline pages serve the overview's page CSS whole, so each copy is the same rule under
+  // its own body; the Timeline page's is the one that draws the timeline now.
+  assert.deepEqual(others.map(([sel]) => sel), ['body[data-page="overview"] .tp-l--run .tp-sub', 'body[data-page="system"] .tp-l--run .tp-sub', 'body[data-page="timeline"] .tp-l--run .tp-sub']);
   // At full opacity the label is a pinned pair, which holds in both themes.
   assert.ok(PAIRS.includes("on-running on running 4.5"));
   for (const theme of THEMES) assert.ok(contrast(colorOf("on-running", theme), colorOf("running", theme)) >= 4.5, theme);

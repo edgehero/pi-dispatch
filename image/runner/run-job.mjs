@@ -643,7 +643,8 @@ async function main() {
 	// The tool a job armed with run.awaitInput may end on (issue #625). Null otherwise, so an unarmed job's loader
 	// options are byte-identical to before the feature. Issue #917: in the mode the worker armed (`resume` or `fresh`).
 	// Issue #1238: `requestForge` (PI_REQUEST_FIELDS) offers the request fields on both tools, judged against that forge.
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null }) : null;
+	// Issue #1356: `requestSummary` (PI_REQUEST_SUMMARY) offers a question's summary beside them.
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;

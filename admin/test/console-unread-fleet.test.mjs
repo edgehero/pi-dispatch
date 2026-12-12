@@ -33,6 +33,11 @@ async function panelsOf(page, snapshot, session = OP) {
   const panels = await pagePanels(page, { query: {}, session, data: { page, now: NOW, env: {}, snapshot }, readOnly: false });
   return Object.fromEntries(panels.map((p) => [p.id, wordsOf(p.html)]));
 }
+/**
+ * Issue #1356: the overview's panels with the System page's and the Timeline page's, which hold what it drew until then
+ * (Running, the hosts, the timeline).
+ */
+const homeAndSystemOf = async (snapshot, session = OP) => ({ ...(await panelsOf("timeline", snapshot, session)), ...(await panelsOf("system", snapshot, session)), ...(await panelsOf("overview", snapshot, session)) });
 const all = (panels) => Object.values(panels).join(" ");
 const snap = FLEET_CARD_SNAPSHOT;
 const degraded = { ...snap().queue, fleetDegraded: "registry" };
@@ -101,27 +106,27 @@ test("/fleet active jobs: a list no queue answered for says running jobs are not
 });
 
 test("the overview: unread running jobs are not known in Running, the headline and the timeline's notes; a read, empty list says nothing is running", async () => {
-  const lost = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: true }));
+  const lost = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: true }));
   assert.match(lost["p-active"], /Running - not known The running jobs could not be read, so what runs is not known\./);
   assert.ok(!all(lost).toLowerCase().includes(RUNNING_EMPTY.title), "nowhere 'nothing is running'");
   assert.ok(lost["p-headline"].toLowerCase().includes(RUNNING_UNREAD_TITLE), lost["p-headline"]);
-  assert.ok(lost["p-timeline"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
-  const empty = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: false }));
+  assert.ok(lost["p-wrt-chart"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
+  const empty = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: false }));
   assert.ok(empty["p-headline"].toLowerCase().includes(RUNNING_EMPTY.title), empty["p-headline"]);
   assert.match(empty["p-active"], /Running 0 /);
   assert.ok(!all(empty).includes("running jobs could not be read") && !all(empty).toLowerCase().includes(RUNNING_UNREAD_TITLE));
-  const part = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, active: [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }], activeUnreachable: true }));
+  const part = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }], activeUnreachable: true }));
   assert.match(part["p-active"], /Running live 1 or more running Not every queue's running jobs could be read, so more may be running\./);
   assert.ok(part["p-headline"].includes("At least 1 job running") || part["p-headline"].includes("at least 1 job running"), part["p-headline"]);
 });
 
 test("the overview over a registry that was never read says the hosts are not known, not 'as it was last seen' and not that none is registered", async () => {
-  const never = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, hostBudgets: [], queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null }));
+  const never = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, hostBudgets: [], queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null }));
   for (const id of ["p-active", "p-hosts"]) {
     assert.ok(never[id].includes(HOSTS_UNREAD_TEXT), never[id]);
     assert.ok(!never[id].includes(REGISTRY_UNREAD_TEXT) && !never[id].includes(HOSTS_EMPTY.body), never[id]);
   }
-  const seen = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
+  const seen = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
   for (const id of ["p-active", "p-hosts"]) assert.ok(seen[id].includes(REGISTRY_UNREAD_TEXT) && !seen[id].includes(HOSTS_UNREAD_TEXT), seen[id]);
 });
 
@@ -145,7 +150,7 @@ test("/fleet and the overview over a registry read in part say so, draw the rows
   const empty = await panelsOf("fleet", snap({ hostBudgets: [], queue: partQueue(), hostsReadAt: NOW - 1_000 }));
   assert.ok(empty["p-hosts"].includes(HOSTS_PART_EMPTY_TEXT), empty["p-hosts"]);
   for (const never of [HOSTS_LAST_EMPTY_TEXT, "No host is registered", ...COULD_NOT]) assert.ok(!empty["p-hosts"].includes(never), never);
-  const overview = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "1 of 4 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000 }));
+  const overview = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "1 of 4 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000 }));
   for (const id of ["p-active", "p-hosts"]) assert.ok(overview[id].includes(REGISTRY_PART_TEXT), overview[id]);
   assert.match(all(overview), /The host registry was read in part(, so| and the queue sees no worker connected, so) failing doctors are not counted/);
   for (const never of COULD_NOT) assert.ok(!all(overview).includes(never), never);
@@ -197,7 +202,7 @@ test("over a registry read in part a row it did not read is not counted, dated o
   const lastSeenCount = (text) => text.split(new RegExp(`\\b${LAST_SEEN_WORDS}`)).length - 1;
   const base = overviewSnapshot({ ...OVERVIEW_CALM });
   const partRows = notRead(base.hostBudgets, "build3");
-  const part = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: partRows }));
+  const part = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: partRows }));
   assert.equal(lastSeenCount(part["p-hosts"]), 1, part["p-hosts"]);
   assert.match(part["p-hosts"], new RegExp(`at least ${partRows.filter((h) => beatFresh(h)).length} beating`));
   assert.match(part["p-hosts"], /build3 \S+ as last seen/, "the row not read is as last seen");
@@ -206,10 +211,10 @@ test("over a registry read in part a row it did not read is not counted, dated o
   assert.match(part["p-active"], /build3 as last seen mini1 \d+ free/, part["p-active"]);
   // No row read beats and the queue sees no worker: whether one is online is not known, never judged on "at least 0".
   const silent = partRows.map((h) => ({ ...h, ttlAgeMs: undefined, beatAt: undefined, staleMs: 600_000 }));
-  const quiet = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
+  const quiet = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
   assert.ok(quiet["p-hosts"].includes(`Hosts ${NO_BEAT_READ}`) && !quiet["p-hosts"].includes("at least 0"), quiet["p-hosts"]);
   assert.ok(quiet["p-needs"].includes("The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-needs"]);
-  const whole = await panelsOf("overview", overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
+  const whole = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
   assert.ok(lastSeenCount(whole["p-hosts"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
   assert.doesNotMatch(whole["p-hosts"], /mini1 \S+ \d+s /, "and no row is drawn with a beat of now");
   // dispatch_hosts' and the state API's age, the host page and the run page's heartbeat: none from a row not read.
@@ -294,12 +299,12 @@ test("the console hands the models view the page's snapshot as it is: no default
 test("the overview's empty timeline and the first run's preview say nothing is running only of an active list that was read", async () => {
   const quiet = (over) => overviewSnapshot({ ...OVERVIEW_CALM, runsDay: { runs: [], floor: false, partial: false }, runs: [], parked: [], hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, jobs: [] })), waiting: { at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false }, active: [], ...over });
   const NONE = "No run in this window, and nothing in line.";
-  assert.ok((await panelsOf("overview", quiet({})))["p-timeline"].includes(NONE), "read whole, and empty");
-  const lost = (await panelsOf("overview", quiet({ activeUnreachable: true })))["p-timeline"];
+  assert.ok((await panelsOf("timeline", quiet({})))["p-wrt-chart"].includes(NONE), "read whole, and empty");
+  const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrt-chart"];
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
   // The first run's preview of the panels: Running's line.
   const first = (over) => panelsOf("overview", { ...firstRun(), active: [], ...over });
-  const preview = (p) => all(p).slice(all(p).indexOf("The Overview, once it runs"));
+  const preview = (p) => all(p).slice(all(p).indexOf("The Overview and System, once it runs"));
   assert.match(preview(await first({})), /Running nothing is running/);
   assert.match(preview(await first({ activeUnreachable: true })), /Running could not be read/);
   const one = [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }];
@@ -319,6 +324,8 @@ test("dataUnread: a failed read, or a snapshot read with the registry, the activ
 const SNAP = Object.freeze({ queue: { fleetDegraded: null }, failures24h: 0, waiting: { rows: [] }, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, settings: { path: "settings.json", overlay: {} }, triggers: { triggers: [] }, parked: [] });
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
+  system: { snapshot: SNAP },
+  timeline: { snapshot: SNAP },
   fleet: { snapshot: SNAP },
   setup: { snapshot: SNAP },
   parked: { snapshot: SNAP, answerer: { state: "ok", partial: false, rows: [] }, parkedChecks: {} },
@@ -339,12 +346,23 @@ const MARKS = Object.freeze({
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the failed jobs", { snapshot: { ...SNAP, failed: { unreachable: "Command timed out" } } }],
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
-    ["a settings overlay nobody could read", { snapshot: { ...SNAP, settings: { path: "settings.json", invalid: "settings file unreadable (EACCES)" } } }],
-    ["no view of the settings overlay", { snapshot: { ...SNAP, settings: null } }],
     ["the day's failures, as the reader answers a fold that failed", { snapshot: { ...SNAP, failures24h: null } }],
     ["the day's runs, of a fold that failed", { snapshot: { ...SNAP, runsDay: null } }],
     ["the day's runs, folded without a side of the history (what an agent's copy of the data keeps of a mirror that did not answer)", { snapshot: { ...SNAP, runsDay: { runs: [], partial: true } } }],
     ["the spend per hour, of a fold that failed", { snapshot: { ...SNAP, spendByHour: null } }],
+  ],
+  // Issue #1356: the run timeline's notes.
+  timeline: [
+    ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
+    ["the day's runs, of a fold that failed", { snapshot: { ...SNAP, runsDay: null } }],
+    ["the day's runs, folded without a side of the history", { snapshot: { ...SNAP, runsDay: { runs: [], partial: true } } }],
+  ],
+  // Issue #1356: the overview's machinery, In line, Waitlists, the Hosts card and Caps, which draw these.
+  system: [
+    ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
+    ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
+    ["a settings overlay nobody could read", { snapshot: { ...SNAP, settings: { path: "settings.json", invalid: "settings file unreadable (EACCES)" } } }],
+    ["no view of the settings overlay", { snapshot: { ...SNAP, settings: null } }],
   ],
   fleet: [
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
@@ -504,7 +522,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {
@@ -541,4 +559,13 @@ test("dispatch_cancel plans no cancel of a queued job while the running jobs cou
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-held" }, { fleet: fleet({ activeUnreachable: true }) })).action, "cancel-held");
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-other" }, { fleet: fleet({ activeUnreachable: false }) })).action, "cancel-queued");
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-other" }, { fleet: fleet({}) })).action, "cancel-queued");
+});
+
+test("issue #1356: the first run's checklist stands in for the overview's cards, never for the System page's machinery", async () => {
+  const s = { ...firstRun(), active: [] };
+  const home = await panelsOf("overview", s);
+  assert.ok(home["p-setup"].length > 0, "the checklist");
+  for (const id of ["p-needs", "p-spend"]) assert.equal(home[id], "", `the overview's ${id} waits`);
+  const system = await panelsOf("system", s);
+  for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

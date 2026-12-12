@@ -827,19 +827,59 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null } = {}) {
-  const parsed = parsePageQuery("overview", query);
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview" } = {}) {
+  const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData("overview", parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
-  const page = await renderPage("overview", ctx);
+  const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
-  for (const { id, html: inner } of await pagePanels("overview", ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${inner}</`), `overview: panel ${id}`);
+  for (const { id, html: inner } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${inner}</`), `${name}: panel ${id}`);
   return markLive(String(page.html), "on");
 }
 
+/** Issue #1356: the System page, where the overview's machinery is held (In line, Running, Caps, Waitlists, Hosts). */
+const systemLive = (snapshot, opts = {}) => overviewLive(snapshot, { ...opts, page: "system" });
+
+/**
+ * Issue #1356: Needs you with what an operator's load reads of its requests (the WorkNeedsYou card's api#131 and
+ * web#415): a blocking choice question with its words, summary, suggestion, blocks, details, links and each choice's
+ * effect, and a high approval with its summary and a named choice; each answerable here (the planner's check). The
+ * texts hold markup a request might carry, drawn escaped.
+ */
+const NY_QUESTION_ID = "a".repeat(64);
+const NY_APPROVAL_ID = "b".repeat(64);
+const NY_PARKED = Object.freeze([
+  { target: "acme/api#131", kind: "github", jobId: "gh-2f6a", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, pendingScan: { jobId: null },
+    question: { id: NY_QUESTION_ID, state: "open", mode: "resume", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: ["per-key", "per-account"], generation: 1, askCount: 1 },
+    request: { priority: "blocking", blocks: 1, choices: 2, details: 1, links: 1 } },
+  { target: "acme/web#415", kind: "github", jobId: "gh-7b21", project: "web", parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, pendingScan: { jobId: null },
+    reason: "awaiting-approval", approval: { requestId: NY_APPROVAL_ID, action: "budget-raise" }, request: { priority: "high", blocks: 1, choices: 1, details: 0, links: 0 } },
+]);
+const NY_TEXTS = Object.freeze({
+  [NY_QUESTION_ID]: { text: "Per API key, or per account? The issue mentions both. <b>not bold</b>", request: {
+    summary: "The export limit is 60 a minute, and the issue asks for it both per key and per account.\nThe code counts per key today.",
+    recommendation: { choice: "per-key", sure: "likely", why: "the issue's examples count requests per key, and billing meters per key", change: "billing needs the limit per account" },
+    blocks: [{ ref: "#140", kind: "issue", why: "the fix cannot start until the scope is known" }],
+    effects: { "per-key": "each key gets its own 60 a minute", "per-account": "every key of an account shares one 60 a minute" },
+    details: [{ title: "What the code does now", body: "src/limits/rate.ts counts per key.\nA shared key would hit the limit for everyone." }],
+    links: [{ label: "The rate limiter", url: "https://github.com/acme/api/blob/main/src/limits/rate.ts" }] } },
+  [NY_APPROVAL_ID]: { summary: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests.", request: {
+    recommendation: { choice: "approve", sure: "sure", why: "the 14 tests left fail the same way as the 11 it fixed" },
+    blocks: [{ ref: "#433", kind: "issue", why: "New checkout tests start after it" }],
+    choices: [{ key: "ship-what-works", label: "Ship what works", effect: "opens the pull request with the 11 fixed and files the rest" }] } },
+});
+const NY_FLEET = (snapshot) => ({
+  snapshot: async () => snapshot,
+  parkedAnswerCheck: async () => ({ ok: true }),
+  questionChoices: async () => ({ choices: { [NY_QUESTION_ID]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } }),
+  approvalChoices: async () => ({ choices: { [NY_APPROVAL_ID]: NY_TEXTS[NY_APPROVAL_ID].request.choices } }),
+  requestTexts: async () => ({ texts: NY_TEXTS }),
+});
+const nySnapshot = () => overviewSnapshot({ parked: NY_PARKED });
+
 /** The overview's problem state with only bucket `bucket`'s jobs in line. */
-const waitlist = (bucket) => overviewLive(overviewSnapshot({
+const waitlist = (bucket) => systemLive(overviewSnapshot({
   waiting: waitingOf(WAITING_BY_BUCKET[bucket]),
   // The due bucket's scheduler run is the hourly-sync cron trigger's (its scheduler's next run is that row).
   ...(bucket === "due" ? { triggers: { triggers: [...overviewSnapshot().triggers.triggers, { type: "cron", id: "hourly-sync", folder: "/srv/web", index: 3 }] } } : {}),
@@ -1351,12 +1391,12 @@ const DRAW = {
   "confirm-preview-long-names.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host, LONG_NAMES.peer]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await overviewLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
+    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
   },
   "confirm-preview-long-queue.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("queue-pause", { queue: `pi-jobs@${LONG_NAMES.peer}` });
-    return openSlotAfter(await overviewLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "queue-pause, long name") });
+    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "queue-pause, long name") });
   },
   // The kill switch reached one Valkey and not the other: the one refusal that never says nothing was changed.
   "confirm-refused-partial.operator": async () => {
@@ -1468,8 +1508,14 @@ const DRAW = {
   // checklist with nothing ready but the console itself, then the card's own moment, for both roles; the waitlists
   // with each kind of wait alone (TimelineAndWaitlists, the OverviewScreen card's Waitlists); a host whose clock is out
   // of step, and one whose registry row has no expiry (the OverviewScreen card's Hosts).
+  // Issue #1356: Home's Needs you with an operator's texts, and as a viewer reads it: the same items, no words.
+  "needs-you-texts.operator": async () => overviewLive(nySnapshot(), { fleet: NY_FLEET(nySnapshot()) }),
+  "needs-you-texts.viewer": async () => overviewLive(nySnapshot(), { session: VIEWER, fleet: NY_FLEET(nySnapshot()) }),
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
+  // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
+  "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),
+  "system-all-clear.viewer": async () => systemLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its
   // item, and on Runs by project as the parked item beside the green completed run that asked it.
   "overview-question.operator": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] })),
@@ -1482,18 +1528,22 @@ const DRAW = {
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
   ...Object.fromEntries(DEFER_BUCKETS.map((b) => [`waitlist-${b}.operator`, () => waitlist(b)])),
-  "overview-host-skew.operator": async () => overviewLive(overviewSnapshot({ hostBudgets: hostsWith("build3", { staleMs: 120_000, ttlAgeMs: 12_000, skewMs: 108_000 }) })),
-  "overview-host-no-expiry.operator": async () => overviewLive(overviewSnapshot({ hostBudgets: hostsWith("mini2", { noExpiry: true, ttlAgeMs: null }) })),
+  "system-host-skew.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("build3", { staleMs: 120_000, ttlAgeMs: 12_000, skewMs: 108_000 }) })),
+  "system-host-no-expiry.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("mini2", { noExpiry: true, ttlAgeMs: null }) })),
   // The longest names in running text (`LONG_NAMES`): a host's, its paused queue's, a gone host's queue's and a cron
   // trigger's, in the Hosts card, the Waitlists' sentences, the Queues line and Scheduled, with a long doctor label: the
   // page holds them at 375 px and in the side column, so the width check covers them.
   "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot()),
+  // Issue #1356: and on the System page, where the Hosts card, the Waitlists and Scheduled now stand.
+  "system-host-long-names.operator": async () => systemLive(longNamesSnapshot()),
   // Issue #962: the active jobs could not be read. Running, the headline and the timeline say so; no 0, no "nothing is
   // running".
   "overview-running-unread.operator": async () => overviewLive(overviewSnapshot({ active: [], activeUnreachable: true })),
-  // Issue #1073: the overview over a Valkey that does not answer, the real reader over the outage's files: no snapshot,
-  // and the kill switch's two forms the one change it offers (issue #1035).
+  // Issue #1073: the overview over a Valkey that does not answer, the real reader over the outage's files: no snapshot.
+  // The kill switch's two forms, the one change such a page offers (issue #1035), are the System page's since #1356.
   "overview-no-snapshot.operator": async () => overviewLive(null, { fleet: noSnapshotFleet({}, { pinned: false }) }),
+  // Issue #1356: the System page over the same outage, where the Hosts card's kill switch forms now stand.
+  "system-no-snapshot.operator": async () => systemLive(null, { fleet: noSnapshotFleet({}, { pinned: false }) }),
   // Issue #1073: the same page where Valkey ANSWERED the snapshot's read with an error: its code and class, and no
   // "try again" over a cause that waiting does not end.
   "overview-snapshot-error.operator": async () => overviewLive(null, { fleet: noSnapshotFleet({ snapshot: async () => { throw Object.assign(new Error("WRONGTYPE Operation against a key holding the wrong kind of value"), { name: "ReplyError" }); } }, { pinned: false }) }),
@@ -1550,12 +1600,12 @@ const DRAW = {
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await overviewLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
+    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
   },
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await overviewLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

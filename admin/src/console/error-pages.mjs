@@ -118,7 +118,7 @@ function bigTile({ status, icon }) {
 /** A "Go to <screen>" button for page `name`, with the screen's own icon and path (no query: a screen as it opens). */
 function goTo(name, primary) {
   const p = PAGES[name];
-  return ui.btn({ kind: primary ? "primary" : null, icon: p.icon, label: `Go to ${p.nav}`, href: p.path });
+  return ui.btn({ kind: primary ? "primary" : null, icon: p.icon, label: `Go to ${p.nav ?? p.title}`, href: p.path });
 }
 
 /** The ordinary error card: the tile, the status code, the heading, the sentence, then the way back. */

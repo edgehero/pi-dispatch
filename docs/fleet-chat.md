@@ -17,7 +17,7 @@ saying what to do.
   the same pi as every job. pi runs inside the resident's own runner, so every model call goes through the runner's
   meter: it is counted and priced against the resident's day hold, and a cap or a model its entry does not list stops it
   before the provider is asked.
-- **What waits, and why.** Asked what waits or why, it reads `dispatch_waiting`, the Overview's own waiting read: In
+- **What waits, and why.** Asked what waits or why, it reads `dispatch_waiting`, the System page's own waiting read: In
   line's total and each reason's count and its longest wait (the numbers on the card), the cron schedules' next runs
   counted apart, and for each job what it waits for, what holds it, when it was queued, when that frees up, whether it
   clears by itself (when only you can clear it, or that the console does not know) and the console pages where it is

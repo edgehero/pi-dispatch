@@ -102,6 +102,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1238: the forge the request fields are judged against, `{ kind, base, repo }`, or null when the worker did
 		// not write PI_REQUEST_FIELDS. Null keeps both request tools' schemas and words byte for byte what they were.
 		requestForge: parseRequestFields(env, "PI_REQUEST_FIELDS", parseAskMode(env, "PI_AWAIT_INPUT"), env.PI_QUESTION_CHOICE === "1"),
+		// Issue #1356: whether await_human_input also offers `summary`, which only a worker that reads it writes beside
+		// PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for byte what they were.
+		requestSummary: parseRequestSummary(env, "PI_REQUEST_SUMMARY", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -324,6 +327,18 @@ function parseRequestFields(env, name, askMode, questionChoice) {
 	if (askMode === null) throw configError(`${name} is set but PI_AWAIT_INPUT is not: a job not armed to ask has no request to offer the fields on`);
 	if (!questionChoice) throw configError(`${name} is set but PI_QUESTION_CHOICE is not: a worker that reads the request fields reads choices too`);
 	return forge;
+}
+
+// env-internal PI_REQUEST_SUMMARY: the worker's own per-job input (issue #1356), "1" or absent. A runner offers a question's
+// `summary` only then: a worker of an earlier release refuses a question's request with a key it does not know, so a
+// summary sent to it would be a question nobody sees. Strict for parseAskMode's reason, and refused without
+// PI_REQUEST_FIELDS, which every worker that writes this one writes beside it.
+function parseRequestSummary(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a question's summary, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a question's summary reads its request fields too`);
+	return true;
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for

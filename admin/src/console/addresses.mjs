@@ -22,6 +22,8 @@
 export const PAGE_PATHS = Object.freeze({
   setup: "/setup",
   overview: "/",
+  system: "/system",
+  timeline: "/timeline",
   runs: "/runs",
   sandboxes: "/runs/sandboxes",
   "zero-touch": "/runs/zero-touch",
@@ -238,6 +240,18 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
   let name = OLD_ADDRESSES[pathname];
   if (name === "insights" && params.get("whatif") && params.get("flow")) name = "insights-breakdown";
   return hrefOf(name, params);
+}
+
+/**
+ * Issue #1356: the run timeline's own query, which the overview took until the timeline became a page of its own. The
+ * overview with any of them answers 308 to the timeline, its query kept, so a saved or shared view still opens.
+ */
+export const TIMELINE_QUERY_KEYS = Object.freeze(["rows", "zoom", "project", "anchor"]);
+
+/** The timeline's address for an overview address that carries the timeline's query, or null for one that carries none. */
+export function timelineAddressOf(searchParams = new URLSearchParams()) {
+  const params = new URLSearchParams(searchParams);
+  return TIMELINE_QUERY_KEYS.some((key) => params.has(key)) ? hrefOf("timeline", params) : null;
 }
 
 /** A regular expression source matching the path of every page in `BECAUSE_RUN_PAGES`, a path parameter as one segment. */

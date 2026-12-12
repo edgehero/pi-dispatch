@@ -985,6 +985,22 @@ test("PI_REQUEST_FIELDS is the job's forge beside PI_AWAIT_INPUT in both modes, 
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_FIELDS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_FIELDS/.test(e.message));
 });
 
+test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, absent otherwise; reserved, structural and never forwarded (issue #1356)", { skip }, async () => {
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
+	const forge = { kind: "github", base: "https://github.com", repo: "acme/web" };
+	for (const awaitInput of [undefined, false, "1", 1, "resume", true, "fresh"]) {
+		for (const requestForge of [undefined, null, forge]) {
+			const env = buildContainerEnv({ ...args, awaitInput, requestForge });
+			assert.equal(env.PI_REQUEST_SUMMARY, env.PI_REQUEST_FIELDS === undefined ? undefined : "1", `${String(awaitInput)} ${JSON.stringify(requestForge)}`);
+		}
+	}
+	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_SUMMARY"), "reserved: refused in run.secrets and in PI_FORWARD_ENV");
+	assert.ok(NON_SECRET_ENV_KEYS.has("PI_REQUEST_SUMMARY"), "structural: rides openshell's --env");
+	const { loadConfig } = await import("../src/config.mjs");
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_SUMMARY" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_SUMMARY/.test(e.message));
+});
+
 test("PI_REPORT_PROGRESS is \"1\" only when the job is armed, and otherwise absent (issue #644)", { skip }, () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	for (const reportProgress of [undefined, false, "1", 1]) assert.equal(buildContainerEnv({ ...args, reportProgress }).PI_REPORT_PROGRESS, undefined, String(reportProgress));

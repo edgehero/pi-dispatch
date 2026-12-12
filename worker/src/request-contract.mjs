@@ -62,7 +62,10 @@ export const REQUEST_LINKS_MAX = 8;
 export const REQUEST_LINK_LABEL_MAX = 60;
 export const REQUEST_LINK_URL_MAX = 2048;
 
-/** An approval's summary, the private copy the worker keeps (the tool's own bound since issue #649). */
+/**
+ * An approval's summary, the private copy the worker keeps (the tool's own bound since issue #649), and since issue
+ * #1356 a question's `summary`, the same bound: what a person reads first, In short, before the question itself.
+ */
 export const REQUEST_SUMMARY_MAX = 16384;
 
 /** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
@@ -175,6 +178,9 @@ function linkUrlProblem(path, value, forge) {
 	const httpForge = f !== null && new URL(f.base).protocol === "http:" ? new URL(f.base).origin : null;
 	if (!(url.protocol === "https:" || (url.protocol === "http:" && httpForge !== null && url.origin === httpForge))) return `${path} is not https.`;
 	if (url.username || url.password) return `${path}.url holds a user or password.`;
+	// Issue #1356: the address as it is stored and drawn, its letters outside ASCII written out (up to 9 bytes each), is
+	// held to the same bound, so eight links cannot fill the question record's private request between them.
+	if (url.href.length > REQUEST_LINK_URL_MAX) return `${path}.url is longer than ${count(REQUEST_LINK_URL_MAX)} characters once written out.`;
 	return null;
 }
 
@@ -190,6 +196,13 @@ export function requestFieldProblems(args, ctx = {}) {
 	const approval = ctx.kind === "approval";
 	const options = ctx.options ?? "free-text";
 	const forge = ctx.forge ?? null;
+
+	// Issue #1356: a question's summary, plain text that may break lines, under the approval summary's bound. An approval's
+	// summary is its tool's own required argument, judged by that tool, so it is never judged here.
+	if (!approval && args.summary !== undefined) {
+		const summary = textProblem("summary", args.summary, { max: REQUEST_SUMMARY_MAX, body: true });
+		if (summary) out.push(summary);
+	}
 
 	if (args.priority !== undefined && !REQUEST_PRIORITIES.includes(args.priority)) out.push(`priority is one of ${REQUEST_PRIORITIES.join(", ")}.`);
 
@@ -285,6 +298,8 @@ export function requestFieldProblems(args, ctx = {}) {
 export function pickRequestFields(args, { kind } = {}) {
 	if (!isObject(args)) return null;
 	const out = {};
+	// Issue #1356: a question's summary rides its wire form; an approval's stays its tool's own argument.
+	if (kind !== "approval" && args.summary !== undefined) out.summary = args.summary;
 	if (args.priority !== undefined) out.priority = args.priority;
 	if (Array.isArray(args.blocks) && args.blocks.length > 0) out.blocks = args.blocks.map((b) => ({ ref: b.ref, why: b.why }));
 	if (Array.isArray(args.choices) && args.choices.length > 0) {
@@ -300,7 +315,9 @@ export function pickRequestFields(args, { kind } = {}) {
 	return Object.keys(out).length > 0 ? out : null;
 }
 
-const WIRE_KEYS = Object.freeze({ question: ["priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// Issue #1356: a question's wire form also carries `summary`, sent only by a runner whose worker wrote PI_REQUEST_SUMMARY,
+// since a worker of an earlier release refuses a wire form with a key it does not know.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as

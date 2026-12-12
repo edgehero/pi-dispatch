@@ -64,7 +64,7 @@ test("the drawn pages: the Residents tab and its summary, Overview, Automation's
   const card = overview.slice(overview.indexOf('id="p-ov-residents"'));
   assert.ok(card.length > 0 && !/fleet-chat/.test(card.slice(0, card.indexOf("</section>"))), "Overview's Residents card draws no fleet chat");
   assert.match(text(overview), /Residents 2 on build3/);
-  assert.match(text(overview), /fleet-chat fleet chat refused Open/, "its need is in Needs you, named as the fleet chat's");
+  assert.match(text(overview), /fleet-chat fleet chat refused Why you [^]*? Open/, "its need is in Needs you, named as the fleet chat's");
   assert.doesNotMatch(await RESIDENTS_DRAW["overview-residents-only-chat.operator"](), /id="p-ov-residents"[^]*Open Residents/, "the chat alone: no Residents card");
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();
   assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "Automation's All lists no fleet chat");

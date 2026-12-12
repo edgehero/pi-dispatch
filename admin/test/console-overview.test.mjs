@@ -287,37 +287,44 @@ test("Needs you: questions, failed jobs and failing doctors, each with its proje
   assert.match(op, /<h2>Needs you<\/h2>/);
   assert.match(op, /<span class="big__n">1<\/span><span class="big__l">question<\/span>/);
   assert.match(op, /<span class="big__n">2<\/span><span class="big__l">to fix<\/span>/);
-  // The question: its project from its record, its id, Answer on its run page.
-  assert.match(op, /<li class="rowpill tone-parked">.*?<span class="ptag">api<\/span><span class="code">gh-2f6a<\/span><a class="rowpill__act" href="\/run\?id=gh-2f6a">Answer<\/a><\/li>/);
-  // The failed job: Retry, a paid write, with the fields the action reads; never BullMQ's text.
-  assert.match(op, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry<\/button><\/form>/);
+  // The question (issue #1356, the Needs you item): its project from its record, its item, its kind, Answer on its run page.
+  assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="https:\/\/github\.com\/acme\/api\/issues\/12" rel="noreferrer noopener" target="_blank">api#12<\/a><span class="ny__kind">Question<\/span>/);
+  assert.match(op, /<a class="btn btn--sm" href="\/run\?id=gh-2f6a"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
+  // The failed job: Retry as the card draws it, with the fields the action reads and what its preview says; never
+  // BullMQ's text.
+  assert.match(op, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm" type="submit"><svg[^>]*><use href="#i-rerun"><\/use><\/svg>Retry<\/button><\/form>/);
+  assert.match(op, /<span class="ny__after">Retry opens a preview first, which says what it holds until it settles\.<\/span>/);
   assert.ok(!op.includes("REASON-TEXT"));
   // The failing doctor: the host, Open on Fleet (no host page yet).
-  assert.match(op, /<b title="build3">build3<\/b><span>doctor fails<\/span><a class="rowpill__act" href="\/fleet">Open<\/a>/, "the host's name whole in its title, as a long one gives way to the row's words");
+  assert.match(op, /<span class="ny__ref" title="build3">build3<\/span><span class="ny__kind">Doctor failing<\/span>/, "the host's name whole in its title, cut with an ellipsis where it is long");
+  assert.match(op, /<b class="ny__t">build3&#39;s doctor fails<\/b>[^]*?href="\/fleet"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine<\/a>/);
   assert.match(op, /Last 24 hours: <a href="\/runs\?outcome=failed">2 failed<\/a> and <a href="\/runs\?outcome=refused">1 refused<\/a>, not counting runs an operator cancelled\./);
   assert.ok(op.includes(NEEDS_DEFINITION));
-  // A viewer: the same counts and ids, no write, no Answer.
+  // A viewer: the same counts and ids, no write, no Answer, and a question's item without a control (the card's viewer
+  // row), its reference still leading to the item.
   const viewer = draw(overviewNeeds, snapshot(), { role: "viewer" });
   assert.ok(!viewer.includes("data-action") && !viewer.includes(">Answer<"));
-  assert.match(viewer, /<a class="rowpill__act" href="\/run\?id=gh-2f6a">Open<\/a>/);
-  assert.match(viewer, /<a class="rowpill__act" href="\/run\?id=gh-5d10">Open<\/a>/);
-  // A read-only console: an operator reads, and writes nothing; a question is Open there, since its run page's Chat
-  // panel takes no answer on a console that takes no change.
+  assert.ok(!viewer.includes('href="/run?id=gh-2f6a"'), "no Open on a request's item");
+  assert.match(viewer, /<a class="ny__ref" title="acme\/api#12" href="https:\/\/github\.com\/acme\/api\/issues\/12"[^>]*>api#12<\/a>/);
+  assert.match(viewer, /href="\/run\?id=gh-5d10"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run<\/a>/);
+  // A read-only console: an operator reads, and writes nothing; a question says where its choices are made, as the
+  // card's read-only row does, since its run page's Chat panel takes no answer on a console that takes no change.
   const ro = draw(overviewNeeds, snapshot(), { readOnly: true });
   assert.ok(!ro.includes("data-action") && !ro.includes(">Answer<"));
-  assert.match(ro, /<a class="rowpill__act" href="\/run\?id=gh-2f6a">Open<\/a>/);
+  assert.match(ro, /<p class="ny__s">This console is read-only: the choices are made on one that takes changes\.<\/p>/);
   // A host page, once PAGES has one, is where the doctor row goes.
   const pages = { ...OVERVIEW_LINKS, host: { path: "/fleet/host" } };
-  assert.match(draw(overviewNeeds, snapshot(), { pages }), /href="\/fleet\/host\?name=build3">Open</);
+  assert.match(draw(overviewNeeds, snapshot(), { pages }), /href="\/fleet\/host\?name=build3"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine</);
 });
 
-test("Needs you: at most four rows and the rest counted; one being answered is said, not counted; a floor says at least", () => {
+test("Needs you: at most five items and the rest counted; one being answered is said, not counted; a floor says at least", () => {
   const parked = ["gh-p1", "gh-p2", "gh-p3", "gh-p4", "gh-p5"].map((jobId, i) => ({ target: `acme/api#${i}`, kind: "github", jobId, parkedAt: NOW - i * M, answered: false, answering: false }));
   parked.push({ target: "acme/api#9", kind: "github", jobId: "gh-p6", parkedAt: NOW, answered: false, answering: "gh-ans" });
   const out = draw(overviewNeeds, snapshot({ parked, failures24hFloor: true }));
-  assert.equal((out.match(/<li class="rowpill/g) ?? []).length, NEEDS_ROWS_MAX);
+  assert.equal((out.match(/<li class="ny"/g) ?? []).length, NEEDS_ROWS_MAX);
+  assert.equal(NEEDS_ROWS_MAX, 5, "Home shows the 5 most urgent (the WorkNeedsYou card)");
   assert.match(out, /<span class="big__n">5<\/span><span class="big__l">questions<\/span>/);
-  assert.match(out, /And 3 more: see <a href="\/parked">Parked<\/a> and <a href="\/fleet">Fleet<\/a>\./);
+  assert.match(out, /<p class="card__sub">5 of 7\. <a href="\/parked">All on Tasks<\/a>\.<\/p>/, "the card's 5 of 8, the two not shown questions");
   assert.match(out, /1 more question is being answered now\./);
   assert.match(out, />at least 2 failed</);
 });
@@ -327,7 +334,7 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 6 to fix. 4 jobs running.");
   const out = draw(overviewNeeds, snap);
   assert.match(out, /<span class="big__n">6<\/span><span class="big__l">to fix<\/span>/);
-  assert.match(out, /And 5 more: see <a href="\/parked">Parked<\/a>/, "the five the list does not hold are the rest");
+  assert.match(out, /1 of 6\. <a href="\/parked">All on Tasks<\/a>, and what is to fix on <a href="\/fleet">Fleet<\/a>\./, "the five the list does not hold are the rest");
 });
 
 test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the card says how many it left out (issue #897)", () => {
@@ -356,16 +363,16 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
 
 test("Needs you: a job's row carries its project where a run record names it, and a row without one is said once", () => {
   const out = draw(overviewNeeds, snapshot());
-  assert.match(out, /<span class="ptag">api<\/span><span class="code">gh-5d10<\/span>/, "a failed job's project from its record");
+  assert.match(out, /<span class="wf-ptag">api<\/span><span class="ny__ref" title="gh-5d10">gh-5d10<\/span>/, "a failed job's project from its record");
   assert.ok(!out.includes(NEEDS_UNKNOWN_PROJECT_TEXT), "every row has its tag");
   const failed = { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }, { jobId: "gh-5d10", queue: "pi-jobs" }], more: 0 };
   for (const role of ["operator", "viewer"]) {
     const untagged = draw(overviewNeeds, snapshot({ failed }), { role });
-    assert.match(untagged, /<li class="rowpill tone-failed">.*?<span class="code">gh-zz99<\/span>/);
+    assert.match(untagged, /<li class="ny"><div class="ny__top"><span class="mk mk--fix"[^>]*>[^]*?<\/span><span class="ny__ref" title="gh-zz99">gh-zz99<\/span>/, "no tag where no record names its project");
     assert.equal(untagged.split(NEEDS_UNKNOWN_PROJECT_TEXT).length, 2, `${role}: said once`);
   }
-  // A row past the four shown is not one the line speaks of.
-  const parked = ["gh-p1", "gh-p2", "gh-p3", "gh-p4"].map((jobId) => ({ target: "acme/api#1", kind: "github", jobId, answered: false, answering: false }));
+  // A row past the five shown is not one the line speaks of.
+  const parked = ["gh-p1", "gh-p2", "gh-p3", "gh-p4", "gh-p5"].map((jobId) => ({ target: "acme/api#1", kind: "github", jobId, answered: false, answering: false }));
   const runs = parked.map((p) => ({ ...RUNS[1], jobId: p.jobId }));
   assert.ok(!draw(overviewNeeds, snapshot({ parked, runs, failed: { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }], more: 0 } })).includes(NEEDS_UNKNOWN_PROJECT_TEXT));
 });
@@ -385,7 +392,7 @@ test("Needs you: all clear only when its sentence is true; a read that failed is
   assert.ok(draw(overviewNeeds, { ...calm, doctor: { hosts: [{ name: "build3", unreadable: true, counts: { fail: 2 } }], more: 0 } }).includes("<b>All clear</b>"));
   // A failed job whose queue is not known gets no Retry (the action reads the queue), and still its run's page.
   const noQueue = draw(overviewNeeds, { ...calm, failed: { rows: [{ jobId: "gh-f1", queue: null }], more: 0 } });
-  assert.ok(!noQueue.includes("retry-failed") && noQueue.includes('href="/run?id=gh-f1">Open<'));
+  assert.ok(!noQueue.includes("retry-failed") && /href="\/run\?id=gh-f1"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run</.test(noQueue));
   const lost = draw(overviewNeeds, { ...calm, parkedUnreachable: "connect ECONNREFUSED build3.lan:6379", failed: { unreachable: "build3.lan said no" }, doctor: { unreachable: "timeout at build3.lan" } });
   assert.ok(!lost.includes("build3.lan") && !lost.includes("All clear"));
   assert.match(lost, /The parked runs could not be read/);
@@ -608,32 +615,36 @@ test("Spend today with each read behind it failed: the note says where its numbe
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------
 
-test("the timeline card: rows and zoom as links that keep the rest of the query, the project chips with counts", () => {
+test("the timeline card (the Timeline page's since #1356): rows and zoom as links that keep the rest of the query, the project chips with counts", () => {
   const out = draw(overviewTimeline, snapshot());
-  assert.match(out, /<h2>Runs by project<\/h2><span class="card__sub">left of now: what ran; right of now: what is in line<\/span>/);
-  assert.match(out, /<div class="seg" role="group" aria-label="Rows"><a href="\/" aria-current="page">Project<\/a><a href="\/\?rows=host">Host<\/a><\/div>/);
+  // The WorkRunTimeline card's head: the window in UTC, and the runs as a list on the Runs page.
+  assert.match(out, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2><span class="end"><a class="link" href="\/runs">Runs as a list<\/a><\/span>/);
+  assert.match(out, /<div class="seg" role="group" aria-label="Rows"><a href="\/timeline" aria-current="page">Project<\/a><a href="\/timeline\?rows=host">Machine<\/a><\/div>/);
   // 24h is the default (issue #896): its button is the bare page, and the others carry their zoom.
-  assert.match(out, /<div class="seg" role="group" aria-label="Zoom"><a href="\/\?zoom=1h">1h<\/a><a href="\/\?zoom=3h">3h<\/a><a href="\/" aria-current="page">24h<\/a><\/div>/);
-  assert.match(out, /<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project<\/span><a href="\/" aria-current="page">All<b>\d+<\/b><\/a>/);
-  assert.match(out, /<a href="\/\?project=web"><span class="ptag">web<\/span><b>\d+<\/b><\/a>/);
+  assert.match(out, /<div class="seg" role="group" aria-label="Zoom"><a href="\/timeline\?zoom=1h">1h<\/a><a href="\/timeline\?zoom=3h">3h<\/a><a href="\/timeline" aria-current="page">24h<\/a><\/div>/);
+  assert.match(out, /<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project<\/span><a href="\/timeline" aria-current="page">All<b>\d+<\/b><\/a>/);
+  assert.match(out, /<a href="\/timeline\?project=web"><span class="ptag">web<\/span><b>\d+<\/b><\/a>/);
   assert.match(out, /class="tl-wrap"/);
   assert.match(out, /class="keyrow"/);
   const host = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "3h", project: "web" } });
-  assert.match(host, /<h2>Runs by host<\/h2>/);
-  assert.match(host, /<a href="\/\?zoom=3h&amp;project=web">Project<\/a><a href="\/\?rows=host&amp;zoom=3h&amp;project=web" aria-current="page">Host<\/a>/);
-  assert.match(host, /<a href="\/\?rows=host&amp;zoom=3h"( aria-current="page")?>All<b>/);
+  // The window in its title, the grouping in its Rows control, and Runs as a list by the chosen project.
+  assert.match(host, /<h2>Runs, [^<]+ UTC<\/h2><span class="end"><a class="link" href="\/runs\?project=web">Runs as a list<\/a>/);
+  assert.match(host, /<a href="\/timeline\?zoom=3h&amp;project=web">Project<\/a><a href="\/timeline\?rows=host&amp;zoom=3h&amp;project=web" aria-current="page">Machine<\/a>/);
+  assert.match(host, /<a href="\/timeline\?rows=host&amp;zoom=3h"( aria-current="page")?>All<b>/);
   // The default asked for by name is drawn the same and its links leave it out, so one window has one address.
   const named = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "24h", project: "web" } });
-  assert.match(named, /<a href="\/\?project=web">Project<\/a><a href="\/\?rows=host&amp;project=web" aria-current="page">Host<\/a>/);
-  assert.match(named, /<a href="\/\?rows=host&amp;project=web" aria-current="page">24h<\/a>/);
+  assert.match(named, /<a href="\/timeline\?project=web">Project<\/a><a href="\/timeline\?rows=host&amp;project=web" aria-current="page">Machine<\/a>/);
+  assert.match(named, /<a href="\/timeline\?rows=host&amp;project=web" aria-current="page">24h<\/a>/);
   // A value the page parser would refuse never reaches the timeline (it draws the defaults).
-  assert.match(draw(overviewTimeline, snapshot(), { query: { rows: "<x>", zoom: "9y", project: "NOT A PROJECT" } }), /<h2>Runs by project<\/h2>/);
+  const refused = draw(overviewTimeline, snapshot(), { query: { rows: "<x>", zoom: "9y", project: "NOT A PROJECT" } });
+  assert.match(refused, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2>/);
+  assert.match(refused, /<a href="\/timeline" aria-current="page">Project<\/a>/);
 });
 
-test("the timeline card: past the chips it draws, All still counts every project, and the rest are said as more", () => {
+test("the timeline card (the Timeline page's since #1356): past the chips it draws, All still counts every project, and the rest are said as more", () => {
   const runs = Array.from({ length: 30 }, (_, i) => ({ ...RUNS[0], jobId: `gh-p${i}`, project: `p${String(i).padStart(2, "0")}` }));
   const out = draw(overviewTimeline, snapshot({ runsDay: { runs, floor: false, partial: false }, runs: [], active: [], hostBudgets: [], waiting: waitingOf([]), parked: [] }));
-  const chips = out.match(/<a href="\/\?project=p\d\d"><span class="ptag">/g) ?? [];
+  const chips = out.match(/<a href="\/timeline\?project=p\d\d"><span class="ptag">/g) ?? [];
   assert.ok(chips.length > 0 && chips.length < 30, `${chips.length} chips drawn`);
   assert.match(out, /aria-current="page">All<b>30<\/b><\/a>/, "All counts the projects not drawn");
   assert.match(out, new RegExp(`<button[^>]+data-history-reveal>\\+${30 - chips.length} more</button></div>`), "the omitted projects can be revealed");
@@ -908,7 +919,7 @@ test("Waitlists: Cancel only for a job cancel-queued would plan, Edit only where
   const calm = draw(overviewWaitlists, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(`<b>${WAITLISTS_CALM}</b>`));
   assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) })).includes(WAITLISTS_CALM), "a job held on a check is no calm");
-  assert.ok(calm.includes(`And 2 more waiting for this, not listed: the overview lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
+  assert.ok(calm.includes(`And 2 more waiting for this, not listed: this card lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
   const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }));
   assert.ok(lost.includes("The waiting jobs could not be read.") && lost.includes('class="qrow"'));
 });
@@ -984,7 +995,8 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z">2026-10-08 15:00 UTC</time> run</span>`;
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
   assert.ok(draw(overviewWaitlists, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
-  assert.ok(draw(overviewNeeds, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes(shown), "a failed scheduler run in Needs you too");
+  // In Needs you the reference is the item's one cut element, so its time is words, never an element inside it.
+  assert.ok(draw(overviewNeeds, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes(`<span class="ny__ref" title="${id}">hourly-sync, 2026-10-08 15:00 UTC run</span>`), "a failed scheduler run in Needs you too");
   const far = draw(overviewWaitlists, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
   assert.ok(far.includes('<span class="code">repeat:x:9999999999999999</span>'), "with no date to show, the raw id");
 });
@@ -1221,7 +1233,7 @@ test("first run: Do it from pi, and the overview's panels as they will read, in 
   const pi = draw(overviewSetupPi, fresh());
   assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
   const empty = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([]) }));
-  assert.match(empty, /<h2>The Overview, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
+  assert.match(empty, /<h2>The Overview and System, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
   for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Hosts", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
   // A host that beats, a job in line or one running before the first record: the preview says so, as step 4 does.
   const some = draw(overviewSetupEmpty, fresh({ hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000 }], waiting: waitingOf([WAITING[3]]), active: [snapshot().active[0]] }));
@@ -1290,11 +1302,11 @@ test("Needs you: a used-up subscription past its retest, a sign-in to renew, a w
   ];
   const s = snapshot({ ...CALM, waiting: waitingOf(rows), subscriptionAuth: { state: "ready", connections: conns } });
   const out = draw(overviewNeeds, s);
-  assert.match(out, /<b class="code" title="chatgpt-main">chatgpt-main<\/b><span>used up six hours or more, no reset known; 2 jobs wait<\/span>/, "used up past the six-hour retest, no reset known, no trial granted");
+  assert.match(out, /<span class="ny__ref" title="chatgpt-main">chatgpt-main<\/span><span class="ny__kind">Used up<\/span>[^]*?<b class="ny__t">chatgpt-main used up six hours or more, no reset known; 2 jobs wait<\/b>/, "used up past the six-hour retest, no reset known, no trial granted");
   assert.equal((out.match(/title="chatgpt-main"/g) ?? []).length, 1, "one need for a connection two hosts publish");
-  assert.match(out, /<b class="code" title="claude-max">claude-max<\/b><span>needs signing in again; 1 job waits<\/span>/);
-  assert.match(out, /<b class="code" title="claude-unsure">claude-unsure<\/b><span>needs signing in again; 1 job waits<\/span>/, "an uncertain renewal needs a person too");
-  assert.match(out, /<b>Trigger #5<\/b><span>answers its wait check unreadably; 1 job waits<\/span>/);
+  assert.match(out, /<b class="ny__t">claude-max needs signing in again; 1 job waits<\/b>/);
+  assert.match(out, /<b class="ny__t">claude-unsure needs signing in again; 1 job waits<\/b>/, "an uncertain renewal needs a person too");
+  assert.match(out, /<b class="ny__t">Trigger #5 answers its wait check unreadably; 1 job waits<\/b>/);
   for (const absent of ["chatgpt-fresh", "claude-trial", "claude-team", "Trigger #6"]) assert.ok(!out.includes(absent), `${absent}: the retest is still ahead, a trial is granted, a reset is known, or the check failed twice only`);
   assert.equal(String(overviewHeadline(viewOf(s))), "Needs you: 4 to fix. 4 jobs running.");
   // In line says the same of those jobs: a person-only wait is no wait that clears itself.

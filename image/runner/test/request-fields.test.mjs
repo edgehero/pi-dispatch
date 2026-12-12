@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_REQUEST_DESCRIPTIONS, AWAIT_INPUT_TOOL, createAwaitInput, parametersFor, writeQuestionFile } from "../src/await-input.mjs";
+import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_REQUEST_DESCRIPTIONS, AWAIT_INPUT_SUMMARY_DESCRIPTIONS, AWAIT_INPUT_TOOL, createAwaitInput, parametersFor, writeQuestionFile } from "../src/await-input.mjs";
 import { parseRunnerEnv } from "../src/config.mjs";
 import { createJobModelRuntime } from "../src/model-runtime.mjs";
 import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_FIELD_WORDS, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_SUMMARY_WORDS, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
@@ -191,6 +191,81 @@ test("await_human_input: every broken bound at once, then an ask whose request r
 	plain.factories[0].factory(api2);
 	await api2.tools[0].execute("q3", { key: "scope", question: "Which scope?" });
 	assert.deepEqual(plain.state.ask, { key: "scope", cue: "input", options: "free-text", question: "Which scope?" });
+});
+
+// Issue #1356: a question's summary, In short on the console, offered only where the worker reads it.
+test("PI_REQUEST_SUMMARY: absent is off, 1 beside PI_REQUEST_FIELDS is on, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestSummary, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_SUMMARY: "" }).requestSummary, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_SUMMARY: "1" }).requestSummary, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_SUMMARY));
+	for (const bad of ["0", "true", "yes", " 1"]) refused({ ...armed, PI_REQUEST_SUMMARY: bad }, /invalid PI_REQUEST_SUMMARY/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_SUMMARY: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_SUMMARY"), "a resident never parks a request");
+});
+
+test("a question's summary: without it the tool is what it was; with it the tool says it and takes it first, judged and handed over in the request", async () => {
+	for (const mode of ["resume", "fresh"]) {
+		const before = createAwaitInput({ mode, choice: true, request: FORGE });
+		const a1 = fakeApi();
+		before.factories[0].factory(a1);
+		assert.equal(a1.tools[0].description, AWAIT_INPUT_REQUEST_DESCRIPTIONS[mode], "no summary without the flag");
+		assert.deepEqual(a1.tools[0].parameters, parametersFor(mode, { choice: true, request: true }));
+		assert.ok(!Object.hasOwn(a1.tools[0].parameters.properties, "summary"));
+		const after = createAwaitInput({ mode, choice: true, request: FORGE, summary: true });
+		const a2 = fakeApi();
+		after.factories[0].factory(a2);
+		assert.equal(a2.tools[0].description, AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode]);
+		assert.equal(AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode], `${AWAIT_INPUT_REQUEST_DESCRIPTIONS[mode]} ${REQUEST_SUMMARY_WORDS}`, "the earlier words stand, the summary's follow");
+		assert.equal(REQUEST_SUMMARY_WORDS, "Say what you ask in a few sentences in summary, which a person reads first.");
+		const params = a2.tools[0].parameters;
+		assert.deepEqual(Object.keys(params.properties), ["questionCommentId", "key", "cue", "options", "choices", "summary", "priority", "blocks", "recommendation", "details", "links", "question"]);
+		assert.deepEqual(Object.keys(params.properties.summary), ["type", "description"], "types only: its bound is judged in execute");
+		assert.equal(params.additionalProperties, false);
+		// A summary needs the request fields: without the forge there is none.
+		const lone = createAwaitInput({ mode, choice: true, summary: true });
+		const a3 = fakeApi();
+		lone.factories[0].factory(a3);
+		assert.deepEqual(a3.tools[0].parameters, parametersFor(mode, { choice: true }));
+		assert.equal(a3.tools[0].description, AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], "nor its words");
+	}
+	const dir = tempDir("request-fields-summary-");
+	const sessionFile = join(dir, "current.jsonl");
+	const tool = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE, summary: true });
+	const api = fakeApi();
+	tool.factories[0].factory(api);
+	const ask = api.tools[0];
+	const base = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], question: "Which scope?" };
+	for (const [summary, sentence] of [["", "summary is empty."], [" \n ", "summary is empty."], ["s".repeat(16385), "summary is longer than 16,384 characters."], ["half a pair \ud800", "summary is not well formed."], [7, "summary is text."], ["a\u0007bell", "summary holds a control character."]]) {
+		const refused = await ask.execute("q1", { ...base, summary });
+		assert.equal(refused.isError, true, JSON.stringify(summary).slice(0, 40));
+		assert.equal(refused.content[0].text, requestRefusalText([sentence]));
+		assert.equal(tool.state.called, false);
+	}
+	const words = "The export limit is 60 a minute.\nThe issue asks for it both per key and per account.";
+	const ok = await ask.execute("q2", { ...base, summary: words, priority: "high" });
+	assert.equal(ok.terminate, true);
+	assert.deepEqual(tool.state.ask.request, { summary: words, priority: "high" }, "the summary rides the request, first, and never the ask itself");
+	assert.equal(Object.hasOwn(tool.state.ask, "summary"), false);
+	const digest = writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+	const text = readFileSync(join(dir, "question.json"), "utf8");
+	assert.equal(digest, askDigestOf(text));
+	assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, tool.state.ask, "this release's contract reads it back");
+	// Without the flag the tool refuses a summary itself as well as in its schema, which pi judges first.
+	const unread = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE });
+	const api3 = fakeApi();
+	unread.factories[0].factory(api3);
+	const notOffered = await api3.tools[0].execute("q4", { ...base, summary: "Scope of the limit." });
+	assert.equal(notOffered.isError, true);
+	assert.equal(notOffered.content[0].text, requestRefusalText(["summary is not offered here: leave it out."]));
+	assert.equal(unread.state.called, false);
+	// A summary alone is a request: its only field.
+	const only = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE, summary: true });
+	const api2 = fakeApi();
+	only.factories[0].factory(api2);
+	await api2.tools[0].execute("q3", { key: "scope", question: "Which scope?", summary: "Scope of the limit." });
+	assert.deepEqual(only.state.ask, { key: "scope", cue: "input", options: "free-text", question: "Which scope?", request: { summary: "Scope of the limit." } });
 });
 
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {

@@ -87,6 +87,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	// Issue #1238: a trigger binding it through run.secrets would offer its runner fields the worker did not choose to read,
 	// judged against a forge of its own choosing.
 	"PI_REQUEST_FIELDS",
+	// Issue #1356: a trigger binding it through run.secrets would offer its runner a summary the worker did not choose to read.
+	"PI_REQUEST_SUMMARY",
 	// Issue #644: a trigger binding it through run.secrets would offer itself a tool the operator did not arm.
 	"PI_REPORT_PROGRESS",
 	"PI_ROADMAP_EDIT",

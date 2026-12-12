@@ -60,8 +60,9 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouOrder } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -197,6 +198,15 @@ export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
  * drawn only over the reads behind it, each made whole; a read that failed or was cut is said here instead, never drawn
  * as nothing.
  */
+/** Issue #1356: the Timeline page's line under its title, the WorkRunTimeline card's. */
+export const TIMELINE_HEADLINE = "What ran, what runs and what waits, on one timeline.";
+
+/** Issue #1356: the Spend today card's way to the runs behind the day, before and as the link (the WorkHome card's words). */
+export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine on the ", "Timeline"]);
+
+/** The Hosts card's line where the doctor results were not read (issue #1356). */
+export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
+
 const UNREAD = Object.freeze({
   parked: "The parked runs could not be read, so the questions are not counted.",
   failed: "The failed jobs could not be read, so they are not counted.",
@@ -229,6 +239,8 @@ const UNREAD = Object.freeze({
 /** The pages the overview links to, as `pages.mjs` `PAGES` names them (pinned to it by a test; see the header). */
 export const OVERVIEW_LINKS = Object.freeze({
   overview: Object.freeze({ path: "/" }),
+  system: Object.freeze({ path: "/system" }),
+  timeline: Object.freeze({ path: "/timeline" }),
   runs: Object.freeze({ path: "/runs" }),
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
@@ -247,20 +259,6 @@ function hrefTo(view, name, query = null, fallback = null) {
 
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
-
-/**
- * A question row's words (issue #917), linked out to its item where `forgeLinkOf` builds a link from the deployment's env,
- * else as they are.
- */
-function itemLinkOf(p, env, words) {
-  const href = typeof p?.target === "string" && p.target !== "" ? forgeLinkOf(p, env ?? {}) : null;
-  if (typeof href !== "string") return html`<span>${words}</span>`;
-  try {
-    return ui.outLink({ href, label: words });
-  } catch {
-    return html`<span>${words}</span>`;
-  }
-}
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 
@@ -316,7 +314,9 @@ function overviewPanel(title, render, { unread = null } = {}) {
   return (view) => {
     const s = view?.data?.snapshot;
     if (!s) return ui.card({ title, body: html`<p class="muted">${snapshotMissingText(view)}</p>${typeof unread === "function" ? unread(view) : null}` });
-    if (setupOf(view).applies) return html``;
+    // The first run's checklist stands in for the overview alone: the System and Timeline pages (#1356) draw theirs
+    // whatever.
+    if (view?.page !== "system" && view?.page !== "timeline" && setupOf(view).applies) return html``;
     return render(s, view);
   };
 }
@@ -557,8 +557,8 @@ export function overviewHeadline(view) {
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------------
 
-/** The most rows Needs you lists before it counts the rest (the card's four). */
-export const NEEDS_ROWS_MAX = 4;
+/** The most items Needs you lists before it counts the rest (issue #1356, the WorkNeedsYou card's five). */
+export const NEEDS_ROWS_MAX = NEEDS_YOU_HOME_MAX;
 
 /**
  * The day's failures and refusals, Needs you's foot line (`refusalsIn`'s rule: cancels are not refusals), from
@@ -601,72 +601,144 @@ export function questionsNotShownText(n) {
   return `${count(n)} more open ${n === 1 ? "question is" : "questions are"} not shown: the console reads the newest ${count(OPEN_QUESTIONS_MAX)} open questions skills asked and the newest ${count(OPEN_RESIDENT_QUESTIONS_MAX)} residents asked. Answer some, or withdraw a skill's, and the rest appear; a resident's question goes when the resident takes it off its page.`;
 }
 
-export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
-  const need = needsOf(s, { now: view.now });
+/**
+ * Issue #1356: the Needs you items (the WorkNeedsYou card, `needs-you.mjs`) of what `needsOf` found, each with its facts
+ * as this console knows them. A request's words (its question or summary, suggestion, blocks and More from pi) are an
+ * operator's, from the load's `requestTexts` read (REQ-CONSOLE-SECURITY (l)): never built for another role. Its controls
+ * are the ones the Parked page draws, where the load checked they can be used here; else a link to where it is answered.
+ */
+function needsItemsOf(need, view, projects) {
+  const operator = view?.role === "operator";
   const act = canAct(view);
-  const projects = projectsByJob(s);
-  // Each row `{ pill, tagless }`: a job's row carries its project where a run record read here names one, and a job's
-  // row without one is `tagless`, which the card then says once (a host's row names a host, not a project).
-  const rows = [];
-  for (const p of need.questions) {
-    const href = runHref(view, p.jobId);
+  // A request's choices, their labels and effects and pi's suggestion among them are for an operator on a console that
+  // takes changes alone (REQ-CONSOLE-SECURITY (l), AMENDED 2026-12-06): a read-only console draws the ask without them.
+  const full = operator && act;
+  const read = operator ? view.data?.requestTexts ?? null : null;
+  const texts = read?.texts ?? null;
+  const textOf = (id) => (texts !== null && typeof texts === "object" && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id] : null);
+  const own = (map, key) => (map !== null && typeof map === "object" && typeof key === "string" && Object.hasOwn(map, key) ? map[key] : null);
+  const listed = (list) => (Array.isArray(list) ? list.filter((c) => typeof c?.key === "string") : []);
+  const items = [];
+  need.questions.forEach((p) => {
     const project = projectId(p.project) ?? projects.get(p.jobId) ?? null;
-    // Issue #917: a row that stands for a question record says its cue's fixed words, linked out to its item, in place of
-    // the run's id (a row this narrow holds one of them: the run is on the Parked page and behind Open); a fresh one is
-    // answered on the Parked page, since its run completed.
-    const words = typeof p?.question?.cueWords === "string" ? p.question.cueWords : null;
-    // Issue #1166: a resident's question is answered on the Parked page too; its row names the resident, linked to its page.
-    const fresh = p?.question?.mode === "fresh" || typeof p?.resident === "string";
-    const items = typeof p?.resident === "string"
-      ? [html`<a href="${hrefTo(view, "resident", { name: p.resident }, "fleet")}"><b title="${p.resident}">${p.resident}</b></a>`, html`<span>${words ?? "Awaiting input"}</span>`]
-      : words === null ? idItems(project, String(p.jobId ?? "-")) : [...(project === null ? [] : [ui.ptag(project)]), itemLinkOf(p, view?.env, words)];
-    // Answer where this page can take the answer (an operator on a console that takes changes); else the run's page.
-    const opened = typeof p?.resident === "string" ? hrefTo(view, "resident", { name: p.resident }, "fleet") : href;
-    const action = fresh && act ? { label: "Answer", href: hrefTo(view, "parked") } : opened === null ? null : { label: act ? "Answer" : "Open", href: opened };
-    rows.push({ pill: ui.rowPill({ icon: "parked", status: "parked", items, action }), tagless: project === null && typeof p?.resident !== "string" });
-  }
+    const resident = typeof p?.resident === "string";
+    const approval = p?.reason === "awaiting-approval";
+    const kind = resident ? "resident-question" : approval ? "approval" : "question";
+    const runAt = runHref(view, p.jobId);
+    const cue = typeof p?.question?.cueWords === "string" ? p.question.cueWords : "Awaiting input";
+    const said = textOf(approval ? p.approval?.requestId : p.question?.id);
+    const request = said?.request && typeof said.request === "object" ? said.request : null;
+    // A question's choices and an approval's named ones, each from the read the load made for its kind, so a question's
+    // choice keyed approve or decline is its own and never taken for an approval's Approve or Decline.
+    const choices = approval ? listed(request?.choices).map((c) => ({ key: c.key, label: c.label })) : listed(own(view.data?.questionChoices?.choices, p.question?.id));
+    const labelOf = (key) => {
+      if (approval && key === "approve") return "Approve";
+      if (approval && key === "decline") return "Decline";
+      const c = choices.find((x) => x.key === key);
+      return typeof c?.label === "string" && c.label !== "" ? c.label : key;
+    };
+    const rec = full ? request?.recommendation : null;
+    const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
+    const blocks = Array.isArray(request?.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null;
+    const effects = !full ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
+    const more = request ? { summary: approval ? null : request.summary ?? null, details: request.details, links: request.links, effects, change: rec?.change ?? null } : null;
+    const at = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+    // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
+    const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)} `}by <span class="code">${p.jobId}</span>`]] : null;
+    // Its controls: one row of answers where the load's check says this console can take the answer (the Parked page's
+    // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
+    const check = own(view.data?.parkedChecks, p.jobId);
+    const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
+    let answer = null;
+    let acts = null;
+    let after = null;
+    if (answerable) {
+      answer = { jobId: p.jobId, choices, approve: approval, suggested: typeof rec?.choice === "string" ? rec.choice : null };
+      after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on <a href="${hrefTo(view, "parked")}">Parked</a>.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
+    } else if (act && operator) {
+      // As before: a fresh question or a resident's is answered on Parked, a parked run on its run page (whose Chat panel
+      // takes the answer). Where the planner's check could not be read, the item says so as Parked does.
+      const fresh = p?.question?.mode === "fresh" || resident;
+      const href = fresh ? hrefTo(view, "parked") : runAt;
+      acts = href === null ? null : ui.btn({ href, kind: ["sm"], icon: "comment", label: "Answer" });
+      if (check?.unreachable === true) after = NEED_CHECK_UNREAD;
+      if (resident && href !== null) after = "Answer opens it on Parked, where its question is answered.";
+    }
+    // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
+    const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
+    items.push({
+      kind, project, prio: p.request?.priority ?? null, at,
+      ref: resident ? p.resident : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
+      refTitle: resident ? null : target,
+      refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : forgeLinkOf(p, view?.env ?? {}),
+      refOut: !resident,
+      title: approval ? html`Approval for <span class="code">${p.approval?.action ?? "an action"}</span>` : resident ? `${p.resident} resident asks` : cue,
+      // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
+      lead: resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null, quote: !resident,
+      by: resident ? null : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
+      unread: operator && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
+      why: NEED_WHY[kind], suggest, blocks, more, checked, answer, acts, after,
+      readOnly: operator && !act,
+    });
+  });
   for (const j of need.failedRows) {
     const id = typeof j?.jobId === "string" ? j.jobId : null;
     if (id === null) continue;
     const retry = act && RUN_ID_RE.test(id) && typeof j.queue === "string";
     const href = runHref(view, id);
-    const action = retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm", "paid"] }) : href === null ? null : { label: "Open", href };
-    const project = projects.get(id) ?? null;
-    rows.push({ pill: ui.rowPill({ icon: "failed", status: "failed", items: idItems(project, id), action }), tagless: project === null });
+    const acts = html`${retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : null}${href === null ? null : ui.btn({ href, kind: retry ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open the run" })}`;
+    const attempts = Number.isSafeInteger(j.attemptsMade) && j.attemptsMade > 0 ? `, after ${plural(j.attemptsMade, "attempt")}` : "";
+    // A scheduler's run is named by its trigger and its run time, the raw id in its title (`jobIdHtml`'s words, as text).
+    const run = ui.schedulerRunOf(id);
+    const named = run !== null && run.at !== null ? `${run.scheduler}, ${utcText(run.at)} run` : null;
+    items.push({ kind: "failed", project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
   }
   for (const h of need.failingHosts) {
-    // The name in `title` too: a long one gives way to its row's words, and is still read whole there.
-    rows.push({ pill: ui.rowPill({ icon: "doctor", status: "failed", items: [html`<b title="${h.name}">${h.name}</b>`, "doctor fails"], action: { label: "Open", href: hrefTo(view, "host", { name: h.name }, "fleet") } }), tagless: false });
+    // What its doctor found first, in the doctor's own words, and its fix where the check gives one.
+    const [first] = doctorProblems(h);
+    const lead = typeof first?.label === "string" && first.label !== "" ? `${first.label}${h.counts.fail > 1 ? `, and ${count(h.counts.fail - 1)} more failing` : ""}.` : null;
+    const checkedAt = Number.isSafeInteger(h.ageMs) && h.ageMs >= 0 && Number.isFinite(view.now) ? view.now - h.ageMs : null;
+    items.push({ kind: "doctor", ref: h.name, at: checkedAt, title: `${h.name}'s doctor fails`, lead, why: NEED_WHY.doctor, todo: typeof first?.fix === "string" && first.fix !== "" ? first.fix : "its doctor says what to fix", acts: ui.btn({ href: hrefTo(view, "host", { name: h.name }, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
   }
-  // Issue #1298: a wait only a person can clear, one row per subscription or trigger, linked to where it is changed.
+  // Issue #1298: a wait only a person can clear, one item per subscription or trigger, linked to where it is changed.
   for (const w of need.waits) {
     const jobs = `${count(w.count)} ${w.count === 1 ? "job waits" : "jobs wait"}`;
     if (w.kind === "wait-unclear") {
       const page = w.trigger === null ? null : hrefTo(view, "trigger", { index: w.trigger });
       const name = w.trigger === null ? "A wait check" : `Trigger #${w.trigger + 1}`;
-      rows.push({ pill: ui.rowPill({ icon: "clock", status: "attention", items: [html`<b>${name}</b>`, `answers its wait check unreadably; ${jobs}`], action: { label: "Open", href: page ?? "#wl-check" } }), tagless: false });
+      items.push({ kind: "wait-unclear", ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
       continue;
     }
-    const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
     const page = hrefTo(view, "connections");
-    rows.push({ pill: ui.rowPill({ icon: "attention", status: "attention", items: [html`<b class="code" title="${w.id}">${w.id}</b>`, words], action: page === null ? null : { label: "Open", href: `${page}#p-subscription-auth` } }), tagless: false });
+    const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
+    items.push({ kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", ref: w.id, title: `${w.id} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
-  // Issue #1136: a resident that needs a person, with its one action as the OverviewScreen card draws it: a plain
-  // Resume link to its page over a crash loop's or an exit 2's stored pause (where Resume is previewed, a paid act, with
-  // its kind and its day's spend), Open for a refusal, whose reason its page names, and for each need of issue #1157,
-  // whose facts its page says. The name and the words are one span: the row's own rules cut a bold name a row holds
-  // directly, and a resident's name is read whole.
+  // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
+  // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:
+  // the card's "a problem's action is its fix"), with its page beside it; else its page.
   for (const r of need.residents) {
     const resume = act && r.resume;
-    const action = { label: resume ? "Resume" : "Open", href: hrefTo(view, "resident", { name: r.name }, "fleet") };
-    const [status, words] = RESIDENT_NEED_ROWS[r.need];
-    rows.push({ pill: ui.rowPill({ icon: r.fleetChat ? "comment" : "box", status, items: [html`<span class="muted"><b>${r.name}</b> ${words(r, r.fleetChat ? "fleet chat" : "resident")}</span>`], action }), tagless: false });
+    const [, words] = RESIDENT_NEED_ROWS[r.need];
+    const page = hrefTo(view, "resident", { name: r.name }, "fleet");
+    items.push({ kind: "resident", ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "fleet chat" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
   }
-  const shown = rows.slice(0, NEEDS_ROWS_MAX);
-  const hidden = rows.length - shown.length + (need.failedJobs - need.failedRows.length);
+  return needsYouOrder(items);
+}
+
+export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
+  const need = needsOf(s, { now: view.now });
+  const act = canAct(view);
+  const projects = projectsByJob(s);
+  // Issue #1356: the Needs you items, the most urgent first (Blocking, then High, then the oldest).
+  const items = needsItemsOf(need, view, projects);
+  const shown = items.slice(0, NEEDS_YOU_HOME_MAX);
+  const hidden = items.length - shown.length + (need.failedJobs - need.failedRows.length);
   const answering = need.answering > 0 ? html`<p class="card__sub">${plural(need.answering, "more question is", "more questions are")} being answered now.</p>` : null;
   const superseded = need.superseded > 0 ? html`<p class="card__sub"><a href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a></p>` : null;
-  const more = hidden > 0 ? html`<p class="card__sub">And ${count(hidden)} more: see <a href="${hrefTo(view, "parked")}">Parked</a> and <a href="${hrefTo(view, "fleet")}">Fleet</a>.</p>` : null;
+  // Past five, how many of how many (the card's "5 of 8"), with All on Tasks (the Parked page until #1357 builds Tasks)
+  // and Fleet where what is not shown includes something to fix.
+  const fixHidden = items.slice(NEEDS_YOU_HOME_MAX).some((it) => NEED_KINDS[it.kind]?.request !== true) || need.failedJobs > need.failedRows.length;
+  const more = hidden > 0 ? html`<p class="card__sub">${count(shown.length)} of ${count(shown.length + hidden)}. <a href="${hrefTo(view, "parked")}">All on Tasks</a>${fixHidden ? html`, and what is to fix on <a href="${hrefTo(view, "fleet")}">Fleet</a>` : null}.</p>` : null;
   // The 0 and its "nothing needs you" only where all four reads were made and found nothing, and a worker is online to
   // run what is in line; else the two numbers, each a count, a floor or "not known".
   const zero = need.read && !need.noWorker && need.questions.length === 0 && need.questionsMore === 0 && need.fix === 0;
@@ -678,8 +750,8 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   // where the queue sees none connected (BullMQ's list answers that alone).
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : UNREAD[key]);
-  const notes = [...(need.noWorker ? [NO_WORKER_TEXT] : []), ...need.unread.map(unreadText), ...(shown.some((r) => r.tagless) ? [NEEDS_UNKNOWN_PROJECT_TEXT] : [])];
-  const body = html`${head}${shown.length > 0 ? html`<ul class="rows">${shown.map((r) => r.pill)}</ul>` : null}${more}${notShown}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
+  const notes = [...(need.noWorker ? [NO_WORKER_TEXT] : []), ...need.unread.map(unreadText), ...(shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [NEEDS_UNKNOWN_PROJECT_TEXT] : [])];
+  const body = html`${head}${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${more}${notShown}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
   return ui.card({ title: "Needs you", body });
 });
 
@@ -931,7 +1003,7 @@ const pctOf = (used, cap) => (Number.isFinite(used) && Number.isFinite(cap) && c
  * (the reader's `unreachable`, or a day window whose counter came back null), and so is a day of records not read
  * whole (only the newest read, or a side of them unread), whose hours may be short.
  */
-export const overviewSpend = overviewPanel("Spend today", (s) => {
+export const overviewSpend = overviewPanel("Spend today", (s, view) => {
   const d = s.dollars;
   const day = Array.isArray(d?.rows) ? d.rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null : null;
   const windowRead = day !== null && Number.isSafeInteger(day.counterMicros);
@@ -954,7 +1026,11 @@ export const overviewSpend = overviewPanel("Spend today", (s) => {
   // the note names its number's source as it does for any sum, and `spendShort` says the hours may be missing spend.
   const short = past !== null && (s.spendByHour.floor === true || s.spendByHour.partial === true);
   const note = past === null ? null : html`<p class="card__sub">${settled === 0 && !short ? SPEND_EMPTY.body : windowRead ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT}${unpriced}</p>`;
-  return ui.card({ title: "Spend today", end: chip, body: html`${kpi}${dots}${note}${short ? html`<p class="card__sub">${UNREAD.spendShort}</p>` : null}${countersUnread ? html`<p class="card__sub">${UNREAD.dollars}</p>` : null}` });
+  // Issue #1356: the runs behind the day, by project, window and machine, are on the Timeline page (the WorkHome card's
+  // line under its week).
+  const timeline = hrefTo(view, "timeline");
+  const more = timeline === null ? null : html`<p class="card__sub">${TIMELINE_LINK_TEXT[0]}<a class="link" href="${timeline}">${TIMELINE_LINK_TEXT[1]}</a>.</p>`;
+  return ui.card({ title: "Spend today", end: chip, body: html`${kpi}${dots}${note}${short ? html`<p class="card__sub">${UNREAD.spendShort}</p>` : null}${countersUnread ? html`<p class="card__sub">${UNREAD.dollars}</p>` : null}${more}` });
 });
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------------
@@ -977,7 +1053,7 @@ function timelineQuery(view) {
  */
 function overviewHref(view, q, over) {
   const next = { ...q, ...over };
-  return hrefTo(view, "overview", { rows: next.rows === TIMELINE_DEFAULTS.rows ? null : next.rows, zoom: next.zoom === TIMELINE_DEFAULTS.zoom ? null : next.zoom, project: next.project, anchor: next.anchor });
+  return hrefTo(view, "timeline", { rows: next.rows === TIMELINE_DEFAULTS.rows ? null : next.rows, zoom: next.zoom === TIMELINE_DEFAULTS.zoom ? null : next.zoom, project: next.project, anchor: next.anchor });
 }
 
 /**
@@ -994,8 +1070,8 @@ function chipsHtml(view, q, model) {
   return html`<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>${link(overviewHref(view, q, { project: null }), model.project === null, html`All<b>${count(all)}</b>`)}${model.chips.map((c) => link(overviewHref(view, q, { project: c.project }), c.on === true, html`${ui.ptag(c.project)}<b>${count(c.count)}</b>`))}${rest}</div>`;
 }
 
-export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
-  if (!Number.isFinite(view.now)) return ui.card({ title: "Runs by project", body: html`<p class="muted">${snapshotMissingText(view)}</p>` });
+export const overviewTimeline = overviewPanel("Runs", (s, view) => {
+  if (!Number.isFinite(view.now)) return ui.card({ title: "Runs", body: html`<p class="muted">${snapshotMissingText(view)}</p>` });
   const q = timelineQuery(view);
   // A parked run's project is its record's (the parked list carries none), as Needs you reads it.
   const projects = projectsByJob(s);
@@ -1003,9 +1079,9 @@ export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
   // The waiting read whole, for every role: the timeline reads no hold's label or answers (the wait check's profiles,
   // an operator's), so there is nothing in it a viewer may not read.
   const model = timelineModel({ now: view.now, anchor: q.anchor ?? view.now, zoom: q.zoom, rows: q.rows, project: q.project, runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
-  const byHost = model.by === "host";
-  const title = byHost ? "Runs by host" : "Runs by project";
-  const rowsSeg = ui.seg(TIMELINE_ROWS.map((r) => ({ label: r === "host" ? "Host" : "Project", href: overviewHref(view, q, { rows: r }), on: model.by === r })), { label: "Rows" });
+  // Issue #1356, the WorkRunTimeline card: the title says the window in UTC, which the script keeps as it moves.
+  const title = `Runs, ${utcWindowText(model.start, model.end)}`;
+  const rowsSeg = ui.seg(TIMELINE_ROWS.map((r) => ({ label: r === "host" ? "Machine" : "Project", href: overviewHref(view, q, { rows: r }), on: model.by === r })), { label: "Rows" });
   const zoomSeg = ui.seg(Object.keys(TIMELINE_ZOOMS).map((z) => ({ label: z, href: overviewHref(view, q, { zoom: z }), on: model.zoom === z })), { label: "Zoom" });
   // The read rule (`UNREAD`): the empty sentence only over a run history and a waiting read both made whole; each read
   // that was not says so instead, whether or not the timeline is empty.
@@ -1022,9 +1098,24 @@ export const overviewTimeline = overviewPanel("Runs by project", (s, view) => {
   ].filter(Boolean);
   const seed = { now: view.now, start: model.start, end: model.end, project: q.project, rows: model.by, notes, items: timelineSeed({ now: view.now, start: model.start, runs: s.runsDay ?? [], active: s.active ?? [], hostJobs: hostsOf(s), waiting: s.waiting, parked }) };
   if (seed.items.length === 2000) seed.notes = [...notes, "The live snapshot reached its 2,000-run limit. Retained history loads separately."];
-  const body = html`${libraryTimelineHtml(seed)}<div data-timeline-fallback>${chipsHtml(view, q, model)}${historyFrame({ model, query: q, runHref: (id) => runHref(view, id), note: q.anchor === null ? null : "Reading this window from retained history…" })}<noscript><p class="card__sub">Enable JavaScript to browse retained history here, or open <a href="/runs">Runs</a>.</p></noscript>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}</div>${timelineLegend()}`;
-  return ui.card({ title, sub: "left of now: what ran; right of now: what is in line", end: html`${rowsSeg}${zoomSeg}`, body });
+  const body = html`${libraryTimelineHtml(seed)}<div data-timeline-fallback><div class="rtl-bar">${rowsSeg}${zoomSeg}</div>${chipsHtml(view, q, model)}${historyFrame({ model, query: q, runHref: (id) => runHref(view, id), note: q.anchor === null ? null : "Reading this window from retained history…" })}<noscript><p class="card__sub">Enable JavaScript to browse retained history here, or open <a href="/runs">Runs</a>.</p></noscript>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}</div>${timelineLegend()}`;
+  // The card's head links to the runs as a list (the Runs page, by project where one is chosen); the rows and zoom of
+  // the page without its script stand over its fallback, since the script's own bar draws them otherwise.
+  const listHref = hrefTo(view, "runs", q.project ? { project: q.project } : null);
+  const list = listHref === null ? null : html`<a class="link" href="${listHref}">Runs as a list</a>`;
+  return ui.card({ title, end: list, body });
 });
+
+/** A window in UTC as the WorkRunTimeline card says it: "13:15 to 16:45 UTC", or with each end's day where they differ. */
+export function utcWindowText(start, end) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const at = (ms) => { const d = new Date(ms); return { day: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`, key: d.toISOString().slice(0, 10), time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }; };
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return "UTC";
+  const a = at(start);
+  const b = at(end);
+  return a.key === b.key ? `${a.time} to ${b.time} UTC` : `${a.day} ${a.time} to ${b.day} ${b.time} UTC`;
+}
 
 // ---- Caps ------------------------------------------------------------------------------------------------------------------
 
@@ -1340,7 +1431,7 @@ export const overviewWaitlists = overviewPanel("Waitlists", (s, view) => {
     });
     // Issue #1298 (and #748's promise): the rest are on Fleet's Delayed card, every row.
     const fleet = hrefTo(view, "fleet");
-    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: the overview lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
+    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: this card lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
     const slotNote = b === "slot" && freeSlot ? html`<p class="card__sub">${FREE_SLOT_TEXT}</p>` : null;
     return html`<div class="wl__g" id="wl-${b}"><p class="wl__h">${ui.tile("idle", { icon: bucketIcon(b), sm: true, iconSm: true })}<b>${WAIT_BUCKET_WORDS[b].title}</b>${ui.count(by[b])}</p><ul class="wl__l">${items}</ul>${more}${slotNote}</div>`;
   });
@@ -1495,7 +1586,10 @@ export const overviewHosts = overviewPanel("Hosts", (s, view) => {
     return html`<li class="hostrow">${beat}<span class="hostrow__n"><b>${h.name}</b><span>${venuesText(h)}</span></span>${slotDots(h.name, sl)}${ageCell}<span class="hostrow__p">${act ? hostPause(hq, h.name) : null}</span><span class="hostrow__x">${x}</span></li>`;
   });
   const list = rows.length > 0 ? html`<ul class="hosts">${rows}</ul>` : q.fleetDegraded ? null : html`<p class="muted">${HOSTS_EMPTY.body}</p>`;
-  return ui.card({ title: "Hosts", sub, end: state === null && fleetAct === null ? null : html`${state}${fleetAct}`, body: html`${banner}${degraded}${errored}${list}` });
+  // Issue #1356: where the doctor results were not read, each row draws no doctor line, so the card says why. On the
+  // overview Needs you said it; on the System page this card is the one that draws them.
+  const doctors = s?.doctor?.unreachable ? html`<p class="card__sub">${HOSTS_DOCTOR_UNREAD_TEXT}</p>` : null;
+  return ui.card({ title: "Hosts", sub, end: state === null && fleetAct === null ? null : html`${state}${fleetAct}`, body: html`${banner}${degraded}${errored}${list}${doctors}` });
 }, { unread: killSwitchUnreadForms });
 
 /** The titles of the Hosts card's two banners over a read that was not whole; each banner's body says which and why. */
@@ -1605,7 +1699,7 @@ export function overviewSetupEmpty(view) {
   const inLine = w === null ? null : inLineOf(w);
   const waiting = inLine === null ? "could not be read" : inLine.cut ? waitingFloor(w).text : w.rows.length === 0 ? WAITING_EMPTY.title : `${inLine.n} ${inLine.label}`;
   return ui.card({
-    title: "The Overview, once it runs",
+    title: "The Overview and System, once it runs",
     sub: "each panel says what it is waiting for",
     body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Hosts", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "host")} registered`)}</div>`,
   });

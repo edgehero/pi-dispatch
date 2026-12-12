@@ -206,6 +206,67 @@ test("dispatch_parked: a read that failed is said, never an empty inbox", async 
   assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the fleet chat no page reads" });
 });
 
+test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, five of each kind at most, kept ten seconds, never thrown", async () => {
+  const QN = "d".repeat(64);
+  const question = (id, request) => JSON.stringify({ version: 1, id, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-q1", askedAt: NOW - H, firstAskedAt: NOW - H, expiresAt: NOW + 30 * 24 * H, runs: ["gh-q1"], text: "Which limit?", continueJobJson: "{}", sessionKey: "s", host: "mini1", request });
+  const keys = {
+    [`run:question:q:${QA}`]: question(QA, { askedRunId: "gh-q1", priority: "blocking", summary: "The export limit is 60 a minute." }),
+    // Fields an earlier ask left behind are not this ask's (`questionRequestOf`): its words stay, its request does not.
+    [`run:question:q:${QN}`]: question(QN, { askedRunId: "gh-older", summary: "old" }),
+    [`run:approval:request:${QB}`]: JSON.stringify({ version: 1, state: "pending", requestId: QB, runId: "gh-a1", kind: "github", repo: "acme/api", target: { type: "issue", number: 5 }, action: "deploy", toolCallId: "t1", configDigest: "c1", sessionKey: "s1", host: "mini1", createdAt: NOW - H, summary: "Ship 2.4 to production.", request: { recommendation: { choice: "approve", sure: "likely", why: "tests pass" } } }),
+  };
+  let clock = NOW;
+  let reads = 0;
+  const reader = (redis) => createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1356" }, { makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => clock, readOnly: true });
+  const base = keyedRedis(keys);
+  const fleet = reader({ ...base, async eval() { return null; }, async mget(...a) { reads += 1; return base.mget(...a); }, async get(key) { reads += 1; return base.get(key); } });
+  try {
+    const got = await fleet.requestTexts({ questions: [QA, QN, "not-an-id", QC], approvals: [QB] });
+    assert.deepEqual(got, { texts: { [QA]: { text: "Which limit?", request: { priority: "blocking", summary: "The export limit is 60 a minute." } }, [QN]: { text: "Which limit?" }, [QB]: { summary: "Ship 2.4 to production.", request: { recommendation: { choice: "approve", sure: "likely", why: "tests pass" } } } } });
+    const once = reads;
+    assert.deepEqual(await fleet.requestTexts({ questions: [QA, QN, QC], approvals: [QB] }), got, "kept");
+    assert.equal(reads, once, "a second load within ten seconds reads nothing again, a question's or an approval's");
+    clock += 10_000;
+    await fleet.requestTexts({ questions: [QA] });
+    assert.ok(reads > once, "and reads again after them");
+    assert.deepEqual(await fleet.requestTexts({}), { texts: {} });
+  } finally {
+    await fleet.dispose();
+  }
+  const many = Array.from({ length: 7 }, (_, i) => String(i).repeat(64));
+  let asked = null;
+  let gets = 0;
+  const counting = reader({ ...keyedRedis({}), async eval() { return null; }, async mget(...a) { asked = a.flat().length; return a.flat().map(() => null); }, async get() { gets += 1; return null; } });
+  try {
+    assert.deepEqual(await counting.requestTexts({ questions: many, approvals: many }), { texts: {} });
+    assert.equal(asked, 5, "five questions at most");
+    assert.equal(gets, 5, "five approvals at most");
+  } finally {
+    await counting.dispose();
+  }
+  const down = { ...keyedRedis(keys), async eval() { return null; }, async mget() { throw new Error("ECONNREFUSED"); } };
+  const blind = reader(down);
+  try {
+    assert.deepEqual(await blind.requestTexts({ questions: [QA] }), { unreachable: true });
+  } finally {
+    await blind.dispose();
+  }
+  // The approval store answers a failure as `{ error }`, never a throw: unread, and not kept as "no record".
+  let failing = true;
+  const flaky = { ...keyedRedis(keys), async eval() { return null; }, async get(key) { if (failing) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); return keyedRedis(keys).get(key); } };
+  const shaky = reader(flaky);
+  try {
+    assert.deepEqual(await shaky.requestTexts({ approvals: [QB] }), { unreachable: true });
+    // One store down leaves the other's words: the questions read, the approvals named as not read.
+    const mixed = await shaky.requestTexts({ questions: [QA], approvals: [QB] });
+    assert.deepEqual([Object.keys(mixed.texts), mixed.partial], [[QA], ["approvals"]]);
+    failing = false;
+    assert.equal((await shaky.requestTexts({ approvals: [QB] })).texts[QB].summary, "Ship 2.4 to production.", "read again at once, nothing kept from the failure");
+  } finally {
+    await shaky.dispose();
+  }
+});
+
 test("the fleet reader's requestBlocks: what each open request says it blocks, this ask's alone, from the question and approval stores; readParkedRuns carries the record's priority and counts", async () => {
   const QN = "d".repeat(64);
   const question = (id, request) => JSON.stringify({ version: 1, id, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-q1", askedAt: NOW - H, firstAskedAt: NOW - H, expiresAt: NOW + 30 * 24 * H, runs: ["gh-q1"], text: "PRIVATE", continueJobJson: "{}", sessionKey: "s", host: "mini1", request });
@@ -621,4 +682,12 @@ test("through the chat service: the turn keeps the person's role and the page in
   // A turn kept before the role was stored reads as a viewer.
   await redis.set(`${CHAT_TURN_PREFIX}${o.turn}`, JSON.stringify({ person: who, conv: v.conv, at: NOW }), "PX", 60_000);
   assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
+});
+
+test("issue #1356: the fleet chat's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
+  const { chatPageOf } = await import("../src/chat-reads.mjs");
+  const pages = await import("../src/console/pages.mjs");
+  assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });
+  assert.equal(chatPageOf("/", pages).name, "overview", "the overview without it is the overview");
+  assert.match(chatPageOf("/?rows=queue", pages).refusal, /rows must be one of/, "a refused value is the Timeline page's refusal");
 });

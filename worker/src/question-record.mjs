@@ -157,8 +157,10 @@ export const QUESTION_CHECKS_PER_TICK = 20;
 /** The asking job's data a fresh-mode record keeps, in bytes, and the run ids it remembers. */
 export const QUESTION_CONTINUE_JOB_MAX_BYTES = 128 * 1024;
 /**
- * Issue #1238: the most bytes an ask's request fields take in a record, as JSON. The contract's bounds come to some 32,000
- * characters of text (up to four bytes each), well inside it; a larger object is not one the contract let through.
+ * Issue #1238: the most bytes an ask's request fields take in a record, as JSON. The contract's bounds come to some 49,000
+ * characters of text since issue #1356's summary (up to three bytes each as UTF-8, each link written out to at most 2,048),
+ * inside it; a larger object is not one the contract let through. `worker/test/request-fields.test.mjs` builds the worst
+ * case and holds it inside.
  */
 export const QUESTION_REQUEST_MAX_BYTES = 192 * 1024;
 export const QUESTION_RUNS_KEPT = 5;
@@ -638,8 +640,8 @@ export function publicQuestion(record) {
 }
 
 /**
- * A question's request fields (issue #1238): its priority, blocks, choices' effects, recommendation, details and links,
- * scrubbed, or null for a record without them. An operator's read only, as `questionChoicesOf` is: `publicQuestion`
+ * A question's request fields (issue #1238): its summary (issue #1356), priority, blocks, choices' effects,
+ * recommendation, details and links, scrubbed, or null for a record without them. An operator's read only, as `questionChoicesOf` is: `publicQuestion`
  * never carries them, and the run record holds only their counts.
  */
 export function questionRequestOf(record) {

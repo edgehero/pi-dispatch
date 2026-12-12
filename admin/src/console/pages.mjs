@@ -120,6 +120,7 @@ import {
   overviewActive,
   overviewCaps,
   overviewHeadline,
+  TIMELINE_HEADLINE,
   overviewHosts,
   overviewNeeds,
   overviewResidents,
@@ -166,7 +167,8 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { overviewAgentWrites } from "./panels/agent-writes.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
-import { BECAUSE_RUN_PAGES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
+import { needsYouRequestIds } from "./needs-you.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -184,6 +186,10 @@ export const PAGES = Object.freeze({
   setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home", section: "home" }),
   models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" }),
   overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home", section: "home" }),
+  // Issue #1356: the machinery the overview drew, held as it was until #1360 builds the WorkSystem card.
+  system: Object.freeze({ path: PAGE_PATHS["system"], auth: "viewer", live: true, title: "System", nav: "System", icon: "fleet", section: "system" }),
+  // Issue #1356: the overview's run timeline, a page of its own (the WorkRunTimeline card), in Home's section.
+  timeline: Object.freeze({ path: PAGE_PATHS["timeline"], auth: "viewer", live: true, title: "Timeline", nav: null, icon: "runs", section: "home" }),
   runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs", section: "runs" }),
   sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box", section: "runs" }),
   "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag", section: "runs" }),
@@ -299,7 +305,9 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-roadmap-now", nowByProject], ["p-agent-writes", overviewAgentWrites]],
+  timeline: [["p-wrt-chart", overviewTimeline]],
+  system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
@@ -354,7 +362,7 @@ function hostHeadline(view) {
   return html`${venues.length ? venues.map((name) => `${name}${host.backends.default === name ? " (default)" : ""}`).join(", ") : "Venues not published"} · worker ${host.version ?? "not published"} · ${occupied} · last beat ${beat === null ? "not known" : `${ageText(beat)} ago`}`;
 }
 
-const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
+const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
 
 /**
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under
@@ -412,11 +420,20 @@ const PAGE_LAYOUT = Object.freeze({
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
-    Object.freeze({ cls: "cards-4", slotAfter: true, items: Object.freeze(["p-needs", "p-waiting", "p-active", "p-spend"]) }),
+    Object.freeze({ cls: "cols", slotAfter: true, items: Object.freeze(["p-needs", "p-spend"]) }),
     // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now", "p-timeline"]) }),
-    Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes", "p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-roadmap-now"]) }),
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes"]) }),
   ]),
+  // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
+  // then Caps beside Waitlists and Hosts on a wide screen (one column under the overview's stack width). Its writes (the kill switch, Start now, Cancel, a cooldown cleared) open under
+  // the card that asked, as they did on the overview; the top row holds no form.
+  system: Object.freeze([
+    Object.freeze({ cls: "cols", items: Object.freeze(["p-waiting", "p-active"]) }),
+    Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
+  ]),
+  // Issue #1356: the run timeline, the WorkRunTimeline card's chart across the page.
+  timeline: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-wrt-chart"]) })]),
 });
 
 /** The panel ids a layout places, in the order it draws them. */
@@ -456,7 +473,10 @@ export function panelIds(name) {
 const PAGE_PARAMS = Object.freeze({
   setup: [],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
-  overview: ["rows", "zoom", "project", "anchor"],
+  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it.
+  overview: [],
+  system: [],
+  timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
@@ -534,7 +554,7 @@ function asParams(searchParams) {
  *   - insights: `range`, one of 7d, 30d, mtd, default 30d; `whatif` (`<provider>/<model>`, `WHATIF_MODEL_RE`) and `flow`
  *     (the skill-name charset), together or not at all; `paths`, only `full`; `{ range, whatif, flow, paths }`, each
  *     absent one null. `paths=full` is ACCEPTED from anyone, and honoured for an operator alone (`insightsFullPaths`).
- *   - overview (issue #737): the timeline's grouping, `rows`, one of `TIMELINE_ROWS`; its window, `zoom`, a key of
+ *   - timeline (issue #737, the overview's until issue #1356, which takes none now): the grouping, `rows`, one of `TIMELINE_ROWS`; its window, `zoom`, a key of
  *     `TIMELINE_ZOOMS`; and its project filter, `project`, a project id (`PROJECT_ID_RE`); `{ rows, zoom, project }`,
  *     each absent one null (the timeline's default). Closed values, so the timeline is never handed one it refuses.
  *   - audit: `before` (an audit position, `YYYY-MM:<line>`, `readConsoleAudit`'s cursor), `who`, `role`, `action`,
@@ -760,8 +780,8 @@ export function parsePageQuery(name, searchParams) {
       return { query: Object.freeze(query) };
     }
 
-    case "overview": {
-      // Issue #737: the timeline's three, each a closed value. The refusal names the parameter and what it takes, never
+    case "timeline": {
+      // Issue #737 (the overview's until #1356): the timeline's three, each a closed value. The refusal names the parameter and what it takes, never
       // what was sent.
       const rows = one("rows");
       if (rows !== null && !TIMELINE_ROWS.includes(rows)) return { refusal: `rows must be one of ${TIMELINE_ROWS.join(", ")}` };
@@ -840,7 +860,7 @@ export function pageQueryString(name, query) {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
   else if (name === "audit") return auditQueryString(q);
-  else if (name === "overview") {
+  else if (name === "timeline") {
     for (const k of ["rows", "zoom", "project"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
   return p.toString();
@@ -849,12 +869,13 @@ export function pageQueryString(name, query) {
 /**
  * The query screen `name`'s DATA is read with (issue #737), for the live hub, which reads each screen once per tick
  * for each distinct data query (`live.mjs` `dataQueryOf`) and draws each stream with its own whole query. The
- * overview's query only chooses how the same snapshot is drawn (the timeline's grouping, window and project), so its
- * data query is `{}`: one read per tick however many groupings are open, where its whole query would read the snapshot
- * once for each. Every other screen reads what its query names, so its data query is its query.
+ * Timeline page's query (the overview's until issue #1356) only chooses how the same snapshot is drawn (the grouping,
+ * window and project), so its data query is `{}`: one read per tick however many groupings are open, where its whole
+ * query would read the snapshot once for each. Every other screen reads what its query names, so its data query is its
+ * query.
  */
 export function dataQueryOf(name, query) {
-  return name === "overview" ? Object.freeze({}) : query;
+  return name === "timeline" ? Object.freeze({}) : query;
 }
 
 // ---- where a sign-in lands ------------------------------------------------------------------------------------------
@@ -889,6 +910,11 @@ export function returnPathOf(raw) {
   if (Object.hasOwn(OLD_ADDRESSES, url.pathname)) {
     const moved = newAddressOf(url.pathname, url.searchParams);
     return moved === null || moved.length > RETURN_PATH_MAX || Object.hasOwn(OLD_ADDRESSES, new URL(moved, "http://console.invalid").pathname) ? null : returnPathOf(moved);
+  }
+  // Issue #1356: the overview with the timeline's query returns to the Timeline page, as its 308 would take it.
+  if (url.pathname === PAGE_PATHS.overview) {
+    const moved = timelineAddressOf(url.searchParams);
+    if (moved !== null) return moved.length > RETURN_PATH_MAX ? null : returnPathOf(moved);
   }
   const page = pageOfPath(url.pathname, url.searchParams);
   if (page === null) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
@@ -934,7 +960,9 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "pins", "roadmapNow"],
+  overview: ["snapshot", "waiting", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
+  system: ["snapshot", "waiting"],
+  timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
@@ -1103,6 +1131,21 @@ export async function childrenOf(fleet, record, { readPage = (opts) => fleet.run
 function formsDrawn(who) {
   if (who?.readOnly === true) return false;
   return who?.role === undefined || who?.role === null || who.role === "operator";
+}
+
+/** Issue #1356: request texts without what a read-only console may not carry: choices, their effects, pi's suggestion. */
+function withoutChoices(texts) {
+  const out = {};
+  for (const [id, value] of Object.entries(texts)) {
+    const request = value?.request && typeof value.request === "object" ? value.request : null;
+    if (request === null) {
+      out[id] = value;
+      continue;
+    }
+    const { choices: _c, effects: _e, recommendation: _r, ...rest } = request;
+    out[id] = { ...value, request: rest };
+  }
+  return out;
 }
 
 /**
@@ -1281,7 +1324,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   if (name === "run" && typeof deps.env?.PI_CHAIN_MAX_PER_JOB === "string" && /^\d{1,9}$/.test(deps.env.PI_CHAIN_MAX_PER_JOB)) data.chainMaxPerJob = Number(deps.env.PI_CHAIN_MAX_PER_JOB);
   // Issue #849: whether the host-setup grant is on, for the pages that send an operator to /setup rather than a terminal. One boolean, none of `setup`'s reads.
   // Issue #1293: and Access, where a viewer is invited under the grant.
-  if (["overview", "fleet", "host", "devices"].includes(name) && typeof deps.setupGranted === "function") {
+  if (["overview", "system", "fleet", "host", "devices"].includes(name) && typeof deps.setupGranted === "function") {
     try { data.setupGranted = deps.setupGranted() === true; }
     catch { data.setupGranted = false; }
   }
@@ -1292,7 +1335,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     catch { data.hostAsks = []; }
   }
   // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
-  if (["overview", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
+  // Issue #1356: and the System page, whose Waitlists offer a host's upgrade where a job waits for one.
+  if (["overview", "system", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
   if (name === "run" && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }
@@ -1886,7 +1930,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
     // Issue #1166: and a resident's question's own words, in the same read, on the same terms.
     if (!reads.includes("questionChoices") || !data.snapshot || !formsDrawn(who) || typeof deps.fleet?.questionChoices !== "function") return;
-    const ids = [...new Set([...parkedChoiceIds(data.snapshot), ...parkedResidentIds(data.snapshot)])];
+    // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
+    // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
+    const choiceIds = parkedChoiceIds(data.snapshot);
+    const ids = name === "overview" ? needsYouRequestIds(data.snapshot).questions.filter((id) => choiceIds.includes(id)) : [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])];
     if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
   };
   const approvalChoicesRead = async () => {
@@ -1897,6 +1944,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!reads.includes("approvalChoices") || !formsDrawn(who) || typeof deps.fleet?.approvalChoices !== "function") return;
     const ids = name === "run" ? (data.run?.record?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(data.run.record.approval?.requestId ?? "") ? [data.run.record.approval.requestId] : []) : data.snapshot ? parkedApprovalIds(data.snapshot) : [];
     if (ids.length > 0) data.approvalChoices = await askedOr(() => deps.fleet.approvalChoices(ids), { unreachable: true });
+  };
+  const requestTextsRead = async () => {
+    // Issue #1356: what the open requests Needs you draws say in words (`requestTexts`), for an operator alone, as the
+    // agent writes are read: a viewer's or an agent's load never holds one, and a live load for many tabs reads it where
+    // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
+    if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
+    if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    const ids = needsYouRequestIds(data.snapshot);
+    if (ids.questions.length + ids.approvals.length === 0) return;
+    const got = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    // A read-only console carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED
+    // 2026-12-06): they are dropped as they are read, so no page of it holds them.
+    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
   };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
@@ -1921,7 +1981,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, roadmapRead, listsRead, residentItemsRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, requestTextsRead, roadmapRead, listsRead, residentItemsRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

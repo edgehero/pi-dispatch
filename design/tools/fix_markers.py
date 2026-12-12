@@ -39,6 +39,7 @@ STATUS = {
     "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
     **{n: (BUILT, "Built by #1356, part of #1352: every page's writes and live states, in the one shell.") for n in ["WorkConfirm", "WorkLive"]},
+    "WorkNeedsYou": (BUILT, "Built by #1356, part of #1352: the Needs you item, drawn in Home's Needs you; the board and a task's page show its other two sizes with #1357."),
     "WorkSkills": (PLANNED, "#1355. A skill declares its steps in its SKILL.md; pi-dispatch reads them at the pinned commit and shows them before and during a run. Part of #1352."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
