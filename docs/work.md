@@ -14,8 +14,15 @@ a repository's path without case, so `Acme/Web` and `acme/web` are one item.
 |---|---|
 | `runs` | The newest 50 runs on the item, newest first: the run id, its flow, the trigger row that started it, its outcome and reason words, what it cost and why it started (below) |
 | `spentMicros` | What every run on the item cost, in millionths of a dollar: the amount the dollar windows settled, or the metered cost where no window applied. Runs past the newest 50 still count |
-| `pr`, `checks`, `review`, `mergeable`, `gate` | The item's pull request and where it stands. Empty until the pull request look fills them |
-| `since`, `updatedAt`, `lookedAt`, `closedAt` | When the record began, its last write, the last look, and when the item closed |
+| `pr` | The item's pull request: its number, `open`, `merged` or `closed`, whether it is a draft, its head commit, a hash of its base branch (never the name), whether it is the job's own (`ours`), when it ended and when it last moved (found, or a new head). Earlier pull requests of the item are listed by number in `prs` |
+| `checks` | The head's checks: `passed`, `pending`, `failed`, `none` or `unreadable`, how many passed, failed and are pending, and in what (`check` on GitHub and Forgejo, `pipeline` on GitLab, `policy` on Azure DevOps). The names, at most 20 of at most 100 characters, are for operators only |
+| `review` | `approved`, `changes-requested`, `none` or `unknown` |
+| `mergeable` | `clean`, `conflict` or `unknown`, said of an open pull request only |
+| `gate` | The merge gate's latest decision on the item: its word (`waiting`, `would-merge`, `left`, `merged`), its reason, its mode and when |
+| `itemState`, `closedAt` | Whether the issue is open or closed, and when it closed |
+| `look` | `capped` when the item is past the looks' bounds, `stopped` when the looks ended (below) |
+| `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab, Forgejo and Azure DevOps for now) |
+| `since`, `updatedAt`, `lookedAt` | When the record began, its last write and the last look |
 
 A run's cause is one of `start` (the trigger that started the work), `answer` (a question or approval answered, or a
 reply to a parked run), `comment`, `review` (a merge review of the pull request), `drive` (the roadmap's drive) and
@@ -31,9 +38,56 @@ jobs, local jobs, and pi-dispatch's internal runs (grouping questions, drafting 
 model check). An attempt the queue retries, or a run that continues as a recovery, adds what it cost and stays open
 until its last record ends it. A record written twice adds nothing twice.
 
-A run on a pull request has a record of its own for now. Once the pull request look lands (a later part of #1309), a
-run on a job's own pull request (a review trigger, a comment on it) is listed with its issue's runs instead, after the
-look has joined the pull request to its issue.
+A run on a job's own pull request (a review trigger, a comment on it) is listed with its issue's runs once the look
+has joined the pull request to its issue: the runs the pull request's own record held move to the issue, and its later
+runs go there. Any other pull request has a record of its own.
+
+## The pull request look
+
+When a run on an item ends, the worker puts the item on its forge's list of items to look at. Every minute each worker
+takes a few of those whose time has come and reads, with the jobs' own credentials and only reads:
+
+- the item's pull request: the newest one on the branch the worker named for the issue (`pi/issue-<n>`), open, merged
+  or closed, on the issue's own repository. It is the job's own (`ours`) when this worker's identity opened it to the
+  default branch, the merge gate's own test; only then is it joined to the issue;
+- its state, draft, head and whether it merges cleanly (only an open one says; the base branch is kept as a hash);
+- its head's checks, each by its worst result;
+- its reviews: each reviewer counts by their latest approval or request for changes, a comment decides nothing, and a
+  request for changes from anyone outweighs an approval. The jobs' own identity's reviews are left out;
+- whether the issue is open or closed.
+
+Then it writes what it read to the record and sets the next look:
+
+| When | Next look |
+|---|---|
+| a check is still running, the forge is still working out whether it merges, or the merge gate waits on it | 5 minutes |
+| otherwise, while the pull request is open | 30 minutes |
+| after an answer the forge would not give (403 or 404) | 1 hour |
+| 7 days after the item last moved: its last run ended, its pull request was found or its head changed, its pull request or issue ended | no more looks: `look: "stopped"`; a new run follows it again |
+
+A review or a check is not the item moving: a pull request that waits 7 days for its review with no run and no new
+push stops being looked at, and an approval after that is read only once a new run follows it again.
+
+**What a field the forge did not answer reads as.** `unknown` or `unreadable`, never passed. GitHub's reads were
+measured against github.com on 12 December 2026 (`worker/test/fixtures/work-lab/github.json`). On GitLab, Forgejo and
+Azure DevOps the look reads the pull request and its checks with the merge gate's reads, and `review` and `mergeable`
+are `unknown` until each forge's lab.
+
+**The bounds.** At most 500 items are followed across every forge, and at most 200 of one project; an item past them
+is not looked at and its record says `look: "capped"`. The whole fleet takes at most 10 looks a minute on each forge,
+and no look starts while GitHub's hourly budget, shared with the jobs, is under 1,000 calls; when GitHub says the hour
+is spent, the looks wait for it. Every read but the find of a pull request and the read of the default branch is sent
+with the ETag of the last answer, and GitHub's answer that nothing changed (304) cost nothing of that budget when
+measured with one token (whether it holds across the fresh token each minute's looks use was not measured). A look that
+keeps failing waits an hour each time. A backlog shows as an old `lookedAt`, never as fresh data.
+
+**The merge gate.** Its decisions also go to the item's record as `gate`. The gate reads the pull request on its own
+schedule and the look on its own: the gate's checks count only the checks its branch requires, and in a way that keeps
+passing twice, which is not what the record's checks say.
+
+**GitHub's permissions.** The checks are read with Checks and Commit statuses read-only. A GitHub App made before the
+merge gate does not ask for them; the worker says so once at boot (`github_app_check_reads_missing`), and until its
+installation accepts them every pull request's checks read `unreadable`. See [GitHub](github.md#app-permissions).
 
 ## How long it is kept
 
@@ -57,4 +111,5 @@ reads as no work.
 ## Upgrading
 
 The record is new state in Valkey: see [upgrading](upgrading.md#unreleased-work-records-1309). Workers of an earlier
-release write no record, so in a mixed fleet an item lists the runs that ended on upgraded workers only.
+release write no record and look at nothing, so in a mixed fleet an item lists the runs that ended on upgraded workers
+only, and only upgraded workers look at pull requests.

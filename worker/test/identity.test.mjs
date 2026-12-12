@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkAppPermissions, GITHUB_APP_PERMISSIONS, resolveSelfId } from "../src/identity.mjs";
+import { checkAppPermissions, GITHUB_APP_GATE_PERMISSIONS, GITHUB_APP_PERMISSIONS, resolveSelfId } from "../src/identity.mjs";
 
 /**
  * Hand-rolled fake @octokit/rest: `request(route, params)` returns a canned `{ data }` keyed on the
@@ -180,9 +180,9 @@ const SHORT_GRANT = { contents: "write", pull_requests: "write", metadata: "read
 test("checkAppPermissions: an installation short of a permission gets one line naming it and the fix", async () => {
 	const octokit = fakeOctokit({ [INSTALLATION_ROUTE]: { id: 456, permissions: SHORT_GRANT } });
 	const log = recordingLog();
-	assert.deepEqual(await checkAppPermissions({ octokit, installationId: "456", log }), { missing: ["issues:write"] });
+	assert.deepEqual(await checkAppPermissions({ octokit, installationId: "456", log }), { missing: ["issues:write"], readsMissing: ["checks:read", "statuses:read"] });
 	assert.deepEqual(octokit.calls, [{ route: INSTALLATION_ROUTE, params: { installation_id: "456" } }], "the INSTALLATION's grant, which tokens are minted from, read once");
-	assert.equal(log.lines.length, 1, "one line");
+	assert.equal(log.lines.length, 2, "one line for what jobs need, one for the check reads");
 	const [{ event, fields }] = log.lines;
 	assert.equal(event, "github_app_permission_missing");
 	assert.deepEqual(fields.missing, ["issues:write"]);
@@ -192,17 +192,27 @@ test("checkAppPermissions: an installation short of a permission gets one line n
 });
 
 test("checkAppPermissions: the full grant, or a wider level, says nothing", async () => {
-	for (const permissions of [{ ...GITHUB_APP_PERMISSIONS }, { ...GITHUB_APP_PERMISSIONS, administration: "write", metadata: "write", checks: "read" }]) {
+	for (const permissions of [{ ...GITHUB_APP_PERMISSIONS, ...GITHUB_APP_GATE_PERMISSIONS }, { ...GITHUB_APP_PERMISSIONS, administration: "write", metadata: "write", checks: "write", statuses: "read" }]) {
 		const log = recordingLog();
-		assert.deepEqual(await checkAppPermissions({ octokit: fakeOctokit({ [INSTALLATION_ROUTE]: { permissions } }), installationId: "456", log }), { missing: [] });
+		assert.deepEqual(await checkAppPermissions({ octokit: fakeOctokit({ [INSTALLATION_ROUTE]: { permissions } }), installationId: "456", log }), { missing: [], readsMissing: [] });
 		assert.deepEqual(log.lines, [], JSON.stringify(permissions));
 	}
+});
+
+test("checkAppPermissions: an installation without Checks and Commit statuses read is told the merge gate and the work look read checks as unreadable (issue #1309)", async () => {
+	const log = recordingLog();
+	const permissions = { ...GITHUB_APP_PERMISSIONS, checks: "read" };
+	assert.deepEqual(await checkAppPermissions({ octokit: fakeOctokit({ [INSTALLATION_ROUTE]: { permissions } }), installationId: "456", log }), { missing: [], readsMissing: ["statuses:read"] });
+	assert.equal(log.lines.length, 1);
+	assert.equal(log.lines[0].event, "github_app_check_reads_missing");
+	assert.match(log.lines[0].fields.fix, /merge gate and the work look/);
+	assert.match(log.lines[0].fields.fix, /docs\/work\.md#the-pull-request-look/);
 });
 
 test("checkAppPermissions: a level below the one needed is named, and so is a level GitHub may add that this build does not know", async () => {
 	const log = recordingLog();
 	const permissions = { ...GITHUB_APP_PERMISSIONS, issues: "read", contents: "triage" };
-	assert.deepEqual(await checkAppPermissions({ octokit: fakeOctokit({ [INSTALLATION_ROUTE]: { permissions } }), installationId: "456", log }), { missing: ["contents:write", "issues:write"] });
+	assert.deepEqual(await checkAppPermissions({ octokit: fakeOctokit({ [INSTALLATION_ROUTE]: { permissions } }), installationId: "456", log }), { missing: ["contents:write", "issues:write"], readsMissing: ["checks:read", "statuses:read"] });
 	assert.equal(log.lines[0].event, "github_app_permission_missing");
 });
 

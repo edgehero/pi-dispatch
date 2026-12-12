@@ -167,9 +167,18 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 		if (unreadable(error)) return { state: "unreadable", names: [] };
 		throw error;
 	}
+	const { state, names } = tallyChecks(runs, statuses, required);
+	return { state, names };
+}
+
+/**
+ * The tally behind `checksStateOf`: the state, the names and how many passed, failed and are pending. Issue #1309's work
+ * look reads the counts ("2 of 9 failed"); the gate reads only the state and the names, as it always has.
+ */
+export function tallyChecks(runs, statuses, required = null) {
 	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
 	// A page that does not hold every check run is not every check: the rest are unknown, never passed.
-	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [] };
+	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [], passed: 0, failed: 0, pending: 0 };
 	// The WORST state of each name: two workflows may each have a job named `test`, and a later success must not hide a
 	// failure, nor a finished run one still going.
 	const seen = new Map();
@@ -186,7 +195,8 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
-	return { state, names };
+	const count = (word) => counted.filter((c) => c === word).length;
+	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending") };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */
@@ -284,4 +294,147 @@ export async function readChangeSet({ repo, base, head, token, git = defaultHost
 		if (helper !== null) rmSync(helper.dir, { recursive: true, force: true });
 		rmSync(dir, { recursive: true, force: true });
 	}
+}
+
+/*
+ * Issue #1309, the work look's reads (pr-look.mjs, INT-WORK-RECORD). Measured against github.com on 2026-12-12 (#1309's
+ * lab, worker/test/fixtures/work-lab/github.json). Each read but the find takes the ETag of its last answer and answers
+ * `{ notModified: true }` when GitHub says nothing changed: a 304, which leaves the hour's count where it was. Neither a
+ * check's status nor a review moves a pull request's `updated_at` at once (a review moves it some time later), so the
+ * ETag of each list is what says it changed, never `updated_at`. A 403 or 404 is null, never passed.
+ */
+const ETAG_RE = /^(W\/)?"[\x21\x23-\x7e]{1,128}"$/;
+const etagOf = (headers) => (typeof headers?.etag === "string" && ETAG_RE.test(headers.etag) ? headers.etag : null);
+const ifNoneMatch = (etag) => (typeof etag === "string" && ETAG_RE.test(etag) ? { headers: { "if-none-match": etag } } : {});
+const unchanged = (error) => error?.status === 304;
+const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse(text)) ? Date.parse(text) : null);
+
+/**
+ * The newest pull request whose head is `branch` on the run's own repository, open, closed or merged (the gate's
+ * `findJobPullRequest` lists open ones only, so a pull request merged before the look would never be found), as `{ number,
+ * state, draft, head, base, authorId }`, `state` open, closed or merged; an open one before any closed. Null when none.
+ */
+export async function findWorkPullRequest({ request, repo, branch }) {
+	const [owner, name] = split(repo);
+	let data;
+	try {
+		({ data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, head: `${owner}:${branch}`, state: "all", per_page: 10, ...bounded() }));
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const own = (Array.isArray(data) ? data : []).filter((pr) => pr?.head?.ref === branch && pr?.head?.repo?.full_name?.toLowerCase() === String(repo).toLowerCase() && Number.isSafeInteger(pr.number) && SHA.test(pr.head?.sha ?? ""));
+	if (own.length === 0) return null;
+	own.sort((a, b) => (a.state === "open") - (b.state === "open") || a.number - b.number);
+	const pr = own[own.length - 1];
+	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged_at ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null };
+}
+
+/**
+ * One pull request as the look keeps it: `{ etag, number, state, draft, head, base, authorId, headRepo, mergeable,
+ * closedAt }`, or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
+ * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
+ * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
+ * review (`blocked`) and a branch behind its base (`behind`) are not conflicts.
+ */
+export async function lookPullRequestOf({ request, repo, number, etag = null }) {
+	const [owner, name] = split(repo);
+	let res;
+	try {
+		res = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: number, ...ifNoneMatch(etag), ...bounded() });
+	} catch (error) {
+		if (unchanged(error)) return { notModified: true };
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const pr = res?.data;
+	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
+	const state = pr.state === "open" ? "open" : pr.merged === true || pr.merged_at ? "merged" : "closed";
+	const mergeable = state !== "open" ? null : pr.mergeable === false || pr.mergeable_state === "dirty" ? "conflict" : pr.mergeable === true ? "clean" : "unknown";
+	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
+}
+
+/**
+ * The pull request's review word from its reviews: `{ etag, review }`, `review` approved, changes-requested or none, or
+ * `{ notModified: true }`, or null. Each reviewer counts by their latest deciding review: a comment never replaces an
+ * approval or a request for changes, and a dismissed review clears that reviewer's decision (a dismissal was not found
+ * in the lab, so this reads it the way that never claims an approval). A request for changes from anyone outweighs any
+ * approval. The reviews of `exclude` (the jobs' own identity) are left out. More than one page is `unknown`.
+ */
+export async function reviewStateOf({ request, repo, number, etag = null, exclude = [] }) {
+	const [owner, name] = split(repo);
+	let res;
+	try {
+		res = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews", { owner, repo: name, pull_number: number, per_page: 100, ...ifNoneMatch(etag), ...bounded() });
+	} catch (error) {
+		if (unchanged(error)) return { notModified: true };
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const list = Array.isArray(res?.data) ? res.data : null;
+	if (list === null) return null;
+	if (list.length >= 100) return { etag: etagOf(res.headers), review: "unknown" };
+	return { etag: etagOf(res.headers), review: reviewWordOf(list.map((r) => ({ by: r?.user?.id, state: r?.state })), exclude) };
+}
+
+/**
+ * The review word of a list of `{ by, state }` in the order they were given, GitHub's words (APPROVED, CHANGES_REQUESTED,
+ * DISMISSED, COMMENTED). Shared with Forgejo's read, whose words are mapped to these first.
+ */
+export function reviewWordOf(reviews, exclude = []) {
+	const latest = new Map();
+	for (const { by, state } of reviews) {
+		if (!Number.isSafeInteger(by) || exclude.includes(by)) continue;
+		if (state === "APPROVED" || state === "CHANGES_REQUESTED") latest.set(by, state);
+		else if (state === "DISMISSED") latest.delete(by);
+	}
+	const words = [...latest.values()];
+	return words.includes("CHANGES_REQUESTED") ? "changes-requested" : words.includes("APPROVED") ? "approved" : "none";
+}
+
+/**
+ * The head's checks with their counts: `{ etags, state, names, passed, failed, pending }`, or `{ notModified: true }`
+ * when both lists answer 304. One list changed reads the other again in full, since the look keeps the tally and not the
+ * lists. `etags` is `{ runs, statuses }`.
+ */
+export async function checkCountsOf({ request, repo, sha, etags = {} }) {
+	const [owner, name] = split(repo);
+	const read = async (route, etag) => {
+		try {
+			const res = await request(route, { owner, repo: name, ref: sha, per_page: 100, ...ifNoneMatch(etag), ...bounded() });
+			return { data: res?.data, etag: etagOf(res?.headers) };
+		} catch (error) {
+			if (unchanged(error)) return { notModified: true };
+			throw error;
+		}
+	};
+	const RUNS = "GET /repos/{owner}/{repo}/commits/{ref}/check-runs";
+	const STATUSES = "GET /repos/{owner}/{repo}/commits/{ref}/status";
+	try {
+		let runs = await read(RUNS, etags?.runs);
+		let statuses = await read(STATUSES, etags?.statuses);
+		if (runs.notModified && statuses.notModified) return { notModified: true };
+		if (runs.notModified) runs = await read(RUNS, null);
+		if (statuses.notModified) statuses = await read(STATUSES, null);
+		return { etags: { runs: runs.etag, statuses: statuses.etag }, ...tallyChecks(runs.data, statuses.data) };
+	} catch (error) {
+		if (unreadable(error)) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0 };
+		throw error;
+	}
+}
+
+/** An issue's open or closed state: `{ etag, state, closedAt }`, `{ notModified: true }`, or null. */
+export async function itemStateOf({ request, repo, number, etag = null }) {
+	const [owner, name] = split(repo);
+	let res;
+	try {
+		res = await request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number, ...ifNoneMatch(etag), ...bounded() });
+	} catch (error) {
+		if (unchanged(error)) return { notModified: true };
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const state = res?.data?.state === "closed" ? "closed" : res?.data?.state === "open" ? "open" : null;
+	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null };
 }

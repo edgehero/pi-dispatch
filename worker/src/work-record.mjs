@@ -6,14 +6,18 @@
  *   work:i:<item>                  the record, JSON, `v` 1, `<item>` as `workItemOf` spells it (`github:acme/web#12`)
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *
- * The record holds no string a stranger chose: references, ids, numbers, closed words and times. The flow is the
- * operator's own name from the triggers file, the reason one of the run record's closed words. No title, no branch,
- * no comment text. Every write is a compare-and-set on the record's `gen`, merged here and written by one script, so
+ * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
+ * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
+ * branch a hash. No title, no branch name, no comment text. The one residual is the pull request's check names (the look
+ * keeps at most 20 of at most 100 characters): whoever wrote the workflow chose them, a fork's author for a fork's pull
+ * request and the agent on a job's own branch, so they are for operators only, escaped wherever drawn, and never in a
+ * viewer's or an agent's copy or a log line. Every write is a compare-and-set on the record's `gen`, merged here and written by one script, so
  * two workers ending runs on the same item at once both land, and a record written twice (a lost lock's second
  * record) adds nothing twice: a run's spend counts once per attempt.
  */
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
+import { isProjectId } from "./project-id.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 export const WORK_RECORD_VERSION = 1;
@@ -74,16 +78,19 @@ export function causeOf(data) {
  * where the change is. `pullRequest` is the run's item when that is a pull request, which `noteRun` follows to the
  * issue it joined.
  */
-export function workRunOf({ job, record, final, runId }) {
+export function workRunOf({ job, record, final, runId, project = null }) {
 	const data = job?.data ?? {};
 	if (record === null || typeof record !== "object") return null;
 	if (WORK_UNFOLLOWED_PURPOSES.includes(record.purpose) || WORK_UNFOLLOWED_PURPOSES.includes(data.purpose)) return null;
 	let item = null;
+	let type = null;
 	if (data.purpose === "merge-review" || data.kind === "merge-review" || record.purpose === "merge-review") {
 		const subject = data.mergeReview?.subject;
+		type = subject?.type === "cron" ? "pull_request" : subject?.target?.type ?? null;
 		if (subject?.type === "cron") item = workItemOf(subject.kind, subject.repo, { type: "pull_request", number: data.mergeReview?.pullRequest });
 		else item = workItemOf(subject?.kind, subject?.repo, subject?.target);
 	} else if (data.cron !== true && data.roadmap === undefined) {
+		type = data.target?.type ?? null;
 		item = workItemOf(data.kind, data.repo, data.target);
 	}
 	if (item === null) return null;
@@ -91,6 +98,8 @@ export function workRunOf({ job, record, final, runId }) {
 	const micros = record.dollars?.settledMicros ?? meteredMicros(record.tokens?.cost);
 	return {
 		item,
+		type,
+		project: isProjectId(project) ? project : null,
 		pullRequest: data.target?.type === "pull_request" && data.purpose !== "merge-review" ? item : null,
 		attempt: attemptKeyOf(record, runId),
 		micros: Number.isSafeInteger(micros) && micros >= 0 ? micros : 0,
@@ -122,7 +131,7 @@ export function attemptKeyOf(record, runId) {
 
 /** A new record for `item`, before its first run. */
 export function emptyWorkRecord(item, at) {
-	return { v: WORK_RECORD_VERSION, gen: 0, item, runs: [], spentMicros: 0, spentEarlierMicros: 0, pr: null, checks: null, review: null, mergeable: null, gate: null, since: at, updatedAt: at, lookedAt: null, closedAt: null };
+	return { v: WORK_RECORD_VERSION, gen: 0, item, type: null, project: null, runs: [], spentMicros: 0, spentEarlierMicros: 0, pr: null, prs: [], checks: null, review: null, mergeable: null, gate: null, itemState: null, look: null, etags: {}, since: at, updatedAt: at, lookedAt: null, closedAt: null };
 }
 
 /**
@@ -193,26 +202,138 @@ return "ok"`;
 const CAS_TRIES = 16;
 const CAS_JITTER_MS = 15;
 
+/** How many items the looks follow across every forge, and how many of one project (issue #1309). */
+export const WORK_DUE_MAX = 500;
+export const WORK_DUE_PROJECT_MAX = 200;
+/** The project bucket of an item whose run had none. */
+const NO_PROJECT = "-";
+export const workDueKey = (kind, prefix = WORK_PREFIX) => `${prefix}due:${kind}`;
 /**
- * `makeWorkStore({ redis, now, prefix })`. `noteRun` is the run hook's write; `read` and `aliasOf` the reads;
- * `joinPullRequest` the look's join of a job's own pull request to its issue. Each answers an outcome word and never
- * throws past a Valkey error, which it returns as `{ error }` so the caller logs a code, never a value.
+ * A due set's member: the item's project bucket and the item, `web github:acme/web#12` (`-` for no project). The bucket
+ * rides in the member so an item always leaves its project's set, even once its record is gone; the project is the
+ * record's own, fixed by its first run, so one item is one member. A space is in no item and no project id.
+ */
+export const workDueMember = (item, project) => `${isProjectId(project) ? project : NO_PROJECT} ${item}`;
+/** `{ item, project }` of a due set's member, or null. */
+export function parseWorkDueMember(member) {
+	const at = typeof member === "string" ? member.indexOf(" ") : -1;
+	if (at < 1) return null;
+	const bucket = member.slice(0, at);
+	const item = member.slice(at + 1);
+	if (!WORK_ITEM_RE.test(item) || (bucket !== NO_PROJECT && !isProjectId(bucket))) return null;
+	return { item, project: bucket === NO_PROJECT ? null : bucket };
+}
+export const workOpenKey = (project, prefix = WORK_PREFIX) => `${prefix}open:${project ?? NO_PROJECT}`;
+export const workRateKey = (kind, prefix = WORK_PREFIX) => `${prefix}rate:${kind}`;
+export const workLooksKey = (kind, minute, prefix = WORK_PREFIX) => `${prefix}looks:${kind}:${minute}`;
+const DUE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+
+// Follow an item: its next look at ARGV[2]. An item already followed only moves its time, unless ARGV[7] is a lease and
+// its time is no longer that lease (a run ended during the look and asked for a look now, which must not be put off).
+// A new one is refused past ARGV[3] items across every forge's due set (KEYS[3..]) or ARGV[4] of its project (KEYS[2];
+// 0 for an item of no project, which no project's bound holds). KEYS: this forge's due set, the project's set, every
+// forge's due set. ARGV: the due member, next look, the two bounds, when it was first followed, the item, the lease.
+const WORK_SCHEDULE = `-- work-schedule
+local score = redis.call("ZSCORE", KEYS[1], ARGV[1])
+if score then
+  if ARGV[7] ~= "" and tonumber(score) ~= tonumber(ARGV[7]) then return "kept" end
+  redis.call("ZADD", KEYS[1], ARGV[2], ARGV[1])
+  return "ok"
+end
+local total = 0
+for i = 3, #KEYS do total = total + redis.call("ZCARD", KEYS[i]) end
+if total >= tonumber(ARGV[3]) then return "capped" end
+if tonumber(ARGV[4]) > 0 and not redis.call("ZSCORE", KEYS[2], ARGV[6]) and redis.call("ZCARD", KEYS[2]) >= tonumber(ARGV[4]) then return "capped" end
+redis.call("ZADD", KEYS[1], ARGV[2], ARGV[1])
+redis.call("ZADD", KEYS[2], ARGV[5], ARGV[6])
+return "ok"`;
+
+// Stop following an item, unless ARGV[2] is set and its time is no longer that lease: a run that ended during the look
+// set its time to now, and that run's look must still come. KEYS: the due set, the project's set. ARGV: the due member,
+// the lease ("" for none), the item.
+const WORK_UNSCHEDULE = `-- work-unschedule
+if ARGV[2] ~= "" then
+  local score = redis.call("ZSCORE", KEYS[1], ARGV[1])
+  if score and tonumber(score) ~= tonumber(ARGV[2]) then return "kept" end
+end
+redis.call("ZREM", KEYS[1], ARGV[1])
+redis.call("ZREM", KEYS[2], ARGV[3])
+return "ok"`;
+
+// Take the due items of one forge for a look: at most ARGV[2], and none past ARGV[4] looks a minute across the fleet
+// (KEYS[3], a counter that lives two minutes) or while the forge's last known budget (KEYS[2]) is under ARGV[5]. Each
+// item taken is leased by moving its time ARGV[3] ms on, so no other worker takes it meanwhile; the look then sets its
+// real next time. KEYS: the due set, the budget, the minute's counter. ARGV: now, limit, lease ms, cap, floor.
+const WORK_CLAIM = `-- work-claim
+local remaining = redis.call("GET", KEYS[2])
+if remaining and tonumber(remaining) and tonumber(remaining) < tonumber(ARGV[5]) then return {} end
+local used = tonumber(redis.call("GET", KEYS[3]) or "0") or 0
+local room = tonumber(ARGV[4]) - used
+if room <= 0 then return {} end
+local items = redis.call("ZRANGEBYSCORE", KEYS[1], "-inf", ARGV[1], "LIMIT", 0, math.min(room, tonumber(ARGV[2])))
+for _, item in ipairs(items) do redis.call("ZADD", KEYS[1], tonumber(ARGV[1]) + tonumber(ARGV[3]), item) end
+if #items > 0 then
+  redis.call("INCRBY", KEYS[3], #items)
+  redis.call("PEXPIRE", KEYS[3], 120000)
+end
+return items`;
+
+/**
+ * `makeWorkStore({ redis, now, prefix })`. `noteRun` is the run hook's write; `update` the look's and the gate's;
+ * `read` and `aliasOf` the reads; `joinPullRequest` the look's join of a job's own pull request to its issue; `schedule`,
+ * `unschedule` and `claim` the looks' due sets; `noteRate` a forge's budget as its last answer said. Each answers an
+ * outcome word and never throws past a Valkey error, which it returns as `{ error }` so the caller logs a code, never a
+ * value.
  */
 export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
-	async function readRaw(item) {
-		return workRecordOf(await redis.get(workRecordKey(item, prefix)));
-	}
 	async function aliasOf(pullRequest) {
 		const item = await redis.get(workAliasKey(pullRequest, prefix));
 		return typeof item === "string" && WORK_ITEM_RE.test(item) ? item : null;
 	}
+	/** The record a run's facts go to: its own item, or the issue a pull request was joined to. Throws on a Valkey error. */
+	async function itemOfRun(fact) {
+		return fact.pullRequest !== null ? (await aliasOf(fact.pullRequest)) ?? fact.item : fact.item;
+	}
+	/**
+	 * The one write: `change(current, at)` answers the next record, `current` itself for no change, or null to write
+	 * nothing. `create` says whether an item with no record gets one (a run does; a look or a gate decision does not, since
+	 * a record that expired must not come back with no runs). Answers "ok", "unchanged", "gone", "newer", "too-large",
+	 * "contended" or `{ error }`.
+	 */
+	async function update(item, change, { create = false } = {}) {
+		try {
+			for (let i = 0; i < CAS_TRIES; i++) {
+				const at = now();
+				const raw = await redis.get(workRecordKey(item, prefix));
+				const parsed = workRecordOf(raw);
+				if (parsed?.newer) return "newer";
+				if (parsed === null && !create) return "gone";
+				// A record this release cannot read is replaced, as an unreadable file would be: the runs it held are lost,
+				// which the next write says by starting from nothing rather than refusing every write after it.
+				const current = parsed ?? emptyWorkRecord(item, at);
+				const next = change(current, at);
+				if (next === null || next === current) return "unchanged";
+				const from = raw === null ? 0 : parsed !== null ? parsed.gen : genOfRaw(raw);
+				const text = JSON.stringify({ ...next, gen: from + 1 });
+				if (Buffer.byteLength(text) > WORK_RECORD_MAX_BYTES) return "too-large";
+				const answer = await redis.eval(WORK_CAS, 1, workRecordKey(item, prefix), String(from), text, String(WORK_KEPT_MS));
+				if (answer === "ok" || answer === "newer") return answer;
+				await new Promise((resolve) => setTimeout(resolve, 1 + Math.floor(Math.random() * CAS_JITTER_MS)));
+			}
+			return "contended";
+		} catch (error) {
+			return { error: error?.code ?? "valkey" };
+		}
+	}
 	return {
 		aliasOf,
+		itemOfRun,
+		update,
 		/** The record of `item`: `{ record }` (null when there is none), `{ newer: true }`, or `{ error }`. */
 		async read(item) {
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
-				const got = await readRaw(item);
+				const got = workRecordOf(await redis.get(workRecordKey(item, prefix)));
 				return got?.newer ? { newer: true } : { record: got };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
@@ -220,32 +341,26 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 		},
 		/**
 		 * Add one run record's facts to its item's record: "ok", "unchanged" (nothing new), "newer" (a newer release's
-		 * record, left as it is), "too-large", "contended" (every try lost a race), or `{ error }`.
+		 * record, left as it is), "too-large", "contended" (every try lost a race), or `{ error }`. A run on a pull request
+		 * joined to its issue is written to the issue's record (`itemOfRun`).
 		 */
 		async noteRun(fact) {
+			let item;
 			try {
-				const item = fact.pullRequest !== null ? (await aliasOf(fact.pullRequest)) ?? fact.item : fact.item;
-				for (let i = 0; i < CAS_TRIES; i++) {
-					const at = now();
-					const raw = await redis.get(workRecordKey(item, prefix));
-					const parsed = workRecordOf(raw);
-					if (parsed?.newer) return "newer";
-					// A record this release cannot read is replaced, as an unreadable file would be: the runs it held are lost,
-					// which the next write says by starting from nothing rather than refusing every write after it.
-					const current = parsed ?? emptyWorkRecord(item, at);
-					const next = mergeWorkRun(current, fact, at);
-					if (next === current) return "unchanged";
-					const from = raw === null ? 0 : parsed !== null ? parsed.gen : genOfRaw(raw);
-					const text = JSON.stringify({ ...next, gen: from + 1 });
-					if (Buffer.byteLength(text) > WORK_RECORD_MAX_BYTES) return "too-large";
-					const answer = await redis.eval(WORK_CAS, 1, workRecordKey(item, prefix), String(from), text, String(WORK_KEPT_MS));
-					if (answer === "ok" || answer === "newer") return answer;
-					await new Promise((resolve) => setTimeout(resolve, 1 + Math.floor(Math.random() * CAS_JITTER_MS)));
-				}
-				return "contended";
+				item = await itemOfRun(fact);
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
+			return update(item, (current, at) => {
+				const next = mergeWorkRun(current, fact, at);
+				if (next === current) return current;
+				// The item's type and project are its first run's: a later run cannot move an item to another project. A run
+				// on a joined pull request lands on an issue.
+				// The project is the FIRST run's, even when that was none: a project taken from a later run would give the item
+				// a second due member (`<project> <item>` beside `- <item>`) once its repository joined a project.
+				const first = current.runs.length === 0;
+				return { ...next, type: current.type ?? (item === fact.item ? fact.type : "issue"), project: first ? fact.project ?? null : current.project ?? null };
+			}, { create: true });
 		},
 		/**
 		 * Join a job's own pull request to its issue's record, so a run on the pull request (a review trigger, a comment on
@@ -260,7 +375,90 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/**
+		 * Fold a pull request's own record into its issue's, once the two are joined: its runs not already listed are added
+		 * whole, and the pull request's record and its place in the due sets go. A run already on the issue keeps the
+		 * issue's entry. "ok", "unchanged" when the pull request had no record, or the update's word.
+		 */
+		async foldPullRequest(pullRequest, item, kind) {
+			try {
+				const got = workRecordOf(await redis.get(workRecordKey(pullRequest, prefix)));
+				if (got === null || got.newer) return "unchanged";
+				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
+				if (answer === "ok" || answer === "unchanged") {
+					await redis.del(workRecordKey(pullRequest, prefix));
+					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
+					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
+				}
+				return answer;
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * Follow `item` with its next look at `at`: "ok", "capped" (past a bound: not followed), "kept" (`leasedTo` given
+		 * and a run moved the item's time off that lease, which stands), or `{ error }`.
+		 */
+		async schedule(item, kind, at, project = null, { leasedTo = null } = {}) {
+			if (!WORK_ITEM_RE.test(item) || !DUE_KINDS.includes(kind) || !Number.isSafeInteger(at)) return { error: "item-invalid" };
+			const bucket = isProjectId(project) ? project : null;
+			try {
+				return await redis.eval(WORK_SCHEDULE, 2 + DUE_KINDS.length, workDueKey(kind, prefix), workOpenKey(bucket, prefix), ...DUE_KINDS.map((k) => workDueKey(k, prefix)), workDueMember(item, bucket), String(at), String(WORK_DUE_MAX), String(bucket === null ? 0 : WORK_DUE_PROJECT_MAX), String(now()), item, Number.isSafeInteger(leasedTo) ? String(leasedTo) : "");
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * Stop following `item`: "ok", or "kept" when `leasedTo` is given and the item's time moved off that lease since
+		 * it was claimed (a run ended meanwhile, whose look must still come), or `{ error }`.
+		 */
+		async unschedule(item, kind, project = null, { leasedTo = null } = {}) {
+			const bucket = isProjectId(project) ? project : null;
+			try {
+				return await redis.eval(WORK_UNSCHEDULE, 2, workDueKey(kind, prefix), workOpenKey(bucket, prefix), workDueMember(item, bucket), Number.isSafeInteger(leasedTo) ? String(leasedTo) : "", item);
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * The items of `kind` due for a look, each `{ item, project, leasedTo }`, leased for `leaseMs`: a list, empty past
+		 * the caps, or `{ error }`.
+		 */
+		async claim(kind, { limit, leaseMs, perMinute, floor }) {
+			const at = now();
+			try {
+				const members = await redis.eval(WORK_CLAIM, 3, workDueKey(kind, prefix), workRateKey(kind, prefix), workLooksKey(kind, Math.floor(at / 60_000), prefix), String(at), String(limit), String(leaseMs), String(perMinute), String(floor));
+				return (Array.isArray(members) ? members : []).map(parseWorkDueMember).filter((m) => m !== null).map((m) => ({ ...m, leasedTo: at + leaseMs }));
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** A forge's budget as its last answer said: `remaining` calls until `resetAt` (ms), kept until then. */
+		async noteRate(kind, remaining, resetAt) {
+			if (!Number.isSafeInteger(remaining) || remaining < 0 || !Number.isSafeInteger(resetAt)) return "unchanged";
+			const ttl = Math.min(Math.max(resetAt - now(), 1_000), 3_600_000);
+			try {
+				await redis.set(workRateKey(kind, prefix), String(remaining), "PX", ttl);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
 	};
+}
+
+/**
+ * `target` with `source`'s runs folded in: a run `target` does not list is added whole, with its spend; the total is
+ * worked out again, and the newest 50 kept. `target` itself when nothing was added.
+ */
+export function foldWorkRuns(target, source, at) {
+	const have = new Set(target.runs.map((r) => r.runId));
+	const added = source.runs.filter((r) => !have.has(r.runId));
+	if (added.length === 0) return target;
+	const runs = [...target.runs, ...added].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+	let spentEarlierMicros = target.spentEarlierMicros;
+	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
+	return { ...target, runs, spentEarlierMicros, spentMicros: runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros), updatedAt: at };
 }
 
 /** The `gen` of a stored value this release cannot read as a record, so the compare-and-set can still replace it. */
@@ -275,16 +473,67 @@ function genOfRaw(raw) {
 
 /**
  * The run hook (`recordRun` in start.mjs): never awaited by its caller, never throws, logs a code and never a value.
+ * A run on an item puts the item on its forge's due set at once (`schedule`, with `now`), so the look finds the pull
+ * request the run opened; an item past the bounds is not followed, which its record says (`look: "capped"`).
  */
-export function makeWorkRecorder({ store, log = () => {} }) {
-	return async ({ job, record, final, runId }) => {
+export function makeWorkRecorder({ store, log = () => {}, now = Date.now }) {
+	return async ({ job, record, final, runId, project = null }) => {
 		try {
-			const fact = workRunOf({ job, record, final, runId });
+			const fact = workRunOf({ job, record, final, runId, project });
 			if (fact === null) return;
 			const answer = await store.noteRun(fact);
-			if (answer !== "ok" && answer !== "unchanged") log("work_record_skipped", { runId: fact.run.runId, reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+			if (answer !== "ok" && answer !== "unchanged") {
+				log("work_record_skipped", { runId: fact.run.runId, reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+				return;
+			}
+			if (typeof store.schedule !== "function") return;
+			const item = await store.itemOfRun(fact);
+			const kind = item.slice(0, item.indexOf(":"));
+			// The record's own project, fixed by its first run, so the item is one due member however the projects file moves.
+			// A record that could not be read is not followed this time rather than followed under the wrong member.
+			const read = await store.read(item);
+			if (read.record === undefined || read.record === null) {
+				log("work_look_unscheduled", { runId: fact.run.runId, reason: read.error !== undefined ? `valkey-${read.error}` : read.newer ? "newer" : "gone" });
+				return;
+			}
+			const followed = await store.schedule(item, kind, now(), read.record.project ?? null);
+			if (followed === "capped") await store.update(item, (current) => (current.look === "capped" ? current : { ...current, look: "capped" }));
+			else if (followed === "ok") await store.update(item, (current) => (current.look ? { ...current, look: null } : current));
+			else log("work_look_unscheduled", { runId: fact.run.runId, reason: `valkey-${followed?.error ?? "error"}` });
 		} catch {
 			log("work_record_skipped", { reason: "error" });
+		}
+	};
+}
+
+/**
+ * The merge gate's decisions on an item's runs (issue #1309): its word and reason, the mode and when, on the item's
+ * record, only once a record exists (a decision never makes one). The latest decision by when it was made is kept,
+ * whichever run it was on: a decision made earlier but noted later is left out. Never throws; logs a code.
+ */
+export function makeWorkGateNote({ store, log = () => {} }) {
+	const WORD = /^[a-z][a-z-]{0,31}$/;
+	return async ({ subject, decision, kept }) => {
+		try {
+			const item = subject?.type === "cron"
+				? workItemOf(subject?.kind, subject?.repo, { type: "pull_request", number: decision?.pullRequest })
+				: workItemOf(subject?.kind, subject?.repo, subject?.target);
+			if (item === null || !WORD.test(decision?.outcome ?? "") || !Number.isSafeInteger(decision?.at)) return;
+			const gate = {
+				runId: typeof decision.runId === "string" && RUN_ID_RE.test(decision.runId) ? decision.runId : null,
+				outcome: kept === false ? "merged" : decision.outcome,
+				reason: typeof decision.reason === "string" && REASON_RE.test(decision.reason) ? decision.reason : null,
+				mode: decision.mode === "merge" || decision.mode === "shadow" ? decision.mode : null,
+				at: decision.at,
+			};
+			const target = (await store.aliasOf(item)) ?? item;
+			// By when it was decided; at the same moment a merged decision is never replaced (the step that merges records
+			// "waiting, merge attempted" and then "merged" at one time, and their notes are not awaited in order).
+			const held = current => current.gate ?? null;
+			const answer = await store.update(target, (current) => (held(current) !== null && (held(current).at > gate.at || (held(current).at === gate.at && held(current).outcome === "merged")) ? current : { ...current, gate }));
+			if (answer !== "ok" && answer !== "unchanged" && answer !== "gone") log("work_gate_skipped", { reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+		} catch {
+			log("work_gate_skipped", { reason: "error" });
 		}
 	};
 }

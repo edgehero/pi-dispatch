@@ -1,0 +1,402 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import * as github from "../src/merge-gate-reads.mjs";
+import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey } from "../src/work-record.mjs";
+
+const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
+const call = (label) => {
+	const found = LAB.calls.find((c) => c.label === label);
+	assert.ok(found, `the lab recorded "${label}"`);
+	return found;
+};
+/** An Octokit `request` that answers the lab's recorded answer for each route it is asked, with an ETag per label. */
+function labRequest(byRoute, { notModified = [] } = {}) {
+	const asked = [];
+	const request = async (route, params) => {
+		asked.push({ route, params });
+		const label = byRoute[route];
+		if (label === undefined) throw Object.assign(new Error(`no lab answer for ${route}`), { status: 599 });
+		const recorded = call(label);
+		const etag = `W/"lab-${LAB.calls.indexOf(recorded)}"`;
+		if (params?.headers?.["if-none-match"] === etag || notModified.includes(route)) throw Object.assign(new Error("Not Modified"), { status: 304, response: { headers: {} } });
+		if (recorded.status !== 200) throw Object.assign(new Error("lab status"), { status: recorded.status, response: { headers: {} } });
+		return { status: 200, headers: { etag, "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1765533600" }, data: recorded.answer };
+	};
+	return { request, asked };
+}
+const PULL = "GET /repos/{owner}/{repo}/pulls/{pull_number}";
+const PULLS = "GET /repos/{owner}/{repo}/pulls";
+const REVIEWS = "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews";
+const RUNS = "GET /repos/{owner}/{repo}/commits/{ref}/check-runs";
+const STATUS = "GET /repos/{owner}/{repo}/commits/{ref}/status";
+const ISSUE = "GET /repos/{owner}/{repo}/issues/{issue_number}";
+const REPO = "GET /repos/{owner}/{repo}";
+const repo = "edgehero/work-look-lab";
+
+test("issue #1309, GitHub measured: a pull request's mergeability is said of an open one only, and only `dirty` or `false` is a conflict", async () => {
+	const cases = [
+		["pr1 first read after open", "open", false, "clean"],
+		["pr1 right after main moved", "open", false, "unknown"],
+		["pr1 in conflict, settled", "open", false, "conflict"],
+		["pr2 draft first read", "open", true, "clean"],
+		["pr2 draft in conflict", "open", true, "unknown"],
+		["pr5 open, statuses failing", "open", false, "clean"],
+		["public: open, protected base", "open", false, "clean"],
+		["pr3 closed unmerged, with closed_at", "closed", false, null],
+		["pr4 merged, with closed_at", "merged", false, null],
+	];
+	for (const [label, state, draft, mergeable] of cases) {
+		const { request } = labRequest({ [PULL]: label });
+		const got = await github.lookPullRequestOf({ request, repo, number: call(label).answer.number });
+		assert.equal(got.state, state, label);
+		assert.equal(got.draft, draft, label);
+		assert.equal(got.mergeable, mergeable, label);
+		assert.match(got.etag, /^W\/"lab-\d+"$/, label);
+	}
+	const { request } = labRequest({ [PULL]: "pr4 merged, with closed_at" });
+	assert.equal((await github.lookPullRequestOf({ request, repo, number: 4 })).closedAt, Date.parse("2026-12-12T09:29:52Z"), "merged: when it merged");
+	const closed = labRequest({ [PULL]: "pr3 closed unmerged, with closed_at" });
+	assert.equal((await github.lookPullRequestOf({ request: closed.request, repo, number: 3 })).closedAt, Date.parse("2026-12-12T09:29:49Z"));
+});
+
+test("issue #1309, GitHub measured: the gate's open-only find misses a merged pull request; the look's find sees it, and an open one first", async () => {
+	const merged = labRequest({ [PULLS]: "find merged, open only (the gate's)" });
+	assert.equal(await github.findJobPullRequest({ request: merged.request, repo, branch: "pi/issue-4" }), null, "why the look has a find of its own");
+	const all = labRequest({ [PULLS]: "find merged by head, state all" });
+	assert.deepEqual(await github.findWorkPullRequest({ request: all.request, repo, branch: "pi/issue-4" }), { number: 4, state: "merged", draft: false, head: call("find merged by head, state all").answer[0].head.sha, base: "main", authorId: 6673123 });
+	assert.equal(all.asked[0].params.state, "all");
+	const closed = labRequest({ [PULLS]: "find closed by head, state all" });
+	assert.equal((await github.findWorkPullRequest({ request: closed.request, repo, branch: "pi/issue-3" })).state, "closed");
+	const open = labRequest({ [PULLS]: "find by head, state all" });
+	assert.equal((await github.findWorkPullRequest({ request: open.request, repo, branch: "pi/issue-1" })).state, "open");
+	// Measured: GitHub reads the owner in `head=` and in the path without case, so the item's lower case finds it.
+	assert.deepEqual(call("find by head with the owner in capitals").answer.map((pr) => pr.number), [1]);
+	assert.equal(call("the path with the owner and repository in capitals").answer.number, 1);
+	// A fork's pull request of the same branch name, or another branch's, is never the item's.
+	const fork = labRequest({ [PULLS]: "find by head, state all" });
+	assert.equal(await github.findWorkPullRequest({ request: fork.request, repo: "someone/else", branch: "pi/issue-1" }), null);
+});
+
+test("issue #1309, GitHub measured: the review word counts each reviewer's latest decision, and a comment decides nothing", async () => {
+	const words = [
+		["reviews, none", "none"],
+		["pr5 comment review", "none"],
+		["public: approved", "approved"],
+		["public: changes requested", "changes-requested"],
+	];
+	for (const [label, review] of words) {
+		const { request } = labRequest({ [REVIEWS]: label });
+		assert.equal((await github.reviewStateOf({ request, repo, number: 1 })).review, review, label);
+	}
+	// The rules themselves, beyond what the lab could make (one account; no dismissal found in about 100 public ones).
+	assert.equal(github.reviewWordOf([{ by: 1, state: "APPROVED" }, { by: 1, state: "COMMENTED" }]), "approved", "a comment never replaces an approval");
+	assert.equal(github.reviewWordOf([{ by: 1, state: "CHANGES_REQUESTED" }, { by: 1, state: "APPROVED" }]), "approved", "the reviewer's latest decision");
+	assert.equal(github.reviewWordOf([{ by: 1, state: "APPROVED" }, { by: 2, state: "CHANGES_REQUESTED" }]), "changes-requested", "one request for changes outweighs an approval");
+	assert.equal(github.reviewWordOf([{ by: 1, state: "APPROVED" }, { by: 1, state: "DISMISSED" }]), "none", "a dismissal clears it");
+	assert.equal(github.reviewWordOf([{ by: 7, state: "APPROVED" }], [7]), "none", "the jobs' own identity is left out");
+	assert.equal(github.reviewWordOf([{ by: "7", state: "APPROVED" }]), "none", "a reviewer with no id is no reviewer");
+});
+
+test("issue #1309, GitHub measured: the head's checks are counted by name at their worst state, check runs and statuses together", async () => {
+	const { request } = labRequest({ [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses" });
+	const got = await github.checkCountsOf({ request, repo, sha: "a".repeat(40) });
+	assert.deepEqual({ state: got.state, names: got.names, passed: got.passed, failed: got.failed, pending: got.pending }, { state: "failed", names: ["build", "lint", "test"], passed: 1, failed: 1, pending: 1 });
+	const actions = labRequest({ [RUNS]: "public: check runs of Actions on a merged head", [STATUS]: "pr5 statuses" });
+	const both = await github.checkCountsOf({ request: actions.request, repo, sha: "a".repeat(40) });
+	assert.equal(both.passed + both.failed + both.pending, both.names.length);
+	// The gate's own read is what it was: the state and the names.
+	assert.deepEqual(await github.checksStateOf({ request, repo, sha: "a".repeat(40) }), { state: "failed", names: ["build", "lint", "test"] });
+});
+
+test("issue #1309, GitHub measured: an ETag sent back answers 304 and the read says nothing changed; one list changed reads the other in full", async () => {
+	const first = labRequest({ [PULL]: "pr1 in conflict, settled", [REVIEWS]: "reviews, none", [ISSUE]: "issue read of a pull request, with closed_at" });
+	const pr = await github.lookPullRequestOf({ request: first.request, repo, number: 1 });
+	assert.deepEqual(await github.lookPullRequestOf({ request: first.request, repo, number: 1, etag: pr.etag }), { notModified: true });
+	const review = await github.reviewStateOf({ request: first.request, repo, number: 1 });
+	assert.deepEqual(await github.reviewStateOf({ request: first.request, repo, number: 1, etag: review.etag }), { notModified: true });
+	const item = await github.itemStateOf({ request: first.request, repo, number: 4 });
+	assert.deepEqual(item.state, "closed");
+	assert.deepEqual(await github.itemStateOf({ request: first.request, repo, number: 4, etag: item.etag }), { notModified: true });
+	const checks = labRequest({ [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses" });
+	const counted = await github.checkCountsOf({ request: checks.request, repo, sha: "a".repeat(40) });
+	assert.deepEqual(await github.checkCountsOf({ request: checks.request, repo, sha: "a".repeat(40), etags: counted.etags }), { notModified: true });
+	const half = labRequest({ [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses" });
+	const again = await github.checkCountsOf({ request: half.request, repo, sha: "a".repeat(40), etags: { runs: counted.etags.runs } });
+	assert.equal(again.failed, 1);
+	assert.equal(half.asked.length, 3, "the runs answered 304, the statuses changed: the runs are read again in full");
+	// The lab's own measure: every conditional read of an unchanged answer was a 304 that left the hour's count alone.
+	for (const c of LAB.calls.filter((x) => x.conditional?.status === 304)) assert.equal(c.conditional.used, c.rate.used, c.label);
+});
+
+test("issue #1309: a forge that answers 403 or 404 reads as unreadable, never passed; a spent budget is not a 403", async () => {
+	const denied = async () => { throw Object.assign(new Error("denied"), { status: 403, response: { headers: { "x-ratelimit-remaining": "4999" } } }); };
+	assert.equal(await github.lookPullRequestOf({ request: denied, repo, number: 1 }), null);
+	assert.equal(await github.reviewStateOf({ request: denied, repo, number: 1 }), null);
+	assert.equal(await github.itemStateOf({ request: denied, repo, number: 1 }), null);
+	assert.equal(await github.findWorkPullRequest({ request: denied, repo, branch: "pi/issue-1" }), null);
+	assert.equal((await github.checkCountsOf({ request: denied, repo, sha: "a".repeat(40) })).state, "unreadable");
+	// The look's request turns a 403 for a spent hour into a 429 the reads do not swallow.
+	const spent = async () => { throw Object.assign(new Error("rate"), { status: 403, response: { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1765533600" } } }); };
+	const forge = { kind: "github", reads: async () => ({ request: spent }), read: github, selfId: () => 6673123 };
+	await assert.rejects(lookAt({ record: { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "issue" }, forge, at: 1 }), (error) => error.rateLimited === true);
+});
+
+function forgeOf(byRoute, opts) {
+	const lab = labRequest({ [REPO]: "repo default branch", ...byRoute }, opts);
+	return { lab, forge: { kind: "github", reads: async () => ({ request: lab.request }), read: { ...github, defaultBranchOf: async () => "main" }, selfId: () => 6673123 } };
+}
+
+test("issue #1309: a look at an issue finds its pull request, judges it ours, and reads its checks, review and the issue's state", async () => {
+	const { forge } = forgeOf({ [PULLS]: "find by head, state all", [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "pr5 comment review", [ISSUE]: "issue read of a pull request, with closed_at" });
+	const record = { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "issue", runs: [{ runId: "r", endedAt: 1 }] };
+	const { facts, join, rate } = await lookAt({ record, forge, at: 1000 });
+	assert.equal(facts.pr.number, 1);
+	assert.equal(facts.pr.ours, true);
+	assert.equal(facts.mergeable, "conflict");
+	assert.deepEqual({ ...facts.checks, names: facts.checks.names.length }, { state: "failed", unit: "check", passed: 1, failed: 1, pending: 1, names: 3 });
+	assert.equal(facts.review, "none");
+	assert.equal(join, "github:edgehero/work-look-lab#1");
+	assert.equal(rate.remaining, 4000);
+	const written = applyLookFacts(record, facts, 1000);
+	assert.equal(written.lookedAt, 1000);
+	assert.ok(Object.values(written.etags).every((e) => typeof e === "string"));
+	// Another identity's pull request on the same branch name is recorded, never joined.
+	const other = { ...forge, selfId: () => 42 };
+	const notOurs = await lookAt({ record, forge: other, at: 1000 });
+	assert.equal(notOurs.facts.pr.ours, false);
+	assert.equal(notOurs.join, null);
+	// An identity not known yet decides nothing.
+	assert.equal((await lookAt({ record, forge: { ...forge, selfId: () => null }, at: 1000 })).facts.pr.ours, null);
+});
+
+test("issue #1309: the next look comes soon while something is about to change, and stops 7 days after the end", () => {
+	const at = 10 * WORK_LOOK_STOP_MS;
+	const open = (over = {}) => ({ runs: [{ endedAt: at - 1 }], pr: { state: "open", closedAt: null }, checks: { state: "passed" }, mergeable: "clean", ...over });
+	assert.equal(nextLookOf(open(), at), at + WORK_LOOK_IDLE_MS);
+	assert.equal(nextLookOf(open({ checks: { state: "pending" } }), at), at + WORK_LOOK_BUSY_MS);
+	assert.equal(nextLookOf(open({ checks: { state: "failed", pending: 1 } }), at), at + WORK_LOOK_BUSY_MS, "one still running beside one that failed");
+	assert.equal(nextLookOf(open({ mergeable: "unknown" }), at), at + WORK_LOOK_BUSY_MS);
+	assert.equal(nextLookOf(open({ gate: { outcome: "waiting" } }), at), at + WORK_LOOK_BUSY_MS);
+	assert.equal(nextLookOf({ runs: [], pr: { state: "merged", closedAt: at - 1000 } }, at), at + WORK_LOOK_IDLE_MS);
+	assert.equal(nextLookOf({ runs: [], pr: { state: "merged", closedAt: at - WORK_LOOK_STOP_MS } }, at), null);
+	assert.equal(nextLookOf({ runs: [], pr: null, itemState: "closed", closedAt: at - WORK_LOOK_STOP_MS }, at), null);
+	assert.equal(nextLookOf({ runs: [{ endedAt: at - WORK_LOOK_STOP_MS }], pr: null }, at), null, "no pull request 7 days after the last run");
+	assert.equal(nextLookOf({ runs: [{ endedAt: at - 5 }], pr: null }, at), at + WORK_LOOK_IDLE_MS);
+	// An open pull request nobody touched for 7 days (no run, no new head) is not looked at forever.
+	assert.equal(nextLookOf(open({ runs: [{ endedAt: at - WORK_LOOK_STOP_MS }], pr: { state: "open", closedAt: null, movedAt: at - WORK_LOOK_STOP_MS } }), at), null);
+	assert.equal(nextLookOf(open({ runs: [{ endedAt: at - WORK_LOOK_STOP_MS }], pr: { state: "open", closedAt: null, movedAt: at - 60_000 } }), at), at + WORK_LOOK_IDLE_MS, "a new head moves it");
+	assert.equal(nextLookOf(open({ unreadable: true }), at), at + WORK_LOOK_UNREADABLE_MS);
+	assert.equal(nextLookOf(open({ runs: [{ endedAt: at - WORK_LOOK_STOP_MS }], unreadable: true, pr: { state: "open", closedAt: null, movedAt: 0 } }), at), null, "an unreadable one stops too");
+	// A forge not measured answers `unknown` for good: that is no reason to look every 5 minutes.
+	assert.equal(nextLookOf(open({ mergeable: "unknown", measured: false }), at), at + WORK_LOOK_IDLE_MS);
+});
+
+test("issue #1309: a look judges a pull request item's ownership on its first look, and a 304 never leaves it unjudged", async () => {
+	const { forge, lab } = forgeOf({ [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "pr5 comment review" });
+	const record = { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "pull_request" };
+	const first = await lookAt({ record, forge, at: 10 });
+	assert.equal(first.facts.pr.ours, true, "judged on the first look");
+	assert.equal(first.join, null, "a pull request item is never joined to itself");
+	// Judged before the identity could be read: the next look reads the pull request in full, not a 304 with no author.
+	const blind = await lookAt({ record, forge: { ...forge, selfId: () => null }, at: 10 });
+	assert.equal(blind.facts.pr.ours, null);
+	const written = applyLookFacts(record, blind.facts, 10);
+	const before = lab.asked.length;
+	const again = await lookAt({ record: written, forge, at: 20 });
+	assert.equal(again.facts.pr.ours, true);
+	assert.equal(lab.asked.slice(before).find((a) => a.route === PULL).params.headers, undefined, "no If-None-Match while ownership waits");
+	// The base is kept as a hash, never as a branch name.
+	assert.equal(typeof again.facts.pr.baseHash, "string");
+	assert.equal("base" in again.facts.pr, false);
+});
+
+test("issue #1309: an unread reviews list drops its ETag, so the next look reads it in full instead of keeping unknown", async () => {
+	const { forge } = forgeOf({ [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "public: approved", [ISSUE]: "issue read of a pull request, with closed_at" });
+	const record = { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "issue", pr: { number: 1, state: "open", draft: false, head: call("pr1 in conflict, settled").answer.head.sha, baseHash: null, ours: true, closedAt: null, movedAt: 0 } };
+	const approved = applyLookFacts(record, (await lookAt({ record, forge, at: 1 })).facts, 1);
+	assert.equal(approved.review, "approved");
+	assert.ok(approved.etags.reviews);
+	const failing = { ...forge, read: { ...forge.read, reviewStateOf: async () => null } };
+	const unread = applyLookFacts(approved, (await lookAt({ record: approved, forge: failing, at: 2 })).facts, 2);
+	assert.equal(unread.review, "unknown");
+	assert.equal(unread.etags.reviews, undefined);
+	assert.equal(applyLookFacts(unread, (await lookAt({ record: unread, forge, at: 3 })).facts, 3).review, "approved", "read in full again");
+});
+
+test("issue #1309: a forge not measured yet answers review and mergeability unknown, never a guess", async () => {
+	const gate = {
+		findJobPullRequest: async () => ({ number: 7, head: "b".repeat(40), base: "main", authorId: 9, draft: false }),
+		pullRequestStateOf: async () => ({ merged: false, closed: false, head: "b".repeat(40), mergeCommit: null }),
+		checksStateOf: async () => ({ state: "passed", names: ["pipeline 1"] }),
+		defaultBranchOf: async () => "main",
+	};
+	const read = limitedWorkReads(gate);
+	assert.equal(read.measured, false);
+	assert.equal((await read.lookPullRequestOf({ number: 7 })).mergeable, "unknown");
+	assert.equal((await read.reviewStateOf({})).review, "unknown");
+	assert.equal((await read.checkCountsOf({})).passed, null, "no counts the gate's read did not make");
+	assert.equal(await read.itemStateOf({}), null);
+	const { facts } = await lookAt({ record: { ...emptyWorkRecord("gitlab:acme/web#7", 0), type: "issue" }, forge: { kind: "gitlab", reads: async () => ({ request: async () => ({}) }), read, selfId: () => 9 }, at: 1 });
+	assert.equal(facts.review, "unknown");
+	assert.equal(facts.mergeable, "unknown");
+	assert.equal(facts.checks.unit, "pipeline");
+});
+
+test("issue #1309: an item's reference parses back to its forge, repository and number", () => {
+	assert.deepEqual(parseWorkItem("github:acme/web#12"), { kind: "github", repo: "acme/web", number: 12 });
+	assert.deepEqual(parseWorkItem("gitlab:group/sub/project!7"), { kind: "gitlab", repo: "group/sub/project", number: 7 });
+	assert.equal(parseWorkItem("nope"), null);
+	assert.ok(WORK_CHECK_NAMES_KEPT === 20);
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("pr-look tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; the due sets need real Valkey";
+const PREFIX = `test-look-${randomBytes(6).toString("hex")}`;
+let prefixes = 0;
+let redis;
+async function setup() {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		redis = makeRedisClient(url);
+		redis.on("error", () => {});
+	}
+	let at = Date.parse("2026-12-12T10:00:00.000Z");
+	const clock = { now: () => at, set: (value) => { at = value; } };
+	// Each test its own keys: the due sets' bounds are counted across every forge, so one test's items would fill another's.
+	const prefix = `${PREFIX}-${++prefixes}:`;
+	return { store: makeWorkStore({ redis, now: clock.now, prefix }), clock, prefix };
+}
+test.after(async () => {
+	if (!redis) return;
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${PREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	await redis.quit();
+});
+
+test("issue #1309: the due sets hold 500 items across every forge and 200 of a project, and a claim leases what it takes", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const at = clock.now();
+	for (let i = 0; i < WORK_DUE_PROJECT_MAX; i++) assert.equal(await store.schedule(`github:acme/p#${i + 1}`, "github", at, "web"), "ok");
+	assert.equal(await store.schedule("github:acme/p#9999", "github", at, "web"), "capped", "a project's 201st");
+	assert.equal(await store.schedule("github:acme/p#1", "github", at + 5, "web"), "ok", "one already followed only moves");
+	for (let i = 0; i < WORK_DUE_MAX - WORK_DUE_PROJECT_MAX; i++) assert.equal(await store.schedule(`forgejo:acme/q#${i + 1}`, "forgejo", at, null), "ok");
+	assert.equal(await store.schedule("gitlab:acme/r!1", "gitlab", at, "other"), "capped", "the 501st across every forge");
+	const first = await store.claim("github", { limit: 4, leaseMs: 600_000, perMinute: 6, floor: 1000 });
+	assert.equal(first.length, 4);
+	assert.deepEqual(Object.keys(first[0]).sort(), ["item", "leasedTo", "project"]);
+	assert.equal(first[0].project, "web");
+	assert.equal(first[0].leasedTo, at + 600_000);
+	const second = await store.claim("github", { limit: 4, leaseMs: 600_000, perMinute: 6, floor: 1000 });
+	assert.equal(second.length, 2, "six a minute across the fleet");
+	assert.ok(second.every((c) => !first.some((f) => f.item === c.item)), "a leased item is not taken twice");
+	assert.equal(Number(await redis.zscore(workDueKey("github", prefix), workDueMember(first[0].item, "web"))), at + 600_000);
+	// A run that ended while the item was looked at moved its time off the lease: the look's stop leaves it followed.
+	await store.schedule(first[1].item, "github", at + 1, "web");
+	assert.equal(await store.unschedule(first[1].item, "github", "web", { leasedTo: first[1].leasedTo }), "kept");
+	assert.equal(await store.unschedule(first[2].item, "github", "web", { leasedTo: first[2].leasedTo }), "ok");
+	assert.equal(await redis.zscore(`${prefix}open:web`, first[2].item), null, "and it leaves its project's set, the project read off the member");
+	// The look's own next time never puts off a run's "look now".
+	assert.equal(await store.schedule(first[1].item, "github", at + 1_800_000, "web", { leasedTo: first[1].leasedTo }), "kept");
+	assert.equal(Number(await redis.zscore(workDueKey("github", prefix), workDueMember(first[1].item, "web"))), at + 1);
+	assert.equal(await store.schedule(first[3].item, "github", at + 1_800_000, "web", { leasedTo: first[3].leasedTo }), "ok");
+	assert.deepEqual(parseWorkDueMember("- github:acme/x#1"), { item: "github:acme/x#1", project: null });
+	assert.equal(parseWorkDueMember("github:acme/x#1"), null);
+	clock.set(at + 60_000);
+	await store.noteRate("github", 10, at + 3_600_000);
+	assert.deepEqual(await store.claim("github", { limit: 4, leaseMs: 600_000, perMinute: 6, floor: 1000 }), [], "under the budget floor no look starts");
+	assert.equal((await store.claim("forgejo", { limit: 3, leaseMs: 600_000, perMinute: 6, floor: 1000 })).length, 3, "another forge's budget is its own");
+	assert.equal(await store.schedule("github:acme/p#9999", "github", at, "web"), "ok", "a place freed is taken");
+});
+
+test("issue #1309: the loop looks at a due item, writes what it read and when to look again, and stops following one whose record is gone", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const item = "github:edgehero/work-look-lab#1";
+	const at = clock.now();
+	await redis.set(workRecordKey(item, prefix), JSON.stringify({ ...emptyWorkRecord(item, at), gen: 1, type: "issue", runs: [{ runId: "r-1", endedAt: at - 10, settledMicros: 5, attempts: ["1"], final: true }], spentMicros: 5 }));
+	await store.schedule(item, "github", at, null);
+	const { forge } = forgeOf({ [PULLS]: "find by head, state all", [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "pr5 comment review", [ISSUE]: "issue read of a pull request, with closed_at" });
+	const lines = [];
+	const look = makeWorkLook({ store, forges: { github: forge }, now: clock.now, log: (event, fields) => lines.push([event, fields]) });
+	await look.tick();
+	assert.deepEqual(lines, []);
+	const { record } = await store.read(item);
+	assert.equal(record.pr.number, 1);
+	assert.equal(record.mergeable, "conflict");
+	assert.equal(record.checks.failed, 1);
+	assert.equal(record.lookedAt, at);
+	assert.equal(record.runs.length, 1, "the runs are the run hook's; a look leaves them");
+	const next = Number(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null)));
+	assert.equal(next, at + WORK_LOOK_BUSY_MS, "a check still pending: again in 5 minutes");
+	// A record that expired is no longer followed.
+	await redis.del(workRecordKey(item, prefix));
+	clock.set(next + 1);
+	await look.tick();
+	assert.equal(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null)), null);
+});
+
+test("issue #1309: a pull request joined to its issue folds its own record's runs in, and its later runs go to the issue", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const at = clock.now();
+	const issue = "github:acme/fold#5";
+	const pr = "github:acme/fold#9";
+	const run = (runId, micros) => ({ runId, flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "comment", endedAt: at - micros, settledMicros: micros, attempts: ["1"], final: true });
+	await redis.set(workRecordKey(issue, prefix), JSON.stringify({ ...emptyWorkRecord(issue, at), gen: 1, type: "issue", runs: [run("a", 10)], spentMicros: 10 }));
+	await redis.set(workRecordKey(pr, prefix), JSON.stringify({ ...emptyWorkRecord(pr, at), gen: 1, type: "pull_request", runs: [run("a", 10), run("b", 20)], spentMicros: 30 }));
+	await store.schedule(pr, "github", at, null);
+	assert.equal(await store.joinPullRequest(pr, issue), "ok");
+	assert.equal(await store.foldPullRequest(pr, issue, "github"), "ok");
+	const { record } = await store.read(issue);
+	assert.deepEqual(record.runs.map((r) => r.runId).sort(), ["a", "b"], "a run on both is listed once");
+	assert.equal(record.spentMicros, 30);
+	assert.equal((await store.read(pr)).record, null, "the pull request's own record is gone");
+	assert.equal(await redis.zscore(workDueKey("github", prefix), workDueMember(pr, null)), null);
+	assert.equal(await store.itemOfRun({ item: pr, pullRequest: pr }), issue);
+});
+
+test("issue #1309: the gate's decision word lands on the item's record, never makes one, and an older decision never hides a newer", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const item = "github:acme/gated#3";
+	const note = makeWorkGateNote({ store });
+	const subject = { type: "label", kind: "github", repo: "Acme/Gated", target: { type: "issue", number: 3 } };
+	await note({ subject, decision: { runId: "r-1", at: 10, outcome: "waiting", reason: null, mode: "shadow" }, kept: true });
+	assert.equal((await store.read(item)).record, null, "no record made");
+	await redis.set(workRecordKey(item, prefix), JSON.stringify({ ...emptyWorkRecord(item, clock.now()), gen: 1, type: "issue" }));
+	await note({ subject, decision: { runId: "r-2", at: 20, outcome: "left", reason: "checks-failed", mode: "shadow" }, kept: true });
+	await note({ subject, decision: { runId: "r-1", at: 10, outcome: "waiting", reason: null, mode: "shadow" }, kept: true });
+	assert.deepEqual((await store.read(item)).record.gate, { runId: "r-2", outcome: "left", reason: "checks-failed", mode: "shadow", at: 20 });
+	await note({ subject, decision: { runId: "r-3", at: 30, outcome: "would-merge", reason: "<b>not a word</b>", mode: "shadow" }, kept: false });
+	assert.deepEqual((await store.read(item)).record.gate, { runId: "r-3", outcome: "merged", reason: null, mode: "shadow", at: 30 });
+});
+
+test("issue #1309: a spent hour is recorded and ends that forge's looks for the tick; a look that keeps failing waits an hour", async () => {
+	const calls = [];
+	const records = new Map([["github:acme/a#1", { ...emptyWorkRecord("github:acme/a#1", 0), type: "issue", runs: [{ endedAt: 1_000 }] }], ["github:acme/b#2", { ...emptyWorkRecord("github:acme/b#2", 0), type: "issue", runs: [{ endedAt: 1_000 }] }]]);
+	const store = {
+		claim: async () => [...records.keys()].map((item) => ({ item, project: null, leasedTo: 99 })),
+		read: async (item) => ({ record: records.get(item) ?? null }),
+		noteRate: async (...args) => calls.push(["noteRate", ...args]),
+		schedule: async (...args) => calls.push(["schedule", ...args]),
+		unschedule: async (...args) => (calls.push(["unschedule", ...args]), "ok"),
+		update: async () => "ok",
+	};
+	const spent = async () => { throw Object.assign(new Error("rate"), { status: 403, response: { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1765533600" } } }); };
+	const lines = [];
+	const look = makeWorkLook({ store, now: () => 2_000, log: (event, fields) => lines.push([event, fields]), forges: { github: { kind: "github", reads: async () => ({ request: spent }), read: github, selfId: () => 1 } } });
+	await look.tick();
+	assert.deepEqual(calls, [["noteRate", "github", 0, 1765533600000]], "noted once, and the second item was not looked at");
+	assert.deepEqual(lines, [["work_look_failed", { forge: "github", reason: "rate-limited" }]]);
+	calls.length = 0;
+	const broken = async () => { throw Object.assign(new Error("gone"), { status: 422 }); };
+	const failing = makeWorkLook({ store, now: () => 2_000, log: () => {}, forges: { github: { kind: "github", reads: async () => { throw Object.assign(new Error("not installed"), { status: 422 }); }, read: github, selfId: () => 1 } } });
+	await failing.tick();
+	assert.deepEqual(calls.map((c) => [c[0], c[3]]), [["schedule", 2_000 + WORK_LOOK_UNREADABLE_MS], ["schedule", 2_000 + WORK_LOOK_UNREADABLE_MS]], "an hour, not the next lease");
+	void broken;
+});

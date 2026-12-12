@@ -93,7 +93,18 @@ export async function checkAppPermissions({ octokit, installationId, log = stder
 			fix: "in the GitHub App's settings, set each named repository permission to at least that level (read is Read-only, write is Read and write), then accept the change on the App's installation (docs/github.md#app-permissions)",
 		});
 	}
-	return { missing };
+	// Issue #1309: Checks and Commit statuses read are no job's need, so they are not `required`; without them the merge
+	// gate and the work look read every pull request's checks as unreadable, which this line says once at boot.
+	const readsMissing = required === GITHUB_APP_PERMISSIONS
+		? Object.entries(GITHUB_APP_GATE_PERMISSIONS).filter(([name, level]) => rankOf(Object.hasOwn(granted, name) ? granted[name] : undefined) < rankOf(level)).map(([name, level]) => `${name}:${level}`)
+		: [];
+	if (readsMissing.length > 0) {
+		log("github_app_check_reads_missing", {
+			missing: readsMissing,
+			fix: "the merge gate and the work look read a pull request's checks with Checks and Commit statuses read-only; until the App asks for both and its installation accepts them, they record every pull request's checks as unreadable (docs/work.md#the-pull-request-look)",
+		});
+	}
+	return { missing, readsMissing };
 }
 
 /**

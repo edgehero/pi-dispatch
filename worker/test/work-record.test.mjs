@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
 
 const AT = Date.parse("2026-12-12T10:00:00.000Z");
 const ISSUE = { type: "issue", number: 12 };
@@ -47,7 +47,7 @@ test("issue #1309: a run's cause comes from the job's closed fields, an answer's
 
 test("issue #1309: what a run record adds to its item, and the runs that are on no item", () => {
 	const fact = workRunOf({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
-	assert.deepEqual(fact, { item: "github:acme/web#12", pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });
+	assert.deepEqual(fact, { item: "github:acme/web#12", type: "issue", project: null, pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });
 	// No dollar window settled it: the metered cost, rounded up.
 	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null, tokens: { cost: 0.25 } }), final: true, runId: "gh-d-1" }).micros, 250000);
 	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null }), final: true, runId: "gh-d-1" }).micros, 0);
@@ -204,4 +204,27 @@ test("issue #1309: a run on a job's own pull request lands on its issue once the
 	const broken = workRunOf({ job: forgeJob({ repo: "acme/broken", target: { type: "issue", number: 1 } }), record: runRecord(), final: true, runId: "gh-b-1" });
 	assert.equal(await store.noteRun(broken), "ok");
 	assert.equal((await store.read("github:acme/broken#1")).record.runs.length, 1);
+});
+
+test("issue #1309: a run's end puts its item on its forge's due set at once, with the run's project, and a record past the bounds says capped", { skip }, async () => {
+	const { store } = await setup();
+	const lines = [];
+	const recorder = makeWorkRecorder({ store, log: (event, fields) => lines.push([event, fields]), now: () => AT });
+	await recorder({ job: forgeJob({ repo: "acme/due" }), record: runRecord(), final: true, runId: "gh-due-1", project: "web" });
+	assert.deepEqual(lines, []);
+	assert.equal(Number(await redis.zscore(workDueKey("github", PREFIX), workDueMember("github:acme/due#12", "web"))), AT, "the project rides in the member");
+	const { record } = await store.read("github:acme/due#12");
+	assert.equal(record.project, "web");
+	assert.equal(record.type, "issue");
+	assert.equal(record.look, null);
+	// The project is the first run's, even when that was none: a later run of a project never adds a second due member.
+	await recorder({ job: forgeJob({ repo: "acme/late" }), record: runRecord(), final: true, runId: "gh-late-1", project: null });
+	await recorder({ job: forgeJob({ repo: "acme/late" }), record: runRecord(), final: true, runId: "gh-late-2", project: "web" });
+	assert.equal((await store.read("github:acme/late#12")).record.project, null);
+	assert.equal(await redis.zscore(workDueKey("github", PREFIX), workDueMember("github:acme/late#12", "web")), null);
+	assert.ok(await redis.zscore(workDueKey("github", PREFIX), workDueMember("github:acme/late#12", null)));
+	// Past the bounds: a store whose schedule refuses.
+	const capped = makeWorkRecorder({ store: { ...store, schedule: async () => "capped" }, now: () => AT });
+	await capped({ job: forgeJob({ repo: "acme/full" }), record: runRecord(), final: true, runId: "gh-full-1", project: "web" });
+	assert.equal((await store.read("github:acme/full#12")).record.look, "capped");
 });

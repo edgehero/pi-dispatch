@@ -124,8 +124,17 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, now = () => Date.now(), log = () => {} }) {
 	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
+	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
+	// after the gate's own store has it. Never awaited past the record, never able to fail the step.
+	const recordDecision = async (subject, decision) => {
+		const kept = await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision });
+		try {
+			void Promise.resolve(onDecision({ subject, decision, kept })).catch(() => {});
+		} catch {}
+		return kept;
+	};
 	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). Without a map, the top-level reads, merge identity and
 	// merging function are GitHub's, as they were before there was a second forge.
 	const adapters = forges ?? { github: githubGateAdapter({ reads, read, mergeAccess, merge, selfId }) };
@@ -263,7 +272,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 					else if (review.verdict !== "approve") reasons.push("review-missing");
 				} else {
 					facts.review = "requested";
-					await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts } });
+					await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
 					// The verdict's look and the deadline's both start again from this step, so the next look's id is one never used.
 					// The deadline decides when the review never settles (a worker lost mid-container, a store that failed).
 					await enqueue("check-deadline", { ...next, reviewStep: step }, { delayMs: MERGE_REVIEW_DEADLINE_MS });
@@ -294,7 +303,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 				const until = (subject.endedAt ?? at) + grant.checksWaitMinutes * 60_000;
 				if (at + MERGE_GATE_RECHECK_MS <= until && reasons.length === 0) {
 					// Recorded as waiting, so the run's page says the gate looks again, then the next look is queued.
-					await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts } });
+					await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
 					await enqueue(`check-${step + 1}`, next, { delayMs: MERGE_GATE_RECHECK_MS });
 					return { outcome: "waiting", step };
 				}
@@ -311,7 +320,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		// Every condition held, in merge mode: the one file that merges approves and merges this head with the identity.
 		// The attempt is recorded first, so a look after a crash reads GitHub's answer instead of asking again.
 		if (reasons.length === 0 && reason === null && grant.mode === "merge") {
-			await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts: { ...facts, merge: "attempted" } } });
+			await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts: { ...facts, merge: "attempted" } });
 			// The stop is read once more inside, right before the approval: any answer but "not stopped" stops it there.
 			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: async () => (await stoppedOrNull()) !== false });
 			if (merged?.merged === true) {
@@ -327,7 +336,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 
 	async function finish(subject, { at, digest = null, mode = null, head = null, pullRequest = null, facts, reason, merged = false, mergeCommit = null }) {
 		const outcome = merged ? "merged" : reason === null ? "would-merge" : "left";
-		const kept = await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(merged && typeof mergeCommit === "string" && { mergeCommit }) } });
+		const kept = await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(merged && typeof mergeCommit === "string" && { mergeCommit }) });
 		// The store keeps a merged decision over any later one (a second look that raced the merge): this run is merged.
 		if (kept === false) return { outcome: "merged", reason: null };
 		log("merge_gate_decided", { runId: subject.runId, outcome, reason });
