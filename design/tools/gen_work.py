@@ -90,7 +90,7 @@ def sidebar(active, needs=4, health=HEALTH, first_run=False):
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#">{ic("plus", "ic ic--sm")}New task<kbd>N</kbd></a>
   <div class="wf-nav">{''.join(work)}</div>
-  <div class="wf-navh"><span>System</span><a class="wf-health tone-{tone}" href="#"><span class="dot"></span>{word}</a></div>
+  <div class="wf-navh"><a href="#"{' aria-current="page"' if active == "System" else ""}>System</a><a class="wf-health tone-{tone}" href="#"><span class="dot"></span>{word}</a></div>
   <div class="wf-nav wf-nav--sys">{system}</div>
   <div class="wf-foot">
     <a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
