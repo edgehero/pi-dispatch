@@ -7,7 +7,7 @@
  * The lanes and what stands in each are the snapshot's (`work-view.mjs` `readWorkLanes`, through the worker's `laneOf`,
  * the only rule that puts an item in a lane): nothing here moves a card, a filter only leaves some out.
  *
- * It takes a project, so a project's Overview draws its own board from the same parts (#1309).
+ * It takes a project, so a project's Overview draws its own board from the same parts (#1309, `shortBoardOf`).
  */
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { workIsPeoples, workItemOfRun } from "../work-view.mjs";
@@ -55,6 +55,20 @@ export function boardOf(snapshot, query = {}) {
   }
   const projects = [...new Set(WORK_LANES.flatMap((lane) => (Array.isArray(block.cards[lane]) ? block.cards[lane] : []).map((card) => card.project)).filter((p) => typeof p === "string" && p !== ""))];
   return { read: block.read, lanes, total, of, projects };
+}
+
+/** How many tasks a project's Overview names in each lane of its board in short. */
+export const SHORT_LANE_SHOWN = 2;
+/**
+ * One project's board in short, for its Overview (the WorkProject card): `{ read, lanes: { [lane]: { total, cards } },
+ * flight }`, every lane with its count and its first tasks in the board's own order, Done's newest first; `flight` is how many
+ * are in the five lanes, the number the sidebar says of a project. Null where the lanes were not read.
+ */
+export function shortBoardOf(snapshot, project) {
+  const board = boardOf(snapshot, { project, all: "done" });
+  if (board === null) return null;
+  const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, { total: board.lanes[lane].total, cards: board.lanes[lane].cards.slice(0, SHORT_LANE_SHOWN) }]));
+  return { read: board.read, lanes, flight: board.total - lanes.done.total };
 }
 
 /** Every card the board draws, lane by lane. */

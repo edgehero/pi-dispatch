@@ -12,17 +12,19 @@ import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
 import { previewBarHtml } from "../src/console/confirm-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { shortBoardOf } from "../src/console/task-board.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { deploymentCapOf, eachUnder, followUpSettingsOf, makeFollowUpTotals, sumFollowUps } from "../src/follow-up-view.mjs";
 import { followUpCameText, followUpCapText, followUpCostText, followUpEachText, followUpLastText, followUpShadowText, followUpStopsList } from "../src/follow-up-words.mjs";
 import * as rm from "../src/read-model.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import * as plans from "../src/write-plans.mjs";
-import { FOLLOW_ENTRY, FOLLOW_TOTALS, SHADOW_TOTALS, followEntry, followPage } from "./helpers/follow-up-goldens.mjs";
+import { FOLLOW_ENTRY, FOLLOW_TOTALS, SHADOW_TOTALS, followEntry, followPage, overviewPage } from "./helpers/follow-up-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
+import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-// Issue #1309 part 3 on the console: an automation's follow-ups and a project's opt-out. A
+// Issue #1309 part 3 on the console: an automation's follow-ups, a project's opt-out, and a project's board in short. A
 // follow-up is a paid job nobody asks for one by one, so what these tests hold above all: nothing turns them on, or raises a
 // limit, without a preview that says what it may cost; only a change that stops them applies at once; and only a person does
 // either.
@@ -321,4 +323,23 @@ test("the sums read once, over the items the automation's runs worked on; a read
   assert.equal(followUpCameText({ ...FOLLOW_TOTALS, stopped: { "follow-up-cap": 2, "follow-up-repeat": 1 } }), "3: 2 after its last try, 1 after the same checks failed again");
   assert.equal(followUpShadowText({ ...FOLLOW_TOTALS, partial: true }), "In shadow it would have sent none in the last 7 days, in what could be read");
   assert.equal(followUpCostText({ each: { micros: 1_000_000, from: "own" }, maxTries: 1, itemMicros: null }), "Each holds 1 job slot and up to $1.00 before its first token, in each dollar window that applies: at most $1.00 for 1 try a pull request.");
+});
+
+// ---- a project's board in short -------------------------------------------------------------------------------------------------
+
+test("a project's Overview draws the five lanes and Done, an empty one at 0, its own tasks alone; no title reaches a viewer, and lanes not read show no number", async () => {
+  const board = shortBoardOf(await tasksSnapshot(), "api");
+  assert.deepEqual(Object.keys(board.lanes), ["line", "work", "you", "review", "merge", "done"]);
+  assert.deepEqual([board.lanes.merge.total, board.lanes.done.total > 0, board.flight], [0, true, 5], "Done is not in flight");
+  for (const lane of Object.values(board.lanes)) for (const card of lane.cards) assert.equal(card.project, "api");
+  const operator = panel(await overviewPage(), "p-project-board");
+  for (const lane of ["In line", "Working", "Needs you", "In review", "Ready to merge", "Done"]) assert.ok(operator.includes(`>${lane}</a>`), lane);
+  assert.match(textOf(operator), /Ready to merge 0/);
+  assert.match(operator, /Retry exports on HTTP 429/);
+  const viewer = panel(await overviewPage({ role: "viewer" }), "p-project-board");
+  assert.doesNotMatch(viewer, /Retry exports/);
+  assert.match(textOf(viewer), /api#163/);
+  const unread = panel(await overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }), "p-project-board");
+  assert.match(textOf(unread), /The tasks could not be read/);
+  assert.doesNotMatch(unread, /class="mini/);
 });

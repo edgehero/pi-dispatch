@@ -1,11 +1,12 @@
-import { renderPage } from "../../src/console/pages.mjs";
+import { loadPageData, renderPage } from "../../src/console/pages.mjs";
 import { normalizeTriggerForDisplay } from "../../src/read-model.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { consoleProjectFixture } from "./console-project-fixture.mjs";
+import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 import { triggerGolden } from "./trigger-goldens.mjs";
 
 // Issue #1309 part 3's pages: an automation's follow-ups as the WorkAutomation and WorkAutomationEdit cards draw them, in every
-// mode and for every role; a project's opt-out (WorkProjectSettings).
+// mode and for every role; a project's opt-out (WorkProjectSettings); a project's board in short on its Overview (WorkProject).
 
 /** The card's trigger: fixes what gets the label, keeps its session, $2.00 a run, $6.00 a task. */
 export const FOLLOW_ENTRY = Object.freeze({ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, maxCostUsd: "2.00", followUp: { maxItemUsd: "6.00" } } });
@@ -26,6 +27,17 @@ async function settingsPage(followUps, { role = "operator", readOnly = false } =
   return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: { id: projectView.id }, data: { now: NOW, snapshot: { readAt: NOW }, projectView }, readOnly, theme: null, maxStreams: 4 })).html);
 }
 
+/** A project's Overview over the WorkBoard card's own tasks. */
+export async function overviewPage({ id = "api", role = "operator", over = {}, titles = undefined } = {}) {
+  const snapshot = await tasksSnapshot({ over });
+  const data = await loadPageData("project-home", { id }, {
+    now: () => TASKS_NOW, env: {},
+    fleet: tasksFleet(snapshot, titles === undefined ? {} : { titles }),
+    projectView: async () => ({ ...consoleProjectFixture(TASKS_NOW), id, project: { id, name: id }, members: [{ label: `github:acme/${id}`, local: false, count: 5, last: null }], recent: [], totalRuns: 0 }),
+  }, { role });
+  return String((await renderPage("project-home", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: { id }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
+}
+
 export const FOLLOW_DRAW = {
   "trigger-follow-up.operator": () => followPage(),
   "trigger-follow-up.viewer": () => followPage({ role: "viewer" }),
@@ -39,4 +51,7 @@ export const FOLLOW_DRAW = {
   "trigger-follow-up-none.operator": () => { const { resume, followUp, ...run } = FOLLOW_ENTRY.run; return followPage({ entry: { on: FOLLOW_ENTRY.on, run } }); },
   "project-opted-out.operator": () => settingsPage(false),
   "project-opted-out.viewer": () => settingsPage(false, { role: "viewer" }),
+  "project-board.operator": () => overviewPage(),
+  "project-board.viewer": () => overviewPage({ role: "viewer" }),
+  "project-board-unread.operator": () => overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }),
 };

@@ -8,7 +8,6 @@ import { cardPreviewPanels, cardReadmePanels } from "./helpers/card-structure.mj
 // check, not proof that a screen works: each ledger and its behavioral/browser tests supply that evidence. Family
 // variants share a route; proposed cards do not justify adding unrelated pages to #751.
 const OUTSIDE_LEDGERS = Object.freeze({
-  WorkProject: "Planned by #1363, part of #1352: a project's Overview; its ledger arrives when it is built.",
   Cover: "The design artifact's hand-written cover, not an application route.",
   ConceptMap: "A guide to the existing services, not an application route.",
   SampleStory: "The sample deployment's story, not an application route.",

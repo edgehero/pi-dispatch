@@ -169,12 +169,12 @@ import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNew, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
-import { taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
+import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
 import { requestOfRun } from "./panels/request.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { taskAsk, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
-import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf } from "./task-board.mjs";
+import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
@@ -316,7 +316,7 @@ const PAGE_PANELS = Object.freeze({
   "projects-timeline": [["p-projects-timeline", projectsTimeline]],
   // Central lists (`panels/lists.mjs`, the RoadmapLists card).
   "projects-lists": [["p-lists-state", listsState], ["p-lists", listsIndex], ["p-list-lanes", listLanes], ["p-list-about", listAbout], ["p-list-changes", listChanges]],
-  "project-home": [["p-project-now", projectNow], ["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-goals", projectGoals], ["p-project-settings-sum", projectSettingsSummary]],
+  "project-home": [["p-project-board", projectBoard], ["p-project-now", projectNow], ["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-goals", projectGoals], ["p-project-settings-sum", projectSettingsSummary]],
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
   "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
@@ -434,7 +434,7 @@ const PAGE_LAYOUT = Object.freeze({
   // The RoadmapLists card: every list first, then the chosen one's board across the page's width, as a project's
   // Roadmap tab draws its own, and what it says and what changed in a grid under it.
   "projects-lists": [{ cls: "stack", items: ["p-lists-state", "p-lists"] }, { cls: "stack rm-board", items: ["p-list-lanes"] }, { cls: "rm-cards", items: ["p-list-about", "p-list-changes"] }],
-  "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
+  "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-board", "p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
   // Issue #1291: the board (the lanes, or the Timeline) takes the page's whole width, the RoadmapGantt card's layout; the
   // cards that sat in a side column beside it are a grid under it (one column on a phone), then what changed.
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
@@ -1095,7 +1095,7 @@ export const PAGE_READS = Object.freeze({
   "projects-timeline": ["snapshot", "roadmaps", "residentItems", "lists"],
   // Central lists: every declared list, and the one drawn whole, through the roadmap store's list namespace.
   "projects-lists": ["snapshot", "lists"],
-  "project-home": ["snapshot", "waiting", "project", "roadmap", "residentItems"],
+  "project-home": ["snapshot", "waiting", "workCards", "workTitles", "project", "roadmap", "residentItems"],
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it.
   "project-roadmap": ["snapshot", "roadmap", "residentItems"],
   "project-runs": ["snapshot", "runsPage", "subscriptions"],
@@ -2266,7 +2266,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const workTitlesRead = async () => {
     if (who?.chat === true || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const items = [...new Set([...cardsToRead(data.snapshot, boardQuery).map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : [])])];
+    // A project's Overview names the tasks of its board in short, and no more titles are read for it.
+    const named = name === "project-home" ? Object.values(shortBoardOf(data.snapshot, q.id)?.lanes ?? {}).flatMap((lane) => lane.cards) : cardsToRead(data.snapshot, boardQuery);
+    const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => deps.fleet.workTitles(items), { unreachable: true });
   };
   // Issue #1357: what each running task on the board does now, whole (the snapshot's rows carry its numbers alone): pi's

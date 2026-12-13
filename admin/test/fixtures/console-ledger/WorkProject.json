@@ -1,0 +1,18 @@
+{
+  "card": "WorkProject",
+  "pr": 1309,
+  "words": "2b2a02872986e4730297645c8eda82acc0a0e68bdb2c24458ffb1d4cb5db6ce7",
+  "elements": [
+    {"el":"p-wp-board","kind":"panel","status":"new","as":"p-project-board","source":"admin/src/console/panels/tasks.mjs#projectBoard","golden":["project-home.operator","project-home.viewer","panels/project-board.operator","panels/project-board.viewer"],"shows":"Open the board","reason":"built on today's Overview, above its other cards, in that page's card"},
+    {"el":"Board (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api","kind":"readme","status":"new","panel":"p-project-board","source":"admin/src/console/task-board.mjs#shortBoardOf","golden":["panels/project-board.operator"],"shows":["5 in flight","In line","Working","Needs you","In review","Ready to merge</a> <span>0</span>","Done","Retry exports on HTTP 429","/tasks?project=api"],"reason":"a lane names its first two tasks and says how many more it holds"},
+    {"el":"A viewer reads references, no titles","kind":"readme","status":"new","panel":"p-project-board","source":"admin/src/console/panels/tasks.mjs#projectBoard","golden":["panels/project-board.viewer"],"shows":"api#163"},
+    {"el":"The lanes could not be read","kind":"state","status":"new","panel":"p-project-board","source":"admin/src/console/panels/tasks.mjs#TASK_WORDS","holds":"so where each one stands is not known","golden":["panels/project-board-unread.operator"],"shows":"The tasks could not be read, so where each one stands is not known.","reason":"a state the card does not draw: no number stands where none was read"},
+    {"el":"p-wp-goal","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-chains","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-delivered","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-views","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-health","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-knowledge","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"},
+    {"el":"p-wp-council","kind":"panel","status":"illustrative","reason":"a project's Overview as a whole, which #1363 redraws; only the board is built, on today's Overview"}
+  ]
+}
