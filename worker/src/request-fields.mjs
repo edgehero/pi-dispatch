@@ -8,13 +8,17 @@
  * (the question record, the approval record), never in the run record, which gains only the priority and four counts.
  * A link the redactor changed no longer points where the agent meant, so it is held back rather than kept broken; what
  * was held back is counted (`held`) so the person who decides can be told (#1239).
+ *
+ * A detail's images (issue #1405) are names here: each caption is scrubbed as every text is, and a name the redactor
+ * changes is no longer a file's, so that image is held back whole and counted. Which of the rest a person sees is judged
+ * once the attempt's files are kept (request-images.mjs).
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, forgeRefKind, parseApprovalFile, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_WHY_MAX, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, forgeRefKind, parseApprovalFile, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_WHY_MAX, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -58,7 +62,8 @@ function cut(text, max) {
  * A request's fields as the worker stores them: every text scrubbed (`scrubModelText`) and held to its
  * bound, each block with the `kind` its ref names on `forge`, and `held`, what the scrub replaced or held back
  * (`secrets`, the redactor's marks it added; `links` and `blocks`, entries held back because the redactor changed the
- * address or the ref). `held` is present only when something was. `kind` is "question" or "approval".
+ * address or the ref; `images`, by reason, one whose file name the redactor changed). `held` is present only when
+ * something was. `kind` is "question" or "approval".
  */
 export function scrubRequest(request, { redact = (text) => text, forge = null, kind = "question" } = {}) {
 	if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
@@ -76,7 +81,7 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		return true;
 	};
 	const out = {};
-	const held = { links: 0, blocks: 0 };
+	const held = { links: 0, blocks: 0, images: 0 };
 	// Issue #1356: a question's summary, scrubbed as every text is and held to the approval summary's bound; one the scrub
 	// leaves empty is left out, as an approval's is (`scrubSummary`).
 	if (kind !== "approval" && typeof request.summary === "string") {
@@ -104,7 +109,19 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		const r = request.recommendation;
 		out.recommendation = { choice: r.choice, sure: r.sure, why: clean(r.why, REQUEST_RECOMMENDATION_WHY_MAX), ...(r.change !== undefined ? { change: clean(r.change, REQUEST_RECOMMENDATION_CHANGE_MAX) } : {}) };
 	}
-	if (Array.isArray(request.details)) out.details = request.details.map((d) => ({ title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, REQUEST_DETAIL_BODY_MAX) }));
+	if (Array.isArray(request.details)) {
+		out.details = request.details.map((d) => {
+			const images = [];
+			for (const image of Array.isArray(d.images) ? d.images : []) {
+				if (changed(image.file)) {
+					held.images += 1;
+					continue;
+				}
+				images.push({ file: image.file, caption: clean(image.caption, REQUEST_IMAGE_CAPTION_MAX) });
+			}
+			return { title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, REQUEST_DETAIL_BODY_MAX), ...(images.length > 0 ? { images } : {}) };
+		});
+	}
 	if (Array.isArray(request.links)) {
 		const links = [];
 		for (const link of request.links) {
@@ -116,8 +133,8 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		}
 		if (links.length > 0) out.links = links;
 	}
-	const anyHeld = secrets > 0 || held.links > 0 || held.blocks > 0;
-	if (anyHeld) out.held = { secrets, links: held.links, ...(held.blocks > 0 ? { blocks: held.blocks } : {}) };
+	const anyHeld = secrets > 0 || held.links > 0 || held.blocks > 0 || held.images > 0;
+	if (anyHeld) out.held = { secrets, links: held.links, ...(held.blocks > 0 ? { blocks: held.blocks } : {}), ...(held.images > 0 ? { images: { secret: held.images } } : {}) };
 	return out;
 }
 

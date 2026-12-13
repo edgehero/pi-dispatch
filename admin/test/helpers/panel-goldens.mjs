@@ -1137,6 +1137,11 @@ const ARTIFACTS_KEPT = Object.freeze({
     keepUntil: new Date(NOW + 14 * 24 * HOUR).toISOString(),
   },
 });
+// Issue #1405: the same run, whose request showed a screenshot: an operator's file, and for anyone else one more of them.
+const ARTIFACTS_REQUEST = Object.freeze({
+  rec: record({ jobId: "gh-pulse", artifacts: { kept: 3, bytes: 249_829, dropped: { size: 1 } } }),
+  artifacts: { ...ARTIFACTS_KEPT.artifacts, counts: { kept: 3, bytes: 249_829, dropped: { size: 1 } }, requestCount: 1, requestFiles: [{ name: "test-report.png", size: 59_392, sha256: "c".repeat(64), type: "image/png", scrubbed: false, request: true }] },
+});
 // Issue #942: a run whose two files mini2 kept, read from mini2 as `artifacts` answers in `state` (and `why`).
 const artifactsOnMini2 = (artifacts) => ({ rec: record({ jobId: "gh-pulse", host: "mini2", artifacts: { kept: 2, bytes: 190_437, dropped: {} } }), artifacts: { host: "mini2", counts: { kept: 2, bytes: 190_437, dropped: {} }, ...artifacts } });
 // Issue #834: a cron run on a repository whose trigger holds a merge grant, and the gate's decision on its pull request.
@@ -1256,6 +1261,9 @@ const RUN_CARD_STATES = {
   // Issue #920: what a forge job left in /artifacts, in each state the run page draws, read as the fleet reader answers.
   "run-artifacts-kept.operator": () => runCard(ARTIFACTS_KEPT),
   "run-artifacts-kept.viewer": () => runCard({ ...ARTIFACTS_KEPT, role: "viewer" }),
+  // Issue #1405: one of the files is part of the run's request.
+  "run-artifacts-request.operator": () => runCard(ARTIFACTS_REQUEST),
+  "run-artifacts-request.viewer": () => runCard({ ...ARTIFACTS_REQUEST, role: "viewer" }),
   "run-artifacts-dropped.operator": () => runCard({ rec: record({ jobId: "gh-pulse", artifacts: { kept: 0, bytes: 0, dropped: { name: 1, secret: 1 } } }), artifacts: { state: "dropped", counts: { kept: 0, bytes: 0, dropped: { name: 1, secret: 1 } } } }),
   "run-artifacts-expired.operator": () => runCard({ rec: record({ jobId: "gh-pulse", artifacts: { kept: 2, bytes: 190_437, dropped: {} } }), artifacts: { state: "expired", counts: { kept: 2, bytes: 190_437, dropped: {} } } }),
   "run-artifacts-elsewhere.operator": () => runCard(artifactsOnMini2({ state: "elsewhere", why: "not-running" })),

@@ -1732,7 +1732,9 @@ function droppedLines(dropped) {
  * #942 the host that ran the job keeps, each served by `/api/artifact` (an image drawn small and opened whole, text
  * opened as text, anything else downloaded), what was not kept and why, or why the files cannot be shown here. Shown to
  * viewers too (`RUN_VIEWER_PANELS`): the evidence is for a pull request's reviewer, who is often one. Nothing at all for
- * a run that kept and dropped nothing.
+ * a run that kept and dropped nothing. The files the run's own request named (issue #1405) are an operator's: listed for
+ * one after the rest, without Pin, and for anyone else only how many there are. Where that request could not be read,
+ * every file is, and the card says that instead.
  */
 export function runArtifacts(view) {
   // Not `withRun`: that draws the card whatever its body says, and a run with nothing kept must draw no card at all.
@@ -1761,7 +1763,10 @@ function artifactsBody(r, a, view = null) {
   if (a.state === "expired") return html`<p>The ${count(kept)} ${kept === 1 ? "file" : "files"} this run kept (${artifactSizeText(a.counts?.bytes)}) were removed after ${host === null ? "this host" : host}'s retention (PI_ARTIFACTS_RETENTION_DAYS).</p>${droppedLines(a.counts?.dropped)}`;
   if (a.state === "elsewhere") return html`<p>Kept on ${a.host}: ${count(kept)} ${kept === 1 ? "file" : "files"}, ${artifactSizeText(a.counts?.bytes)}. ${elsewhereWhy(a.host, a.why)}</p>${droppedLines(a.counts?.dropped)}`;
   if (a.state === "unreadable") return html`<p>The ${count(kept)} ${kept === 1 ? "file" : "files"} this run kept could not be read ${host === null ? "here" : html`on ${host}`}.</p>`;
-  const files = Array.isArray(a.files) ? a.files : [];
+  const operator = view?.role === "operator";
+  const own = operator && Array.isArray(a.requestFiles) ? a.requestFiles : [];
+  const ownMore = own.length > 0 ? 0 : a.requestCount ?? 0;
+  const files = [...(Array.isArray(a.files) ? a.files : []), ...own];
   const rows = files.map((f) => {
     const href = artifactHref(r.jobId, f.name, host);
     const image = f.type.startsWith("image/");
@@ -1770,15 +1775,17 @@ function artifactsBody(r, a, view = null) {
     // its own tab; anything else is a download, as the route sends it.
     const link = text ? html`<a class="mono" href="${artifactPageHref({ id: r.jobId }, f.name, host)}">${f.name}</a>` : image ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
     // Issue #1192: Pin, or Pinned, beside the file, for the host that keeps it (`pinControl`).
-    const pin = view === null ? null : pinControl(view, { kind: "run", host: host ?? r.host, subject: r.jobId, name: f.name });
+    // Issue #1405: never beside one a request named, which a pin would show to every viewer.
+    const pin = view === null || own.includes(f) ? null : pinControl(view, { kind: "run", host: host ?? r.host, subject: r.jobId, name: f.name });
     return [
       image ? html`${link}${pin === null ? null : html` ${pin}`}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : html`${link}${pin === null ? null : html` ${pin}`}`,
       artifactSizeText(f.size),
-      image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download",
+      html`${image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download"}${own.includes(f) ? (a.requestUnread === true ? ", operators only: this run's request could not be read" : ", part of its request: operators only") : ""}`,
     ];
   });
   const where = host === null ? "" : html` on ${host}`;
-  return html`${ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true })}${droppedLines(a.dropped)}${a.keepUntil ? html`<p class="note">Kept${where} until ${timeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
+  const request = ownMore > 0 && a.requestUnread === true ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request could not be read, so which of them it shows is not known.</p>` : ownMore > 0 ? html`<p class="note">${count(ownMore)}${rows.length > 0 ? " more" : ""} ${ownMore === 1 ? "file is" : "files are"} part of this run's request, which only an operator sees.</p>` : null;
+  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.keepUntil ? html`<p class="note">Kept${where} until ${timeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
 }
 
 /** Only exact retained points are selectable; ids carry no transcript text into the page. */

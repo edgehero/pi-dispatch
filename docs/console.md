@@ -1676,7 +1676,12 @@ For a question or an approval an operator reads the agent's own words, quoted, w
 you**, **pi suggests** (the answer the agent recommends, how sure it is and why) and **Blocks** (what the request holds
 up), and folded under **More from pi**: In short (the request's summary), its details, what each choice does, what
 would change pi's mind, its links (opened in a new tab and never fetched), and **Checked by pi-dispatch**, when it was
-asked and by which run. All of the agent's text is scrubbed of the job's secrets and cut to its bounds by the worker,
+asked and by which run, and how many of its images were held back and why. A detail's images (issue #1405) are drawn small
+under its words, each with its caption, name, size and the run that kept it, and open full size in a new tab: a tall one
+shows only its top here, and the line under the request says so. One that was held back, or whose file is no longer kept,
+keeps its caption and name and says why ([images in a request](questions.md#images-in-a-request)), and a closed detail
+says how many it shows and how many were held back. Nothing has checked what an image shows, and the same line says that
+it was not scrubbed. All of the agent's text is scrubbed of the job's secrets and cut to its bounds by the worker,
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
 
 Where the console can take the answer, the item's choices are one row of small buttons, pi's suggestion first, each
@@ -1688,7 +1693,7 @@ automation's need, a wait only you can clear) says so in its own fixed words, wi
 Connections** or **Open the trigger**.
 
 A viewer reads an item's kind, project, reference, priority and how long it has waited: no request's words, title,
-suggestion or choices, and no control. The console never reads a request's words for a viewer's page, an agent's or
+images, suggestion or choices, and no control. The console never reads a request's words for a viewer's page, an agent's or
 `/api/state`. On a read-only console an operator reads the ask and its words without its choices, their effects or
 pi's suggestion, which its load drops as it reads them, and the item says "This console is read-only: the choices are
 made on one that takes changes." More from pi, opened, holds its card still while you read it, and **Show it now**
@@ -2473,7 +2478,11 @@ them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page
 name opens the file, an image is drawn small under its name and opens whole, text opens inside the console
 ([A kept file inside the console](#a-kept-file-inside-the-console)), and anything else downloads. A file that was not kept is one line with its reason. **Viewers see this card and can open the files**, since
 the evidence is for a pull request's reviewer; text files were cleaned of the job's secrets, images and other files were
-kept as written, so a screenshot shows whatever the job's screen showed. An agent token cannot open them.
+kept as written, so a screenshot shows whatever the job's screen showed. An agent token cannot open them. A file the run's own
+request named (issue #1405) is an operator's alone: an operator's card lists it, marked "part of its request: operators
+only" and with no Pin, a viewer's says how many there are, and its address answers a viewer `403`
+([artifacts](artifacts.md#a-file-a-request-shows)). Where the run's request could not be read, that is every file, and the
+card says that instead.
 
 Each file is served at `/api/artifact?id=<job id>&name=<name>`, looked up in the run's manifest, never a path, under a
 policy of its own: a sandboxed page that may run, load and send nothing. Only the four image types and plain text are
@@ -2522,6 +2531,7 @@ the strip.
 | `missing` | No longer kept: the host keeps no file of this name for that run or resident. | The file was never kept under that name, or a resident's retention removed it; open the run or the resident for what it keeps now. |
 | `expired` | No longer kept: the host removed the run's files after its retention. | Nothing brings them back; `PI_ARTIFACTS_RETENTION_DAYS` keeps the next run's longer. |
 | `elsewhere` | The host that keeps it is not running, did not answer, is busy, or runs an earlier version. | Reload once the host runs, or once it has sent its other files. |
+| `operators` | This file is part of a request, so only an operator opens it; or the run's request could not be read, so only an operator opens the files it kept. | Ask an operator, who sees the file in the request, or on the run page where the request could not be read; the worker's log says why it could not (`request_files_operator_only`). |
 | `no-run` | No run with this id is kept on this host or in the fleet's run mirror. | Check the id; a run past the mirror's retention is gone from every console. |
 | `unread` | Not known: the file could not be read on this load. | Reload; the console's log says which read failed. |
 
@@ -3392,7 +3402,8 @@ fields are only ever added. Each running job in `active` carries a `progress` ob
 tool's name (never a phase name or note), or null when it has none, and `steer` (whether its trigger arms steering)
 with `inbox`, that job's messages as `{id, mode, source, state, at, bytes}` and never their text (null when the job is
 not steer-armed or its inbox could not be read). A row in `parked` names its run and its item, or, for a question a
-resident asked on its page, `resident` with neither. A part the console could not read is marked with a boolean (`fleetDegraded`,
+resident asked on its page, `resident` with neither; a run that parked with a request carries `request`, its priority and
+how many blocks, choices, details, links and images it has, never a word, a name or an address of them. A part the console could not read is marked with a boolean (`fleetDegraded`,
 `parkedUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
 a short `error` sentence. Beside `fleetDegraded`, `registryReadInPart` says the host registry answered and some hosts' rows were not read, and
 `unreadHosts` names those hosts, each with the code of Valkey's error reply for its row (`WRONGTYPE` for a key that is not a hash) or null

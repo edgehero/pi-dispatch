@@ -214,7 +214,7 @@ test("the card's read of a run another host kept (issue #942): asked of that hos
   assert.deepEqual(stopped.calls, []);
   // Its manifest: kept, with the host the files are on.
   const kept = await read({ manifest: listed });
-  assert.deepEqual(kept.got, { state: "kept", counts, files: listed.files, dropped: {}, keepUntil: "2026-12-02T09:00:00.000Z", host: "mini2" });
+  assert.deepEqual(kept.got, { state: "kept", counts, files: listed.files, requestFiles: [], dropped: {}, keepUntil: "2026-12-02T09:00:00.000Z", host: "mini2" });
   assert.deepEqual(kept.calls, [["manifest", "mini2", "gh-3", null]]);
   // Another job's manifest is never shown as this run's.
   assert.deepEqual((await read({ manifest: { ...listed, jobId: "gh-4" } })).got, { state: "unreadable", counts, host: "mini2" });

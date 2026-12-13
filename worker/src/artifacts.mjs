@@ -28,7 +28,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { makeRedactor } from "./redact-secrets.mjs";
-import { ARTIFACT_DROP_REASONS, ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_VERSION, artifactRunDirOf } from "./artifacts-record.mjs";
+import { ARTIFACT_DROP_REASONS, ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_VERSION, artifactRunDirOf, artifactsManifestVersionFor } from "./artifacts-record.mjs";
 import { isForgeKind } from "./forges.mjs";
 
 export { ARTIFACT_DROP_REASONS, ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_VERSION, artifactRunDirOf };
@@ -55,6 +55,13 @@ export function artifactTypeOf(bytes) {
 }
 
 
+/** What may stand before an SVG's own element: a byte order mark, a prologue, a document type and comments. */
+const SVG_OPENS = /^\ufeff?\s*(?:(?:<\?xml[^>]*>|<!doctype svg[^>]*>|<!--[^]*?-->)\s*)*<svg[\s>]/i;
+/** Whether a kept text is an SVG: named one, or opening as one. A page with a drawing further down is a page. */
+export function artifactSvg({ name, type, bytes }) {
+	return type === "text/plain" && (/\.svg$/i.test(name) || SVG_OPENS.test(bytes.subarray(0, 1024).toString("utf8")));
+}
+
 /** The limits from the settings, in bytes; `maxFiles` 0 turns the feature off. */
 export function artifactLimitsOf({ maxFiles = 0, maxFileMb = 0, maxRunMb = 0 } = {}) {
 	return { maxFiles, maxFileBytes: Math.min(maxFileMb, maxRunMb) * MiB, maxRunBytes: maxRunMb * MiB };
@@ -64,9 +71,25 @@ export function artifactLimitsOf({ maxFiles = 0, maxFileMb = 0, maxRunMb = 0 } =
  * Keep what `dir` holds for `jobId` under `storeDir`. Answers `{ kept, bytes, dropped }` (`dropped` a count per reason, only
  * the reasons that happened), or null when the folder is missing or held nothing, so a run that wrote none records none.
  * A retry of the same job replaces its earlier attempt's files whole.
+ *
+ * `requested` (issue #1405) is what the attempt's request named, `{ names, every }` (request-images.mjs `requestedFiles`),
+ * read BEFORE this so the mark is in the manifest from its first write: marked a moment later, the files would be a
+ * viewer's until then. Each of those names is marked whatever its type is, and whatever the case of its letters: an agent
+ * that saved `Shot.png` and named `shot.png` means that file, and a viewer would open it. Only a file of exactly that name
+ * is drawn. Every file is marked with `every`, and the manifest says that the request could not be read (`requestUnread`).
  */
-export function collectArtifacts({ dir, storeDir, jobId, limits, secretValues = [], retentionDays = 0, now = Date.now, fs = nodeFs, log = () => {} }) {
+export function collectArtifacts(options) {
+	return keepArtifacts(options)?.counts ?? null;
+}
+
+/**
+ * `collectArtifacts`, with what the request's images are judged by (issue #1405): `{ counts, files }`, `files` the kept
+ * ones, `{ name, size, type, svg, requested }`.
+ */
+export function keepArtifacts({ dir, storeDir, jobId, limits, secretValues = [], retentionDays = 0, requested = null, now = Date.now, fs = nodeFs, log = () => {} }) {
 	try {
+		const markOf = (name) => name.normalize("NFC").toLowerCase();
+		const named = new Set((requested?.names ?? []).map(markOf));
 		if (typeof dir !== "string" || typeof storeDir !== "string" || !(limits?.maxFiles > 0)) return null;
 		const runName = artifactRunDirOf(jobId);
 		if (runName === null) return null;
@@ -126,17 +149,19 @@ export function collectArtifacts({ dir, storeDir, jobId, limits, secretValues = 
 				drop("secret");
 				continue;
 			}
-			files.push({ name, bytes: kept, type, scrubbed });
+			files.push({ name, bytes: kept, type, scrubbed, requested: requested?.every === true || named.has(markOf(name)) });
 			total += kept.length;
 		}
 		if (files.length === 0 && Object.keys(dropped).length === 0) return null;
 		const at = Number(now());
+		const entries = files.map((f) => ({ name: f.name, size: f.bytes.length, sha256: createHash("sha256").update(f.bytes).digest("hex"), type: f.type, scrubbed: f.scrubbed, ...(f.requested ? { request: true } : {}) }));
 		const manifest = {
-			v: ARTIFACTS_MANIFEST_VERSION,
+			v: artifactsManifestVersionFor(entries),
 			jobId,
 			createdAt: new Date(at).toISOString(),
 			keepUntil: retentionDays > 0 ? new Date(at + retentionDays * DAY_MS).toISOString() : null,
-			files: files.map((f) => ({ name: f.name, size: f.bytes.length, sha256: createHash("sha256").update(f.bytes).digest("hex"), type: f.type, scrubbed: f.scrubbed })),
+			files: entries,
+			...(requested?.every === true && entries.length > 0 ? { requestUnread: true } : {}),
 			dropped,
 		};
 		// Built beside the run's folder and renamed over it, so a reader sees one attempt's files or the next one's, whole.
@@ -156,7 +181,7 @@ export function collectArtifacts({ dir, storeDir, jobId, limits, secretValues = 
 		}
 		fs.renameSync(staging, final);
 		if (replaced) fs.rmSync(old, { recursive: true, force: true });
-		return { kept: files.length, bytes: total, dropped };
+		return { counts: { kept: files.length, bytes: total, dropped }, files: files.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type, svg: artifactSvg(f), requested: f.requested })) };
 	} catch (error) {
 		log("artifacts_not_kept", { code: typeof error?.code === "string" && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : "error" });
 		return null;
@@ -175,8 +200,10 @@ export function artifactsWanted(job) {
  * The worker's artifacts runtime (start.mjs wires it from the settings; absent, nothing is staged or kept):
  *   - `stage(job, prepared)` makes `<jobDir>/artifacts` (0700, the worker's, like `session/`) for a job that gets one and
  *     names it `prepared.artifactsDir`, which run-container.mjs mounts at `/artifacts` on a venue that binds;
- *   - `collect(jobId, prepared, { secretValues })` keeps what it holds (`collectArtifacts`) under the id the run's record
- *     is written under, and answers the record's facts.
+ *   - `collect(jobId, prepared, { secretValues, requested })` keeps what it holds (`collectArtifacts`) under the id the
+ *     run's record is written under, and answers the record's facts. It leaves `prepared.keptFiles` (issue #1405), what
+ *     this attempt kept, for the processor to judge the request's images by: `{ files }`, of this attempt alone and never
+ *     read back from the store, where an earlier attempt's folder may still be.
  * Never throws.
  */
 export function makeArtifactsRuntime({ storeDir, limits, retentionDays = 0, now = Date.now, log = () => {}, fs = nodeFs } = {}) {
@@ -197,9 +224,12 @@ export function makeArtifactsRuntime({ storeDir, limits, retentionDays = 0, now 
 			prepared.artifactsDir = dir;
 			return dir;
 		},
-		collect(jobId, prepared, { secretValues = [] } = {}) {
-			if (!on || typeof prepared?.artifactsDir !== "string") return null;
-			return collectArtifacts({ dir: prepared.artifactsDir, storeDir, jobId, limits, secretValues, retentionDays, now, fs, log });
+		collect(jobId, prepared, { secretValues = [], requested = null } = {}) {
+			if (!on || !prepared || typeof prepared !== "object") return null;
+			// No folder (it could not be made, or the job gets none): an attempt that kept nothing, never a worker that keeps none.
+			const kept = typeof prepared.artifactsDir !== "string" ? null : keepArtifacts({ dir: prepared.artifactsDir, storeDir, jobId, limits, secretValues, retentionDays, requested, now, fs, log });
+			Object.defineProperty(prepared, "keptFiles", { value: { files: kept?.files ?? [] }, configurable: true });
+			return kept?.counts ?? null;
 		},
 	};
 }

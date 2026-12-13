@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_SUMMARY_WORDS, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
@@ -205,6 +205,63 @@ test("PI_REQUEST_SUMMARY: absent is off, 1 beside PI_REQUEST_FIELDS is on, anyth
 	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_SUMMARY"), "a resident never parks a request");
 });
 
+// Issue #1405: images in a request's details, offered only where the worker reads them.
+test("PI_REQUEST_IMAGES: absent is off, 1 beside PI_REQUEST_FIELDS is on, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestImages, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_IMAGES: "" }).requestImages, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_IMAGES: "1" }).requestImages, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_IMAGES));
+	for (const bad of ["0", "true", "yes", " 1"]) refused({ ...armed, PI_REQUEST_IMAGES: bad }, /invalid PI_REQUEST_IMAGES/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_IMAGES: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_IMAGES"), "a resident never parks a request");
+});
+
+test("a detail's images: without the flag both tools are what they were and refuse one; with it each says it, refuses every broken bound at once and hands the names over", async () => {
+	const tools = (images) => {
+		const ask = createAwaitInput({ mode: "resume", choice: true, request: FORGE, summary: true, images });
+		const gate = createRequestApproval(["budget-raise"], { request: FORGE, images });
+		const [a, g] = [fakeApi(), fakeApi()];
+		ask.factories[0].factory(a);
+		gate.factories[0].factory(g);
+		return { ask, gate, a: a.tools[0], g: g.tools[0] };
+	};
+	const off = tools(false);
+	assert.equal(off.a.description, AWAIT_INPUT_SUMMARY_DESCRIPTIONS.resume);
+	assert.equal(off.g.description, APPROVAL_REQUEST_DESCRIPTION);
+	assert.deepEqual(off.a.parameters, parametersFor("resume", { choice: true, request: true, summary: true }));
+	for (const kind of ["question", "approval"]) assert.doesNotMatch(JSON.stringify(requestProperties({ kind })), /image|artifacts/i, `${kind}: not a word of them`);
+	const image = { file: "shot.png", caption: "The last test run" };
+	const details = [{ title: "Which tests are left", body: "All 14 time out.", images: [image] }];
+	const refused = requestRefusalText(["details[0] is { title, body }."]);
+	assert.equal((await off.a.execute("q1", { key: "k", question: "Merge?", details })).content[0].text, refused, "a worker of an earlier release would refuse the whole request");
+	assert.equal((await off.g.execute("a1", { ...CARD_CALL, details })).content[0].text, refused);
+	assert.equal(off.ask.state.called || off.gate.state.called, false, "nothing waits");
+
+	const on = tools(true);
+	assert.equal(on.a.description, `${AWAIT_INPUT_SUMMARY_DESCRIPTIONS.resume} ${REQUEST_IMAGE_WORDS}`);
+	assert.equal(on.g.description, `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}`);
+	assert.equal(REQUEST_IMAGE_WORDS, "Where a picture says it faster, save a screenshot in /artifacts first and name the file in a detail's images. An image is shown as it is and nothing in it is cleaned, so never photograph a secret.");
+	for (const tool of [on.a, on.g]) {
+		assert.deepEqual(tool.parameters.properties.details.items.properties.images, { type: "array", items: { type: "object", properties: { file: { type: "string" }, caption: { type: "string" } } } }, "types only: each bound is judged in execute");
+		assert.match(tool.parameters.properties.details.description, /up to 2 images, 4 in the whole request: each the file name of a png, jpeg, gif or webp you saved in \/artifacts \(never a path or an address\) and a caption of one line saying what it shows \(140 characters at most\)\.$/);
+	}
+	const broken = [{ title: "t", body: "b", images: [{ file: "https://ci.acme.dev/shot.png", caption: "x" }, { file: "a.png", caption: "c".repeat(141) }, image] }];
+	const sentences = requestRefusalText(["details[0].images holds at most 2.", "details[0].images[0].file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address.", "details[0].images[1].caption is longer than 140 characters."]);
+	assert.equal((await on.a.execute("q2", { key: "k", question: "Merge?", details: broken })).content[0].text, sentences);
+	assert.equal((await on.g.execute("a2", { ...CARD_CALL, details: broken })).content[0].text, sentences);
+	assert.equal(on.ask.state.called || on.gate.state.called, false);
+	assert.equal((await on.a.execute("q3", { key: "k", question: "Merge?", details })).terminate, true);
+	assert.equal((await on.g.execute("a3", { ...CARD_CALL, details })).terminate, true);
+	assert.deepEqual(on.ask.state.ask.request, { details });
+	assert.deepEqual(on.gate.state.request.details, details);
+	// Images need the request fields: without the forge there are none, nor their words.
+	const lone = createRequestApproval(["budget-raise"], { images: true });
+	const api = fakeApi();
+	lone.factories[0].factory(api);
+	assert.equal(api.tools[0].description, APPROVAL_DESCRIPTION);
+});
+
 test("a question's summary: without it the tool is what it was; with it the tool says it and takes it first, judged and handed over in the request", async () => {
 	for (const mode of ["resume", "fresh"]) {
 		const before = createAwaitInput({ mode, choice: true, request: FORGE });
@@ -270,7 +327,7 @@ test("a question's summary: without it the tool is what it was; with it the tool
 
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null \}\) : null;/);
+	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true \}\) : null;/);
 	assert.match(src, /if \(requestApproval && approval && outcome\.code === 0 && outcome\.reason === "awaiting-approval"\) \{\n\t\ttry \{\n\t\t\tapprovalDigest = writeApprovalFile\(\{ sessionFile: cfg\.sessionFile, state: requestApproval\.state, approval \}\);/);
 	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), replaySafe,/);
 });
@@ -355,6 +412,25 @@ test("a real session: await_human_input refuses in its own words, then parks wit
 		assert.equal(first.content[0].text, requestRefusalText(["blocks[0].ref is not an item on this forge.", "links[0] is not https."]));
 		assert.equal(second.isError, false);
 		assert.deepEqual(tool.state.ask.request, { priority: "low", details: [{ title: "Context", body: "Two readings of the docs." }] });
+	} finally {
+		session.dispose();
+	}
+});
+
+// Issue #1405: the images' list of objects is judged by the tool too, not by pi's schema check in its own words.
+test("a real session: a request's images are refused with every broken bound, then go with the request by name and caption", { skip }, async () => {
+	const tool = createAwaitInput({ mode: "resume", choice: true, request: FORGE, images: true });
+	const ask = (images) => ({ key: "merge", options: "free-text", details: [{ title: "Which tests are left", body: "All 14 time out.", images }], question: "Merge now?" });
+	const good = [{ file: "report.png", caption: "11 passed, 14 timed out" }];
+	const script = [[toolCall(AWAIT_INPUT_TOOL, "q1", ask([{ file: "/artifacts/report.png", caption: "c".repeat(141) }, { file: "a.png" }, ...good]))], [toolCall(AWAIT_INPUT_TOOL, "q2", ask(good))], [{ type: "text", text: "unreachable" }]];
+	const { session, sessionManager, contexts } = await scriptedSession(tool.factories, "pi-dispatch-request-api-3", script);
+	try {
+		await session.prompt("ask about the merge");
+		assert.equal(contexts.length, 2);
+		const [first, second] = results(sessionManager);
+		assert.equal(first.content[0].text, requestRefusalText(["details[0].images holds at most 2.", "details[0].images[0].file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address.", "details[0].images[0].caption is longer than 140 characters.", "details[0].images[1].caption is missing."]));
+		assert.equal(second.isError, false);
+		assert.deepEqual(tool.state.ask.request, { details: [{ title: "Which tests are left", body: "All 14 time out.", images: good }] });
 	} finally {
 		session.dispose();
 	}

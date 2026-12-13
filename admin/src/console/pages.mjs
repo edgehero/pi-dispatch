@@ -1218,6 +1218,20 @@ function runFactsOf(record) {
 }
 
 /**
+ * Issue #1405: whether a load may hold a request's images, their names and captions: an operator's own, or the live hub's
+ * shared one, which serves every role and whose panels each draw what their role may see. Never one made for the fleet chat
+ * (`chat`), an operator's among them: it draws the person's page as text for a model, and an agent reads how many.
+ */
+const imagesLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
+
+/** Issue #1405: a run's kept files as a load may hold them: a request's own only where its images may be, else how many. */
+function artifactsForLoad(got, who) {
+  if (!Array.isArray(got?.requestFiles)) return got;
+  const { requestFiles, ...rest } = got;
+  return { ...rest, requestCount: requestFiles.length, ...(imagesLoad(who) ? { requestFiles } : {}) };
+}
+
+/**
  * Start `reads` together and wait for every one of them (issue #988). Each is a function that makes one read of a
  * page load and fills the page's data with its answer, or with what that read draws when it failed. Every one is
  * waited for whatever another does: a read that throws what it has no catch for takes no other read's answer or
@@ -2185,7 +2199,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         if (got?.unasked === true) {
           data.artifacts = null;
           data.artifactsKept = true;
-        } else data.artifacts = got;
+        } else data.artifacts = artifactsForLoad(got, who);
       } catch {
         data.artifacts = null;
       }
@@ -2289,8 +2303,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (got?.state === "kept") {
         const f = (got.files ?? []).find((x) => x?.name === q.name);
         const host = typeof got.host === "string" ? got.host : null;
-        if (!f) return { state: "missing", host };
-        return { state: "kept", name: f.name, type: f.type, size: f.size, changedAt: f.changedAt ?? null, host, remote: host !== null && host !== (typeof deps.selfHost === "function" ? deps.selfHost() : null) };
+        // Issue #1405: a file the run's request named opens for an operator alone, and nothing of it is in another's load.
+        const own = f ? null : (got.requestFiles ?? []).find((x) => x?.name === q.name) ?? null;
+        if (own !== null && !imagesLoad(who)) return { state: "operators", host, ...(got.requestUnread === true ? { requestUnread: true } : {}) };
+        const kept = f ?? own;
+        if (!kept) return { state: "missing", host };
+        return { state: "kept", ...(own !== null ? { request: true } : {}), name: kept.name, type: kept.type, size: kept.size, changedAt: kept.changedAt ?? null, host, remote: host !== null && host !== (typeof deps.selfHost === "function" ? deps.selfHost() : null) };
       }
       if (got?.state === "elsewhere") return { state: "elsewhere", host: got.host ?? null, why: got.why ?? "no-answer" };
       if (got?.state === "expired") return { state: "expired", host: got.host ?? null };

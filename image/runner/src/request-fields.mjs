@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -17,9 +17,9 @@ const text = { type: "string" };
 /**
  * The six properties, types only, each bound in its description. `kind` is "question" or "approval". Issue #1356: a
  * question's `summary` joins them first when `summary` is offered (PI_REQUEST_SUMMARY); an approval's summary is its
- * tool's own required argument.
+ * tool's own required argument. Issue #1405: a detail's `images` when `images` is offered (PI_REQUEST_IMAGES).
  */
-export function requestProperties({ kind, summary = false }) {
+export function requestProperties({ kind, summary = false, images = false }) {
 	const approval = kind === "approval";
 	return {
 		...(summary === true && !approval
@@ -45,8 +45,8 @@ export function requestProperties({ kind, summary = false }) {
 		},
 		details: {
 			type: "array",
-			description: `Longer explanations, at most ${REQUEST_DETAILS_MAX}: each a title of one line (${REQUEST_DETAIL_TITLE_MAX} characters at most) and a plain text body (${n(REQUEST_DETAIL_BODY_MAX)} at most).`,
-			items: { type: "object", properties: { title: text, body: text } },
+			description: `Longer explanations, at most ${REQUEST_DETAILS_MAX}: each a title of one line (${REQUEST_DETAIL_TITLE_MAX} characters at most) and a plain text body (${n(REQUEST_DETAIL_BODY_MAX)} at most).${images === true ? ` A detail may show up to ${REQUEST_DETAIL_IMAGES_MAX} images, ${REQUEST_IMAGES_MAX} in the whole request: each the file name of a png, jpeg, gif or webp you saved in /artifacts (never a path or an address) and a caption of one line saying what it shows (${REQUEST_IMAGE_CAPTION_MAX} characters at most).` : ""}`,
+			items: { type: "object", properties: { title: text, body: text, ...(images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {}) } },
 		},
 		links: {
 			type: "array",
@@ -58,6 +58,12 @@ export function requestProperties({ kind, summary = false }) {
 
 /** The words await_human_input adds when a question's summary is offered too (issue #1356). A test pins them, word for word. */
 export const REQUEST_SUMMARY_WORDS = "Say what you ask in a few sentences in summary, which a person reads first.";
+
+/**
+ * The words both tools add when a detail's images are offered too (issue #1405). The last sentence is for the agent that
+ * photographs a page: what is shown of an image is what is in it, and only a file's text is cleaned of the job's secrets.
+ */
+export const REQUEST_IMAGE_WORDS = "Where a picture says it faster, save a screenshot in /artifacts first and name the file in a detail's images. An image is shown as it is and nothing in it is cleaned, so never photograph a secret.";
 
 /** The words both tools add when the fields are offered. Exported so a test pins them, word for word. */
 export const REQUEST_FIELD_WORDS = [

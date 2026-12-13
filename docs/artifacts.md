@@ -113,6 +113,20 @@ the console, not the page, decides what a message may do.
 someone unpins it, at most 8 in all, by an operator, an agent or the resident itself
 ([the console](console.md#pinned)). A pin names the file and the host that keeps it; nothing is copied.
 
+## A file a request shows
+
+A run that stops to ask a person may show files of `/artifacts` in its request, as images
+([questions](questions.md#images-in-a-request)). Such a file is an **operator's**, whatever its type, because nothing has
+looked at what is in a picture: an operator sees it in the request and in the Artifacts card, marked "part of its
+request: operators only". A viewer sees how many there are, and is refused the file at its address, on this host and from
+another; an agent is refused as for every file. It is not offered for a pin, and the comment below leaves it out. A file
+whose name differs from the one the request gives only in its capitals counts as named, and is not drawn.
+
+Now and then the worker cannot read the request a run handed over. It then cannot tell which files the request named, so
+**every file of that run is an operator's**, and a reviewer sees none of them. The run page says "this run's request could
+not be read", and the worker's log has one line, `request_files_operator_only`, with the reason and how many files. A
+request that the run itself could not write down parks without its details, and that run's files stay as they are.
+
 ## On the issue or pull request
 
 Once a run's outcome is final, and it kept or dropped a file, pi-dispatch posts one comment of its own on the job's issue
@@ -162,7 +176,8 @@ writes to a fixed list of folders that must exist for every job.
 ## The store
 
 Each run has a folder named after its job id, holding `files/` and a `manifest.json` that lists each file's name, size,
-SHA-256, type and whether it was cleaned, and the counts of what was dropped. Folders and files are this account's
+SHA-256, type and whether it was cleaned, and the counts of what was dropped. A file the run's request named is marked
+there, and such a manifest is version 2. Folders and files are this account's
 alone (0700 and 0600). The [backup page](backup.md) lists the store.
 
 A [resident's pages](residents.md#its-pages) are kept in the same store, under `.residents/<name>/`, laid out the same
@@ -171,6 +186,10 @@ folder goes. The leading dot keeps the folder apart from the runs': no job id ca
 (this release's and every earlier one's) never touches it. It has its own sweep, on the same timer.
 
 ## Upgrading
+
+Since issue #1405 the manifest of a run whose request named a file is version 2. A console or worker of an earlier release
+reads version 1 alone: it refuses that run's files whole ("could not be read") and serves none of them. Every other run's
+manifest is what it was.
 
 The store is new, and the run record gains an optional `artifacts` field that an older reader ignores. The job image
 gains the instruction file `/opt/pi-dispatch/ARTIFACTS_PROTOCOL.md`; a job on an older image still gets the folder, but

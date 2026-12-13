@@ -237,7 +237,8 @@ Two consequences worth internalising before you design anything:
   release run `--write` from a clone that has the release tags, so that release's shape gets its tag's name; and the
   store version tables (`DES-STORE-VERSION-WHEN-NEEDED`: `SETTINGS_KEY_VERSIONS`,
   `PAUSE_WINDOW_FIELD_VERSIONS`, `TRIGGER_RUN_FIELD_VERSIONS`, `TRIGGERS_BLOCK_VERSIONS`, `JOB_DATA_FIELD_VERSIONS`,
-  `SANDBOX_MANIFEST_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS`), each held to its store's known fields and to its
+  `SANDBOX_MANIFEST_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS`, and the kept files' `ARTIFACTS_MANIFEST_FIELD_VERSIONS`,
+  in `worker/test/request-images.test.mjs`), each held to its store's known fields and to its
   `*_VERSION` by `versionTableProblems`, and the value tables beside them (`SETTINGS_VALUE_VERSIONS`,
   `JOB_DATA_VALUE_VERSIONS`, `PAUSE_WINDOW_VALUE_VERSIONS`, `TRIGGER_VALUE_VERSIONS`, `TRIGGER_RUN_VALUE_VERSIONS`,
   `TRIGGERS_BLOCK_VALUE_VERSIONS`), each held to its store's known fields by `valueTableProblems`, with
@@ -318,6 +319,9 @@ Two consequences worth internalising before you design anything:
     file in `worker/test/fixtures/work-lab/` (every field a start stands on recorded there), `docs/follow-ups.md`'s table of
     where they act against the same constant, and its tables of what a follow-up waits for and cannot go for against
     `FOLLOW_UP_HELD` and `FOLLOW_UP_UNABLE` (`worker/test/follow-up.test.mjs`; the test world refuses a word in neither).
+  - Images in a request (#1405): why one is held back, `REQUEST_IMAGE_HELD` (`artifacts-record.mjs`), against the words an
+    operator reads for each (`console-needs-you.test.mjs`) and against `INT-REQUEST-FIELDS-CONTRACT`, and the file name the
+    contract takes, `REQUEST_IMAGE_FILE_RE`, against the store's own `ARTIFACT_NAME_RE` (`request-images.test.mjs`).
   And the film's words against the README's rules and its real screens against "Sample data." (`admin/test/video.test.mjs`).
   Add a table, add its bolt. Where the relation is NOT real, say so in the test
   rather than manufacturing one: `PR_ACTION_VOCAB.dflt` is deliberately unpinned, with a line explaining

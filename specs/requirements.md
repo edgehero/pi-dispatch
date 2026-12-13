@@ -800,6 +800,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from `.env`, so a line in `.env` did nothing. A viewer shall open the page as an operator does; an agent token shall be
   refused it, as it is the file. Tests: `admin/test/console-artifact-page.test.mjs`,
   `admin/test/console-artifacts.test.mjs`, `.github/scripts/console-artifact-frame-browser.mjs` (a real browser).
+- **AMENDED 2026-12-13 (#1405), a file the run's request named**: kept, counted and removed as any, and shown and served
+  to an operator alone (`REQ-CONSOLE-SECURITY` (l)): the rest of what a run keeps stays its reviewer's. Where a run ended
+  on a request, its signed line says it handed one over and the worker cannot read it, every file of that attempt is kept
+  so, since which it named cannot be told; the manifest says that is why, and the worker logs it once
+  (`request_files_operator_only`, with the reason and how many files), since it costs the reviewer all of them. A run that
+  asked nothing and only withdrew an earlier question is none of these. A request whose file the runner could not write has
+  no digest: it parks without its fields, as an older runner's does, and that run's files stay as they are. Tests: `worker/test/request-images.test.mjs`, `admin/test/console-request-images.test.mjs`.
 - **Why**: a job that tests more than code (it starts an application with a virtual display, runs an end to end suite,
   talks to a test device) proves its result with files, and without a home for them a reviewer reads only the job's
   own sentence that it passed, while the evidence sits in a folder on the worker host that is swept within a day.
@@ -888,7 +895,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   each reason a file was not kept, and the run page's link under `PI_CONSOLE_PUBLIC_URL` (else the job's id and "open
   them on the console"). It is the one worker comment carrying text a job chose, the file names, held to the artifacts
   charset and set in backticks, and left out (counts only) when the text could spell the comment trigger's phrase; when
-  even the counts could, nothing is posted and the log says `artifacts_comment_skipped`. It is not the completion or
+  even the counts could, nothing is posted and the log says `artifacts_comment_skipped`. A file the run's request named
+  (issue #1405) is in it neither by name nor in its count, and a run that kept and dropped nothing else gets no comment
+  (the log line's `reason` is then `request-files`, or `request-unread` where the request could not be read; a phrase's is
+  `phrase-collision`). It is not the completion or
   failure comment the Acceptance counts.
   **One more worker-authored comment, opt-in (issue #644, `REQ-RUN-PROGRESS`, `INT-FORGE-STATUS-COMMENT-EDIT`)**: a
   job whose trigger sets `run.statusComment: true` gets ONE status comment from the worker, posted when its container
@@ -2016,6 +2026,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
   path, environment or token. What a writer of Valkey can still do is `OQ-063`. PR 1 builds none of this; it is what the
   round's later pull requests meet.
 
+- **AMENDED 2026-12-13 (#1405), clause (l) and the kept-file route**: a kept file a run's request named is an OPERATOR'S,
+  whatever its type. The redactor reads text and not pixels, so what a picture shows was cleaned by nobody, and no page,
+  document or message may say it was. The rule holds at the route and not at the page alone: `/api/artifact` and
+  `/api/artifact/frame` answer anyone else `403` before a byte is read here or asked of another host, an agent token
+  as it is refused every file; the fleet reader refuses it unless it is told that an operator asks, so a caller that does
+  not know the rule serves nothing. The run page and the kept file's page name it to an operator alone and say how many
+  there are to anyone else, a load made for another role holds no name of one, and a page the live stream draws for
+  every role from one load draws none for them. A load made for the fleet chat holds how many images a request shows and
+  which run kept its files, for an operator too, since `dispatch_page` hands the page's text to a model. It is never offered for a pin, and a pin of one is refused to a person and
+  an agent alike. Viewers, `/api/state` (a parked row's `request`, the run record's counts), agent reads and the forge's
+  comment carry at most how many; the comment not even that. What anyone else can tell is that a file of a name they ask
+  for is one: the route answers `403` for it and `404` for a name the run did not keep, and a name is no secret the way a
+  picture is (one that holds a secret is never kept). Where every file of a run is an operator's since its request could
+  not be read, each of these says that, never that the file is part of a request. The mark is in the store's manifest from its first write
+  (`INT-ARTIFACTS-STORE-CONTRACT`) in a version an earlier console or host refuses whole. Tests:
+  `admin/test/console-request-images.test.mjs`, which fetches one such file by every way there is, over HTTP and as each
+  role; `worker/test/request-images.test.mjs`, with the 5.6.3 release's own reader and channel.
 - **AMENDED 2026-12-11 (#1356, #1239), clause (l)**: operators read a request's fields as escaped plain text, scrubbed
   and cut to their bounds: Home's Needs you draws a question's words and an approval's summary, each request's summary
   (In short), recommendation, blocks, details, links and each choice's effect, read by the operator-only `requestTexts`
@@ -9173,6 +9200,16 @@ person reads first, In short, before the question (as an approval's summary alre
 privately as the other fields are, and it reaches an operator alone. An older worker never writes the flag, so its
 runner offers the tool as it was.
 
+**Extension (#1405, AMENDED 2026-12-13):** a request may show what it means. Where its worker also writes
+`PI_REQUEST_IMAGES`, a detail of either tool takes up to 2 `images`, 4 a request: each the name of a file the run saved in
+`/artifacts` and a caption of one line (at most 140), never an address or a path. The runner judges names, counts and
+captions as it judges every bound; the worker judges the files once the attempt's are kept. An image is shown only where
+that attempt kept a file of that name whose bytes are a png, jpeg, gif or webp, and is otherwise held back with one closed
+reason and counted by it (`REQUEST_IMAGE_HELD`: kept files off, not kept, an SVG, not an image, a name that held one of the
+job's secrets). It follows the kept files' retention, and its caption and name stay. The caption is scrubbed as every text
+is; the picture is not, since the redactor reads text and not pixels, so it is an operator's alone (`REQ-CONSOLE-SECURITY`
+(l)) and nothing may say it was checked. A request without images parks, is kept and is drawn as before.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -11693,6 +11730,8 @@ instead of drifting.
   resumes the run with that choice and grants nothing (no permission, no raise), as any question does; a key the request
   does not offer stays an ordinary question with the words as sent. Approve and Decline keep the host's authority, and
   the park's fixed comment names `/choose` only for a request that offers choices. `PI_APPROVAL_DECISION` is unchanged.
+- **Images in its details (AMENDED 2026-12-13, issue #1405)**: as `REQ-AWAIT-INPUT`'s #1405 extension says, on the same
+  terms and by the same contract (`INT-REQUEST-FIELDS-CONTRACT`).
 - **Declarations**: `run.resume: true` is required and gates arm `awaitInput` internally. Commands, cron, replicas,
   recovery and fork jobs are unsupported. `run.awaitInput: false` beside gates is refused. At most 32 distinct action
   tokens, each at most 80 characters, match the shared gate grammar. `budget-raise` requires a base `maxCostUsd` and
@@ -13669,3 +13708,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1309 part 3, follow-ups) | **`REQ-FOLLOW-UPS` NEW**, PARTIAL: the worker's half of follow-ups on failed checks and merge conflicts, on by default as the owner decided on 9 Dec, on GitHub and Forgejo, for label triggers alone (a departure from #1309: an issue trigger's could never go), with a trigger's mode and a project's opt-out, the rules a start stands on, the claim, the four stop reasons and the two things a person may ask. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: its record says where an item's follow-ups stand. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a follow-up's six ends are silent by decision. `REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked: the self-identity refusal stands, since the worker's look queues a follow-up and no webhook does. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: a follow-up resumes by the same key, and cron runs still wait for cron resume. `REQ-DELEGATED-MERGE` UNCHANGED, checked: the gate judges a follow-up's run as any run of its trigger. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an open one holds a follow-up, and an answer to one it asked is never asked about the pull request again. `REQ-ROADMAPS` UNCHANGED, checked: a run drive started is followed as its trigger's label run is. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no action yet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page, tool or state answer carries a check's name, a signature or a label of the follow-ups' state. |
 | 2026-12-13 (#1355, a project's Skills page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "a project's Skills": `/projects/<id>/skills`, every skill pi can run in a project with its steps, its calls, what starts it and where it lives, what needs a fix and one skill's file; a trigger's page opens its skill's steps, and the run page names what a step calls and what a skill with no steps may call. **`REQ-CONSOLE-SECURITY` AMENDED**: an operator's load of those pages may ask a worker to read the project's repositories again, the one thing it writes. **`REQ-TOPOLOGY-GRAPH` AMENDED**: declared edges from a step's `uses`, and a mention drawn as "possible" only where no steps are declared. `REQ-RUN-PROGRESS`, `REQ-PER-TRIGGER-SKILLS`, `REQ-GLOBAL-PI-OVERLAY` and `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no run reads a step another way, no tier or order moves, and no tool is added. |
 | 2026-12-13 (#1357, the Tasks board) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Tasks": `/tasks` is the WorkBoard card, the six lanes as cards or a list with one task open beside it, live, for both roles; a task's follow-up in the card's words (`REQ-FOLLOW-UPS` UNCHANGED, checked: nothing is sent or stopped from here); the one shell's Tasks opens it and Home's lanes lead to it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on the board the confirm slot goes above the lanes with the card that asked ringed, and in the open task right under what asked; on every page a preview's Confirm and Cancel open in the window, clear of the phone's tab bar, and no change around it moves it there. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet: titles are an operator's alone, and no viewer, agent, fleet chat, `/api/state`, tool or log holds one. **`REQ-RUN-PROGRESS` (g) AMENDED**: pi's note and phase names are drawn on the Tasks page too, to an operator alone. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the board draws the lanes, a first run that still waits is in line, a run that could not start for the setup and a question however old are in Needs you, and the title is kept beside the record. UNCHANGED, checked: `CONST-MERGE-NEVER-AUTOMATIC` (Merge is a link to the forge), `REQ-STEER-RUNNING-JOB` and the actions' previews (the board posts the existing ones), `REQ-ADMIN-VIA-PI-EXTENSION` (`dispatch_work` keeps its shape). |
+| 2026-12-13 (#1405, images in a request's details) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension "a request may show what it means": where its worker writes `PI_REQUEST_IMAGES`, a detail of either request tool names up to 2 kept files with a caption, 4 a request; each is shown only where the attempt kept it and its bytes are an image, else held back by one closed reason and counted. **`REQ-APPROVAL-GATES` AMENDED** on the same terms. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l) and the kept-file route: a file a request names is an operator's alone, on every page, at both routes, from another host and against a pin; everyone else reads how many. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**: that file is the exception to a run's files being its reviewer's too. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: the kept files' comment leaves it out. `REQ-QUESTION-LIFECYCLE` UNCHANGED, checked: a question's states, answers and expiry do not read its images. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no tool and no action is added, and `artifact-pin` refuses one more file. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a caption is model text, scrubbed and escaped, and no model reads a request's images back. |

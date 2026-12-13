@@ -55,6 +55,7 @@ import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
+import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
@@ -3580,9 +3581,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// The approval's private copy of its summary and request fields, read only off the signed digest a verified
 					// completed line carried (run-container.mjs `approved`). A runner that wrote none parks as before; a file that
 					// does not hold parks as before too, said in the log, since the paid run is done and the request is still real.
-					const handed = typeof approvalDigest === "string" ? readApprovalHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: approvalDigest, approval: approvalMetadata, forge: prepared.requestForge ?? null, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
+					const handed = typeof approvalDigest === "string" ? readApprovalHandoff({ dir: requestHandoffDir(prepared), digest: approvalDigest, approval: approvalMetadata, forge: prepared.requestForge ?? null, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
 					if (handed?.refused && handed.refused !== "approval-file-missing") log("approval_request_unread", { why: handed.refused });
 					const approvalHanded = handed && !handed.refused ? handed : null;
+					// Issue #1405: each image its details name, shown or held back by what this attempt kept.
+					if (approvalHanded?.request) approvalHanded.request = settleRequestImages(approvalHanded.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					if (approvalHanded?.request) requestFacts = requestCounts(approvalHanded.request);
 					approvalChoices = Array.isArray(approvalHanded?.request?.choices) && approvalHanded.request.choices.length > 0;
 					// A failed publication must not re-run a paid container. Keep the saved transcript and name the repair.
@@ -3614,8 +3617,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				let askedOptions = null;
 				let handoffRequest = null;
 				if (job.awaitInput === true && deps.questionRuntime) {
-					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
+					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
 					if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
+					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;

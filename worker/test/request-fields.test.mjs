@@ -32,7 +32,7 @@ const FIELDS = {
 	blocks: [{ ref: "acme/web#415", why: `The fix is half done; the key ${SECRET} leaked in a log.` }],
 	choices: [{ key: "ship-what-works", label: "Ship what works", effect: `Opens the pull request; token ${SECRET} rotates.` }],
 	recommendation: { choice: "approve", sure: "likely", why: `Tests stopped at 3 of 4 (${SECRET}).`, change: `If ${SECRET} is live, decline.` },
-	details: [{ title: `Log ${SECRET}`, body: `The suite printed ${SECRET}\nand stopped.` }],
+	details: [{ title: `Log ${SECRET}`, body: `The suite printed ${SECRET}\nand stopped.`, images: [{ file: "log.png", caption: `The log, ${SECRET} in it` }] }],
 	links: [{ label: `CI ${SECRET}`, url: "https://ci.acme.dev/runs/8812/jobs/4" }, { label: "Leaky", url: `https://ci.acme.dev/runs/8812?token=${SECRET}` }],
 };
 
@@ -57,7 +57,8 @@ test("every text of a request is scrubbed before it is stored, a link or ref the
 	assert.equal(out.recommendation.why, "Tests stopped at 3 of 4 ([redacted]).");
 	assert.equal(out.details[0].body, "The suite printed [redacted]\nand stopped.");
 	assert.deepEqual(out.links, [{ label: "CI [redacted]", url: "https://ci.acme.dev/runs/8812/jobs/4" }], "the link holding a secret is held back, not kept broken");
-	assert.deepEqual(out.held, { secrets: 8, links: 1 }, "seven texts and the held-back link's address");
+	assert.deepEqual(out.details[0].images, [{ file: "log.png", caption: "The log, [redacted] in it" }], "an image's caption is a text as any (issue #1405)");
+	assert.deepEqual(out.held, { secrets: 9, links: 1 }, "eight texts and the held-back link's address");
 	// A question's effects by key, and a block whose ref held a secret.
 	const q = scrubRequest({ blocks: [{ ref: `https://github.com/acme/web/issues/1#${SECRET}`, why: "x" }], effects: { a: `Does ${SECRET}.` } }, { redact, forge: GITHUB, kind: "question" });
 	assert.deepEqual(q, { effects: { a: "Does [redacted]." }, held: { secrets: 2, links: 0, blocks: 1 } });
@@ -220,7 +221,8 @@ test("the longest question request the contract lets through fits the question f
 		summary: wide(REQUEST_SUMMARY_MAX), priority: "blocking",
 		blocks: Array.from({ length: REQUEST_BLOCKS_MAX }, (_, i) => ({ ref: `https://github.com/acme/web/issues/${i + 1}`, why: wide(REQUEST_WHY_MAX) })),
 		choices, recommendation: { choice: "c0", sure: "sure", why: wide(REQUEST_RECOMMENDATION_WHY_MAX), change: wide(REQUEST_RECOMMENDATION_CHANGE_MAX) },
-		details: Array.from({ length: REQUEST_DETAILS_MAX }, () => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(REQUEST_DETAIL_BODY_MAX) })),
+		// Issue #1405: four images, two a detail, each name and caption at its bound.
+		details: Array.from({ length: REQUEST_DETAILS_MAX }, (_, i) => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(REQUEST_DETAIL_BODY_MAX), ...(i < 2 ? { images: [0, 1].map((n) => ({ file: `${i}${n}${"a".repeat(62)}`, caption: wide(140) })) } : {}) })),
 		links: Array.from({ length: REQUEST_LINKS_MAX }, (_, i) => ({ label: wide(REQUEST_LINK_LABEL_MAX), url: url(i) })),
 	};
 	assert.deepEqual(requestFieldProblems(args, { kind: "question", options: "choice", forge: GITHUB }), [], "the contract lets every field through at its bound");
@@ -416,7 +418,9 @@ test("a question record keeps its open generation's request, privately, and a re
 	const store = makeQuestionStore({ redis: await client(), now: () => AT, prefix: QPREFIX });
 	const repo = `acme/question-${randomBytes(8).toString("hex")}`;
 	const ask = { kind: "github", repo, target: { type: "issue", number: 131 }, flow: "fix", key: "scope", cue: "decision", options: "free-text", mode: "resume", runId: "run-1", at: AT, text: "Which scope?", sessionKey: "s", host: "h" };
-	const request = { priority: "blocking", details: [{ title: "Context", body: "Two readings of the docs." }], held: { secrets: 1, links: 0 } };
+	// Issue #1405: images come in it, one shown and one held back, and go back out as they went in: the publish script
+	// re-encodes the whole record, so no list in it may be empty.
+	const request = { priority: "blocking", details: [{ title: "Context", body: "Two readings of the docs.", images: [{ file: "docs.png", caption: "Both pages", size: 41_984 }, { file: "flow.svg", caption: "The flow", held: "svg" }] }], held: { secrets: 1, links: 0, images: { svg: 1 } }, imagesHost: "h" };
 	const first = await store.publish({ ...ask, request });
 	assert.equal(first.record.version, 1, "no version for a field an older reader skips");
 	assert.deepEqual(questionRequestOf(first.record), request);
@@ -424,7 +428,7 @@ test("a question record keeps its open generation's request, privately, and a re
 	// A worker of an earlier release re-asking copies only its own fields: the earlier ask's are left on the record, and
 	// read as none, since another run asked since.
 	assert.equal(questionRequestOf({ ...first.record, askedRunId: "run-older-worker", generation: 2 }), null);
-	assert.equal(JSON.stringify(publicQuestion(first.record)).includes("Two readings"), false, "the public shape never carries it");
+	assert.doesNotMatch(JSON.stringify(publicQuestion(first.record)), /Two readings|docs\.png|Both pages/, "the public shape never carries it");
 	assert.equal("request" in publicQuestion(first.record), false);
 	const again = await store.publish({ ...ask, runId: "run-2" });
 	assert.equal(again.role, "re-asked");

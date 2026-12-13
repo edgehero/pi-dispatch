@@ -992,6 +992,7 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 		for (const requestForge of [undefined, null, forge]) {
 			const env = buildContainerEnv({ ...args, awaitInput, requestForge });
 			assert.equal(env.PI_REQUEST_SUMMARY, env.PI_REQUEST_FIELDS === undefined ? undefined : "1", `${String(awaitInput)} ${JSON.stringify(requestForge)}`);
+			assert.equal(env.PI_REQUEST_IMAGES, env.PI_REQUEST_SUMMARY, "and the images' flag exactly where that one is (issue #1405)");
 		}
 	}
 	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
@@ -999,6 +1000,9 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 	assert.ok(NON_SECRET_ENV_KEYS.has("PI_REQUEST_SUMMARY"), "structural: rides openshell's --env");
 	const { loadConfig } = await import("../src/config.mjs");
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_SUMMARY" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_SUMMARY/.test(e.message));
+	// Issue #1405: PI_REQUEST_IMAGES on the same terms: this worker reads a detail's images.
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_IMAGES") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_IMAGES"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_IMAGES" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_IMAGES/.test(e.message));
 });
 
 test("PI_REPORT_PROGRESS is \"1\" only when the job is armed, and otherwise absent (issue #644)", { skip }, () => {
