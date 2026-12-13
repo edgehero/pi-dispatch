@@ -198,8 +198,10 @@ test("the scratch folder and the helper are gone after every answer", async () =
 	}
 });
 
-/** Every process whose command or environment names `mark`, by `ps`: what a read left running. */
-const left = (mark) => execFileSync("ps", ["-axEww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter((line) => line.includes(mark) && !line.includes(" ps -ax"));
+/** Every process whose command or environment names `mark`, by `ps`: what a read left running. macOS shows an environment for `-E`; procps
+ *  has no such option, and shows one for the `e` of its BSD form. */
+const PS_WITH_ENV = process.platform === "darwin" ? ["-axEww", "-o", "pid=,command="] : ["axeww", "-o", "pid=,args="];
+const left = (mark) => execFileSync("ps", PS_WITH_ENV, { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter((line) => line.includes(mark) && !/ ps (?:-axEww|axeww) /.test(line));
 
 test("a read that is stopped leaves nothing running: not git, not its helper, whose environment has the token", { skip: process.platform === "win32" }, async () => {
 	// One server says nothing, and one drips a byte now and then, which no time without an answer ends.
