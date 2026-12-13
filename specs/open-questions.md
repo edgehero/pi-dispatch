@@ -2964,9 +2964,13 @@ adversarial passes did.
   words (Done, Closed, Removed, or a custom one), which the host cannot know.
 - **Current decision**: a work item's question is not read (`readItem` answers `state: null` for one) and waits for an
   answer, a withdraw or its 30-day expiry. A 404 is not read either, since no read is made.
+- **AMENDED 2026-12-13 (#1309), a waiting job**: the same holds at pickup. A job on a work item that closed while it
+  waited starts and is logged `item_state_unknown` with `no-state`, where on the other forges it ends `item-closed`
+  (`DES-ITEM-CLOSED-AT-PICKUP`). One that is gone starts too: a 404 drops a job only where a look read the item before,
+  and no look reads a work item.
 - **What closes it**: reading the work item type's state categories (`Completed`, `Removed`) from the project's process
   and mapping a state to them, with one more read per check, or a decision that expiry is enough.
-- **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`.
+- **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`, `REQ-WORK-ITEMS`.
 
 ## OQ-061: Model-chosen question keys are bounded only by the cap
 
@@ -3507,3 +3511,4 @@ adversarial passes did.
 | 2026-12-10 (#1397: the job path for the Google AI Ultra plan) | **`OQ-064` AMENDED**, three items a live account would settle now that a job runs on the plan: the bearer from a job (pi sends the access token as a plain bearer with no DPoP proof, from the job's network; whether Google accepts it there, whether the token is DPoP-bound after all, whether jobs may share one token), a token near its expiry (the runner stops a job before it sends an expired token; Google's answer to one that expires mid-stream is not known), and the allowance at list price (`run.maxSubscriptionUsd` refused as `auth-allowance-unmeasured` until the plan is priced at the Gemini API list price; whether the plan's usage counts match the API's). The quota item says the job path landed without the quota codes, and "What would close it" no longer waits for the job path. Status UNCHANGED, OPEN. |
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`OQ-064` AMENDED**, its quota item: the allowance and a model outside the plan are now read from Google's structured answer as pi's classifier reads it (a zero limit, a month to day quota id, a `Retry-After` of at least 300 s), against stubs only; what stays unmeasured: Google's real quota ids, whether a zero limit is its answer for a model outside the plan, whether and how far ahead a `Retry-After` comes with the allowance (with none, a six-hour retest until the month turns), the allowance in a 200 stream, and the per-minute answer beside it. Status UNCHANGED, OPEN. |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`OQ-064` AMENDED**, its allowance item: a plan call is now counted at the Gemini API list price of the same model id, applied to the counts the plan's answer reports, so `run.maxSubscriptionUsd` and a resident's day hold hold the plan; the refusal `auth-allowance-unmeasured` is gone. What a live account would still settle: whether the plan reports the same counts as the Gemini API for one request (its thinking tokens included), and whether the two price lists move apart. UNCHANGED, checked: the other items and what would close it. |
+| 2026-12-13 (#1309 part 4, closed items) | **`OQ-060` AMENDED**, still OPEN: an Azure DevOps work item's close is not seen at pickup either, so a job that waited on one starts, with a log line that says so, and so does one whose work item is gone. |

@@ -233,6 +233,8 @@ const ROWS = [
 	["deferred-start-unreadable", DEFERRED_START_UNREADABLE_COMMENT, "Check the worker's forge credentials and the forge's status, then ask again."],
 	["deferred-start-joined", "Not run: when its date came, a job for the same flow on this item was already queued or running, and the dated request was joined to it.", "Nothing to fix. The running job carries the request."],
 	["deferred-start-trigger-gone", "Not run: when its date came, the trigger fired with `--after` was no longer a cron trigger this host runs.", "Fire the trigger again once it is back in the triggers file."],
+	// Issue #1309 part 4: silent on the item, which is closed (refusal-net.mjs).
+	["item-closed", "Not started: after this job was last asked for, its issue or pull request was closed or merged on the forge, or can no longer be found there. Nothing was spent.", "Nothing to do if the work is done. If it is still wanted, ask again (reopen the item first if it should stay open, then add the label or write the comment once more), or re-run it from the console. What is asked for after the close starts."],
 	// ── Models and providers ────────────────────────────────────────────────────────────────────────────────────────
 	["model-unknown", modelUnknownComment(null), "Check the trigger's model and provider names, or fix the overlay `models.json` that `pi-dispatch doctor` names."],
 	["model-failover-no-candidate", "Stopped before starting: none of this job's reviewed models can run safely, so no container was started and nothing was spent.", "Check the trigger's run.fallbackModels, its allowed list, provider credentials, pricing and egress. The worker log names each skipped model and its fixed reason."],

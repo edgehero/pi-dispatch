@@ -24,7 +24,7 @@
  */
 
 import { configError } from "./config.mjs";
-import { commentOf, FORGE_COMMENT_PAGES_MAX, FORGE_COMMENTS_MAX } from "./forge-comments.mjs";
+import { commentOf, FORGE_COMMENT_PAGES_MAX, FORGE_COMMENTS_MAX, forgeTimeOf } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -246,7 +246,9 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		// Issue #917: the item's state for the question sweep. GitLab says `closed` or `merged` outright; `opened`, `locked`
 		// and anything else read as open, the direction that keeps a question shown.
 		const state = item?.state === "merged" ? "merged" : item?.state === "closed" ? "closed" : "open";
-		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state };
+		// Issue #1309: when it closed. A merged merge request says so in `merged_at`, and its `closed_at` stays null.
+		const closedAt = state === "open" ? null : forgeTimeOf(state === "merged" ? (item?.merged_at ?? item?.closed_at) : item?.closed_at);
+		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state, closedAt };
 	}
 
 	/**

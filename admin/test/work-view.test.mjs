@@ -203,3 +203,16 @@ test("issue #1309 part 2, the review: an answer being worked asks nobody, a job'
   assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, activeUnread: true, pending: async () => ({ byKey: new Map(), complete: true }) })).read, "partial");
   assert.equal((await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, parkedUnread: true, pending: async () => ({ byKey: new Map(), complete: true }) })).read, "partial");
 });
+
+test("issue #1309 part 4: an item leaves In line when its waiting job is dropped because it closed: in no lane until the look reads the close, then Done", async () => {
+  const { readWorkLanes } = await import("../src/work-view.mjs");
+  const item = "github:acme/web#12";
+  const read = async (over, queued) => {
+    const facts = { [item]: factsOf(item, { type: "issue", pr: null, checks: null, itemState: "open", ...over }) };
+    const got = await readWorkLanes({ redis: laneRedis(facts), now: LANE_NOW, pending: async () => ({ byKey: new Map(queued ? [["github\u0000acme/web#12", "gh-q"]] : []), complete: true }) });
+    return got.byItem[item] ?? null;
+  };
+  assert.equal(await read({}, true), "line", "while the job waits");
+  assert.equal(await read({}, false), null, "picked up and dropped");
+  assert.equal(await read({ itemState: "closed", closedAt: LANE_NOW - 60_000 }, false), "done", "once the look its run's end asked for has read the close");
+});

@@ -131,6 +131,10 @@ test("a dated request's silent ends post no ended receipt; its ends that say som
 	}
 });
 
+test("issue #1309: a job dropped because its item closed posts no ended receipt on that closed item", () => {
+	assert.equal(endedReceipt({ job: job(), result: { outcome: "policy", reason: "item-closed", budgetReserved: false } }), null);
+});
+
 test("the ended receipt is bound exactly as v1: the original poll label route, its target, its own queue job", () => {
 	const changes = [
 		(j) => { j.id = "gh-poll-e9999"; },

@@ -119,6 +119,30 @@ will.
 first run still waiting to start (only items already followed or running are looked for in the queues). Each comes back
 with its next run.
 
+## Closed items stop costing
+
+A job can wait a long time: in the queue, for its date, for a pause window to end or for a lock. When its issue or pull
+request closes meanwhile, the work is usually done, so the worker drops the job when it picks it up: it ends
+[`item-closed`](reasons.md#item-closed) before anything is checked, minted, cloned or spent. A merged pull request counts
+as closed, and so does an item that was deleted. Nothing is posted on the item; the run is in the runs list and on this
+record with its reason, and the item leaves In line at once. A job that already runs is left alone.
+
+Only an item that closed **after** the job was last asked for drops it: a comment, a review or a label on an item that is
+already closed starts its job as always. Such a request often makes no job of its own, because an older job for the same
+work still waits; the worker then remembers when it was asked on that older job, which starts. [Closed
+items](triggers.md#when-the-item-closed-first) lists every job that is never dropped.
+
+The worker reads the item once to decide, and never drops a job on an older answer. A look that saw the item open in the
+last 5 minutes saves the read, and so does the worker's own read for the same job. When the forge does not answer, or does not say, the job starts as before and the worker
+log says why (`item_state_unknown`): `read-failed`, `no-state`, `close-time` (the forge gave no time for the close) or
+`ask-time` (Valkey did not say when the job was last asked for). A 404 is a `read-failed` too, unless a look read the item
+before: a forge gives the same answer for an item the worker's credential may not see. Azure DevOps work items always
+answer `no-state`, since their closed states are named by each project's process, so a job on a closed work item still
+starts.
+
+A job on an issue that is still open starts, also when that issue's own pull request merged or closed: an open issue
+usually has work left.
+
 ## How long it is kept
 
 35 days after its last write. Every run and every look writes it again, so an item still being worked on keeps its
@@ -148,4 +172,5 @@ reads as no work.
 
 The record is new state in Valkey: see [upgrading](upgrading.md#work-records-1309). Workers of an earlier
 release write no record and look at nothing, so in a mixed fleet an item lists the runs that ended on upgraded workers
-only, and only upgraded workers look at pull requests.
+only, and only upgraded workers look at pull requests. Workers up to 5.6.3 also start a waiting job whose item closed
+([upgrading](upgrading.md#unreleased-a-waiting-job-whose-item-closed-is-dropped-1309)).

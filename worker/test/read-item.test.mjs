@@ -27,7 +27,7 @@ test("github: labels, title and body from the issue view, which serves a pull re
 		if (params.issue_number === 404) throw Object.assign(new Error("Not Found"), { status: 404 });
 		return { data: { title: "Fresh", body: null, labels: [{ name: "pi-fix" }, "pi:after:2026-12-01", { color: "red" }] } };
 	} }) });
-	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 7 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Fresh", body: "", state: "open" });
+	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 7 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Fresh", body: "", state: "open", closedAt: null });
 	assert.equal(calls[0].route, "GET /repos/{owner}/{repo}/issues/{issue_number}");
 	assert.deepEqual(calls[0].params, { owner: "acme", repo: "web", issue_number: 7 });
 	await assert.rejects(host.readItem({ repo: "acme/web" }, { type: "issue", number: 404 }, "tok"), (e) => e.status === 404);
@@ -41,8 +41,8 @@ test("gitlab: the issue or the merge request from its own collection, `labels` a
 		"https://gl.test/api/v4/projects/41/issues/8": { status: 502, body: {} },
 	});
 	const host = makeGitLabHost({ apiUrl: "https://gl.test", fetchFn });
-	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "issue", number: 5 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Issue", body: "text", state: "open" });
-	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "pull_request", number: 5 }, "tok"), { labels: [], title: "MR", body: "", state: "open" });
+	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "issue", number: 5 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Issue", body: "text", state: "open", closedAt: null });
+	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "pull_request", number: 5 }, "tok"), { labels: [], title: "MR", body: "", state: "open", closedAt: null });
 	await assert.rejects(host.readItem({ projectId: 41 }, { type: "issue", number: 9 }, "tok"), (e) => e.status === 404);
 	await assert.rejects(host.readItem({ projectId: 41 }, { type: "issue", number: 8 }, "tok"), (e) => e.status === 502);
 	assert.deepEqual(asked.slice(0, 2), ["https://gl.test/api/v4/projects/41/issues/5", "https://gl.test/api/v4/projects/41/merge_requests/5"]);
@@ -54,7 +54,7 @@ test("forgejo: the issue view for an issue and a pull request alike, labels by n
 		"https://fj.test/api/v1/repos/acme/web/issues/4": { status: 404, body: {} },
 	});
 	const host = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn });
-	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 3 }, "tok"), { labels: ["pi:after:2026-12-01T08:00Z"], title: "T", body: "B", state: "open" });
+	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 3 }, "tok"), { labels: ["pi:after:2026-12-01T08:00Z"], title: "T", body: "B", state: "open", closedAt: null });
 	await assert.rejects(host.readItem({ repo: "acme/web" }, { type: "issue", number: 4 }, "tok"), (e) => e.status === 404);
 });
 
@@ -67,8 +67,8 @@ test("azure: a work item's System.Tags split as the receiver splits them; a pull
 	});
 	const host = makeAzureHost({ orgUrl: "https://dev.azure.test/org", fetchFn });
 	const ref = { repo: "proj/repo", azure: { project: "proj", repository: "repo" } };
-	assert.deepEqual(await host.readItem(ref, { type: "issue", number: 12 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "WI", body: "<p>d</p>", state: null });
-	assert.deepEqual(await host.readItem(ref, { type: "pull_request", number: 3 }, "tok"), { labels: [], title: "PR", body: "desc", state: "open" });
+	assert.deepEqual(await host.readItem(ref, { type: "issue", number: 12 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "WI", body: "<p>d</p>", state: null, closedAt: null });
+	assert.deepEqual(await host.readItem(ref, { type: "pull_request", number: 3 }, "tok"), { labels: [], title: "PR", body: "desc", state: "open", closedAt: null });
 	await assert.rejects(host.readItem(ref, { type: "issue", number: 13 }, "tok"), (e) => e.status === 404);
 	assert.ok(asked.every((url) => url.startsWith("https://dev.azure.test/")));
 });
@@ -108,4 +108,40 @@ test("github and forgejo: closed, and merged for a pull request, from the issue 
 	const az = makeAzureHost({ orgUrl: "https://dev.azure.test/org", fetchFn: azFetch });
 	const ref = { repo: "proj/repo", azure: { project: "proj", repository: "repo" } };
 	assert.deepEqual([(await az.readItem(ref, { type: "pull_request", number: 1 }, "tok")).state, (await az.readItem(ref, { type: "pull_request", number: 2 }, "tok")).state, (await az.readItem(ref, { type: "pull_request", number: 3 }, "tok")).state], ["merged", "closed", "open"]);
+});
+
+// Issue #1309: and when it closed, for the pickup that drops a waiting job whose item closed after it was asked for. The
+// shapes are the live answers of github.com, gitlab.com and codeberg.org on 2026-12-13; Azure DevOps' is its API's.
+test("each forge: when the item closed, in milliseconds, a merge as a close; null while it is open or where no time can be read", async () => {
+	const at = Date.parse("2026-12-12T22:38:38Z");
+	const ghAnswers = { 1: { state: "closed", closed_at: "2026-12-12T22:38:38Z", pull_request: { merged_at: "2026-12-12T22:38:38Z" } }, 2: { state: "closed", closed_at: "2026-12-12T22:38:38Z" }, 3: { state: "open", closed_at: "2026-12-12T22:38:38Z" }, 4: { state: "closed", closed_at: "soon" }, 5: { state: "closed" } };
+	const gh = makeGitHubHost({ octokitFor: () => ({ request: async (_route, params) => ({ data: { title: "t", body: "b", labels: [], ...ghAnswers[params.issue_number] } }) }) });
+	const ghClosed = async (number) => { const got = await gh.readItem({ repo: "acme/web" }, { type: "issue", number }, "tok"); return [got.state, got.closedAt]; };
+	assert.deepEqual([await ghClosed(1), await ghClosed(2), await ghClosed(3), await ghClosed(4), await ghClosed(5)], [["merged", at], ["closed", at], ["open", null], ["closed", null], ["closed", null]]);
+
+	// GitLab leaves a merged merge request's `closed_at` null and says when in `merged_at`.
+	const gl = makeGitLabHost({ apiUrl: "https://gl.test", fetchFn: stubFetch({
+		"https://gl.test/api/v4/projects/41/merge_requests/1": { status: 200, body: { state: "merged", closed_at: null, merged_at: "2026-12-12T22:38:38.000Z" } },
+		"https://gl.test/api/v4/projects/41/merge_requests/2": { status: 200, body: { state: "closed", closed_at: "2026-12-12T22:38:38.000Z", merged_at: null } },
+		"https://gl.test/api/v4/projects/41/issues/3": { status: 200, body: { state: "closed", closed_at: "2026-12-12T22:38:38.000Z" } },
+	}).fetchFn });
+	const glClosed = async (type, number) => (await gl.readItem({ projectId: 41 }, { type, number }, "tok")).closedAt;
+	assert.deepEqual([await glClosed("pull_request", 1), await glClosed("pull_request", 2), await glClosed("issue", 3)], [at, at, at]);
+
+	// Forgejo writes its server's own offset.
+	const fj = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: stubFetch({
+		"https://fj.test/api/v1/repos/acme/web/issues/1": { status: 200, body: { state: "closed", closed_at: "2026-12-12T23:38:38+01:00", pull_request: { merged: true, merged_at: "2026-12-12T23:38:38+01:00" } } },
+		"https://fj.test/api/v1/repos/acme/web/issues/2": { status: 200, body: { state: "closed", closed_at: "2026-12-12T23:38:38+01:00", pull_request: null } },
+	}).fetchFn });
+	const fjClosed = async (number) => (await fj.readItem({ repo: "acme/web" }, { type: "issue", number }, "tok")).closedAt;
+	assert.deepEqual([await fjClosed(1), await fjClosed(2)], [at, at]);
+
+	const repoUrl = "https://dev.azure.test/org/proj/_apis/git/repositories";
+	const az = makeAzureHost({ orgUrl: "https://dev.azure.test/org", fetchFn: stubFetch({
+		[`${repoUrl}/repo?api-version=7.1`]: { status: 200, body: { id: "rid" } },
+		[`${repoUrl}/rid/pullrequests/1?api-version=7.1`]: { status: 200, body: { status: "completed", closedDate: "2026-12-12T22:38:38Z" } },
+		[`${repoUrl}/rid/pullrequests/2?api-version=7.1`]: { status: 200, body: { status: "abandoned", closedDate: "0001-01-01T00:00:00" } },
+	}).fetchFn });
+	const azClosed = async (number) => (await az.readItem({ repo: "proj/repo", azure: { project: "proj", repository: "repo" } }, { type: "pull_request", number }, "tok")).closedAt;
+	assert.deepEqual([await azClosed(1), await azClosed(2)], [at, null], "a date never set is no date");
 });

@@ -31,6 +31,15 @@ export function linkPage(link, rel) {
 }
 
 /**
+ * A time a forge wrote, in milliseconds, or null where it wrote none that can be read (absent, null, no date, or the
+ * year 1 Azure DevOps sends for a date never set). Each host's `readItem` says when its item closed with it.
+ */
+export function forgeTimeOf(text) {
+	const ms = typeof text === "string" ? Date.parse(text) : Number.NaN;
+	return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
  * One comment as a read hands it on: `{ author, at, body }`, `author` a short name or `""`, `at` an ISO time or null,
  * `body` a string (`""` where the forge gave none). Never the raw object.
  */

@@ -8,6 +8,7 @@
  */
 import { DEFER_FIELDS, deferKey, parseDefer } from "../../src/defer-reasons.mjs";
 import { DEFER_CAD_LUA } from "../../src/defer-write.mjs";
+import { withAskTimes } from "./ask-redis.mjs";
 
 export function withDeferRecords(redis = {}, { exec = null } = {}) {
 	const hashes = new Map();
@@ -53,7 +54,8 @@ export function withDeferRecords(redis = {}, { exec = null } = {}) {
 		ttls.delete(key);
 		return 1;
 	};
-	return redis;
+	// A worker's redis holds ask times too (issue #1309): a job that joins another leaves its time there.
+	return withAskTimes(redis);
 }
 
 /** The raw fields written for a job id, as an object, or null when nothing is recorded. */

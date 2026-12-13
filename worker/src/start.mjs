@@ -208,6 +208,8 @@ import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
 import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
+import { makeAskTimes } from "./ask-time.mjs";
+import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeWorkGateNote, makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
@@ -2876,6 +2878,15 @@ export async function startWorker(
 		now,
 		log,
 	});
+	// One fresh read of a job's issue or pull request, through the forge host and the same auth and token mint a status
+	// comment uses, throwing on any failure with the forge's `status`: the dated request's read at its date (issue #1126)
+	// and the closed item check's at pickup (issue #1309 part 4).
+	const readItemNow = async (job) => {
+		const ready = await statusAuth(job);
+		if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
+		const token = await ready.auth.mintToken(job);
+		return await ready.forge.host.readItem(job, job.target, token);
+	};
 	const checkDriveStart = async (job) => {
 		const project = job?.roadmapDrive?.project;
 		const entry = (projects.current ?? []).find((p) => p.id === project);
@@ -4560,6 +4571,9 @@ export async function startWorker(
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
+			// Issue #1309 part 4: a waiting job whose item closed is dropped at pickup, free: the item's work record may say it is
+			// open, else the dated request's one read of the item decides (below).
+			checkItemClosed: makeItemClosedCheck({ store: workStore, asks: makeAskTimes({ redis, now }), readItem: readItemNow, now, log }),
 			// Issue #230. Whether a job the supersede lease names is still in the queue. Without it a holder
 			// that vanished by any route except the clean one leaves a key that refuses every later delivery
 			// for that target until it expires -- and a refused forge delivery is gone, since no webhook
@@ -4578,12 +4592,7 @@ export async function startWorker(
 			// set on its own queue, so a wake notice, a moved date or a re-fired label wakes it now. `liveWindowOwner` is the
 			// live job that owns an item and flow's plain window at a dated job's date. `freshSchedule` is a cron trigger's
 			// entry as the running schedules have it now, or null when the file no longer has it as a cron trigger here.
-			readItem: async (job) => {
-				const ready = await statusAuth(job);
-				if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
-				const token = await ready.auth.mintToken(job);
-				return await ready.forge.host.readItem(job, job.target, token);
-			},
+			readItem: readItemNow,
 			promoteHeld: async ({ queueName, jobId }) => {
 				const held = await queueNamed(queueName).getJob(jobId);
 				if (!held) return "missing";

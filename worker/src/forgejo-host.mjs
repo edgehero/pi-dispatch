@@ -31,7 +31,7 @@
  */
 
 import { configError } from "./config.mjs";
-import { commentOf, newestByLinkPaging } from "./forge-comments.mjs";
+import { commentOf, forgeTimeOf, newestByLinkPaging } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -299,9 +299,10 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		const [owner, name] = splitRepo(ref);
 		const issue = await get(`/repos/${owner}/${name}/issues/${encodeURIComponent(target?.number)}`, token);
 		// Issue #917: the item's state for the question sweep. The issue view of a pull request carries
-		// `pull_request.merged`; anything it does not say reads as open, the direction that keeps a question shown.
+		// `pull_request.merged`; anything it does not say reads as open, the direction that keeps a question shown. Issue
+		// #1309: and when it closed, `closed_at` on the issue view, a merged pull request's too.
 		const state = issue?.state !== "closed" ? "open" : issue?.pull_request?.merged === true ? "merged" : "closed";
-		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "", state };
+		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(issue?.closed_at ?? issue?.pull_request?.merged_at) };
 	}
 
 	/**

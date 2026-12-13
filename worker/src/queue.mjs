@@ -9,7 +9,9 @@ export { defaultRepeatStrategy } from "bullmq";
 import { metaKeyPattern, queueNameOfMetaKey, readSemanticWindowOwner, releaseCompletedSemanticWindow } from "./bullmq-internals.mjs";
 import { semanticWindowDisposition } from "./semantic-window-policy.mjs";
 import { DUPLICATE_NOTICE_SUFFIX, duplicateNoticeData } from "./duplicate-notice.mjs";
-import { DEFERRED_START_WAKE_SUFFIX, deferredStartKeyPart, deferredStartWakeData } from "./deferred-start.mjs";
+import { DEFERRED_START_WAKE_SUFFIX, deferredStartKeyPart, deferredStartOf, deferredStartWakeData } from "./deferred-start.mjs";
+import { windowAsk } from "./ask-time.mjs";
+import { afterMs } from "./wait-for.mjs";
 import { VALKEY_COMMAND_TIMEOUT_MS, assertJudgedConnection, givesUp, onValkeyError, parseConnection, replyErrorCode } from "./connection.mjs";
 import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeliveryJobId, manualCanaryJobId, manualTriggerJobId } from "./job-id.mjs";
 import { semanticItemOf } from "./forges.mjs";
@@ -650,7 +652,7 @@ const semanticStateError = (code) => Object.assign(new Error(code), { code });
  * `onAdd` (issue #987), when given, is called right before EACH add, the first and every one a repair asks for: the
  * caller's mark that an add is about to leave, so what is thrown before the first call was thrown with nothing sent.
  */
-async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null) {
+async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null, now = Date.now) {
 	for (let repairs = 0; ; repairs++) {
 		if (onAdd) onAdd();
 		const added = await queue.add(kind, data, opts);
@@ -658,7 +660,11 @@ async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null)
 		// Old dependency-injected queues have only add; a real BullMQ queue always has a client. Their historical
 		// comparison remains useful in producer tests, while repair itself is proved against the actual library.
 		if (!("client" in queue)) return { added, owner: null };
-		const owner = await readSemanticWindowOwner(queue, opts.deduplication.id, added.id);
+		// Issue #1309: the owner's read also leaves this delivery's time on a live owner, in the same script, kept at least as
+		// long as the two are known to wait (a date is in the window's own key, an `after` is their trigger's).
+		const owner = await readSemanticWindowOwner(queue, opts.deduplication.id, added.id, windowAsk(added.id, { deliveryJobId: opts.jobId, at: now(), untilMs: Math.max(deferredStartOf(data)?.at ?? 0, afterMs(data) ?? 0) }));
+		// The owner is ending without starting (its item closed, or it joined another job): its window is free now.
+		if (owner.state === "left" && repairs < SEMANTIC_REPAIR_LIMIT) continue;
 		const kept = { ended: owner.state === "completed" || owner.state === "failed", pttlMs: owner.pttlMs };
 		if (owner.state === "invalid") throw semanticStateError("semantic-window-state-invalid");
 		// A live owner, or one that used up its attempts on infrastructure: either keeps its window, as before #932.
@@ -792,7 +798,7 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 			jobId,
 			deduplication: { id: dedupId, ttl: SEMANTIC_WINDOW_MS }, // ttl in ms
 			...forgeJobOpts(),
-		}, onAdd));
+		}, onAdd, now));
 		if (noticeOnDrop && added?.id && added.id !== jobId && owner?.ended === true) notice = await addDuplicateNotice(routed ?? queue, kind, data, { survivingJobId: added.id, pttlMs: owner.pttlMs, now, dataVersions });
 	} finally {
 		if (routed && !routeFn) await routed.close();

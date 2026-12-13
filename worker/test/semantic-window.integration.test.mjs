@@ -9,6 +9,10 @@ import { removeQueuedJob } from "../src/cancel-state.mjs";
 import { duplicateNoticeData } from "../src/duplicate-notice.mjs";
 import { JOB_DATA_VERSION_FIELD } from "../src/job-data-version.mjs";
 import { makeWaitState, jobKey as waitJobKey } from "../src/wait-state.mjs";
+import { forgeDeliveryJobId } from "../src/job-id.mjs";
+import { askedKey, makeAskTimes } from "../src/ask-time.mjs";
+import { makeItemClosedCheck } from "../src/item-closed.mjs";
+import { ASKED_KEPT_MS } from "../src/retention.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("semantic-window integration REQUIRES VALKEY_TEST_URL");
@@ -28,10 +32,17 @@ async function world(t, { host = false } = {}) {
 	const q = makeQueue(connection, { name: `pi-jobs${host ? "@" : "-"}s899-${randomUUID()}` });
 	const w = new Worker(q.name, async () => {}, { connection, autorun: false });
 	const redis = await q.client;
-	t.after(async () => { await w.close(); await q.obliterate({ force: true }); await q.close(); });
+	// Every delivery of the test: a job another request joined holds an ask time (issue #1309) that no queue owns.
+	const added = [];
+	t.after(async () => {
+		await w.close();
+		if (added.length > 0) await redis.del(...added.map((id) => askedKey(forgeDeliveryJobId("github", id))));
+		await q.obliterate({ force: true });
+		await q.close();
+	});
 	return {
 		q, w, redis,
-		add: (id, extra = {}, kind = "github") => enqueueForgeJob(q, kind, fields(id, extra)),
+		add: (id, extra = {}, kind = "github", options = {}) => (added.push(id), enqueueForgeJob(q, kind, fields(id, extra), options)),
 		finish: async (result) => {
 			const token = randomUUID();
 			const job = await w.getNextJob(token, { block: false });
@@ -265,7 +276,7 @@ test("an expired owner between add and snapshot retries the ordinary add without
 		name: "pi-jobs-test",
 		add: async (_kind, _data, opts) => ({ id: ++adds === 1 ? "gh-expired" : opts.jobId }),
 		client: Promise.resolve({ eval: async (_script, count) => {
-			assert.equal(count, 4, "only snapshot, never a conditional delete");
+			assert.equal(count, 6, "only snapshot, never a conditional delete");
 			return ["changed"];
 		} }),
 	};
@@ -340,4 +351,94 @@ test("every replica of one dropped delivery shares one notice (#932)", { skip },
 	assert.equal(one.notice, "gh-next-dup");
 	assert.equal(two.notice, "gh-next-dup", "the replica-free id: BullMQ answers the one it already holds");
 	assert.equal((await q.getJobCounts("waiting")).waiting, 1);
+});
+
+// ---- issue #1309 part 4: a request the window joins to a live job leaves its time there (ask-time.mjs) ------------------
+
+/** The pickup's closed item check over this Valkey, for an item that closed at `closedAt`. */
+const checkOver = (redis, closedAt) => makeItemClosedCheck({ asks: makeAskTimes({ redis }), readItem: async () => ({ state: "closed", closedAt }) });
+
+test("a comment after the close that the window joins to the older label job keeps that job from being dropped (#1309)", { skip }, async (t) => {
+	for (const [what, asks, starts] of [["asked after the close", 1, true], ["no second request", 0, false]]) {
+		await t.test(what, async (t) => {
+			const { q, add, redis } = await world(t);
+			const id = randomUUID();
+			const label = await add(`label-${id}`);
+			const queuedAt = (await q.getJob(label.jobId)).timestamp;
+			// The issue closed a minute after the label: the producer's own clock is handed in for the comment after it.
+			const closedAt = queuedAt + 60_000;
+			if (asks) {
+				const joined = await add(`comment-${id}`, {}, "github", { now: () => closedAt + 30_000 });
+				assert.deepEqual([joined.deduplicated, joined.survivingJobId, joined.survivor], [true, label.jobId, "live"], "the receiver's answer is what it always was");
+				assert.equal(await redis.get(askedKey(label.jobId)), String(closedAt + 30_000));
+				const ttl = await redis.pttl(askedKey(label.jobId));
+				assert.ok(ttl > ASKED_KEPT_MS - 60_000 && ttl <= ASKED_KEPT_MS, String(ttl));
+			}
+			const verdict = await checkOver(redis, closedAt)({ kind: "github", ...fields(`label-${id}`) }, { askedAt: queuedAt, jobId: label.jobId });
+			assert.deepEqual(verdict, starts ? { ok: true } : { closed: "closed" });
+		});
+	}
+});
+
+test("a request that meets a job already being dropped frees its window and makes a job of its own (#1309)", { skip }, async (t) => {
+	const { q, add, redis } = await world(t);
+	const id = randomUUID();
+	const label = await add(`label-${id}`);
+	const queuedAt = (await q.getJob(label.jobId)).timestamp;
+	assert.deepEqual(await checkOver(redis, queuedAt + 60_000)({ kind: "github", ...fields(`label-${id}`) }, { askedAt: queuedAt, jobId: label.jobId }), { closed: "closed" });
+	assert.equal(await redis.get(askedKey(label.jobId)), "ended");
+	const own = await add(`comment-${id}`);
+	assert.equal(own.deduplicated, false, "the job that is ending takes no request with it");
+	const key = semanticWindowKeyOf(q, "owner/repo#7:fix");
+	assert.equal(await redis.get(key), own.jobId);
+	assert.equal(await releaseSemanticWindow(await q.getJob(label.jobId)), false, "the dropped job's own release leaves the new window alone");
+	assert.equal(await redis.get(key), own.jobId);
+});
+
+test("a request and a drop at the same moment: the request is on the job and the job starts, or it has a job of its own (#1309)", { skip }, async (t) => {
+	for (let round = 0; round < 40; round++) {
+		const { q, add, redis } = await world(t);
+		const id = randomUUID();
+		const label = await add(`label-${id}`);
+		const queuedAt = (await q.getJob(label.jobId)).timestamp;
+		const closedAt = queuedAt + 60_000;
+		const other = redis.duplicate();
+		await other.ping();
+		const late = async () => { if (round % 2) await new Promise((r) => setTimeout(r, round / 10)); return add(`comment-${id}`, {}, "github", { now: () => closedAt + 30_000 }); };
+		const [request, verdict] = await Promise.all([late(), checkOver(other, closedAt)({ kind: "github", ...fields(`label-${id}`) }, { askedAt: queuedAt, jobId: label.jobId })]);
+		assert.equal(request.deduplicated, verdict.closed === undefined, `round ${round}: joined ${request.deduplicated}, ${JSON.stringify(verdict)}`);
+		await other.quit();
+	}
+});
+
+test("a delivery the window swallowed and that is sent again keeps its first ask time; another delivery is a new one (#1309)", { skip }, async (t) => {
+	const { q, add, redis } = await world(t);
+	const id = randomUUID();
+	const label = await add(`label-${id}`);
+	const queuedAt = (await q.getJob(label.jobId)).timestamp;
+	const closedAt = queuedAt + 60_000;
+	const check = () => checkOver(redis, closedAt)({ kind: "github", ...fields(`label-${id}`) }, { askedAt: queuedAt, jobId: label.jobId });
+	// Asked before the close, its poller's cycle failed midway, sent again after it: still one ask, before the close.
+	for (const at of [closedAt - 30_000, closedAt + 30_000]) assert.equal((await add(`comment-${id}`, {}, "github", { now: () => at })).deduplicated, true);
+	assert.equal(await redis.get(askedKey(label.jobId)), String(closedAt - 30_000));
+	const ttl = await redis.pttl(askedKey(`gh-comment-${id}`));
+	assert.ok(ttl > 0 && ttl <= ASKED_KEPT_MS, String(ttl));
+	assert.equal((await add(`other-${id}`, {}, "github", { now: () => closedAt + 30_000 })).deduplicated, true);
+	assert.deepEqual(await check(), { ok: true }, "a second comment after the close is asked for then");
+	await redis.set(askedKey(label.jobId), String(closedAt - 30_000));
+	assert.deepEqual(await check(), { closed: "closed" });
+});
+
+test("a replayed delivery is not a second request, and a dated window's time is kept past its date (#1309)", { skip }, async (t) => {
+	const { add, redis } = await world(t);
+	const id = randomUUID();
+	const first = await add(`label-${id}`);
+	await add(`label-${id}`);
+	assert.equal(await redis.get(askedKey(first.jobId)), null, "the same delivery again asks for nothing new");
+	const at = Date.now() + 50 * 24 * 3600 * 1000;
+	const date = { deferredStart: { at, source: "comment" } };
+	const dated = await add(`dated-${id}`, date);
+	assert.equal((await add(`again-${id}`, date)).survivingJobId, dated.jobId);
+	const ttl = await redis.pttl(askedKey(dated.jobId));
+	assert.ok(ttl > at - Date.now() + ASKED_KEPT_MS - 60_000, String(ttl));
 });

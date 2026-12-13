@@ -663,6 +663,32 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a waiting job whose item closed is dropped (#1309)
+
+A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,
+free and with no comment on the item ([closed items](triggers.md#when-the-item-closed-first)). Until now it started and
+spent. Jobs already queued, delayed, dated or held meet it too, on their first pickup by an upgraded worker. **If a flow of
+yours relies on a job outliving its item's close** (a label put on just before the merge, say), give it a
+[close trigger](triggers.md#close-triggers-and-one-shots), or add its label after the close: both always start.
+
+**Keep the queue paused until every receiver and poller is upgraded too**, as [the order](#the-order) has it. A request made
+after the close often joins an older job that still waits instead of making its own, and the receiver leaves its time on
+that job. A receiver of an earlier release answers such a request as a duplicate and leaves nothing, so an upgraded worker
+can drop the older job and the request with it, and nobody is told. That holds for as long as an earlier receiver runs
+beside an upgraded worker, for the seconds between the two restarts on one host, and for every request an earlier receiver
+or worker joined to a job that still waits at the upgrade: a dated job can carry one for weeks. Before you resume, look at
+the held jobs (Waitlists on the System page, or `/dispatch status`) whose issue or pull request is closed, and ask again for the ones
+still wanted.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `wait:asked:<job id>`: when a request last joined a waiting job, or `ended` once that job is ending without starting. Also, under the id of a delivery that joined one, when that delivery was first asked. Written by the receiver, the poller, the console and the worker, kept 31 days past the moment the job is known to wait for (at most a year). Nothing needs moving: a job queued before the upgrade starts with none. |
+| Run records | One new reason, `item-closed`, on a refused run: nothing reserved, no tokens. No field is added. A console of an earlier release shows the word without an explanation. |
+| Job data, triggers file, `.env` | UNCHANGED, checked: no new field and no setting. |
+| Forge calls | At the pickup of a forge job the worker reads its item once, with the credential it comments with; with a GitHub App that is two calls, a new installation token and the read. It needs nothing a status comment does not. No call when the item was seen open in the last 5 minutes, by a look or by this worker for the same job, so a job handed back every minute (by a host without its secret bundle, or one that is not its subscription's owner) costs each such host at most one read every 5 minutes. |
+| Mixed versions | An earlier worker starts such a job as it always did, and when it ends one job because another carries its request it leaves no time either, so upgrade every worker that drains the shared queue together. An earlier receiver: above. An earlier console's re-run that joins a waiting job leaves no time; it tells the person that nothing was queued. |
+| Rolling back | Safe: an earlier release never reads the key, and it goes by itself. |
+
 ### 5.6.3
 
 #### A trigger's thinking level (#1409)

@@ -5137,6 +5137,11 @@ test("rerun on Valkey: the preview shows the reserve; the confirm queues the reb
     const queued = await shared.getJob(ok.json().jobId);
     assert.equal(queued.data.flow, "fix");
     assert.match(queued.data.trigger.deliveryId, /^console-[0-9a-f]{16}$/);
+    // Issue #1309 part 4: the worker drops a waiting job whose item closed after it was asked for, a re-run like any other:
+    // its queue time is the person's confirm, never the first run's.
+    const { itemClosedExempt } = await import("../../worker/src/item-closed.mjs");
+    assert.equal(itemClosedExempt(queued.data), null);
+    assert.ok(queued.timestamp >= (await shared.getJob(jobId)).timestamp);
     const row = lastWrite(c);
     assert.deepEqual([row.kind, row.target, row.reserve, row.outcome], ["run-rerun", jobId, 1_250_000, "ok"]);
   } finally {

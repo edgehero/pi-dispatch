@@ -634,6 +634,16 @@ cron trigger this host runs when the date came, so nothing started.
 
 What to do: fire the trigger again once it is back in the triggers file.
 
+### item-closed
+
+Not started: after this job was last asked for, its issue or pull request was closed or merged on the forge, or can no
+longer be found there. Nothing was spent. Nothing is posted, since the item is closed.
+[Closed items](triggers.md#when-the-item-closed-first) says which jobs are never dropped this way.
+
+What to do: nothing if the work is done. If it is still wanted, ask again (reopen the item first if it should stay open,
+then add the label or write the comment once more), or re-run it from the console. What is asked for after the close
+starts.
+
 ## Models and providers
 
 ### model-unknown

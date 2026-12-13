@@ -237,12 +237,14 @@ export const CRON_ENQUEUE_FIELDS = Object.freeze(["enqueueNonce", "modelSelectio
  *   end(reason, logEvent, fields, sentence)  the wait gate's refusal (records, comments, releases the waitFor lease);
  *   maxMs()                         PI_DEFERRED_START_MAX_MS;
  *   supersedeRecheckMs              the lease re-check cadence;
+ *   joinTo(holder, untilMs)         leave this job's request on the live job that carries it on (issue #1309): false when it
+ *                                   cannot, since that job is ending without starting, or the write was not answered;
  *   startedNow                      a person's Start now that skips the date (issue #1336): the gate treats the date as
  *                                   come, so the job takes the wake's path at once (the lease, the one fresh read of its
  *                                   item, its labels, the joined check), and every refusal still applies.
  */
 export async function deferredStartGate(ctx) {
-	const { job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end, maxMs, supersedeRecheckMs, startedNow = false } = ctx;
+	const { job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end, maxMs, supersedeRecheckMs, startedNow = false, joinTo = async () => true } = ctx;
 	let dated = deferredStartOf(job.data);
 	if (dated === null || dated.read !== undefined) return null;
 	const key = deferredLeaseKey(job);
@@ -252,6 +254,13 @@ export async function deferredStartGate(ctx) {
 		// A hold its labels ended leaves its moment for an undated re-fire picked after it (`queuedBeforeDatedEnd`).
 		if ((reason === "deferred-start-cancelled" || reason === "deferred-start-label-removed") && item !== null && typeof job.deduplicationId === "string") await waitState.noteEnded(withoutDeferredKeyPart(job.deduplicationId), nowMs);
 		return await end(reason, logEvent, { source: dated.source, ...fields }, sentence);
+	};
+
+	// This job ends because another live one carries its request. Its time goes to that one first; where it cannot, nothing
+	// is decided, and the next pickup asks again: the other job is then gone, or has the request.
+	const endJoined = async (holder, untilMs, reason, logEvent, fields, sentence = null) => {
+		if (!(await joinTo(holder, untilMs))) await deferTo(job, token, nowMs + supersedeRecheckMs, "wait-supersede", { project, holder });
+		return await ending(reason, logEvent, fields, sentence);
 	};
 
 	// The two determinate refusals, checked on every pass, so a date a re-read found is held to the same rules.
@@ -264,7 +273,7 @@ export async function deferredStartGate(ctx) {
 	const holdUntilDate = async (atMs, { first = false } = {}) => {
 		const untilMs = Math.max(atMs, holdUntil ?? 0);
 		const claim = await waitState.claimDated(job.id, { key, atMs, untilMs, isLive: deps?.isJobLive, queueName: job.queueName ?? ctx.queueName });
-		if (claim.duplicateOf) return await ending("deferred-start-duplicate", "deferred_start_duplicate", { heldBy: claim.duplicateOf });
+		if (claim.duplicateOf) return await endJoined(claim.duplicateOf, untilMs, "deferred-start-duplicate", "deferred_start_duplicate", { heldBy: claim.duplicateOf });
 		if (claim.retry) {
 			deps?.log?.("deferred_start_lease_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: supersedeRecheckMs });
 			await deferTo(job, token, nowMs + supersedeRecheckMs, "wait-supersede", { project, ...(typeof claim.holder === "string" ? { holder: claim.holder } : {}) });
@@ -332,7 +341,7 @@ export async function deferredStartGate(ctx) {
 		} catch {
 			live = null;
 		}
-		if (live === true) return await ending("deferred-start-replaced", "deferred_start_replaced", { heldBy: lease.jobId });
+		if (live === true) return await endJoined(lease.jobId, Math.max(lease.atMs, holdUntil ?? 0), "deferred-start-replaced", "deferred_start_replaced", { heldBy: lease.jobId });
 		if (live !== false) {
 			deps?.log?.("deferred_start_lease_unverified", { jobId: job.id, heldBy: lease.jobId, delayMs: supersedeRecheckMs });
 			await deferTo(job, token, nowMs + supersedeRecheckMs, "wait-supersede", { project, holder: lease.jobId });
@@ -387,7 +396,7 @@ export async function deferredStartGate(ctx) {
 		} catch {
 			owner = null;
 		}
-		if (typeof owner === "string" && owner !== job.id) return await ending("deferred-start-joined", "deferred_start_joined", { joinedTo: owner }, deferredStartJoinedComment(owner));
+		if (typeof owner === "string" && owner !== job.id) return await endJoined(owner, holdUntil, "deferred-start-joined", "deferred_start_joined", { joinedTo: owner }, deferredStartJoinedComment(owner));
 	}
 
 	// Go on, with the item as it is now. A pull request's head and base are dropped, so the flow resolves them fresh, as a
