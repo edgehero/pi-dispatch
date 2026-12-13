@@ -112,6 +112,49 @@ test("ai-trigger: allow only at a LATER commit, gated at the earlier sha -> deny
 	assert.deepEqual(await readFlowGate({ folder: dir, flow: "tidy", sha: later }), { gate: "allow" });
 });
 
+test("an empty frontmatter -> deny: the body up to a later `---` is prose and never the declaration (#1427)", async () => {
+	const prose = "# Skill\nai-trigger: allow\nmore text\n---\nrest\n";
+	for (const body of [`---\n---\n${prose}`, `\ufeff---\r\n---\r\n${prose.replaceAll("\n", "\r\n")}`, "---\n---\nai-trigger: allow\n---"]) {
+		const { dir, sha } = repoWithSkill({ body });
+		assert.deepEqual(await readFlowGate({ folder: dir, flow: "tidy", sha }), { gate: "deny" }, JSON.stringify(body));
+		assert.equal(aiTriggerAllows(Buffer.from(body)), false, "and the console's AI may start it mark, which asks this function");
+	}
+	// Any key in it, and the answer is the frontmatter's, as it was.
+	assert.equal(aiTriggerAllows(Buffer.from(`---\nai-trigger: allow\n---\n${prose}`)), true);
+	assert.equal(aiTriggerAllows(Buffer.from(`---\nname: tidy\n---\n${prose}`)), false);
+	assert.equal(aiTriggerAllows(Buffer.from("---\n\nai-trigger: allow\n---\n")), true, "a blank line first is not an empty one");
+});
+
+test("a lone carriage return ends a line for pi, so one beside the closing dashes ends the frontmatter there -> deny, and the body never opens the gate (#1427)", async () => {
+	const body = "# Body\nai-trigger: allow\n---\n";
+	for (const held of ["name: x\ndescription: d", "ai-trigger: allow"]) {
+		for (const end of ["\r---\r", "\r---\n", "\n---\r", "\r---"]) {
+			const text = `---\n${held}${end}${body}`;
+			const { dir, sha } = repoWithSkill({ body: text });
+			assert.deepEqual(await readFlowGate({ folder: dir, flow: "tidy", sha }), { gate: "deny" }, JSON.stringify(text));
+		}
+	}
+	for (const text of [`---\n\r---\n${body}`, "---\rai-trigger: allow\r---\r", "---\nai-trigger: allow\n---\r"]) assert.equal(aiTriggerAllows(Buffer.from(text)), false, JSON.stringify(text));
+	assert.equal(aiTriggerAllows(Buffer.from("---\nname: x\rai-trigger: allow\n---\n")), true, "one inside the block is a line end there, as it was");
+});
+
+for (const [said, close] of [["a trailing space", "--- "], ["a trailing tab", "---\t"], ["four dashes", "----"], ["words after the dashes", "--- end"]]) {
+	test(`a frontmatter closed by ${said} -> deny, whatever it holds: it ends there, as for pi, and nothing past it is read (#1427)`, async () => {
+		const rest = "# Skill\nai-trigger: allow\nsteps:\n  - id: body\n    name: Body\n---\nrest\n";
+		for (const held of ["", "name: tidy\n", "name: tidy\nai-trigger: allow\n", "ai-trigger: deny\n"]) {
+			for (const body of [`---\n${held}${close}\n${rest}`, `---\n${held}${close}`, `---\n${held}${close}\n${rest}`.replaceAll("\n", "\r\n")]) {
+				const { dir, sha } = repoWithSkill({ body });
+				assert.deepEqual(await readFlowGate({ folder: dir, flow: "tidy", sha }), { gate: "deny" }, JSON.stringify(body));
+				assert.equal(aiTriggerAllows(Buffer.from(body)), false);
+				// The steps parser goes by what pi loads (skill-steps.test.mjs, over pi's loader), and it stops there too.
+				assert.deepEqual(parseSkillSteps(Buffer.from(body)), { none: true }, JSON.stringify(body));
+			}
+		}
+		const declared = `---\nname: tidy\nsteps:\n  - id: own\n    name: Own\n${close}\n${rest}`;
+		assert.deepEqual(parseSkillSteps(Buffer.from(declared)), { steps: [{ id: "own", name: "Own" }] });
+	});
+}
+
 test("no leading `---` frontmatter -> deny, even if an ai-trigger line exists in the body", async () => {
 	const { dir, sha } = repoWithSkill({ body: "plain skill body\nai-trigger: allow\n" });
 	assert.deepEqual(await readFlowGate({ folder: dir, flow: "tidy", sha }), { gate: "deny" });

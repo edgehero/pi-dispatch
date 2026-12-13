@@ -25,6 +25,8 @@ const exec = promisify(execFile);
  *   - SKILL.md absent at that path/sha            -> no-skill
  *   - entry present but non-blob / wrong mode     -> deny
  *   - unparseable / absent `---` frontmatter      -> deny
+ *   - empty frontmatter (`---` twice)             -> deny  (it declares nothing; the body is prose)
+ *   - its closing line not exactly `---`          -> deny  (pi ends it there too; never read past it)
  *   - `ai-trigger` key absent                     -> deny
  *   - `ai-trigger` present but not exactly `allow`-> deny
  *   - git error / bad sha / binary failure        -> deny  (caught; this function never throws)
@@ -64,14 +66,21 @@ export async function readFlowGate({ folder, flow, sha, git = defaultGit }) {
 
 // Custom: no YAML parser in worker deps; a single ai-trigger boolean does not justify js-yaml.
 // Strict leading-frontmatter scan: strip a BOM, normalise CRLF, isolate the leading `---`..`---`
-// block, and require an exact `ai-trigger: allow` line (an optional surrounding double quote).
+// block, and require an exact `ai-trigger: allow` line (an optional surrounding double quote). An empty block declares
+// nothing, and one whose closing line is not exactly `---` (a trailing space or tab, `----`, `--- end`) is a form this
+// gate does not read: both are a no (issue #1427).
+// The block ends at the FIRST later line that starts with `---`, whatever follows on it, as it does for pi
+// (dist/utils/frontmatter.js `extractFrontmatter`), and nothing past that line may be read: it is the body. A carriage return
+// alone ends a line for pi too, so it ends one here, and a closing line with one at either side is not the exact form.
 // Exported (issue #54) so the admin's skill enumeration answers "chainable?" with THIS scanner and
 // not a keep-in-sync copy -- the SKILL_NAME_RE lesson one export up, applied to the frontmatter test.
 export function aiTriggerAllows(buf) {
 	const text = buf.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
-	const block = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
-	if (!block) return false; // no parseable frontmatter -> deny
-	return /^ai-trigger:\s*("?)allow\1\s*$/m.test(block[1]);
+	if (!text.startsWith("---\n")) return false; // no frontmatter, or not the exact form -> deny
+	// From the opening line's own newline, so an empty block's closing line is found, and its block is empty.
+	const close = /[\r\n]---.?/s.exec(text.slice(3));
+	if (close === null || !/^\n---\n?$/.test(close[0])) return false; // no end, or another closing line -> deny
+	return /^ai-trigger:\s*("?)allow\1\s*$/m.test(text.slice(4, close.index + 3));
 }
 
 /** The bounds of a declared step (issue #1355). The runner holds its own copy (image/runner/src/progress-steps.mjs), pinned to these by a test. */

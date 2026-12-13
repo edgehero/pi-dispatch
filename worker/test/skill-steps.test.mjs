@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as runner from "../../image/runner/src/progress-steps.mjs";
 import { DECLARED as SMOKE_DECLARED, DOCUMENT as SMOKE_DOCUMENT } from "../../image/runner/test/fixtures/progress-steps-smoke.mjs";
-import { parseSkillSteps, SKILL_NAME_RE, STEP_ID_RE, STEP_NAME_MAX, STEPS_MAX } from "../src/flow-gate.mjs";
+import { aiTriggerAllows, parseSkillSteps, SKILL_NAME_RE, STEP_ID_RE, STEP_NAME_MAX, STEPS_MAX } from "../src/flow-gate.mjs";
 import { PROGRESS_STEPS_CAPABILITY, CAPABILITY_GATES, missingCapabilities } from "../src/image-preflight.mjs";
 import { makeForgePreparers, makePrepareWorkspace } from "../src/prepare.mjs";
 import { prepareGithubWorkspace } from "../src/prepare-github.mjs";
@@ -265,7 +265,12 @@ const LOADS = {
 	"no name is the folder's": [{ [`${REPO}/fix/SKILL.md`]: marked("repo", ["description: d"]), ...over }, "repo"],
 	"a first line of four dashes, whose steps are unreadable and still this file's": [{ [`${REPO}/fix/SKILL.md`]: marked("repo").replace(/^---/, "----"), ...over }, "repo"],
 	"a closing line after a lone carriage return": [{ [`${REPO}/fix/SKILL.md`]: marked("repo").replace("\n---\nbody", "\r---\rbody\nsteps:\n  - id: body\n    name: Body\n---\n"), ...over }, "repo"],
-	"a closing line with more on it": [{ [`${REPO}/fix/SKILL.md`]: marked("repo").replace("\n---\nbody", "\n--- \nbody"), ...over }, "repo"],
+	// Issue #1427: pi ends the frontmatter at the first line that starts with dashes and loads the file, so its steps count,
+	// and those of the body, up to a later `---`, do not.
+	...Object.fromEntries([["a trailing space", "--- "], ["a trailing tab", "---\t"], ["four dashes", "----"], ["words after the dashes", "--- end"]].flatMap(([said, close]) => [
+		[`a closing line with ${said}`, [{ [`${REPO}/fix/SKILL.md`]: marked("repo").replace("\n---\nbody", `\n${close}\nbody\nsteps:\n  - id: body\n    name: Body\n---\n`), ...over }, "repo"]],
+		[`a frontmatter closed by ${said} with no description`, [{ [`${REPO}/fix/SKILL.md`]: `---\nname: fix\n${close}\ndescription: d\nsteps:\n  - id: body\n    name: Body\n---\n`, ...over }, "overlay"]],
+	])),
 	"an injected skill that does not load": [{ [`${INJECTED}/fix/SKILL.md`]: marked("injected", ["name: fix"]), ...over }, "overlay"],
 	"a nested skill": [{ [`${OVER}/group/deep/fix/SKILL.md`]: marked("deep", ["description: d"]) }, "deep"],
 	"a loose file at the top": [{ [`${OVER}/loose.md`]: marked("loose") }, "loose"],
@@ -311,6 +316,40 @@ for (const [title, [files, want, { links = [], packages = [] } = {}]] of Object.
 		assert.deepEqual(said.filter((event) => event === "skill_steps_not_known"), []);
 	});
 }
+
+test("over every file a small alphabet makes, a lone carriage return in it, the gate says yes and the parser has steps only for what pi's own reader takes for frontmatter (#1427)", { skip }, async () => {
+	const { parseFrontmatter } = await import(new URL("../../node_modules/@earendil-works/pi-coding-agent/dist/utils/frontmatter.js", import.meta.url));
+	const LINES = ["---", "----", "ai-trigger: allow", "name: x", "steps:\n  - id: a\n    name: A"];
+	const ENDS = ["\n", "\r", "\r\n"];
+	let files = 0;
+	let yes = 0;
+	let listed = 0;
+	const check = (text) => {
+		files += 1;
+		const bytes = Buffer.from(text);
+		let matter = null; // null: not valid YAML, so pi drops the file
+		try {
+			matter = parseFrontmatter(text).frontmatter;
+		} catch {}
+		const opened = aiTriggerAllows(bytes);
+		const steps = parseSkillSteps(bytes);
+		if (opened) yes += 1;
+		if (steps.steps) listed += 1;
+		if (matter === null) return;
+		if (opened && matter["ai-trigger"] !== "allow") assert.fail(`the gate reads past pi's frontmatter: ${JSON.stringify(text)}`);
+		if (steps.none !== true && matter.steps === undefined) assert.fail(`steps that are not in pi's frontmatter: ${JSON.stringify(text)}`);
+		if (steps.none === true && matter.steps !== undefined) assert.fail(`steps of pi's frontmatter passed over: ${JSON.stringify(text)}`);
+	};
+	const grow = (text, left) => {
+		for (const line of LINES) {
+			check(text + line);
+			if (left > 1) for (const end of ENDS) grow(text + line + end, left - 1);
+		}
+	};
+	// What can open one, and four lines after it: a key, the end, the body's own words and a later `---`.
+	for (const first of ["---", "----"]) for (const end of ENDS) grow(first + end, 4);
+	assert.deepEqual([files > 100_000, yes > 500, listed > 500], [true, true, true], `${files} files, ${yes} opened, ${listed} with steps`);
+});
 
 test("where pi's answer cannot be told from here there is none: an ignore file that may name the skill, a package by pattern before the one that holds it, a file that does not open", () => {
 	const run = (files, { packages = [], fs = nodeFs } = {}) => {
