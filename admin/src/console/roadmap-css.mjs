@@ -163,7 +163,7 @@ export const ROADMAP_CSS = `
  * Projects > Lists (the RoadmapLists card) beside the Roadmap tab's own rules: each declared list one row that wraps
  * (its name, its id, its projects, its limit, the note of a list its projects' jobs and residents may not move), the one
  * drawn whole marked as the current page; and the forms to add and change one, a column of fields no wider than a form
- * reads well at. The forms' checkbox (issue #1346) is the Parked answer form's: the box at the top of a label that
+ * reads well at. The forms' checkbox (issue #1346) is the answer form's: the box at the top of a label that
  * wraps, since its words are a sentence wider than a phone's form.
  */
 export const LISTS_CSS = `

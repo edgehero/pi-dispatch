@@ -1,5 +1,5 @@
 /**
- * The fleet chat's reads of the console's sections (issue #1292, part 2, `REQ-FLEET-CHAT`, `INT-CONSOLE-CHAT-API`): Parked,
+ * The fleet chat's reads of the console's sections (issue #1292, part 2, `REQ-FLEET-CHAT`, `INT-CONSOLE-CHAT-API`): Needs you,
  * Projects, every roadmap and central list, Automation, Spend, Fleet, and the page a message is about. Pi-free, every
  * collaborator a seam (`d`, the chat service's deps), so the tests drive the console's own page reads with fakes.
  *
@@ -29,6 +29,7 @@ import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
 import { agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
+import { needsYouOrder } from "./console/needs-you.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
 import { refOfTarget } from "./console/roadmap-status.mjs";
 import { sourceSummaries } from "./console/watch.mjs";
@@ -189,7 +190,7 @@ async function pageData(d, name, query, who) {
 
 const noPages = { unavailable: "this console hands the fleet chat no page reads" };
 
-// ── Parked ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Needs you ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A request's block's reference as a roadmap names items (`github:owner/repo#12`), on the parked row's repository. */
 export function blockRefOf(ref, kind, repository) {
@@ -259,12 +260,13 @@ async function roadmapsOf(d, snapshot, dl) {
 }
 
 /**
- * `dispatch_parked`: every open question and approval in Parked's order (newest first), each with its project,
+ * `dispatch_parked`: every open question and approval in Needs you's order (`needsYouOrder`: blocking, then high, then
+ * the longest waiting), then the ones a run is answering now, which that list only names; each with its project,
  * repository and item, its run (or the resident that asks), how long it has waited, its priority (the run record's,
  * normal when the request named none), how many items it says it blocks, the roadmap items it holds up, whether a run is
  * answering it now and its page; and the roadmaps that wait for a person. An operator also reads what it blocks (each
  * reference with the agent's words), a resident's question's words and a choice question's choices, as the operator's
- * Parked page does: text from outside.
+ * own pages draw them: text from outside.
  */
 export async function parkedForChat(_input, d, who) {
   const dl = deadlineOf(who);
@@ -274,7 +276,9 @@ export async function parkedForChat(_input, d, who) {
   const s = data.snapshot ?? null;
   if (s === null) return { read: false, unread: data.snapshotFailure?.kind ?? "unread", page: "/parked" };
   if (typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "") return { read: false, unread: "the parked runs could not be read", page: "/parked" };
-  const rows = list(s.parked).filter((p) => p && p.answered !== true);
+  const open = list(s.parked).filter((p) => p && p.answered !== true);
+  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: p.request?.priority ?? null, at: p.parkedAt }))).map(({ p }) => p);
+  const rows = [...inOrder(false), ...inOrder(true)];
   // The roadmaps, and an operator's own reads (what each request says it blocks, the item a resident's question names),
   // made together under the call's deadline: none needs another's answer.
   const questions = rows.filter((p) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).map((p) => p.question.id);
@@ -328,10 +332,11 @@ export async function parkedForChat(_input, d, who) {
       ...(operator(who) ? operatorParked(p, kind, blocking, blocks, data) : {}),
     };
   });
-  const waiting = data.roadmapWaiting;
+  // The roadmaps that wait are the snapshot's (issue #1357), as the page's rows are: counts and a time, for every role.
+  const waiting = s.roadmapsWaiting;
   return {
     read: true,
-    order: "as Parked lists them, newest first",
+    order: "as Needs you lists them: blocking first, then high, then the longest waiting; the ones a run is answering now last",
     total: items.length,
     more: count(s.parkedQuestionsMore) ?? 0,
     items,
@@ -343,7 +348,7 @@ export async function parkedForChat(_input, d, who) {
 
 /**
  * Issue #1292 (the owner's decision, 2026-12-07): the open question or approval an answer card names, read as the
- * operator's own Parked page reads it (its load for the turn's person, never a read of its own): `{ target }`, or
+ * operator's own Needs you page reads it (its load for the turn's person, never a read of its own): `{ target }`, or
  * `{ refusal }` in words the fleet chat can say. `jobId` names a parked run, `questionId` a question record (a resident's,
  * a fresh one's, or a parked run's own). The target says which action answers it (`parked-answer` for a parked run in a
  * saved conversation, `question-answer` for a record answered on itself) with the fields that name it, what it takes
@@ -358,12 +363,12 @@ export async function answerTargetForChat(input, d, who) {
   if (questionId !== null && !/^[a-f0-9]{64}$/.test(questionId)) return { refusal: "questionId is a question record's id, 64 hex characters, as dispatch_parked names it" };
   const data = await pageData(d, "parked", {}, who);
   if (data === null) return { refusal: noPages.unavailable };
-  if (unreadOf(data)) return { refusal: "Parked could not be read just now, so no answer was drafted; try again" };
+  if (unreadOf(data)) return { refusal: "Needs you could not be read just now, so no answer was drafted; try again" };
   const s = data.snapshot ?? null;
   if (s === null || (typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "")) return { refusal: "the parked runs could not be read just now, so no answer was drafted; try again" };
   const rows = list(s.parked).filter((p) => p && p.answered !== true);
   const row = rows.find((p) => (jobId !== null ? typeof p.resident !== "string" && p.jobId === jobId : p.question?.id === questionId)) ?? null;
-  if (row === null) return { refusal: `no open question or approval on Parked has that ${jobId !== null ? "run" : "question"}: read dispatch_parked again` };
+  if (row === null) return { refusal: `no open question or approval in Needs you has that ${jobId !== null ? "run" : "question"}: read dispatch_parked again` };
   const q = row.question ?? null;
   const resident = typeof row.resident === "string" ? id(row.resident) : null;
   const kind = resident !== null ? "resident" : row.reason === "awaiting-approval" ? "approval" : "question";

@@ -4,13 +4,13 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  * `html`, so a page says `ui.badge("failed", "Failed")` and gets the design's markup and class names, never its own copy
  * of them. Imported as `import * as ui from "./kit.mjs"`. The markup is the component cards' (Shell, Status, Actions,
  * CardsAndBanners, DataTable, FactsAndLevels, FieldsDiffCommand, since PR 3 TimelineAndWaitlists, and since PR 4
- * RunsScreen, RunsPhone and ParkedPhone), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
+ * RunsScreen and RunsPhone), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
  * card's own sample.
  *
  * WHERE A HELPER'S LOOK LIVES. Most classes the kit writes are bundle.css's. A few are the console's own, for parts the
  * bundle has no rule for (it draws them in a card's own style block): the summary strip and a table's day rows
  * (`runs-css.mjs` `RUNS_CSS`, served on the runs page), the question card and its answer form (`parked-css.mjs`
- * `QCARD_CSS`, served on the parked page, the one page that draws them). The kit test holds every class a helper
+ * `QCARD_CSS`, served on the run page, the one page that draws them). The kit test holds every class a helper
  * writes to one of those stylesheets.
  *
  * THE RULES EVERY HELPER KEEPS.
@@ -1034,7 +1034,7 @@ export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph
 // ---- a parked run's question ----------------------------------------------------------------------------------------------------
 
 /**
- * A parked run's question as a card (the ParkedPhone card's): the parked tile, "<id> asks" with the run's id in the code
+ * A parked run's question as a card, on its run page: the parked tile, "<id> asks" with the run's id in the code
  * face linked to its page (`runHref`), how long it has waited (`waited`, text), a meta line (the project's tag, the
  * `target`, and `where`: text or a fragment each, such as the forge and the chain's count), the `body` on the parked
  * tint, then `answer` (an `answerForm`, or a banner saying why it cannot be answered here). An `<article>`, a card
@@ -1056,7 +1056,7 @@ export function questionCard({ jobId, runHref = null, waited = null, project = n
 export const ANSWER_MAX = ANSWER_TEXT_MAX_BYTES;
 
 /**
- * A parked run's answer form (the ParkedPhone card's answer box), drawn where the console can build the answer, which
+ * A parked run's answer form, on its run page, drawn where the console can build the answer, which
  * the caller has checked: `<form class="act qform" data-action="parked-answer">` with the run's id as its `jobId` field
  * and the answer as `text`, the names `panels/common.mjs` `parkedAnswerForm` has always posted, so the browser script
  * and the action read it as before. The field's label is visually hidden (the card above it says what is asked); it
@@ -1101,22 +1101,23 @@ export function approvalForms({ jobId, id, choices = [] }) {
 
 /**
  * Issue #1356: a Needs you item's answer, as the WorkNeedsYou card draws it: one small button a choice, in one row, pi's
- * suggested choice first, each posting `parked-answer` through the same preview and Confirm the Parked page's forms take
+ * suggested choice first, each posting `parked-answer` through the same preview and Confirm the open task's forms take
  * (`parkedChoiceForms`, `approvalForms`). The suggestion is solid only where `solid` says this item holds its card's one
  * solid button (on Home, the first item's). `approve` draws Approve and Decline before an approval's named choices; a
- * decline's reason and a question back are the Parked page's. `choices` are `[{ key, label? }]`, labels model text
+ * decline's reason and a question back are on its task. `raise` is the amount an approval raises its run's limit to, where
+ * that is known, which Approve then names. `choices` are `[{ key, label? }]`, labels model text
  * escaped as every value here is; `suggested` is a key, `"approve"` or `"decline"`. `max` draws the first that many, the
  * suggested one among them (a lane card's two, #1357), and the caller says where the rest are.
  */
-export function needAnswerForms({ jobId, choices = [], approve = false, suggested = null, solid = false, max = null }) {
+export function needAnswerForms({ jobId, choices = [], approve = false, raise = null, suggested = null, solid = false, max = null }) {
   const hidden = hiddenOf(["jobId", plainOf(jobId, "a job id", "needAnswerForms")]);
   const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
   const named = listed.map((c) => ({ fields: hiddenOf(["choice", c.key]), key: c.key, label: typeof c.label === "string" && c.label !== "" ? c.label : c.key }));
-  const all = approve ? [{ fields: hiddenOf(["decision", "approve"]), key: "approve", label: "Approve" }, { fields: hiddenOf(["decision", "decline"]), key: "decline", label: "Decline" }, ...named] : named;
+  const all = approve ? [{ fields: hiddenOf(["decision", "approve"]), key: "approve", label: given(raise) ? `Approve ${raise}` : "Approve", glyph: given(raise) ? "spend" : null }, { fields: hiddenOf(["decision", "decline"]), key: "decline", label: "Decline" }, ...named] : named;
   if (all.length === 0) throw new TypeError("kit.needAnswerForms: an approval or a choice question's choices");
   const first = all.findIndex((c) => c.key === suggested);
   const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
-  return html`${(max === null ? ordered : ordered.slice(0, max)).map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], label: c.label })}</form>`)}`;
+  return html`${(max === null ? ordered : ordered.slice(0, max)).map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], icon: c.glyph ?? null, label: c.label })}</form>`)}`;
 }
 
 /** A choice question's key, as the contract holds one (issue #1165). */

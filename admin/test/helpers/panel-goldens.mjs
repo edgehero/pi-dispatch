@@ -24,6 +24,7 @@ import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import { TASKS_DRAW } from "./task-goldens.mjs";
+import { NEEDS_DRAW } from "./needs-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -545,8 +546,6 @@ const CHOICE_LABELS = Object.freeze([{ key: "fix", label: "Fix it now" }, { key:
 /** The fresh question's own row on the Parked page and Needs you, as `readParkedRuns` adds it. */
 const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target: "acme/web#1360", project: "web", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, answering: false, question: { ...QUESTION_VIEW, ...over } });
 
-/** A parked row as the snapshot's `parked` list holds one, `over` setting what it is about. */
-const parkedRow = (over) => ({ jobId: "gh-2f6a", kind: "github", target: "acme/api#131", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: 1, pendingScan: { jobId: null }, ...over });
 
 /**
  * Issue #1166: a resident's open question on the Parked page and Needs you, as `readParkedRuns` adds it: no target, run or
@@ -554,24 +553,6 @@ const parkedRow = (over) => ({ jobId: "gh-2f6a", kind: "github", target: "acme/a
  */
 const RESIDENT_QUESTION_ID = "e".repeat(64);
 const residentQuestionRow = (over = {}) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: RESIDENT_QUESTION_ID, state: "open", resident: "triage", runs: [], mode: "page", cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR, ...over } });
-const RESIDENT_QUESTION_LABELS = Object.freeze([{ key: "fix", label: "Queue a fix" }, { key: "review", label: "Queue a <review>" }, { key: "skip", label: "Leave it" }]);
-const RESIDENT_QUESTION_WORDS = Object.freeze({ text: "acme/api#140 reads as both a bug and a feature request. Which queue should it go to? <b>Not bold</b>", item: "github:acme/api#140" });
-
-/** The parked page with the stream open, over a snapshot whose `parked` list is `rows` and a planner check answering `check`. */
-async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null, words = null, approvals = null } = {}) {
-  const snapshot = { ...SNAPSHOT, parked: rows };
-  // `down` (issue #844): Valkey does not answer, so neither the snapshot nor the answer store is read. `choices` (issue
-  // #1165): the labels the operator's load reads for every choice question listed; `words` (issue #1166) a resident's
-  // question's own words, read in the same call.
-  // `approvals` (issue #1238): the named choices the operator's load reads for every approval listed.
-  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices || words ? { questionChoices: async (ids) => ({ choices: choices ? Object.fromEntries(ids.map((id) => [id, choices])) : {}, words: words ? Object.fromEntries(ids.map((id) => [id, words])) : {} }) } : {}), ...(approvals ? { approvalChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, approvals])) }) } : {}) };
-  const data = await loadPageData("parked", {}, { fleet, now: () => NOW, ...(down ? { answerer: { read: async () => { throw new Error("Valkey does not answer"); } } } : {}) }, down ? { role: session.role } : {});
-  const ctx = { query: {}, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
-  const out = await renderPage("parked", ctx);
-  assert.equal(out.status, 200);
-  for (const { id, html: inner } of await pagePanels("parked", ctx)) assert.ok(String(out.html).includes(`id="${id}" data-panel>${inner}</`), `parked: panel ${id}`);
-  return markLive(String(out.html), "on");
-}
 
 /** A run id in no history, no queue, no transcript and no progress: the run-not-found page. */
 async function runNotFoundPage(session) {
@@ -1403,6 +1384,7 @@ const DRAW = {
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.
   ...TASKS_DRAW,
+  ...NEEDS_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),
@@ -1638,32 +1620,6 @@ const DRAW = {
   // mirror did not answer, over a window read from this host's files alone: every count and the spend are floors. Filtered
   // to an outcome the window counts none of, so the list and the counts above it agree.
   "runs-outage.viewer": async () => runsLive({ page: { ...RUNS_PAGE_IN_OUTAGE }, window: { ...RUNS_WINDOW, partial: true }, session: VIEWER, query: "outcome=cancelled" }),
-  // ParkedPhone: a question answerable here, one the planner refuses here, one a run is answering, one whose answer
-  // scan could not tell, and nothing parked.
-  "parked-approval.operator": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })]),
-  "parked-approval.viewer": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "deploy:staging" } })], { session: VIEWER }),
-  // Issue #1238: an approval whose request offers named choices: a button each and their effects for an operator, no
-  // label or effect for a viewer. One label holds markup, which is drawn as text.
-  "parked-approval-choice.operator": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })], { approvals: APPROVAL_CHOICES }),
-  "parked-approval-choice.viewer": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })], { session: VIEWER, approvals: APPROVAL_CHOICES }),
-  "parked-answerable.operator": async () => parkedLive([parkedRow({})]),
-  "parked-unanswerable.operator": async () => parkedLive([parkedRow({})], { check: { refusal: "gh-2f6a parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge" } }),
-  "parked-being-answered.operator": async () => parkedLive([parkedRow({ pendingScan: { jobId: "gh-3c88" } })]),
-  "parked-unknown.operator": async () => parkedLive([parkedRow({ pendingScan: { unknown: true } })]),
-  "parked-empty.viewer": async () => parkedLive([], { session: VIEWER }),
-  // Issue #917: a question a skill asked in fresh mode, answered on its record: a decision, a written answer, a viewer.
-  "parked-question-decide.operator": async () => parkedLive([questionRow()]),
-  "parked-question-free-text.operator": async () => parkedLive([questionRow({ options: "free-text", cue: "information", cueWords: "Awaiting information", askCount: 1, generation: 1 })]),
-  "parked-question.viewer": async () => parkedLive([questionRow()], { session: VIEWER }),
-  // Issue #1165: a choice question: a button per choice, its label escaped, for an operator; the cue's words for a viewer.
-  "parked-question-choice.operator": async () => parkedLive([questionRow(CHOICE_VIEW)], { choices: CHOICE_LABELS }),
-  "parked-question-choice.viewer": async () => parkedLive([questionRow(CHOICE_VIEW)], { session: VIEWER, choices: CHOICE_LABELS }),
-  // Issue #1166: a resident's question beside a skill's: its card names the resident, linked to its page; an operator reads
-  // its words, escaped, and answers with one button per choice, which starts nothing; a viewer sees the cue's words alone.
-  "parked-question-resident.operator": async () => parkedLive([residentQuestionRow(), questionRow()], { choices: RESIDENT_QUESTION_LABELS, words: RESIDENT_QUESTION_WORDS }),
-  "parked-question-resident.viewer": async () => parkedLive([residentQuestionRow(), questionRow()], { session: VIEWER, choices: RESIDENT_QUESTION_LABELS, words: RESIDENT_QUESTION_WORDS }),
-  "parked-no-snapshot.operator": async () => parkedLive([], { down: true }),
-  "parked-no-snapshot.viewer": async () => parkedLive([], { session: VIEWER, down: true }),
   // ErrorPage: a run id the console looked for everywhere and did not find, the search holding it.
   "run-not-found.operator": async () => runNotFoundPage(OPERATOR),
   "run-not-found.viewer": async () => runNotFoundPage(VIEWER),

@@ -14,12 +14,21 @@ import { makeListsService } from "./list-view.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
-/** The most projects one read of what waits (Parked) asks about. */
+/** The most projects one page draws whole, and how many one round of the read of what waits (Needs you) asks at once. */
 export const ROADMAP_WAITING_MAX = 64;
 /** How long a read of each project's Now is kept: the live Overview asks every second, and Now changes with updates. */
 export const ROADMAP_NOW_KEEP_MS = 10_000;
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
+
+/** The first thing a stored proposal asks a person, in words an operator alone reads (`waiting`): null for goals alone. */
+function firstAskOf(p) {
+  const text = (v, max) => (typeof v === "string" && v !== "" ? v.slice(0, max) : null);
+  const lane = (v) => (typeof v === "string" ? v : null);
+  if (p.roadmap) return { changes: (Array.isArray(p.changes) ? p.changes : []).filter((c) => c?.outcome === "proposed" || c?.outcome === "applied").length };
+  const move = (Array.isArray(p.requests) ? p.requests : []).find((r) => r && r.kind !== "goals" && typeof r.ref === "string") ?? null;
+  return move === null ? null : { ref: text(move.ref, 300), from: lane(move.from), to: lane(move.to), why: text(move.why, 600) };
+}
 
 export function makeRoadmapService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {
   // A console with no logs directory reads the roadmap and refuses every write: an unrecorded change never applies.
@@ -31,6 +40,13 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const asks = makeRoadmapAsks({ redis, now });
   let nowKept = null;
   let placeKept = null;
+  let waitingKept = null;
+  // Moved on by each change a person makes here, so a read of what waits begun before it is never kept after it.
+  let waitingEpoch = 0;
+  const forgetWaiting = () => {
+    waitingEpoch += 1;
+    waitingKept = null;
+  };
   const guarded = async (fn) => {
     try {
       return await fn();
@@ -50,23 +66,44 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
     },
     /**
-     * What waits for a person, project by project (Parked's roadmap group): `{ rows: [{ project, requests, proposal }] }`
-     * for each project with a proposal stored, in the order asked.
+     * What waits for a person, project by project (Needs you's roadmap rows): `{ rows: [{ project, requests, proposal,
+     * goals, at }] }` for each project with a proposal stored, in the order asked: counts, marks and a time, for every role.
+     * Every project asked about is read, `ROADMAP_WAITING_MAX` at a time: one left out would say nothing waits on it.
+     * `words` (issue #1357), an operator's read alone, adds the first thing each asks, `first`: `{ ref, from, to, why }` for a
+     * move, with the flow's own reason, or `{ changes }` for a proposal to apply whole.
      */
-    waiting(projects) {
+    waiting(projects, { words = false } = {}) {
       return guarded(async () => {
-        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
-        const got = await Promise.all(ids.map((p) => store.proposal(p)));
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+        const got = [];
+        for (let i = 0; i < ids.length; i += ROADMAP_WAITING_MAX) got.push(...(await Promise.all(ids.slice(i, i + ROADMAP_WAITING_MAX).map((p) => store.proposal(p)))));
         return {
           rows: ids.flatMap((project, i) => {
             const p = got[i];
             if (!p || p.corrupt) return [];
             const requests = Array.isArray(p.requests) ? p.requests.length : 0;
             const whole = p.roadmap ? 1 : 0;
-            return requests + whole + (typeof p.goalsProposal === "string" ? 1 : 0) > 0 ? [{ project, requests, proposal: whole === 1, goals: typeof p.goalsProposal === "string", at: typeof p.at === "string" ? p.at : null }] : [];
+            const first = words ? firstAskOf(p) : null;
+            return requests + whole + (typeof p.goalsProposal === "string" ? 1 : 0) > 0 ? [{ project, requests, proposal: whole === 1, goals: typeof p.goalsProposal === "string", at: typeof p.at === "string" ? p.at : null, ...(first === null ? {} : { first }) }] : [];
           }),
         };
       });
+    },
+    /**
+     * `waiting`'s counts, kept `ROADMAP_NOW_KEEP_MS` (issue #1357): Needs you counts them on Home and in the sidebar's badge,
+     * so every page asks, every second or two on a live one. A person's change made here drops what is kept; a read that did
+     * not answer is never kept.
+     */
+    async waitingNow(projects) {
+      const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+      if (ids.length === 0) return { rows: [] };
+      const key = ids.join("\n");
+      const at = now();
+      if (waitingKept && waitingKept.key === key && at >= waitingKept.at && at - waitingKept.at < ROADMAP_NOW_KEEP_MS) return waitingKept.value;
+      const epoch = waitingEpoch;
+      const value = await this.waiting(ids);
+      if (!value.unreadable && epoch === waitingEpoch) waitingKept = { key, at, value };
+      return value;
     },
     /**
      * Every roadmap a page draws at once (the fleet's timeline): `{ rows: [{ project, read }] }` in the order asked, each
@@ -171,8 +208,11 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       return guarded(() => asks.add(project, fields));
     },
     /** Change the proposal under the lock (`editProposal`), its audit row first. */
-    editProposal(project, change, row) {
-      return guarded(() => store.editProposal(project, change, { row, now: now() }));
+    async editProposal(project, change, row) {
+      const got = await guarded(() => store.editProposal(project, change, { row, now: now() }));
+      // After the write, so the next page counts what is left of it.
+      forgetWaiting();
+      return got;
     },
   };
 }

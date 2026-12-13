@@ -7,23 +7,23 @@
       "el": "p-yours",
       "kind": "panel",
       "status": "new",
-      "as": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "as": "p-wrq-needs",
+      "source": "admin/src/console/panels/needs.mjs#needsList",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/needs-drafts.operator"
       ],
       "shows": [
-        "Yours to answer"
+        "Not answered for you: the category is outside this rule."
       ]
     },
     {
       "el": "p-drafted",
       "kind": "panel",
       "status": "new",
-      "as": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "as": "p-wb-panel",
+      "source": "admin/src/console/panels/answerer.mjs#draftPart",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/tasks-draft.operator"
       ],
       "shows": [
         "Drafted for you"
@@ -34,9 +34,9 @@
       "kind": "panel",
       "status": "new",
       "as": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "source": "admin/src/console/panels/answerer.mjs#answerRulesPage",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/answerer-rules.operator"
       ],
       "shows": [
         "Sent from a draft today"
@@ -46,23 +46,24 @@
       "el": "p-answerer",
       "kind": "panel",
       "status": "new",
-      "as": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "as": "p-wrq-how",
+      "source": "admin/src/console/panels/needs.mjs#needsHow",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/needs-drafts.operator"
       ],
       "shows": [
-        "Open rules and standing answers"
-      ]
+        "href=\"/parked/rules\""
+      ],
+      "reason": "Needs you names the answer rule where it says how a request reaches you, and links it for an operator"
     },
     {
       "el": "One primary action per question on a phone",
       "kind": "readme",
       "status": "new",
-      "panel": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "panel": "p-wb-panel",
+      "source": "admin/src/console/panels/answerer.mjs#draftPart",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/tasks-draft.operator"
       ],
       "shows": [
         "Open the draft",
@@ -73,10 +74,10 @@
       "el": "Sources and confidence keep a text equivalent",
       "kind": "readme",
       "status": "new",
-      "panel": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererProbabilities",
+      "panel": "p-wb-panel",
+      "source": "admin/src/console/panels/answerer.mjs#draftPart",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/tasks-draft.operator"
       ],
       "shows": [
         "0.86",
@@ -87,14 +88,13 @@
       "el": "Rules and standing answers are reachable on their own operator page",
       "kind": "readme",
       "status": "new",
-      "panel": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "panel": "p-wrq-how",
+      "source": "admin/src/console/panels/needs.mjs#needsHow",
       "golden": [
-        "panels/answerer-populated.operator"
+        "panels/needs-drafts.operator"
       ],
       "shows": [
-        "/parked/rules",
-        "Open rules and standing answers"
+        "href=\"/parked/rules\""
       ]
     },
     {
@@ -102,7 +102,7 @@
       "kind": "readme",
       "status": "new",
       "panel": "p-questions",
-      "source": "admin/src/console/panels/answerer.mjs#answererParked",
+      "source": "admin/src/console/panels/answerer.mjs#answerRulesPage",
       "golden": [
         "panels/answerer-rules.operator"
       ],

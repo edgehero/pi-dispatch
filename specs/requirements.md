@@ -2059,8 +2059,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   The rest of a request's fields are stored for #1239 and drawn nowhere yet: the run record and the public shapes carry
   their counts at most.
 
+- **AMENDED 2026-12-13 (#1357), clause (l), where a request's words are drawn**: Tasks' Needs you (`/parked`) and a request's
+  open task shall draw an operator the scrubbed copy of what a question, an approval or a resident asks, escaped and quoted,
+  as Home's items do since #1356, and which move a waiting roadmap asks for with its reason. Each is read for the rows one
+  page draws and no others, into an operator's load alone (or a live load no role is named for, whose every view draws what
+  its role may see). A read-only console's operator reads a resident's question in its words too, and its load drops the
+  choices the same record holds. A viewer, an agent's page, the snapshot and `/api/state` hold none of them: a waiting roadmap there is a
+  project, two counts and a time. The run's transcript stays the run page's transcript section's alone. Tests:
+  `admin/test/console-needs.test.mjs` ("a viewer, an agent and a live load's viewer read marks, references, kinds, priority,
+  counts and waits: no title, no words, no form"), `admin/test/read-model-pages.test.mjs` (the waiting roadmaps).
 - **AMENDED 2026-11-29 (#917), clause (l)**: the Parked page shows no question text for a question a skill asked either:
-  its cue's fixed words alone. The private copy the skill handed the worker (scrubbed with the job's secret redactor) is
+  its cue's fixed words alone (until 2026-12-13, #1357: the bullet above). The private copy the skill handed the worker (scrubbed with the job's secret redactor) is
   shown only on the run page, to an operator, escaped, and is read into an operator's page load alone; `/api/state` and
   every agent read carry a question's id, state, mode, cue, ask count and ages, never its text or an answer.
 
@@ -2589,8 +2598,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     forge's API path, an internal address, a bidi override) reaches no model, no script and no terminal.
     `/dispatch runs`' REASON column shows a token alone too (`render.mjs`). The run page, still drawn in the old
     markup, prints its own record's reason escaped (its banner cut to 64 characters) until it is redrawn
-    (`REQ-OPERATOR-CONSOLE-SCREENS` (c)). Given the Parked page, no card holds question
-    text, for either role: a parked row carries none, and transcript text stays the run page's transcript section's
+    (`REQ-OPERATOR-CONSOLE-SCREENS` (c)). Given Needs you (until 2026-12-13, #1357, the Parked page), no row holds text of
+    the snapshot's for either role: a parked row carries none, an operator's words come from the request's own scrubbed
+    copy, and transcript text stays the run page's transcript section's
     alone. Tests: `admin/test/console-runs.test.mjs` ("outcomeCell prints a reason only when it is a token: free text,
     markup and an over-long reason read as no reason, in either outcome (REQ-CONSOLE-SECURITY (l))", "the runs list is
     the same for both roles, and neither is shown a job's failure text or a reason that is no token"),
@@ -2775,7 +2785,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (Home, Tasks, Projects, Automations) and System (Runs, Fleet, Spend, Settings): the eight sections of #1259 under
   their new words, each item opening its section's page and lighting where the page stands (`aria-current`), an item
   whose page the role may not open left out. Tasks shall open the board (`/tasks`, AMENDED 2026-12-13, #1357; until then the
-  Parked inbox), its badge the Parked count; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
+  Parked inbox), its badge the questions, the approvals and, since #1357, the roadmaps that wait for a person, none where one of
+  them could not be read; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
   pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
   "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
   hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
@@ -2905,6 +2916,51 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
     WorkBoard ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-client-states.test.mjs` (the swap and the
     slot), `.github/scripts/console-tasks-browser.mjs` (both in a real browser).
+- **AMENDED 2026-12-13 (#1357), Needs you**: `/parked` (viewer, live) shall be the WorkRequests card, Tasks' second page, at
+  the address the Parked inbox had: everything a person can clear, in one list.
+  - **What is listed**: every Needs you item Home draws five of, in its order (`needsYouOrder`: Blocking, then High, then the
+    longest waiting): questions, approvals, a resident's questions in its words, waiting roadmaps, failed jobs, failing
+    doctors, stopped residents, subscriptions and unreadable wait checks; and what the board's Needs you lane raises with
+    nobody asking (a setup refusal, failed checks, a conflict, a merge left to a person). One thing is one row: a failed job
+    whose task the setup refused is the job's, saying why. A waiting roadmap shall count as one, here, in Home's headline and
+    in Tasks' badge.
+  - **A row** shall have its mark, its reference (which opens its task, or what it is about), what it says, its priority, what
+    it blocks, how long it has waited and one way on: a question's Answer opens its task; Approve and Decline are in the row,
+    Approve naming the limit a raise sets where the planner's check read it (`answerLimitsOf`) and no amount otherwise; Decide
+    opens the roadmap. A request's words are cut at 160 characters and whole on its task, and no row says they could not be
+    read beside them. One button of the list is solid. A preview opens above the rows, the row that asked ringed, its Confirm
+    in the window. An approval with named choices of its own says they are on its task. A row on an item links it on its
+    forge, for every role, with the whole reference where two of the list's repositories share a short name. A failing
+    doctor's row says when it was checked, the time it is listed by. Every button of a row is inside the list's card from
+    1181 px up: the side cards stand beside the list where both fit (1438 px) and under it below.
+  - **Bounds**: 20 rows to a page (`?part=`), the count always of all of them; the words, the checks and a resident's question
+    are read for the rows one page draws and the one request the facts are about.
+  - **Checked by pi-dispatch** shall be of the most urgent question or approval: who asked, what waits behind it on its item,
+    what an answer holds (nothing where none can be given here), when it ends by itself (a question's record, an approval's
+    own request: never what its trigger says now) and what was held back of its words; what was not read, or is not in an
+    agent's copy, is said to be not known. **How a request reaches you** and the
+    fifteen states are drawn; what a council holds and settled wait for #1240 and say so, with no button.
+  - **What was not read is said**: each failed read by name, the lanes among them; the count is then "at least", or "not known"
+    where nothing was read, and an empty list says nothing needs you only over a whole read. A projects file that cannot be
+    read, or does not load, leaves the waiting roadmaps unread, here, on Home and in the badge, since which projects keep one
+    is in it; and the read asks every project that keeps one, however many. A question a run answers now is
+    off the list and named under it with that run; the questions past the reader's bound are counted.
+  - **Every way to answer** a request shall be on its task, open beside the board, under the request: an answer in words, a
+    question's choices, an approval's choices, a decline with its reason, a question back, Withdraw, and a rule's draft with
+    its sources, class and probabilities; or, where the console cannot take an answer, the planner's sentence whole and its
+    item on the forge. Every request open on the task is there, found by the item where the lanes were not read. A resident's
+    question is answered on its page.
+  - **Roles**: a viewer and an agent's page have every row's mark, reference, kind, priority, counts and wait, no words and no
+    control, and no sentence that tells them to act; a read-only console keeps the asks, a resident's words among them, and
+    Open, and its load reads no choice with them.
+  - `/parked/rules` keeps its address: the rules, today's answers from a draft, the standing answers and the narrower rules.
+    Tests: `admin/test/console-needs.test.mjs`, `admin/test/console-parked.test.mjs` (the ways to answer),
+    `admin/test/console-answerer.test.mjs`, `admin/test/console-unread.test.mjs`, the `needs-*` and `tasks-*` panel goldens, the
+    WorkRequests ledger (`admin/test/console-ledger.test.mjs`), `.github/scripts/console-tasks-browser.mjs`,
+    `.github/scripts/console-answerer-browser.mjs` (a drafted question on the list, its task and the rules' page).
+  - **Which request an answer is for**: the preview of every answer shall open with the item and the run that asked ("Decide
+    approval for web#415 (gh-7b21)"), the whole reference and its forge under it, and the banner after it shall name the same;
+    for a resident's question, the resident. Tests: `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
   as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
   has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
@@ -3001,9 +3057,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-11-29 (#917), questions a skill asked** (`REQ-QUESTION-LIFECYCLE`): an open question is purple (the
   existing `parked` styling, no new colour) with its cue's fixed words on Runs by project (the asking run keeps its
   green completed pill and the question is the parked item beside it; an archive page draws the completed run alone),
-  in Needs you (a row with the cue's words, the item linked out, Answer to the Parked page or Open to the run, and the
-  headline counting it), on the Parked page (cue, ask count, the run and the item, the answer or decision forms and
-  Withdraw) and on the run page (a Question card under the outcome, which stays the run's own). Each reads the question
+  in Needs you (an item with its words for an operator, its item, Answer to its task, and the
+  headline counting it), on its task (ask count, the run and the item, the answer or decision forms and
+  Withdraw; AMENDED 2026-12-13, #1357, both were the Parked page's) and on the run page (a Question card under the outcome, which stays the run's own). Each reads the question
   RECORD; a store that cannot be read makes the parked list unknown, never empty.
 
 - **AMENDED 2026-11-25 (#998), (c), the run page's Model usage card: where the credential came from.** A run whose
@@ -3173,7 +3229,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a job id, reached from the top bar's Search button), filter and count runs by the word their rows say, count the last
   24 hours by outcome, and never show a run's reason that is not one of the record's tokens; and the parked page shall
   show each question nobody has answered as a card that says where the question is read, never its text, and offers
-  an answer only where the console can build one.
+  an answer only where the console can build one (AMENDED 2026-12-13, #1357: that page is Needs you, below, and the rule of
+  the answer stands).
 - **Scope**: reads only. Every write and action, answering a parked run included, is #642's
   (`REQ-OPERATOR-CONSOLE-ACTIONS`), and the controls it adds to these pages are held there; the live transcript on
   the run page is #643's (`REQ-LIVE-TRANSCRIPT`, resolving `OQ-044`) and progress is #644's (`REQ-RUN-PROGRESS`). The security rules every page meets are `REQ-CONSOLE-SECURITY`'s,
@@ -3810,7 +3867,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `chatModeOf`. Given an operator on a writable console: a live run shows a link to its transcript (or to the
     recovery job it goes on as) and, while its inbox takes messages, the steer and follow-up forms, which the Inbox
     panel then does not draw (one copy of each on the page); a parked run shows an answer form (`parkedAnswerForm`;
-    since #737 PR 4a the Parked page draws the kit's `answerForm` instead, (d), and the two post the one action with the
+    since #737 PR 4a the Parked page drew the kit's `answerForm` instead, and since 2026-12-13, #1357, a request's open task
+    draws its own box, (d): all post the one action with the
     same named fields, `jobId` and `text`, so the script and the planner read either alike); a finished run shows
     `pi-dispatch chat <id>` to copy, or why the record names no session the fork can find (no `run.resume`, or a pull
     request); live and reply show the command too. Given a
@@ -3855,7 +3913,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     reads failed, (b6)); its Outcome banner and its Run panel still print a record's `reason` as the record holds it
     (escaped, the banner's cut to 64 characters), so an older worker's record whose reason is error text is shown
     there, to both roles, until the page is redrawn ((b5), (l) of `REQ-CONSOLE-SECURITY`). The three: the Chat panel's
-    parked answer form posts the Parked page's action and fields (above); one status rule, `/api/run`'s too
+    parked answer form posts the open task's action and fields (above); one status rule, `/api/run`'s too
     (`runPlaces`, read over what each place a run is kept says of the id): this host's record file and the fleet's run
     mirror (`readRunById`'s `missing`, which it answers only when both were read and neither holds one); the by-id
     queue lookup's whole answer (`chatFactsOf`'s: `found: false` with no `activeJobId` and no `queuedJobId`, so a base
@@ -3926,85 +3984,58 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the server, and a real live stream carries the real panels, role-aware", whose unknown run id is a 503 over a fleet
     that reads no queue), `worker/test/run-mirror.test.mjs` ("readMirroredRecord with tellUnread answers UNREAD_RECORD
     for a GET that did not complete, and everything else as before (#737)").
-  - (d) **Parked inbox** (`/parked`). **REWRITTEN 2026-10-26 (#737 PR 4a): the parked runs as question cards** (the
-    ParkedPhone card, and on a wide screen the Parked page the ApprovalRequest card frames, its Questions tab alone:
-    typed approvals now share this inbox under `REQ-APPROVAL-GATES` (#649)). It replaces the table #641, #642 and #647 wrote (the revision history keeps what each said)
-    and keeps every fact they pinned. The page is one panel, `p-questions` (`parkedQuestions`,
-    `admin/src/console/panels/parked.mjs`), drawn in the Pulse markup with no `.legacy` wrapper ((i)): the Questions tab
-    with its count (`ui.tabs`; a count only where the list was read whole), then in the main column a card per parked
-    run nobody has answered (the snapshot's `parked`, newest first; a later run on the same kind and target answers a
-    park and drops it, "the same target" being `targetKeyOf`'s: a repository path in any case and a number with or
-    without leading zeros are one target), and in the side column how answers work (`PARKED_HOW`, "A parked run asked a
-    question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked
-    page of a console that takes changes.", one sentence true on a read-only console too, which draws the same card and
-    takes no answer); one column below 1,200 px and on a phone (`PARKED_CSS`). Each card (`ui.questionCard`, an
-    `<article>` named "<id> asks") says who asked (the job id, linked to its run page where `/run?id=` takes it), how
-    long it has waited, the record's project as its tag (a project id only, `readParkedRuns`' `project`), its target
-    (linked to its issue where the deployment's own instance URL builds the link, else text), its forge and its
-    session's resume count where the session store's counter was read ("not resumed yet", "resumed once", "resumed 3
-    times"; nothing where it is not known: `PI_SESSIONS_DIR` not on the console's host, a key with no directory there, a
-    pull request, whose key the record cannot rebuild, or an unreadable counter; never 0), and where the question is
-    read (`PARKED_QUESTION_WHERE`). NO CARD HOLDS QUESTION TEXT, for either role: the question is the run's last
-    assistant message, transcript text, which is shown only in the run page's transcript ((l) of
-    `REQ-CONSOLE-SECURITY`), and a parked row carries none. Then the card's answer, by one rule in this order: a park
-    being answered (a job queued or running on its target, found by the bounded queue scan `readPendingOnTargets`,
-    refreshed at most every 15 s while something is parked) says so and links that run (`PARKED_ANSWERING`), with no
-    form; a park the scan could not judge (partial, unreadable, or a queue past the scan's 10,000-id budget,
-    `CHAT_REFUSALS.parkedTooMany`'s sentence) says the Chat panel's own sentence (`parkedVerdictOf`, one rule for both
-    screens), with no form; for a viewer or on a read-only console, nothing more (cards without forms), and no check is
-    read for such a load (`formsDrawn`: the server hands `loadPageData` the request's role and the console's `readOnly`,
-    the live hub `{ readOnly, live: true }` with `role: "viewer"` for a load no operator's stream shows, never an
-    operator's role, and a load made for viewers alone is not reused for an operator's stream); otherwise the planner's
-    own check
-    (`parkedAnswerCheckOf`: `parkedAnswerRefusalOf`, the predicate `planParkedAnswer` asks first, over the retained
-    job's data and the triggers file, reused per run for `PARK_CHECK_CACHE_MS`, 15 s, an answer that could not be read
-    as long as a good one; AMENDED 2026-11-25, #1073: one that could not be read, and a refusal, for about 5 s,
-    `FAILED_READ_KEEP_MS`), which the page reads for the first `PARKED_CHECKS_MAX` (20) parks that could take an answer
-    (`parkedCheckRows`: a run id and a reply verdict, in the snapshot's order, so the page reads a check for exactly the
-    cards that ask for one), every check's job lookup sharing one registry read and the queue discovery the waiting read
-    keeps, never a discovery per row (`lookUp`): on a request, the discovery scanned again once it is older than
-    `WAITING_DISCOVERY_TTL_MS` (60 s), and the checks whose job it does not find sharing one scan started after the
-    load's one question (`lookupQuestion`), one scan in all for the load, so a job on a queue newer than the kept
-    discovery is never refused as gone ((c)); on a live load, the last discovery as it is and no scan, each check
-    keeping what the page's request was told of its job and reading as unreadable where it has no answer; the live
-    hub loads the page at most every 5 s (`LIVE_DEFAULTS.pageMinMs.parked`): an ok draws the answer form
-    (`ui.answerForm`: `<form class="act qform" data-action="parked-answer">` with the run's id as `jobId` and the answer
-    as `text`, the fields the action has always taken, a required box whose `maxlength` is the action's bound,
-    `ANSWER_MAX` (8,192), Preview the answer in the answer act's fill and an Open run link, and the line
-    `PARKED_ANSWER_HINT` under them); a refusal (a pull request's park, expired job data, no comment trigger that would
-    route a reply) draws the attention
-    banner `PARKED_ELSEWHERE_TITLE` ("This question cannot be answered here") over the planner's sentence whole, which
-    already says what to do (its first letter a capital only where it opens with a plain word, never a job id's,
-    `capitalised`); a check that could not be read says `PARKED_CHECK_UNREAD`, and a park past the first 20, or with no
-    reader for the check, `PARKED_CHECK_SKIPPED`, each leaving the answer to the run page, whose Chat panel checks again
-    ((c)). The form follows an ok alone, since the planner refuses the rest whatever the page draws, and a box that
-    refuses after the answer is typed wastes the typing; the answer itself is `REQ-OPERATOR-CONSOLE-ACTIONS` (f). The
-    action's bound is 8,192 BYTES of UTF-8 after scrubbing (`ANSWER_TEXT_MAX_BYTES`), while a browser counts a field's
-    `maxlength` in characters, so the box's limit is a hint: an answer within 8,192 characters but past 8,192 bytes (one
-    written beyond ASCII) is refused at the preview, in the planner's words, which say its size and the limit; it is
-    never cut. With no snapshot the page says `OVERVIEW_UNREAD_TEXT`; with the parked fold unread, that it could not be
-    read and is not an empty inbox (`parkedUnreadText`), with no count; with nothing parked, `PARKED_EMPTY` ("Nothing is
-    parked."). The same holds where answer rules draw the page (AMENDED 2026-11-20, #844), as three conditions, each
-    its own: parked runs that were not read draw no "Yours to answer", "Drafted for you" or "Waiting for a person"
-    count, and one banner alone, the unread sentence; answer-rule results that were not read (the store's state
-    `unavailable`; `configuration-unavailable` read them, and keeps the split) draw the questions unsplit under
-    "Waiting for a person", no "No retained answer", no statistics and no citation count; and standing answers that
-    were not listed draw `ANSWERER_STANDING_UNREAD`, never "No standing answer has been adopted". A
-    viewer reads how many wait where that was read, and never a standing answer or a rule. Tests: `admin/test/console-parked.test.mjs` ("the sentences, word for word: where the question is read,
-    the banner's title, how answers work, the empty state", "a card per parked run for both roles: who asked, its
-    project, its target linked to the issue, the wait, the forge and the resume count, and where the question is", "no
-    question text on the page, for either role: a row's stray text fields are never drawn, and the run's transcript is
-    never read", "the answer form: only for an operator on a console that takes changes, only where the verdict says
-    reply and the planner's check said ok", "every verdict over the pending-answer scan, the Chat panel's own
-    (parkedVerdictOf): being answered links that run, an unknown says why, and neither draws a form", "the form's fields
-    are the parked-answer action's own, as the script and the planner read them; one solid button per card, the answer
-    kind", "hostile values are text: a target, a job id and a project from a record are escaped, and an id outside the
-    run-id charset gets no link and no form", "the list's states: unread is never empty and has no count, no snapshot
-    says so, and nothing parked is said", "the rows whose planner check the page reads: the reply rows with a run id, in
-    the snapshot's order, at most PARKED_CHECKS_MAX"), `admin/test/console-kit.test.mjs` ("questionCard and answerForm:
-    the ParkedPhone card's question card, its answer box posting the parked answer's own fields"),
-    `admin/test/console-chat.test.mjs` ("Chat panel, reply: the answer form the Parked page draws too (one action, the
-    same fields) for an operator, status only for a viewer"), `admin/test/read-model-pages.test.mjs` (`readParkedRuns`,
+  - (d) **Needs you, and how a request is answered** (`/parked`, and a request's task on `/tasks`). **REWRITTEN 2026-12-13
+    (#1357): the Parked inbox's cards gave way to Needs you (the dated bullet above) and to the open task**, which keep every
+    fact they pinned. A park counts as waiting while nobody has answered it: a later run on the same kind and target answers a
+    park and drops it, "the same target" being `targetKeyOf`'s: a repository path in any case and a number with or without
+    leading zeros are one target; a question with a record follows its record, and an approval its request (AMENDED 2026-12-13,
+    #1357: it waits while that is pending, though a run on its item was refused over it since, and no longer once it finished; a
+    store that did not answer leaves the list and the count not whole). A request's answer is drawn by one rule in this
+    order (`requestWays`, `admin/src/console/panels/parked.mjs`), on its task, with the row saying the same in a line: a park
+    being answered (a job queued or running on its target, found by the bounded queue scan `readPendingOnTargets`, refreshed at
+    most every 15 s while something is parked) says so and links that run (`PARKED_ANSWERING`), with no form; a park the scan
+    could not judge (partial, unreadable, or a queue past the scan's 10,000-id budget, `CHAT_REFUSALS.parkedTooMany`'s
+    sentence) says the Chat panel's own sentence (`parkedVerdictOf`, one rule for both screens), with no form; for a viewer or
+    on a read-only console nothing more, and no check is read for such a load (`formsDrawn`: the server hands `loadPageData`
+    the request's role and the console's `readOnly`, the live hub `{ readOnly, live: true }` with `role: "viewer"` for a load
+    no operator's stream shows, never an operator's role, and a load made for viewers alone is not reused for an operator's
+    stream); a question asked without a saved conversation is answered on its record while that was read and is open; any other
+    by the planner's own check (`parkedAnswerCheckOf`: `parkedAnswerRefusalOf`, the predicate `planParkedAnswer` asks first,
+    over the retained job's data and the triggers file, reused per run for `PARK_CHECK_CACHE_MS`, 15 s; AMENDED 2026-11-25,
+    #1073: one that could not be read, and a refusal, for about 5 s, `FAILED_READ_KEEP_MS`), which a page reads for the
+    requests it draws (`parkedCheckRows`: a run id and a reply verdict, at most `PARKED_CHECKS_MAX`, 20), every check's job
+    lookup sharing one registry read and the queue discovery the waiting read keeps, never a discovery per row (`lookUp`): on
+    a request, the discovery scanned again once it is older than `WAITING_DISCOVERY_TTL_MS` (60 s), and the checks whose job
+    it does not find sharing one scan started after the load's one question (`lookupQuestion`), one scan in all for the load,
+    so a job on a queue newer than the kept discovery is never refused as gone ((c)); on a live load, the last discovery as it
+    is and no scan, each check keeping what the page's request was told of its job and reading as unreadable where it has no
+    answer; the live hub loads Needs you at most every 5 s (`LIVE_DEFAULTS.pageMinMs.parked`). An ok draws the ways to answer:
+    the box (`<form class="act field" data-action="parked-answer">` with the run's id as `jobId` and the answer as `text`, the
+    fields the action has always taken, a required box whose `maxlength` is the action's bound, `ANSWER_MAX` (8,192), Preview
+    the answer and the line `PARKED_ANSWER_HINT` under it), a question's choices, or for an approval its buttons and, folded, a
+    decline with a reason and a question back, with who enforces it (`APPROVAL_ENFORCED`, `APPROVAL_ADVISORY`); a refusal (a
+    pull request's park, expired job data, no comment trigger that would route a reply) draws `PARKED_ELSEWHERE_TITLE` ("This
+    question cannot be answered here") over the planner's sentence whole, which already says what to do (its first letter a
+    capital only where it opens with a plain word, never a job id's, `capitalised`), and its item on the forge; a check that
+    could not be read says `PARKED_CHECK_UNREAD`, and one this page did not make `PARKED_CHECK_SKIPPED`, each linking the run
+    page, whose Chat panel checks again ((c)). The form follows an ok alone, since the planner refuses the rest whatever the
+    page draws, and a box that refuses after the answer is typed wastes the typing; the answer itself is
+    `REQ-OPERATOR-CONSOLE-ACTIONS` (f). The action's bound is 8,192 BYTES of UTF-8 after scrubbing (`ANSWER_TEXT_MAX_BYTES`),
+    while a browser counts a field's `maxlength` in characters, so the box's limit is a hint: an answer within 8,192
+    characters but past 8,192 bytes (one written beyond ASCII) is refused at the preview, in the planner's words, which say
+    its size and the limit; it is never cut. Beside the request the task says how often it was asked and its session resumed
+    (nothing where the session store's counter was not read: `PI_SESSIONS_DIR` not on the console's host, a key with no
+    directory there, a pull request, whose key the record cannot rebuild; never 0), and, where its words are not held, where
+    they are read (`PARKED_QUESTION_WHERE`). Where answer rules draft (AMENDED 2026-11-20, #844, as three conditions, each its
+    own): parked runs that were not read draw no count and nothing of a draft; answer-rule results that were not read (the
+    store's state `unavailable`; `configuration-unavailable` read them) say so once under the list, and no row says anything of
+    a draft, as the rules' page then draws no statistics, no "No retained answer" and no citation count; and standing answers
+    that were not listed draw `ANSWERER_STANDING_UNREAD` there, never "No standing answer has been adopted". Tests:
+    `admin/test/console-parked.test.mjs`, `admin/test/console-needs.test.mjs`, `admin/test/approval.test.mjs`,
+    `admin/test/console-answerer.test.mjs`, `admin/test/console-unread.test.mjs` ("/parked/rules: unread answer results draw no
+    zero, and an unlisted standing list says it was not read"), `admin/test/console-chat.test.mjs` ("Chat panel, reply: the
+    answer form the open task draws too (one action, the same fields) for an operator, status only for a viewer"),
+    `admin/test/read-model-pages.test.mjs` (`readParkedRuns`,
     `targetKeyOf`, the fleet reader's `answering`, and "the parked rows carry the record's project, a project id only;
     failures24h counts a recovery end as the failure it reads as (#737)", "createFleetReader: a page's planner checks
     share one queue discovery and one registry read, and the discovery is kept for its window (#737)", "a job on a
@@ -4012,12 +4043,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the question (#737)", "a by-id lookup whose new scan does not settle in time, or does not read the whole keyspace,
     is no absence (#737)", "a page's live stream scans nothing for a job no queue holds: the hub's loads of a kept
     page, an id no place holds, a parked run's page and the Parked page keep what their request was told (#737)"),
-    `admin/test/console-pages.test.mjs` ("the Parked page reads its planner checks only for a load a form can be drawn
+    `admin/test/console-pages.test.mjs` ("Needs you reads its planner checks only for a load a form can be drawn
     from: an operator's, or one that does not say, on a console that takes changes (#737)"),
     `admin/test/console-live.test.mjs` ("a load says who will see it and that it is the hub's: viewers alone are told
     as a viewer, a load an operator's stream shows names no role, every one is marked live, and the console's readOnly
     rides along (#737)"), `admin/test/console-server.test.mjs` ("a page request tells loadPageData who asks and the
-    console's readOnly, so a read-only console's Parked page reads no planner check"),
+    console's readOnly, so a read-only console's Needs you reads no planner check"),
     `admin/test/console-cli.test.mjs` ("serve hands each live load's who to loadPageData: a load no operator's stream
     shows says viewer, one an operator's shows names no role, each is marked live, and the console's readOnly rides
     along"),
@@ -4618,13 +4649,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     join `SHOTS`, `runs-problems` (`problems=1`) and `runs-search` (`q=gh-2f6a`, a run found by its job id), each for
     both roles. The panel goldens gain the runs table's foot states (`runs-mirror-off.operator`,
     `runs-mirror-degraded.operator`, `runs-truncated.operator`, `runs-unreadable.viewer`, `runs-empty.viewer`) and a
-    reason this console has no words for (`runs-unknown-reason.viewer`); the parked page's answer states
+    reason this console has no words for (`runs-unknown-reason.viewer`); the parked page's answer states (until 2026-12-13,
+    #1357: the `needs-*` states and the open task's took their place)
     (`parked-answerable.operator`, `parked-unanswerable.operator`, `parked-being-answered.operator`,
     `parked-unknown.operator`) and its empty state (`parked-empty.viewer`); the run-not-found page for each role
     (`run-not-found.operator`, `run-not-found.viewer`); and three confirm bars (`confirm-refused-timeout.operator`, the
     snapshot's bound; `confirm-preview-resume-incomplete.operator`, Resume fleet over a scan for the queues that did not
     finish; `confirm-preview-many-queues.operator`, over more paused queues than a sentence names), each measured by the
-    width check with the others. The RunsScreen, RunsPhone, DataTable and ParkedPhone ledgers are new, and the runs and
+    width check with the others. The RunsScreen, RunsPhone, DataTable and ParkedPhone ledgers are new (ParkedPhone's went with its card, 2026-12-13, #1357), and the runs and
     parked page goldens join the reverse check (`REVERSE_CHECKED`), which since 2026-11-03 (#752) is computed from the shot
     lists and covers every golden. A ledger's panels are read from its card, and `words` records the hash of the card's
     words when the ledger was last reconciled, so a rebuilt card cannot drift from it unseen. Tests: `admin/test/console-panel-goldens.test.mjs`
@@ -4790,8 +4822,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Tests: `admin/test/console-contrast.test.mjs`, `admin/test/console-kit.test.mjs`,
     `admin/test/console-stylesheet.test.mjs` (the phone marks' contrast). AMENDED 2026-10-26 (#737 PR 4a): the runs
     and parked pages' own rules (`RUNS_CSS`, `PARKED_CSS`) draw colour only in pairs the test already derives, each
-    colour rule placed and its pair passing in both themes ("the runs and parked pages' own colours are pinned pairs:
-    each colour rule placed, each pair passing in both themes (a placement check)"); the summary strip's every count
+    colour rule placed and its pair passing in both themes ("the runs page's and the question card's own colours are pinned
+    pairs: each colour rule placed, each pair passing in both themes (a placement check)"; AMENDED 2026-12-13, #1357: Needs you
+    has no rule of its own, and the question card is the run page's); the summary strip's every count
     carries its status's icon and word ((b4)).
   - (o) **A phone's width and the top bar's, under the CSP, in a real browser** (issue #737 PR 1, and #711's phone
     width). Given every page fixture of (i) for both roles and both sign-in pages, served with the console's own
@@ -5459,6 +5492,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `question-answer` (paid: it starts the asking trigger's new run, whose cap the preview shows; the question named by
   its record's id and the generation the page drew, so a question asked again since refuses) and `question-withdraw`
   (free, no undo but the flow asking again). No agent tool reaches either (`ACTION_AGENT_POLICIES`).
+- **AMENDED 2026-12-13 (#1357)**: a person-only action on an approval request its trigger left behind, `approval-end`
+  (`requestId`; free, no undo, audited with the asking run as its target): its preview shall say "This ends the request.
+  Nothing is approved and nothing starts. The task can run again.", its banner which request ended, and the task's story that
+  a person ended it. Not a viewer's, an agent's, the fleet chat's (no card) or a read-only console's (`REQ-APPROVAL-GATES`).
 
 - **ADOPTED AND IMPLEMENTED 2026-11-02 (#754)**: sandbox browser launch and step-up are person-only
   actions under `REQ-SANDBOX-BROWSER-GATEWAY`. They cannot enable a gateway, start a container or bypass fresh
@@ -6017,7 +6054,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the overview's row of four cards, to after the outermost; a column of cards carries no mark, so there the slot stays
     under its card), never inside a panel, a table cell or such a grid (AMENDED 2026-12-13, #1357: but on the Tasks board
     inside its panel, which holds still while the slot is open there: above the lanes, the card that asked ringed, and in the
-    open task right after the part marked `data-slot-here` that asked; the slot is out of the panel before the panel is next
+    open task right after the part marked `data-slot-here` that asked; on Needs you too, above the table of rows, the row that
+    asked ringed; the slot is out of the panel before the panel is next
     drawn, and its Confirm is in the window at 1440x900, 1280x800 and 390x844 with the console's own words), titles it "Previewing: <the button's words>"
     with Confirm disabled until a ticket arrives, and, since #737 PR 3b, whatever the anchor put it after, scrolls it
     into view by the least move (`block: "nearest"`) and gives its title the focus, so a keyboard and a screen reader go
@@ -6054,7 +6092,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     4a): a planner's sentence, written in lower case as the tools' errors read, starts the bar's line with a capital
     only when it opens with a plain word; one that opens with an id (a job id, `gh-2f6a parked ...`; a queue,
     `pi-jobs is already paused`) keeps the id as written, since "Gh-2f6a" names no job (`capitalised`,
-    `admin/src/words.mjs`, which the no-change bar and the Parked page's banner use too; `admin/test/words.test.mjs`,
+    `admin/src/words.mjs`, which the no-change bar and a request's open task uses too; `admin/test/words.test.mjs`,
     "capitalised: a sentence that opens with a word starts with a capital; one that opens with an id keeps the id as
     written"). One
     refusal can follow part of a write, and its bar is the `partial` state instead ("The change did not finish", in the
@@ -9249,7 +9287,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **Why the agent posts the question**: the question is model text. The exit line feeds the PII-free run record and
   carries no model text, so the worker posts only its own fixed sentence.
 - **The console as an answer source** (issue #642): an operator signed in to the operator console with an operator
-  token may answer a parked issue run from the parked inbox, under a session and a single-use ticket
+  token may answer a parked issue run from its task or its run's page (the parked inbox until 2026-12-13, #1357), under a session and a single-use ticket
   (`REQ-CONSOLE-SECURITY`), as the deployment's own authority rather than as a forge author
   (`CONST-TRIGGER-AUTHOR-GATE`'s operator clause). The console queues the job a phrase-free reply on that issue would
   have queued, through the same comment trigger and its rules (`run.resume` armed, not a command), with the answer as
@@ -9373,7 +9411,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   `completed` / `question-answered` with no container, records a zero-touch touch, and queues the continuation under a
   BullMQ id of the record and its generation, so it exists once. A retry of that job (its id is the record's
   `answer.decisionId`, found by its decision key on the forge path) queues the same continuation again and ends the
-  same way, never as a paid run. From the console, the Parked page's answer form and
+  same way, never as a paid run. From the console, the question's task has the answer form and
   approve or decline forms (person-only, `question-answer`), and `pi-dispatch chat` through the run API's `question`
   fact; no agent tool can answer or withdraw. AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07): the fleet
   chat may draft an answer as a card the person confirms in their own session (`question-answer`'s mode `chat-card`,
@@ -9383,10 +9421,10 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   fixed comment), claims the record, and only then passes every normal gate.
 - **Console**: purple (the existing `parked` styling) with the cue's fixed words ("Awaiting owner decision") on Runs by
   project (the asking run keeps its green completed pill; the question is the parked item beside it), Needs you (with
-  the item linked and the headline counting it), the Parked page (cue, ask count, the run and the item, the answer or
-  decision forms and Withdraw, no question text) and the run page's Question card (the record's state, and the private
+  the item linked and the headline counting it), its task (ask count, the run and the item, its words for an operator, the
+  answer or decision forms and Withdraw; the Parked page until 2026-12-13, #1357) and the run page's Question card (the record's state, and the private
   copy for an operator only, escaped). A store that cannot be read is said, never replaced by the later-run rule. Past
-  the console's read bound (the newest 200 open questions) Parked and Needs you count and say how many more are open.
+  the console's read bound (the newest 200 open questions) Home and Needs you count and say how many more are open.
 - **Resume parks never depend on the store**: in resume mode a record that cannot be written (a store fault, or a newer
   release's record) is logged, the park completes as it did before (label, window, held replies, comment), and the run
   record names no question, so the later-run rule judges it.
@@ -9422,8 +9460,8 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **A choice question takes no draft (AMENDED 2026-11-30, #1165)**: a park whose verified ask is a `choice` question
   (`REQ-QUESTION-LIFECYCLE`) asks a person to pick one of its named choices, which no draft answers. The worker records
   the pass `choice-question` at the park, before any forge identity read, job or reserve, under a `classify` rule and a
-  `draft` rule alike, and starts no draft job; a fresh-mode choice question starts none already. The Parked page names
-  the pass ("it asks a person to pick one of its named choices").
+  `draft` rule alike, and starts no draft job; a fresh-mode choice question starts none already. Its row in Needs you
+  and its task name the pass ("it asks a person to pick one of its named choices").
 
 - **Bounds and evidence (#772)**: A park captures the exact authenticated question comment reference, not a transcript tail; a legacy or unavailable reference passes loudly without buying a draft. Approvals never enqueue one. Rules require explicit generation and decision models, a flow, cap, project scope, closed categories and confidence above 0.5. Category probabilities must be normalized; a separate source-answerability classification must pass before submission. Product, security, money, scope, approval and uncovered choices never draft. Standing answers additionally match a forge-qualified repository; repository citations name the prepared default-branch SHA; earlier reply citations are admitted-author, pre-park and digest-bound. Output without a real read citation or authenticated result digest is refused. Config, project membership, source identity and draft digest are checked again before offering/sending. All private inputs, drafts and indexes have bounded retention, at most 90 days; oversized inputs fail explicitly. Draft helper runs do not answer/supersede a workload in pending, parked or same-target folds and are excluded from zero-touch denominators. No model/provider knowledge is itself a citation.
 
@@ -9480,7 +9518,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   cap and the deployment's windows. A pass costs its classification. Nothing waits in a container while the person
   decides.
 - **Where it shows.**
-  - The Parked page shows the verdict, the sources by name, and links to the draft job's run.
+  - Needs you says of a question that an answer is drafted, on its way, or why none was made; its open task shows the sources
+    by name, the class and probabilities, and links to the draft job's run (AMENDED 2026-12-13, #1357; the Parked page's
+    until then). `/parked/rules` has the rules, today's answers sent from a draft and the standing answers.
   - The bounded private question/draft store supplies the operator run pages; the draft job writes no captured text log or canonical parent transcript. The prefilled answer form is on the parked run’s page, for an operator only. `REQ-CONSOLE-SECURITY` (l) admits that form.
   - A viewer sees that a question waits, that a draft exists, and who answered.
 - **Why**: Many parked questions were already answered somewhere: a convention in the repository, an earlier reply,
@@ -11749,7 +11789,24 @@ instead of drifting.
   use their existing operator authority; their identity is hashed into an audit identifier rather than impersonating
   a forge user. Per-gate stricter author lists are not supported in this version. The console can decide a typed
   request on an issue or pull request using the original retained trigger; ordinary untyped PR answers retain their
-  existing refusal. The parked inbox and run chat name the gate, and terminal chat explains the decision commands.
+  existing refusal. The request's task (the parked inbox until 2026-12-13, #1357) and run chat name the gate, and terminal chat explains the decision commands.
+  AMENDED 2026-12-13 (#1357): the console and the panel shall refuse a typed decision, and draw no button for one, where the
+  trigger has no gates any more, another stands at its place in the file, or the live trigger's policy (the same digest the
+  worker binds the request to: the gates, `gateTimeout`, `gateBudgetRaiseUsd` and `maxCostUsd`) is not the retained job's, since the worker refuses it (`approval-policy-changed`); every amount they name is
+  the retained job's, and the end they name the request's own `expiresAt`. A question of a run whose trigger has gates is
+  judged as the question it is. Such a request stands, refusing every run on its item `approval-pending`, until a reply on
+  the forge, its deadline or a person ends it, and one without a deadline whose gates are gone has only the person: so an
+  operator shall be offered **End this request** (`approval-end`) in place of every answer, wherever the request is drawn. It
+  is the store's cancel after the worker's own judgement of the live file (`judgeApprovalEnd`), made at the preview and again
+  at the confirm: a request that follows its trigger, one a job carries out and one nobody can judge (a file that cannot be
+  read or is newer) are refused, whoever asks. It approves nothing, queues nothing, frees the item, records the wait's end and
+  keeps who as a digest; the same person's second press answers as the first; of an end, a reply queued before it and the
+  sweep one wins and no job starts. Where it is offered, the page shall say that the automation changed or moved
+  since pi asked, naming no file, and that putting it back lets a person decide; the preview, that nothing is written on the forge, so the
+  request's comment and its waiting label stay: an `/approve` written there after the end is an ordinary comment, which
+  approves nothing and may start a run of the comment trigger. Tests: `worker/test/approval-runtime.test.mjs`, `admin/test/job-actions.test.mjs`,
+  `admin/test/console-actions.test.mjs`, `admin/test/console-run-outcome.test.mjs`, `admin/test/console-needs.test.mjs`,
+  `admin/test/read-model-pages.test.mjs` (`approvalEnds`, and that a request still waits after a refused run).
 - **Durability**: request IDs bind the requesting queue job and tool-call ID. Private Valkey state binds the action,
   host, session key, exact canonical transcript digest and declaration digest. First decision wins atomically, claims are exclusive to one queue job,
   and retrying that same infrastructure-failed job reuses the original decision. Ingress binds replies to the active
@@ -12569,7 +12626,7 @@ says so in its own words.
   parked question, and decide an approval, after the person confirms it")**: `dispatch_answer` drafts an answer as a
   card: the item (`jobId`, or `questionId` as `dispatch_parked` now names each record), one of a `choice`, a `decision`
   (approve, or decline with an optional reason) or `text`, and `why`. The console reads the item as the person's own
-  Parked page reads it (its load for the turn's role; only an operator's turn drafts one) and judges the answer against
+  Needs you page reads it (its load for the turn's role; only an operator's turn drafts one) and judges the answer against
   it: a question with choices takes one of the choices it offers now and nothing else, a question that takes a decision
   takes approve or decline, an approval may also be answered with a question back (which approves nothing), any other
   takes text alone, bounded and scrubbed as every console answer is (`boundAnswerText`, 8 KiB) and never key-shaped (and
@@ -12613,7 +12670,8 @@ says so in its own words.
   through one broad read with a filter, never one per panel (the job image takes at most 96 tools; the chat has 39), each
   the section's own page read (`loadPageData`) for the asking person's role, which the console keeps with the turn
   (`chat:turn:<turn>`'s `role`; a turn kept without one reads as a viewer): `dispatch_parked` (every open question and
-  approval in Parked's order, newest first, with its project, repository, item and run or resident, how long it has
+  approval in Needs you's order, AMENDED 2026-12-13, #1357: blocking, then high, then the longest waiting, the ones a run
+  answers now last, where it was the newest first, with its project, repository, item and run or resident, how long it has
   waited, its priority from the run record, normal where the request named none, how many items it says it blocks, the
   roadmap items it holds up: itself on a roadmap, the items the forge says it blocks, the items the flow says depend on
   it, whether a run answers it now, and the roadmaps waiting for the person), `dispatch_projects` (members, what is
@@ -13711,3 +13769,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1355, a project's Skills page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "a project's Skills": `/projects/<id>/skills`, every skill pi can run in a project with its steps, its calls, what starts it and where it lives, what needs a fix and one skill's file; a trigger's page opens its skill's steps, and the run page names what a step calls and what a skill with no steps may call. **`REQ-CONSOLE-SECURITY` AMENDED**: an operator's load of those pages may ask a worker to read the project's repositories again, the one thing it writes. **`REQ-TOPOLOGY-GRAPH` AMENDED**: declared edges from a step's `uses`, and a mention drawn as "possible" only where no steps are declared. `REQ-RUN-PROGRESS`, `REQ-PER-TRIGGER-SKILLS`, `REQ-GLOBAL-PI-OVERLAY` and `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no run reads a step another way, no tier or order moves, and no tool is added. |
 | 2026-12-13 (#1357, the Tasks board) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Tasks": `/tasks` is the WorkBoard card, the six lanes as cards or a list with one task open beside it, live, for both roles; a task's follow-up in the card's words (`REQ-FOLLOW-UPS` UNCHANGED, checked: nothing is sent or stopped from here); the one shell's Tasks opens it and Home's lanes lead to it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on the board the confirm slot goes above the lanes with the card that asked ringed, and in the open task right under what asked; on every page a preview's Confirm and Cancel open in the window, clear of the phone's tab bar, and no change around it moves it there. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet: titles are an operator's alone, and no viewer, agent, fleet chat, `/api/state`, tool or log holds one. **`REQ-RUN-PROGRESS` (g) AMENDED**: pi's note and phase names are drawn on the Tasks page too, to an operator alone. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the board draws the lanes, a first run that still waits is in line, a run that could not start for the setup and a question however old are in Needs you, and the title is kept beside the record. UNCHANGED, checked: `CONST-MERGE-NEVER-AUTOMATIC` (Merge is a link to the forge), `REQ-STEER-RUNNING-JOB` and the actions' previews (the board posts the existing ones), `REQ-ADMIN-VIA-PI-EXTENSION` (`dispatch_work` keeps its shape). |
 | 2026-12-13 (#1405, images in a request's details) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension "a request may show what it means": where its worker writes `PI_REQUEST_IMAGES`, a detail of either request tool names up to 2 kept files with a caption, 4 a request; each is shown only where the attempt kept it and its bytes are an image, else held back by one closed reason and counted. **`REQ-APPROVAL-GATES` AMENDED** on the same terms. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l) and the kept-file route: a file a request names is an operator's alone, on every page, at both routes, from another host and against a pin; everyone else reads how many. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Tasks board counts them on a card and draws them in the task open beside it. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**: that file is the exception to a run's files being its reviewer's too. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: the kept files' comment leaves it out. `REQ-QUESTION-LIFECYCLE` UNCHANGED, checked: a question's states, answers and expiry do not read its images. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no tool and no action is added, and `artifact-pin` refuses one more file. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a caption is model text, scrubbed and escaped, and no model reads a request's images back. |
+| 2026-12-13 (#1357, Needs you) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Needs you", and (d) REWRITTEN: `/parked` is the WorkRequests card, one list of everything a person can clear in Home's order, 20 rows to a page, with a waiting roadmap a row that counts here, in Home's headline and in Tasks' badge, what the board's lane raises itself, pi-dispatch's own facts of the most urgent request, how a request gets here and the fifteen states; a request is answered on its task, where every form of the Parked page's cards now is; `/parked/rules` keeps its address. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on Needs you the slot goes above the rows, the row that asked ringed. Every answer's preview and banner name the item and the run it is for (the Needs you bullet). **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet under clause (l): where a request's words are drawn and that a waiting roadmap's are an operator's. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_parked` lists requests in that order. **`REQ-APPROVAL-GATES` AMENDED**: no decision typed into the console or the panel on a request whose trigger's policy changed since it asked, as the worker refuses it; a person ends such a request (`approval-end`, NEW in **`REQ-OPERATOR-CONSOLE-ACTIONS`**); an approval waits while its request does; its amounts and its end are the request's. **`REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE` and `REQ-AWAIT-INPUT` AMENDED**, words only: where each shows. UNCHANGED, checked: how long a check is kept, who may answer, the actions that answer and what they post (none posts a new field), `REQ-ROADMAPS` (Decide opens the tab, which decides as before), `REQ-WORK-ITEMS` (the lanes place what they placed), `REQ-ZERO-TOUCH-RATE`, `REQ-ADMIN-VIA-PI-EXTENSION` (no tool added or renamed). |

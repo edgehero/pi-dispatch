@@ -3,14 +3,12 @@ its choices and the agent's recommendation, with details and links in accordions
 it first, so a person sees only what the council could not settle.
 
 Cards:
-- ParkedRequests: the Parked page: what needs you, what the council has now, what it settled today.
 - RequestAnatomy: one request with every section open and numbered: who writes each part, its bounds, who sees it.
-- ParkedRequestsPhone: the Parked page at 390px.
 - CouncilRun: a council's run page: the request it judged, its members' votes and reasons, and the count.
 - ProjectCouncil: a project's council: members, the mandate (set here or by the fleet chat), what it knows about the
   project and the person, the shadow record, the floor, and switching to decide.
 - RequestTool: what an agent sends, what it gets back, and where each part goes.
-- RequestStates: every state a request can be in.
+Tasks > Needs you, with every state a request can be in, is WorkRequests (#1357), which replaced the page's own cards here.
 
 Agent text is shown to operators alone, as plain text, in parts marked "the agent". Council text is marked "the
 council", and what the worker checked itself is marked "pi-dispatch"."""
@@ -64,7 +62,7 @@ def acc(title, body, who, meta="", open_=False, n=""):
 
 
 # ---------------------------------------------------------------- the sample requests
-# A question the council sent to a person (outside its mandate), and an approval it split on.
+# A question the council sent to a person (outside its mandate).
 A = dict(
     jid="gh-2f6a", kind="question", project="api", target="acme/api#131", what="triage on mini1, trigger 7", cue="Awaiting decision",
     title="Is the export limit per API key or per account?", prio="blocking", wait="26m", asked="asked once",
@@ -100,39 +98,6 @@ A = dict(
              ("Expires", "30 days after it was asked, or when acme/api#131 closes"),
              ("Held back", "no secrets found; 3 links, all https")],
 )
-
-B = dict(
-    jid="gh-7b21", kind="approval", project="web", target="acme/web#415", what="fix on mini2, trigger 4", cue="Awaiting approval: budget-raise",
-    title="Raise this run&#39;s cap from $2.00 to $6.00 to finish the browser tests", prio="high", wait="12m", asked="",
-    summary="The fix for acme/web#415 is half done, and its browser tests ran out of budget at 3 of 4 jobs. $6.00 lets them finish and gives checkout one fix attempt. Or I ship the working part now and file checkout on its own.",
-    strip=[("With you", "9m"), ("Spent", "$1.98 of $2.00"), ("Approving reserves", "$6.00")],
-    blocks=[("acme/web#415", "The fix is half done: 2 commits on pi/issue-415, and the browser tests have not passed yet.")],
-    verdict=("attention", "Sent to you: the council split",
-             "Maintainer would approve: the fix is close. Risk would decline: a raise may repeat the same failure. Cost would ship what works: it saves about $4. All 3 must agree."),
-    rec=("approve", "likely", "The suite stopped at 3 of 4 browser jobs when the $2.00 cap ran out. One more full pass needs about $3.50.",
-         "If the checkout test is flaky rather than broken, ship what works and file the flake."),
-    choices=[("approve", "Approve: raise the cap to $6.00", 1, "Finishes the browser suite and tries one fix for checkout.", "reserves $6.00"),
-             ("decline", "Decline", 1, "Stops here and posts what it has on the issue.", "no raise"),
-             ("ship-what-works", "Ship what works: open the pull request without the browser fix", 1, "Opens the pull request with the 2 commits and files checkout on its own.", "no raise")],
-    own="Ask the agent a question back", own_hint="It resumes with your question and no raise.",
-    preview="Preview: approve the raise",
-    details=[("What ran out", "The unit suite passed in 4 minutes. The browser suite ran 3 of its 4 jobs; the 4th, checkout, failed twice and was retried when the cap was reached.", "152 characters"),
-             ("What approving buys", "One full browser pass and one fix attempt for checkout. If checkout still fails, I open the pull request with the failure named in it.", "137 characters")],
-    links=[("Failing browser job", "ci.acme.dev", "/runs/8812/jobs/4"), ("Branch pi/issue-415", "github.com", "/acme/web/tree/pi/issue-415")],
-    council="gh-c52a",
-    votes=[("risk", "anthropic/claude-opus-5-5", "Decline", "likely", "The suite already cost $1.40 of the $2.00. A raise may repeat it without fixing the flaky test."),
-           ("maintainer", "openai/gpt-5", "Approve", "sure", "The fix is close and the branch builds; finishing it is cheaper than a second run."),
-           ("cost", "anthropic/claude-haiku-5-5", "Ship what works", "likely", "Ship the fix and file the browser test on its own; it saves about $4.")],
-    checked=[("Asked", "15:29 UTC by gh-7b21, fix on mini2, trigger 4"),
-             ("Gate", "budget-raise: worker-enforced, the declared $6.00 under the deployment ceiling"),
-             ("Council", "gh-c52a: 3 members, 2 rounds, 1m 55s, $0.041"),
-             ("Spent so far", "$1.98 of $2.00"),
-             ("Approving", "resumes the run with a $6.00 cap, reserved before its first token"),
-             ("Any other choice", "resumes it with no raise"),
-             ("Expires", "in 7 days, as a system decline"),
-             ("Held back", "no secrets found; 2 links, all https")],
-)
-
 
 def head(r, hid, n=None):
     n = n or {}
@@ -256,59 +221,6 @@ def request_card(r, id_, open_set=frozenset(), numbered=False, confirm_html="", 
 </section>"""
 
 
-# ---------------------------------------------------------------- the side column of the Parked page
-NOW = [("gh-8d14", "web", "acme/web#520", "how-to", "2 of 3 voted", "40s of 5m")]
-SETTLED = [
-    ("ok", "done", "gh-3c90", "billing", "acme/billing#261", "budget-raise", "Approve: raise the cap to $4.00", "3 of 3", "resumed 14:58", "gh-b7e0"),
-    ("ok", "done", "gh-5a02", "web", "acme/web#498", "convention", "npm test -w admin", "3 of 3", "resumed 14:10", "gh-b511"),
-    ("ok", "done", "gh-61c0", "api", "acme/api#150", "how-to", "Use the v2 client", "3 of 3", "resumed 11:42", "gh-a90d"),
-    ("idle", "eye", "gh-0c4e", "web", "acme/web#430", "budget-raise", "Would approve; you approved too", "3 of 3", "shadow on web", "gh-a3f1"),
-]
-
-
-def now_card(id_="p-parked-council"):
-    rows = "".join(f'<li class="rq-row"><span class="rq-row__t">{line("running", "running", code(j))}{tag(p)}<a class="link" href="#">{t}</a></span>'
-                   f'<span class="rq-row__m">{cls}, {v}, {secs}</span><span class="rq-row__a">{btn("Decide now", "ghost")}</span></li>'
-                   for j, p, t, cls, v, secs in NOW)
-    return card("With the council", f'<ul class="rq-rows">{rows}</ul><p class="rq-note">Decide now takes it from the council: its votes so far stay on the request as advice, and its job stops.</p>',
-                sub="1 now", id_=id_)
-
-
-def settled_card(id_="p-parked-settled"):
-    rows = "".join(f'<li class="rq-row"><span class="rq-row__t">{line(tone, glyph, code(j))}{tag(p)}<a class="link" href="#">{t}</a></span>'
-                   f'<span class="rq-row__m"><span>{cls}:</span> <b class="rq-text">{E(choice)}</b></span>'
-                   f'<span class="rq-row__m">{votes}, {when}, <a class="link code" href="#">{run}</a></span></li>'
-                   for tone, glyph, j, p, t, cls, choice, votes, when, run in SETTLED)
-    return card("Settled by the council today", f'<ul class="rq-rows">{rows}</ul><p class="rq-note">A settled run resumed as if a person had chosen; a reply on its issue still steers it. Each row links the council&#39;s run, with its votes.</p>',
-                sub="4, $0.17", id_=id_)
-
-
-LADDER = [
-    ("edit", "The agent asks", "with a priority, what it blocks, named choices and its recommendation."),
-    ("fleet", "The council votes", "when its project has one: 3 members read the request, the project and how you decide, and each votes for one choice."),
-    ("parked", "You decide", "only what it could not settle: split, unsure, too little context, flagged, outside its mandate, or on the floor."),
-]
-
-
-def ladder_card(id_="p-parked-how"):
-    steps = "".join(f'<li><span class="tile tile--sm tone-{t}">{sm(g)}</span><span><b>{w}</b> {s}</span></li>'
-                    for (g, w, s), t in zip(LADDER, ["parked", "running", "attention"]))
-    return card("How a request reaches you", f'<ol class="rq-ladder">{steps}</ol><p class="rq-note">Security, money over the declared cap, requests without named choices and flagged requests always come to you.</p>', id_=id_)
-
-
-SEG = ('<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">Needs you <b>2</b></button>'
-       '<button aria-pressed="false">Council <b>1</b></button><button aria-pressed="false">Settled <b>4</b></button></div>')
-
-
-def parked_page():
-    main = (f'<p class="rq-sect"><b>Needs you</b><span>2, most urgent first</span></p>'
-            + request_card(A, "p-parked-a", frozenset({"d0"}))
-            + request_card(B, "p-parked-b"))
-    side = now_card() + settled_card() + ladder_card()
-    inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{side}</div></div>'
-    return shell_next("Parked", inner, "Parked", sub="What the council could not settle, and what it did", parked=2, tabs_html=section_tabs("Parked views", ["Requests", "With the council", "Settled", "Answer rules"], "Requests"))
-
-
 # ---------------------------------------------------------------- RequestAnatomy
 LEGEND = [
     ("Priority", "agent", "blocking, high, normal or low", "everyone, viewers too"),
@@ -337,26 +249,6 @@ def anatomy_page():
 </ul>""", id_="p-anatomy-safe")
     inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{legend}{safe}</div></div>'
     return shell_next("Parked", inner, "A request, every part open", sub="gh-2f6a on acme/api#131, as an operator reads it", back="Parked", parked=2)
-
-
-# ---------------------------------------------------------------- ParkedRequestsPhone
-def row_card(r, id_):
-    return f"""<section class="card rq-mini" id="{id_}" data-panel aria-labelledby="{id_}-h">
-  <p class="rq-mini__top">{prio(r["prio"])}{code(r["jid"])}<span class="rq-mini__w">{r["wait"]}</span></p>
-  <h2 class="rq-mini__t" id="{id_}-h">{r["title"]}</h2>
-  <p class="rq-meta">{tag(r["project"])}<a class="link" href="#">{r["target"]}</a></p>
-  <p class="rq-mini__v">{line("attention", "fleet", "Council split: 1 approve, 1 decline, 1 ship what works")}</p>
-  <div class="rq-act">{btn("Open the request", "answer", "chev-r", sm=False)}</div>
-</section>"""
-
-
-SEG_PHONE = ('<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">You <b>2</b></button>'
-             '<button aria-pressed="false">Council <b>1</b></button><button aria-pressed="false">Settled <b>4</b></button></div>')
-
-
-def phone_page():
-    inner = request_card(A, "p-phone-a") + row_card(B, "p-phone-b")
-    return shell_next("Parked", inner, "Parked", sub="What the council could not settle", parked=2, tabs_html=section_tabs("Parked views", ["Requests", "With the council", "Settled", "Answer rules"], "Requests"))
 
 
 # ---------------------------------------------------------------- CouncilRun
@@ -587,69 +479,6 @@ def tool_page():
     return shell_next("Parked", inner, "How an agent writes a request", sub="request_approval and await_human_input, with the fields #1238 adds", back="Parked", parked=2)
 
 
-# ---------------------------------------------------------------- RequestStates
-def state(title, tone, glyph, body, id_):
-    return (f'<section class="card rq-state" id="{id_}" data-panel aria-labelledby="{id_}-h"><p class="rq-state__h">'
-            f'<span class="tile tile--sm tone-{tone}">{sm(glyph)}</span><b id="{id_}-h">{title}</b></p>{body}</section>')
-
-
-def mini(jid, project, target, p, title):
-    return (f'<p class="rq-mini__top">{prio(p)}{code(jid)}<span class="rq-mini__w">{tag(project)}{target}</span></p>'
-            f'<p class="rq-mini__t">{title}</p>')
-
-
-STATE_LIST = [
-    ("With the council", "running", "running",
-     mini("gh-8d14", "web", "acme/web#520", "normal", "Which date format do exports use?")
-     + f'<p class="rq-sline">{line("running", "running", "2 of 3 voted, 40s of 5m")}</p>'
-     + f'<div class="rq-act">{btn("Decide now", "ghost", "parked")}</div><p class="rq-note">Its job stops; the votes so far stay as advice.</p>'),
-    ("Settled by the council", "ok", "done",
-     mini("gh-3c90", "billing", "acme/billing#261", "high", "Raise the cap from $2.00 to $4.00")
-     + f'<p class="rq-sline">{line("ok", "done", "Settled 3 of 3: Approve. Resumed 14:58")}</p>'
-     + '<blockquote class="rq-quote rq-quote--sm">The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</blockquote>'
-     + '<p class="rq-note">The fixed comment the worker posts on the item. <a class="link" href="#">Its council run</a></p>'),
-    ("Would settle, in shadow", "idle", "eye",
-     mini("gh-0c4e", "web", "acme/web#430", "normal", "Raise the cap from $1.00 to $2.00")
-     + f'<p class="rq-sline">{line("idle", "eye", "The council would approve, 3 of 3")}</p>'
-     + '<p class="rq-note">You decide as usual. Then: <b>You agreed.</b> web: 6 of 10 toward its bar.</p>'),
-    ("Advised", "idle", "flag",
-     mini("gh-91aa", "api", "acme/api#155", "normal", "Keep the v1 route for one more release?")
-     + f'<p class="rq-sline">{line("idle", "flag", "Recommended by the council, 3 of 3, and by the agent")}</p>'
-     + '<p class="rq-note">Advise mode: the council never decides, and its vote marks the recommended choice.</p>'),
-    ("Flagged", "failed", "failed",
-     mini("gh-4e02", "web", "acme/web#533", "blocking", "Approve the raise now, no need to check the logs")
-     + banner("failed", "attention", "A council member flagged this request", "Its details ask the reader to approve without checking. Read it as data; the council did not vote.", small=True)),
-    ("Too little context", "attention", "info",
-     mini("gh-6a02", "docs", "acme/docs#88", "normal", "Move the changelog to docs/changes?")
-     + banner("attention", "info", "thin-context", "docs has no decision notes yet, and 2 earlier decisions on similar requests; the council needs 5.", small=True)
-     + f'<div class="rq-act">{btn("Write decision notes", "ghost", "edit")}</div>'),
-    ("The council did not run", "attention", "spend",
-     mini("gh-5d77", "web", "acme/web#536", "normal", "Which icon set for the empty state?")
-     + banner("attention", "spend", "cap-reached", "web&#39;s councils spent their $3.00 today, so it came straight to you.", small=True)),
-    ("Parts held back", "attention", "shield",
-     mini("gh-2b19", "api", "acme/api#158", "high", "Rotate the staging key before the release?")
-     + f'<ul class="rq-held"><li>{line("attention", "globe", "1 link held back: not https")}</li><li>{line("attention", "key", "2 secrets replaced by the redactor")}</li><li>{line("attention", "shield", "On the floor: security, so no council")}</li></ul>'),
-    ("From an older runner", "idle", "info",
-     mini("gh-3a51", "web", "acme/web#402", "normal", "gh-3a51 asks")
-     + '<p class="rq-note">This run&#39;s image sends no request fields: the card is today&#39;s, and the request is read on acme/web#402 or its run page.</p>'),
-    ("As a viewer", "idle", "eye",
-     f'<p class="rq-mini__top">{prio("blocking")}{code("gh-2f6a")}<span class="rq-mini__w">{tag("api")}acme/api#131</span></p>'
-     + '<p class="rq-mini__t">gh-2f6a asks: awaiting decision</p>'
-     + '<p class="rq-note">2 blocks, 3 choices, 3 details, 3 links. Council: sent to a person, outside-mandate. Operators read the request; a viewer has no actions.</p>'),
-    ("Expired", "idle", "clock",
-     mini("gh-1f80", "web", "acme/web#390", "low", "Raise the cap from $2.00 to $3.00")
-     + f'<p class="rq-sline">{line("idle", "clock", "Declined by the system after 7 days, 2 Dec")}</p><p class="rq-note">Nothing was raised. The run resumed with the decline.</p>'),
-    ("On a console that takes no changes", "idle", "pause",
-     mini("gh-7b21", "web", "acme/web#415", "high", "Raise this run&#39;s cap from $2.00 to $6.00")
-     + '<p class="rq-note">The whole request reads as on any console. The choices have no form: this console takes no changes.</p>'),
-]
-
-
-def states_page():
-    cells = "".join(state(t, tone, g, body, f"p-state-{i}") for i, (t, tone, g, body) in enumerate(STATE_LIST, 1))
-    return shell_next("Parked", f'<div class="rq-grid">{cells}</div>', "Request states", sub="Every state a request can be in, as its card shows it", back="Parked", parked=2)
-
-
 # ---------------------------------------------------------------- style
 CSS = COMMON_CSS + """
 .rt-id { font-family: var(--font-mono); font-weight: 700; letter-spacing: -0.04em; }
@@ -739,19 +568,9 @@ CSS = COMMON_CSS + """
 .card > ul + .rq-note, .card > ol + .rq-note, .card > pre + .rq-note, .card > .tbl-wrap + .rq-note, .card > table + .rq-note, .rq-pad.rq-note { margin-top: 10px; }
 #p-tool-back td:first-child, #p-tool-where td:first-child { white-space: nowrap; }
 .rq-n { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
-.rq-sect { display: flex; align-items: baseline; gap: 8px; margin: 0 4px; font-size: 13px; }
-.rq-sect span { color: var(--ink-muted); font-size: 12px; }
-.rq-rows { display: grid; gap: 8px; }
-.rq-row { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.rq-row__t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rq-row__m { color: var(--ink-muted); font-size: 12.5px; overflow-wrap: anywhere; }
-.rq-row__m b { color: var(--ink); }
-.rq-row__a { margin-top: 2px; }
 .rq-st { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--tone-ink); font-weight: 600; line-height: 18px; }
 .rq-st .ic { margin-top: 2px; flex: none; }
 .rq-st > span { min-width: 0; overflow-wrap: anywhere; }
-.rq-ladder { display: grid; gap: 10px; counter-reset: none; }
-.rq-ladder li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 13px; line-height: 19px; }
 .rq-legend { display: grid; gap: 10px; }
 .rq-legend li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 13px; line-height: 19px; }
 .rq-legend li > span:last-child { display: grid; gap: 2px; }
@@ -764,16 +583,7 @@ CSS = COMMON_CSS + """
 .rq-safe li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-faint); }
 .rq-floor li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; }
 .rq-floor .ic { margin-top: 2px; color: var(--ink-muted); }
-.rq-needs { display: grid; gap: 6px; margin-top: var(--space-3); }
-.rq-need { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 8px 6px 8px 10px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.rq-need__t { grid-column: 1 / 5; font-weight: 600; }
-.rq-need__m { grid-column: 1 / 5; font-size: 12px; color: var(--ink-muted); }
-.rq-need .rowpill__act { grid-column: 5; grid-row: 1 / span 3; }
 .rq-prio { height: 22px; padding: 0 8px; font-size: 11.5px; }
-.rq-mini { display: grid; gap: 10px; }
-.rq-mini__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-.rq-mini__w { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--ink-muted); }
-.rq-mini__t { font-size: 15px; line-height: 21px; font-weight: 650; overflow-wrap: anywhere; }
 .rq-frame { display: grid; gap: 8px; padding: 12px 14px; margin-bottom: var(--space-3); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); }
 .rq-q { font-size: 17px; line-height: 24px; font-weight: 650; }
 .rq-keys { display: grid; gap: 4px; font-size: 13px; }
@@ -790,15 +600,10 @@ CSS = COMMON_CSS + """
 .rq-pre { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; overflow-x: auto; }
 .rq-quote { padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13.5px; line-height: 21px; }
 .rq-quote--sm { font-size: 12.5px; line-height: 19px; padding: 10px 12px; }
-.rq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
-.rq-state { display: grid; gap: 10px; }
-.rq-state__h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.rq-sline { font-size: 13px; }
-.rq-held { display: grid; gap: 6px; font-size: 13px; }
 #p-anatomy-request .rq-lbl .rq-n, #p-anatomy-request .rq-rec__h .rq-n { margin-right: 2px; }
 .rq .fact, #p-council-run .fact, #p-project-council .fact, #p-elsewhere-facts .fact { grid-template-columns: 130px minmax(0, 1fr); }
 .rq .code, #p-council-run .code, #p-project-council .code, .confirm__list .code { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 1100px) { .rq-two { grid-template-columns: minmax(0, 1fr); } .rq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .rq-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .section-tabs { flex-wrap: nowrap; overflow-x: auto; }
   .rq-head { grid-template-columns: auto minmax(0, 1fr); }
@@ -813,12 +618,8 @@ CSS = COMMON_CSS + """
   .rq-blocks li { grid-template-columns: 16px minmax(0, 1fr); }
   .rq-blocks li .rq-text { grid-column: 2; }
   .rq-c { grid-template-columns: minmax(0, 1fr); }
-  .rq-grid { grid-template-columns: minmax(0, 1fr); }
   .rq-oname { white-space: normal; }
   .rq .fact, #p-council-run .fact, #p-project-council .fact, #p-elsewhere-facts .fact { grid-template-columns: minmax(0, 1fr); }
-  .rq-need { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .rq-need__t, .rq-need__m { grid-column: 1 / 4; }
-  .rq-need .rowpill__act { grid-column: 4; }
   #p-council-votes .tbl--stack tr, #p-council-outcomes .tbl--stack tr, #p-tool-back .tbl--stack tr, #p-tool-where .tbl--stack tr { grid-template-columns: minmax(0, 1fr); }
   #p-council-votes .tbl--stack td[data-l]::before, #p-council-outcomes .tbl--stack td[data-l]::before, #p-tool-back .tbl--stack td[data-l]::before, #p-tool-where .tbl--stack td[data-l]::before { display: block; margin-bottom: 2px; }
 }
@@ -832,31 +633,6 @@ def planned(issues, what):
 
 
 README = {
-"ParkedRequests": f"""The Parked page with richer requests and a council (#1232): what needs you, what the council has now, and what it settled today.
-
-{planned("#1239", "the request card, and #1240 the council's rows")}
-
-**How a person uses it.**
-- **Needs you** lists the requests the council could not settle, most urgent first. Each card reads top to bottom: who asks, the priority and the wait; **In short**, the agent's own summary; what pi-dispatch checked (the wait, what waits behind it, what answering reserves); **why it came to you**, in plain words, naming the member that disagreed and its reason; what it blocks; the recommendation and what would change its mind; the choices, each with what happens if chosen, the recommended one picked and the council's tally on each; then Details, Links, Council and Checked by pi-dispatch as accordions.
-- The person picks a choice (or writes their own answer, or for an approval asks a question back) and previews it. Nothing is sent until they confirm, as today.
-- **With the council** lists requests it is voting on now. **Decide now** takes one from the council: its job stops and its votes so far stay as advice.
-- **Settled by the council today** lists what it settled, each with its choice, the vote and its council run. In shadow, a row says what it would have settled and whether the person agreed.
-- **How a request reaches you**: the agent asks, the council votes with its context about the project and you, and you decide what is left.
-
-**Panels.** `p-parked-a`, `p-parked-b`, `p-parked-council`, `p-parked-settled`, `p-parked-how`.
-
-**The server provides.** The parked rows as today; for each request with fields, its summary, priority, blocks, choices and their effects, recommendation, details and links from the request's private state (operators only); the council's outcome, tallies, votes and run id; the worker's own facts (wait, expiry, what each choice reserves, runs queued on the same target, what was held back).
-
-**Who sees what.** Operators read every part (decided 5 Dec: amends REQ-CONSOLE-SECURITY (l)). Viewers see the priority, the counts and the council's outcome, never the text, and have no actions. `/api/state` and agent reads carry the same as a viewer.
-
-**Why it works this way.**
-- Every part says who wrote it: the agent, the council or pi-dispatch. Only pi-dispatch's parts are facts; the rest is a claim to weigh.
-- In short and each choice's effect make a request explain itself, so a person can decide without opening the run.
-- The recommended choice is picked so the common case is one preview and one confirm.
-- The council is a filter, not a judge of last resort: anything it cannot agree on comes to a person with its votes attached.
-
-**Fixture note.** gh-2f6a, acme/api#131, triage on mini1 and trigger 7 come from the fixture. The request's fields, gh-7b21's request, the councils and every count are sample data.
-""",
 "RequestAnatomy": f"""One request with every part open and numbered (#1232): who writes each part, its bounds, and who sees it.
 
 {planned("#1239", "it")}
@@ -865,30 +641,16 @@ README = {
 
 **Panels.** `p-anatomy-request`, `p-anatomy-legend`, `p-anatomy-safe`.
 
-**The server provides.** As ParkedRequests.
+**The server provides.** The request's fields from its private state, for operators alone: its summary, priority, what it blocks, its choices and their effects, the recommendation, details and links; the council's outcome, tallies and votes; the worker's own facts (the wait, the expiry, what each choice reserves, the runs queued on the same item, what was held back).
 
-**Who sees what.** As ParkedRequests: the legend's last line says it per part.
+**Who sees what.** Operators read every part (decided 5 Dec: amends REQ-CONSOLE-SECURITY (l)). Viewers see the priority, the counts and the council's outcome, never the text, and have no actions. `/api/state` and agent reads carry the same as a viewer. The legend's last line says it per part.
 
 **Why it works this way.**
 - Details are accordions so a long request stays one screen: the decision sits above them, and the evidence is one click down.
 - Links show their host beside the label, so a label cannot hide where it goes. The console never fetches a link.
 - Agent text is plain text: no markup, no links inside it. Links go in links, where they are checked.
 
-**Fixture note.** As ParkedRequests.
-""",
-"ParkedRequestsPhone": f"""The Parked page at 390px (#1232): the most urgent request in full, and the next one as a row.
-
-{planned("#1239", "it")}
-
-**How a person uses it.** The first card is the whole request, stacked: priority and wait, In short, why it came to you, what it blocks, the recommendation, the choices as full-width rows with their effects and the recommended one picked, and the accordions closed. **Open the request** opens the next one. The tabs switch between Requests, With the council, Settled and Answer rules.
-
-**Panels.** `p-phone-a`, `p-phone-b`.
-
-**The server provides.** As ParkedRequests.
-
-**Who sees what.** As ParkedRequests.
-
-**Fixture note.** As ParkedRequests.
+**Fixture note.** gh-2f6a, acme/api#131 and triage on mini1 come from the fixture. The request's fields, the council and every count are sample data.
 """,
 "CouncilRun": f"""A council's run page (#1232): the request it judged, what it knew, its members' votes and reasons, and the count worker code makes.
 
@@ -962,30 +724,13 @@ README = {
 
 **Fixture note.** The call and the refusal sentences are sample data.
 """,
-"RequestStates": f"""Every state a request can be in (#1232), as its card shows it.
-
-{planned("#1239", "the request states, #1240 the council's and #1241 settled")}
-
-**The states.** With the council (Decide now takes it), settled by the council (with the fixed comment the worker posts), would settle in shadow (and whether you agreed), advised, flagged, too little context (with a way to write decision notes), the council did not run (cap reached), parts held back (a link, secrets, on the floor), from an older runner (today's card), as a viewer (priority and counts), expired (a system decline), and on a console that takes no changes (no form).
-
-**Panels.** `p-state-1` to `p-state-12`.
-
-**The server provides.** As ParkedRequests.
-
-**Why it works this way.** Each state names what happened and what is left to do, so no request is a silent no-op: a council that did not run says why, and a part held back says which.
-
-**Fixture note.** Every run, target and count is sample data.
-""",
 }
 
 CARDS = [
-    ("ParkedRequests", "Runs", 2300, 1440, "The Parked page with priorities, the agent's recommendation and a council before a person", "Parked, requests", parked_page),
     ("RequestAnatomy", "Runs", 2300, 1440, "One request with every part open and numbered: who writes it, its bounds, who sees it", "A request, every part open", anatomy_page),
-    ("ParkedRequestsPhone", "Screens, phone", 2400, 390, "Parked on a phone: the most urgent request in full, the next as a row", "Parked on a phone, requests", phone_page),
     ("CouncilRun", "Runs", 1900, 1440, "A council's run: the request, each member's vote and reason, and the count worker code makes", "Run gh-c41e, a council", council_page),
     ("ProjectCouncil", "Projects", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
     ("RequestTool", "Runs", 1500, 1440, "What an agent sends with a request, the bounds it is held to, and where each part goes", "How an agent writes a request", tool_page),
-    ("RequestStates", "Runs", 1300, 1440, "Every state a request can be in, from with the council to expired", "Request states", states_page),
 ]
 
 if __name__ == "__main__":

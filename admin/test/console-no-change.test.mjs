@@ -262,17 +262,19 @@ test("no page of the console draws a form that changes something over a deployme
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 
-test("the two pages the rule had missed: Parked's standing answer form, which stood only in the outage, and the budget split's forms", async () => {
-  // Parked draws the Standing answers card beside its failure banner, and a deployment with no answer rule draws that
-  // card in no other state: its form, which writes the triggers file, stood on Parked only while nothing was read.
-  const parked = await drawn("parked", "", on(DOWN()), "operator");
+test("the two pages the rule had missed: the answer rules' standing answer form, which stood only in the outage, and the budget split's forms", async () => {
+  // The rules' page draws the Standing answers card beside its failure sentence, and a deployment with no answer rule draws
+  // that card in no other state: its form, which writes the triggers file, stood there only while nothing was read.
+  const parked = await drawn("answer-rules", "", on(DOWN()), "operator");
   assert.equal(deploymentUnread({ data: parked.data }), true);
   assert.ok(parked.words.includes("Standing answers") && !formsOf(parked.whole).includes("standing-answer-add"), "the card, and no form");
   assert.equal(parked.words.split(noChangeText({ data: parked.data })).length - 1, 1, "said where the form would be");
-  assert.ok(!(await drawn("parked", "", on(DOWN()), "viewer")).words.includes("offers no change"));
+  // Needs you (issue #1357) writes no file, so it says nothing of one, and draws no form over what it could not read.
+  const needs = await drawn("parked", "", on(DOWN()), "operator");
+  assert.ok(!needs.words.includes("offers no change") && formsOf(withoutShellSearch(needs.whole)).length === 0);
   // Where the deployment was read and an answer rule draws the card, its form is there.
   const ruled = { triggers: [TRIGGERS.triggers[0]], answerRules: [{ id: "web", projects: ["web"], flow: "answer" }] };
-  const withRules = await drawn("parked", "", consoleOn({ redis: healthy(HOST), records: [STARTED], triggers: ruled }), "operator");
+  const withRules = await drawn("answer-rules", "", consoleOn({ redis: healthy(HOST), records: [STARTED], triggers: ruled }), "operator");
   if (withRules.words.includes("Standing answers")) assert.ok(formsOf(withRules.whole).includes("standing-answer-add") && !withRules.words.includes("offers no change"));
   // The budget split reads no snapshot: its own read says whether the queue answered.
   const SPLIT_FORMS = ["allocation-revert", "envelope-set", "priorities-set"];

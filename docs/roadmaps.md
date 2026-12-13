@@ -71,7 +71,7 @@ The run's record carries `roadmapUpdate`: `applied`, `proposed`, or `refused` wi
 ### What an item waits for
 
 An update may say which items wait for a person, so the Timeline draws them as parked rather than as waiting for a
-Now slot (a pull request waiting for your review has no question on Parked to show it):
+Now slot (a pull request waiting for your review has no question in Needs you to show it):
 
 ```json
 "waitsFor": { "github:acme/web#12": { "who": "owner", "since": "2026-12-03", "why": "Its pull request waits for the owner's review." } }
@@ -142,7 +142,7 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
   Keep as is each do and the flow's reason. Each is checked again against the roadmap as it is when you answer: a
   proposal made on an older roadmap, and a request whose item moved, closed or is pinned, are refused with what to do.
-  Parked lists each project whose roadmap waits for you and links its tab.
+  Tasks > Needs you lists each project whose roadmap waits for you, and Decide on its row opens its tab.
 - **Goals and Settings**: your goals (only an operator sees them), the mode, the Now limit, the moves an update makes
   and what the flow may change alone. Drive is not offered yet.
 - **What changed**: the newest changes from the roadmap's log, each with who made it: the flow (with its run) or a
@@ -194,10 +194,10 @@ Each item on the lanes says what it is doing now:
 
 - **being worked**: a run of it is queued or running;
 - **parked: waiting for an answer**, or **parked: waiting for approval of** an action: its run ended asking you, with
-  the way to Parked and the run;
+  the way to [Needs you](console.md#needs-you) and the run;
 - **held until** a date: its request waits for its time;
 - **parked: awaiting owner decision** (or another cue's words): a resident asks about it on its living page, a
-  question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to Parked and to the
+  question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to the
   question on the resident's page. Only an operator sees this one: which item a resident asks about is the resident's
   own words, which a viewer and an agent token never read. It goes when the question is answered, withdrawn or expires;
 - **waits for you since** a day: the flow's update says the item waits for a person, such as a pull request waiting

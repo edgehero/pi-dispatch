@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "f5dc742d60f953d985c6ba1ddca256f9b03dc8ece8a879e56506ecf48c0e19e8";
+export const PULSE_CSS_SHA256 = "c005e4d85fc438a05c17314e3a0f71757c02c5eb5ef3f9acda9d41f3c20fc8f3";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -695,6 +695,11 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .stt p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .stt .tk__acts { margin-top: 8px; }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
+/* A list whose rows end in buttons, with cards beside it: while the list has the 696 px its six columns need, whatever the fonts, the cards stand beside it at 380 px; in
+   less, a laptop's window or an open chat, the list takes the page's width and the cards go under it, two in a row. No window width is named, so no button is cut off in one. */
+.wf-cols--list { display: flex; flex-wrap: wrap; }
+.wf-cols--list > .wf-stack { flex: 1 1 380px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.wf-cols--list > .wf-stack:first-child { flex: 999 1 736px; grid-template-columns: minmax(0, 1fr); }
 .wf-side2 { gap: 14px; }
 .wf-side2 .code { white-space: normal; overflow-wrap: anywhere; }
 .wf-say { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
@@ -754,7 +759,8 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .ny__f { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; line-height: 20px; }
 .ny__f > div { display: contents; }
 .ny__f dt { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
-.ny__f dd { margin: 0; min-width: 0; }
+.ny__f dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }  /* a source's name or a run's id with no space in it wraps in a phone's narrow column */
+.ny .code, .wf-props dd > span .code { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }  /* an id goes whole to the next line, and breaks only where it is longer than one */
 .ny__s { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__s .ic { margin-right: 4px; vertical-align: -3px; }
 .ny__s b { color: var(--ink); }
@@ -939,6 +945,9 @@ a.chip { text-decoration: none; }
 .wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
 .wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
 .wt__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a row's kind, under what it says */
+.wt__t, .wt__r { overflow-wrap: anywhere; }  /* a reference or a question with no space in it wraps in its cell, and pushes no column out of the table */
+.wt__t, .wt__r { display: block; min-width: 150px; }  /* and what a row says keeps a width it reads in: a narrow table scrolls instead */
+.wt__r { min-width: 84px; }  /* references beside it: a repository and its number in one line */
 
 /* numbers side by side */
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }

@@ -60,9 +60,11 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
+import { shortRefOf } from "../roadmap-status.mjs";
+import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -104,6 +106,16 @@ const RESIDENT_NEED_ROWS = Object.freeze({
   "egress-lost": ["attention", (r, noun) => (r.stayed ? `${noun} with its egress grant lost: it may reach more than its own hosts` : `${noun} with its egress grant lost: it reaches no host`)],
   "egress-unread": ["attention", (r, noun) => `${noun} whose egress grant no check can confirm: its proxy could not be inspected`],
   twin: ["attention", (r, noun) => `${noun} on a worker name two workers carry: give each host its own PI_WORKER_NAME`],
+});
+
+/** The same need as a row of Tasks' Needs you says it (issue #1357), after the automation's own name: a sentence. */
+const RESIDENT_NEED_SAYS = Object.freeze({
+  "crash-loop": () => "In a crash loop: it stays stopped until a person resumes it",
+  refused: () => "Refused at its start",
+  "exit-2": () => "Stopped: it exited 2",
+  "egress-lost": (r) => (r.stayed ? "Its egress grant is lost: it may reach more than its own hosts" : "Its egress grant is lost: it reaches no host"),
+  "egress-unread": () => "No check can confirm its egress grant: its proxy could not be inspected",
+  twin: () => "Two workers carry its host's name: give each host its own PI_WORKER_NAME",
 });
 
 /**
@@ -216,6 +228,8 @@ const UNREAD = Object.freeze({
   registryPartNoWorker: "The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
   // Issue #1136: the residents' reads (Valkey's, or the triggers file's) did not answer whole.
   residents: "The residents could not be read whole, so a resident that needs a person may not be counted.",
+  // Issue #1357: the roadmaps' proposals and requests, which Needs you lists and counts.
+  roadmaps: "The roadmaps could not be read, so one that waits for a person may not be counted.",
   day: "The run history could not be read, so the day's failures are not counted.",
   waiting: "The waiting jobs could not be read.",
   active: "The running jobs could not be read, so what runs is not known.",
@@ -365,6 +379,8 @@ export const NEEDS_READS = Object.freeze([
   // part) is no All clear, nor is a subscription's state nobody read while a job waits on a subscription.
   ["waiting", "the waiting jobs"],
   ["subscriptions", "the subscriptions' state"],
+  // Issue #1357: a roadmap that waits for a person needs one, so roadmaps nobody read are no All clear.
+  ["roadmaps", "the roadmaps"],
 ]);
 
 /**
@@ -387,7 +403,7 @@ export function subscriptionsReadFor(s, waiting) {
 /**
  * Issue #1298 (the owner's decision of 8 Dec): the waits only a person can clear (`waitNeedsPerson`, wait-words.mjs, the
  * one rule In line's words and the chat use too), one need per subscription connection or trigger with how many jobs
- * wait on it: `subscription-used`, `subscription-sign-in` (with the connection's `state`) and `wait-unclear`. A
+ * wait on it and `since`, when the first of them was queued: `subscription-used`, `subscription-sign-in` (with the connection's `state`) and `wait-unclear`. A
  * connection is one need however many hosts publish a row for it. A wait that clears by itself is not here.
  */
 export function waitsNeedingAPerson(s, now = null) {
@@ -401,6 +417,9 @@ export function waitsNeedingAPerson(s, now = null) {
     const key = kind === "wait-unclear" ? `t:${Number.isSafeInteger(r.trigger) ? r.trigger : ""}` : `c:${r.connection}`;
     const need = needs.get(key) ?? (kind === "wait-unclear" ? { kind, trigger: Number.isSafeInteger(r.trigger) ? r.trigger : null, count: 0 } : { kind, id: r.connection, count: 0 });
     need.count += 1;
+    if (kind === "wait-unclear") need.streak = Math.max(need.streak ?? 0, r.streak);
+    // Issue #1357: how long the first of them has waited, which is how long it has waited for a person at the most.
+    if (Number.isSafeInteger(r.queuedAt) && (need.since === undefined || r.queuedAt < need.since)) need.since = r.queuedAt;
     // A connection both used up and signed out is one need: signing in again comes first.
     if (kind === "subscription-sign-in") need.kind = kind;
     needs.set(key, need);
@@ -466,7 +485,7 @@ export function needsOf(s, { now = null } = {}) {
   const waitingNow = waitingOf(s);
   const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
   const subscriptionsRead = subscriptionsReadFor(s, waitingNow);
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead }[key]);
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
   // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
@@ -474,14 +493,17 @@ export function needsOf(s, { now = null } = {}) {
   // Issue #1298: a wait only a person can clear is one to fix, as a resident's need is.
   const waits = waitsNeedingAPerson(s, now);
   const fix = failedJobs + failingHosts.length + residents.length + waits.length;
+  // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
+  // A snapshot without the field has no project that keeps one.
+  const roadmaps = !unread.includes("roadmaps") && Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.filter((r) => projectId(r?.project) !== null) : [];
   const dayRead = Number.isSafeInteger(s?.failures24h) && s.failures24h >= 0;
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
   const read = unread.length === 0;
   const noWorker = workers.none;
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
-  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
+  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -515,7 +537,7 @@ const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for an
  * on a time or a check, the longest 8h 24m". The reason where every job shares one, the count a floor over a cut read,
  * nothing where none waits or the list was not read (Needs you then says it was not read).
  */
-function waitingTail(s, view) {
+export function waitingTail(s, view) {
   const w = waitingOf(s);
   if (w === null || w.rows.length === 0) return "";
   const buckets = new Set(w.rows.map((r) => waitBucketOf(r)));
@@ -549,9 +571,9 @@ export function overviewHeadline(view) {
   if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
   const asked = need.questions.length + need.questionsMore;
-  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
+  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
-  const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${parts.join(" and ")}. ` : ""}`;
+  const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${andList(parts)}. ` : ""}`;
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
     const part = registryReadInPart(s) && need.unread.includes("registry");
@@ -602,7 +624,7 @@ export function questionsNotShownText(n) {
  * Issue #1356: the Needs you items (the WorkNeedsYou card, `needs-you.mjs`) of what `needsOf` found, each with its facts
  * as this console knows them. A request's words (its question or summary, suggestion, blocks and More from pi) are an
  * operator's, from the load's `requestTexts` read (REQ-CONSOLE-SECURITY (l)): never built for another role. Its controls
- * are the ones the Parked page draws, where the load checked they can be used here; else a link to where it is answered.
+ * are the ones its open task draws, where the load checked they can be used here; else a link to where it is answered.
  */
 /**
  * A project's colour on the cards (`wf-ptag--1` to `--4`, issue #1356): its place in the projects file, the first four
@@ -614,6 +636,50 @@ export function projectSlot(project, s) {
   const at = list.indexOf(project);
   return at < 0 || at > 3 ? null : at + 1;
 }
+
+/** The side panel's anchor on the board: on a phone it stands under the lanes, so a link that opens a task leads to it. */
+export const TASK_OPEN_ANCHOR = "task-open";
+
+/**
+ * Where a request is read whole and answered (issue #1357): its task, open beside the board with the request and every way
+ * to answer it, or, for a run that is on no task, that run's page. The task is the card the lanes read put it on (a pull
+ * request joined to its issue is its issue's card), else the item its run names, which the panel finds the request by.
+ */
+export function askHref(view, p) {
+  const cards = view?.data?.snapshot?.work?.cards?.you;
+  const card = (Array.isArray(cards) ? cards : []).find((c) => Array.isArray(c?.asks) && typeof p?.jobId === "string" && c.asks.includes(p.jobId)) ?? null;
+  const item = card?.item ?? workItemOfRun(p);
+  const at = item === null ? null : hrefTo(view, "tasks", { open: item });
+  return at === null ? runHref(view, p?.jobId) : `${at}#${TASK_OPEN_ANCHOR}`;
+}
+
+/** What an approval asks for, in pi-dispatch's words: the raise with both limits where the planner's check knows them, else its gate. */
+function approvalTitle(p, check) {
+  const { raiseMicros = null, limitMicros = null } = check?.ok === true ? check : {};
+  if (p.approval?.action === "budget-raise" && Number.isSafeInteger(raiseMicros)) return `Raise the limit${Number.isSafeInteger(limitMicros) ? ` from ${usd2(limitMicros)}` : ""} to ${usd2(raiseMicros)} for one run`;
+  return html`Approval for <span class="code">${p.approval?.action ?? "an action"}</span>`;
+}
+
+/** A roadmap reference as its project's cards write it, the owner left out where every member has it (`shortRefOf`). */
+function roadmapRef(view, project, ref) {
+  const projects = view?.data?.snapshot?.projects?.projects;
+  const members = ((Array.isArray(projects) ? projects : []).find((p) => p?.id === project)?.members ?? []).map((m) => (typeof m === "string" ? m : m?.label));
+  return shortRefOf(ref, members);
+}
+
+const LANE_WORDS = Object.freeze({ now: "Now", next: "Next", later: "Later", notPlanned: "Not planned" });
+
+/** What a waiting roadmap asks first, as a phrase ("move api#170 into Now"), from an operator's read of it; null without one. */
+function roadmapAsk(view, project, first) {
+  if (first === null || first === undefined) return null;
+  if (Number.isSafeInteger(first.changes)) return `apply a proposal of ${plural(first.changes, "change")}`;
+  if (typeof first.ref !== "string") return null;
+  const to = LANE_WORDS[first.to] ?? null;
+  return to === null ? null : `move ${roadmapRef(view, project, first.ref)} ${first.to === "now" || LANE_WORDS[first.from] === undefined ? "" : `from ${LANE_WORDS[first.from]} `}${first.to === "now" ? "into" : "to"} ${to}`;
+}
+
+/** The kinds of thing a roadmap waits with, for every role: "a proposal to apply, 2 requests". */
+const roadmapParts = (r) => [r.proposal === true ? "a proposal to apply" : null, r.requests > 0 ? plural(r.requests, "request") : null, r.goals === true ? "new goals proposed" : null].filter((x) => x !== null);
 
 export function needsItemsOf(need, view, projects) {
   const operator = view?.role === "operator";
@@ -632,7 +698,7 @@ export function needsItemsOf(need, view, projects) {
     const resident = typeof p?.resident === "string";
     const approval = p?.reason === "awaiting-approval";
     const kind = resident ? "resident-question" : approval ? "approval" : "question";
-    const runAt = runHref(view, p.jobId);
+    const taskAt = resident ? null : askHref(view, p);
     const cue = typeof p?.question?.cueWords === "string" ? p.question.cueWords : "Awaiting input";
     const said = textOf(approval ? p.approval?.requestId : p.question?.id);
     const request = said?.request && typeof said.request === "object" ? said.request : null;
@@ -645,59 +711,66 @@ export function needsItemsOf(need, view, projects) {
       const c = choices.find((x) => x.key === key);
       return typeof c?.label === "string" && c.label !== "" ? c.label : key;
     };
-    const rec = full ? request?.recommendation : null;
+    const check = own(view.data?.parkedChecks, p.jobId);
+    // Issue #1357: a request its trigger left behind takes no answer, so it suggests none and says nothing of its choices.
+    const moved = endsOf(check) !== null;
+    const rec = full && !moved ? request?.recommendation : null;
     const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
     // The lane card's short forms (issue #1357): the choice and how sure, and the references alone.
     const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
     const blocksShort = Array.isArray(request?.blocks) && request.blocks.length > 0 ? request.blocks.map((b) => b.ref).join(", ") : null;
     const blocks = Array.isArray(request?.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null;
-    const effects = !full ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
+    const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
     const more = request ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request.summary ?? null, details, links: request.links, effects, change: rec?.change ?? null } : null;
     const at = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
     const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
-    // Its controls: one row of answers where the load's check says this console can take the answer (the Parked page's
+    // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
-    const check = own(view.data?.parkedChecks, p.jobId);
     const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
     let answer = null;
     let acts = null;
     let after = null;
     let answerHref = null;
     if (answerable) {
-      answer = { jobId: p.jobId, choices, approve: approval, suggested: typeof rec?.choice === "string" ? rec.choice : null };
-      after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on <a href="${hrefTo(view, "parked")}">Parked</a>.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
+      const raise = approval && p.approval?.action === "budget-raise" && Number.isSafeInteger(check.raiseMicros) ? usd2(check.raiseMicros) : null;
+      answer = { jobId: p.jobId, choices, approve: approval, raise, suggested: typeof rec?.choice === "string" ? rec.choice : null };
+      after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on ${taskAt === null ? "its run" : html`<a href="${taskAt}">its task</a>`}.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
+    } else if (act && operator && moved) {
+      // Issue #1357: nothing can decide it any more, so a person ends it, here as on its task.
+      acts = approvalEndForm(endsOf(check));
+      after = APPROVAL_MOVED_SHORT;
     } else if (act && operator) {
-      // As before: a fresh question or a resident's is answered on Parked, a parked run on its run page (whose Chat panel
-      // takes the answer). Where the planner's check could not be read, the item says so as Parked does.
-      const fresh = p?.question?.mode === "fresh" || resident;
-      const href = fresh ? hrefTo(view, "parked") : runAt;
-      answerHref = href;
-      acts = href === null ? null : ui.btn({ href, kind: ["sm"], icon: "comment", label: "Answer" });
+      // Issue #1357: its task has the whole request and every way to answer it; an always-on automation's question is
+      // answered on its page. Where the planner's check could not be read, the item says so.
+      const asked = typeof p?.question?.id === "string" && /^[a-f0-9]{64}$/.test(p.question.id);
+      answerHref = resident ? (asked ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
+      acts = answerHref === null ? null : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
       if (check?.unreachable === true) after = NEED_CHECK_UNREAD;
-      if (resident && href !== null) after = "Answer opens it on Parked, where its question is answered.";
+      if (resident && answerHref !== null) after = "Answer opens it on its page. Its answer starts no run and spends nothing.";
     }
-    // An always-on automation's question in its own words (issue #1166), an operator's who may answer it, where this page's
-    // load read them: the board's does (#1357), Home's reads its cue alone.
-    const spoken = resident && full ? own(view.data?.questionChoices?.words, p.question?.id) : null;
+    // An always-on automation's question in its own words (issue #1166), an operator's, on a read-only console too (the ask
+    // stays, its choices do not), where this page's load read them: the board's does (#1357), Home's reads its cue alone.
+    const spoken = resident && operator ? own(view.data?.questionChoices?.words, p.question?.id) : null;
     const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
     // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
     const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
     items.push({
-      kind, project, prio: p.request?.priority ?? null, at,
+      kind, project, prio: p.request?.priority ?? null, at, request: p, limits: check?.ok === true ? check : null,
       jobId: typeof p.jobId === "string" ? p.jobId : null,
       ref: resident ? p.resident : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
       refTitle: resident ? null : target,
       refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : forgeLinkOf(p, view?.env ?? {}),
       refOut: !resident,
-      title: approval ? html`Approval for <span class="code">${p.approval?.action ?? "an action"}</span>` : resident ? `${p.resident} resident asks` : cue,
+      title: approval ? approvalTitle(p, check) : resident ? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
       lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
-      unread: operator && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && request !== null && !rec, blocks, blocksShort, more, checked, answer, acts, after, answerHref,
+      // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
+      unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
+      moved, named: full && approval && !moved ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });
@@ -712,27 +785,29 @@ export function needsItemsOf(need, view, projects) {
     // A scheduler's run is named by its trigger and its run time, the raw id in its title (`jobIdHtml`'s words, as text).
     const run = ui.schedulerRunOf(id);
     const named = run !== null && run.at !== null ? `${run.scheduler}, ${utcText(run.at)} run` : null;
-    items.push({ kind: "failed", jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
+    items.push({ kind: "failed", say: `Failed: it stopped${attempts.replace(/^,/, "")}`, rowHref: href, act: retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: "Open the run" }), jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
   }
   for (const h of need.failingHosts) {
     // What its doctor found first, in the doctor's own words, and its fix where the check gives one.
     const [first] = doctorProblems(h);
     const lead = typeof first?.label === "string" && first.label !== "" ? `${first.label}${h.counts.fail > 1 ? `, and ${count(h.counts.fail - 1)} more failing` : ""}.` : null;
     const checkedAt = Number.isSafeInteger(h.ageMs) && h.ageMs >= 0 && Number.isFinite(view.now) ? view.now - h.ageMs : null;
-    items.push({ kind: "doctor", ref: h.name, at: checkedAt, title: `${h.name}'s doctor fails`, lead, why: NEED_WHY.doctor, todo: typeof first?.fix === "string" && first.fix !== "" ? first.fix : "its doctor says what to fix", acts: ui.btn({ href: hrefTo(view, "host", { name: h.name }, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
+    const hostAt = hrefTo(view, "host", { name: h.name }, "fleet");
+    items.push({ kind: "doctor", say: lead === null ? "Its doctor fails" : `Its doctor fails: ${lead.replace(/\.$/, "")}`, rowHref: hostAt, ref: h.name, at: checkedAt, title: `${h.name}'s doctor fails`, lead, why: NEED_WHY.doctor, todo: typeof first?.fix === "string" && first.fix !== "" ? first.fix : "its doctor says what to fix", acts: ui.btn({ href: hostAt, kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
   }
   // Issue #1298: a wait only a person can clear, one item per subscription or trigger, linked to where it is changed.
   for (const w of need.waits) {
     const jobs = `${count(w.count)} ${w.count === 1 ? "job waits" : "jobs wait"}`;
+    const row = { holds: plural(w.count, "job"), ...(Number.isSafeInteger(w.since) ? { at: w.since } : {}) };
     if (w.kind === "wait-unclear") {
       const page = w.trigger === null ? null : hrefTo(view, "trigger", { index: w.trigger });
       const name = w.trigger === null ? "A wait check" : `Trigger #${w.trigger + 1}`;
-      items.push({ kind: "wait-unclear", ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
+      items.push({ ...row, kind: "wait-unclear", say: `answers its wait check unreadably, ${count(w.streak)} times in a row`, rowHref: page, ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
       continue;
     }
     const page = hrefTo(view, "connections");
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
-    items.push({ kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", ref: w.id, title: `${w.id} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: w.id, title: `${w.id} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:
@@ -741,7 +816,28 @@ export function needsItemsOf(need, view, projects) {
     const resume = act && r.resume;
     const [, words] = RESIDENT_NEED_ROWS[r.need];
     const page = hrefTo(view, "resident", { name: r.name }, "fleet");
-    items.push({ kind: "resident", ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "fleet chat" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
+    items.push({ kind: "resident", say: RESIDENT_NEED_SAYS[r.need](r), rowHref: page, act: resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }), ...(Number.isSafeInteger(r.at) ? { at: r.at } : {}), ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "fleet chat" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
+  }
+  // Issue #1357: a roadmap that waits for a person (#1254): the move it asks for or the proposal to apply, with the flow's own
+  // reason for an operator, whose page alone reads them (`roadmapWaiting`'s `first`); every role reads how much waits.
+  const asked = operator && Array.isArray(view.data?.roadmapWaiting?.rows) ? new Map(view.data.roadmapWaiting.rows.map((r) => [r?.project, r?.first ?? null])) : new Map();
+  for (const r of need.roadmaps) {
+    const first = asked.get(r.project) ?? null;
+    const ask = roadmapAsk(view, r.project, first);
+    const parts = roadmapParts(r);
+    const more = (r.requests ?? 0) + (r.proposal === true ? 1 : 0) + (r.goals === true ? 1 : 0) - 1;
+    const page = `${hrefOf("project-roadmap", { id: r.project })}#p-roadmap-waiting`;
+    const at = typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) ? Date.parse(r.at) : null;
+    const why = ask !== null && typeof first.why === "string" ? first.why.replace(/\.$/, "") : null;
+    const acts = ui.btn({ href: page, kind: ["sm"], icon: act ? "flag" : "chev-r", label: act ? "Decide" : "Open its roadmap" });
+    items.push({
+      kind: "roadmap", project: r.project, at, ref: `${r.project}'s roadmap`, refHref: page, rowHref: page,
+      title: `${more > 0 ? `${count(more + 1)} changes wait` : `One ${first?.ref ? "move" : "change"} waits`} for ${operator ? "you" : "a person"}`,
+      lead: ask !== null ? `${r.project}'s roadmap asks to ${ask}${more > 0 ? `, and ${plural(more, "more change")}` : ""}.` : `${r.project}'s roadmap waits with ${andList(parts)}.`,
+      say: ask !== null ? `${capFirst(ask)}${why === null ? "" : `: ${why}`}` : `It waits with ${andList(parts)}`, saysMore: ask !== null && more > 0 ? `and ${plural(more, "more change")} on this roadmap` : null,
+      why: NEED_WHY.roadmap, todo: act ? html`<b>Decide</b> on its roadmap: do it, or keep things as they are${why === null ? null : `. ${why}, says the roadmap's flow`}` : "a person decides it on its roadmap",
+      acts, after: act ? "Decide opens it on the roadmap. Moving an item starts no run." : null,
+    });
   }
   // Issue #1356: each item's project as the card colours it, by its place in the projects file.
   return needsYouOrder(items).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
@@ -751,24 +847,25 @@ export function needsItemsOf(need, view, projects) {
  * What Needs you says under its items (issue #1356, Home's `p-wh-needs`, the old card's notes kept): past five, what is
  * to fix on Fleet; the questions not shown; those being answered now; the failures a later run superseded; what was
  * not read, each said by name (never a 0); that no worker is online; an item whose project is not known; and the last
- * 24 hours' failed and refused runs, linked.
+ * 24 hours' failed and refused runs, linked. `whole` (issue #1357) is Tasks' Needs you, which lists every item page by page
+ * and names each question being answered itself, and leaves the day to Home: what is left is what the list cannot show.
  */
-export function needsNotes(s, view, need, items, shownCount) {
+export function needsNotes(s, view, need, items, shownCount, { whole = false } = {}) {
   const shown = items.slice(0, shownCount);
-  const fixHidden = items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true) || need.failedJobs > need.failedRows.length;
+  const fixHidden = (!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length;
   const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : UNREAD[key]);
   const notes = [
     ...(fixHidden ? [note(html`What is to fix past these is on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.`)] : []),
-    ...(need.questionsMore > 0 ? [note(html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
-    ...(need.answering > 0 ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
+    ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
+    ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
     ...need.unread.map((key) => note(unreadText(key))),
-    ...(shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [note(NEEDS_UNKNOWN_PROJECT_TEXT)] : []),
+    ...(!whole && shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [note(NEEDS_UNKNOWN_PROJECT_TEXT)] : []),
   ];
-  return html`${notes}${dayLine(need.day, view)}`;
+  return html`${notes}${whole ? null : dayLine(need.day, view)}`;
 }
 
 // ---- Residents ---------------------------------------------------------------------------------------------------------------

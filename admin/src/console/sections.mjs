@@ -1,7 +1,7 @@
 /**
  * The console's eight sections (issue #1257, decided 6 Dec; built in #1259): the bar, in its order, and each section's
  * tabs. Each section answers one question, and every page is in exactly one (`PAGES[name].section`), so "where is it?"
- * has one answer: what pi works on, and what of it waits for a person, is in Tasks (the board and Parked), what starts
+ * has one answer: what pi works on, and what of it waits for a person, is in Tasks (the board and Needs you), what starts
  * work on its own is in Automation, what a project works toward is in Projects.
  *
  * A LEAF, imported by the shell (the bar) and by the panels that draw a section's tab row (`panels/section-tabs.mjs`).

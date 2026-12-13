@@ -219,7 +219,7 @@ test("tabs and seg: the Spend views and the Configuration sections as a page's v
   const items = [["/spend", "spend", "Spend"], ["/spend/budget-split", "pie", "Budget split"], ["/spend/capacity", "slot", "Capacity"], ["/spend/breakdown", "runs", "Breakdown"], ["/spend/flows", "flows", "Flows map"]].map(([href, icon, label], i) => ({ href, icon, label, current: i === 0 }));
   assert.equal(out(ui.tabs(items, { label: "Spend views" })), fromCard(spend));
   assert.equal(out(ui.tabs([{ href: "#cf-triggers", label: "Triggers", count: 7 }, { href: "#cf-settings", label: "Settings", count: 13, current: true }], { label: "Sections" })), `<nav class="wf-views" aria-label="Sections"><a href="#cf-triggers">Triggers<span class="count">7</span></a><a href="#cf-settings" aria-current="page">Settings<span class="count">13</span></a></nav>`);
-  // ParkedPhone's control, with `type="button"` added: a button in a form submits it otherwise.
+  // Every button says `type="button"`: a button in a form submits it otherwise.
   assert.equal(out(ui.seg([{ label: "Questions", count: 1, on: true }, { label: "Approvals", count: 1 }], { label: "Show" })), `<div class="seg" role="group" aria-label="Show"><button type="button" aria-pressed="true">Questions <b>1</b></button><button type="button" aria-pressed="false">Approvals <b>1</b></button></div>`);
   assert.equal(out(ui.seg([{ label: "1h", href: "/?zoom=1h" }, { label: "3h", href: "/?zoom=3h", on: true }], { label: "Zoom" })), `<div class="seg" role="group" aria-label="Zoom"><a href="/?zoom=1h">1h</a><a href="/?zoom=3h" aria-current="page">3h</a></div>`);
 });
@@ -1048,14 +1048,12 @@ test("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs
 
 // ---- a parked run's question ----------------------------------------------------------------------------------------------------
 
-test("questionCard and answerForm: the ParkedPhone card's question card, its answer box posting the parked answer's own fields", () => {
-  // The card's markup under the kit's names (`pp-` is the card's own prefix), an article and not the panel's section,
-  // named for who asks, the id a link to its run, the wait said for a screen reader, the card's quote holding whatever
+test("questionCard and answerForm: a parked run's question card, its answer box posting the parked answer's own fields", () => {
+  // An article and not the panel's section, named for who asks, the id a link to its run, the wait said for a screen reader, the card's quote holding whatever
   // the caller puts there (the console's callers say where the question is read: no question text is on any panel).
   const answer = ui.answerForm({ jobId: "gh-2f6a", id: "answer-gh-2f6a", hint: "Posted to acme/api#131 after you confirm. It resumes the run.", runHref: "/run?id=gh-2f6a" });
   const card = out(ui.questionCard({ jobId: "gh-2f6a", runHref: "/run?id=gh-2f6a", waited: "26m", project: "api", target: html`<a class="link" href="/runs?q=acme%2Fapi%23131">acme/api#131</a>`, where: "triage, mini1", body: "The question is on its issue.", answer }));
-  const top = fromCard(onCard("ParkedPhone", `<p class="pp-top"><span class="tile tile--sm tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg></span><b id="pp-q"><span class="code">gh-2f6a</span> asks</b><span class="pp-wait">26m</span></p>`))
-    .replaceAll("pp-", "qcard__").replace(` id="qcard__q"`, "").replace(onCard("CardsAndBanners", `<span class="code">gh-2f6a</span>`), `<a class="code" href="/run?id=gh-2f6a">gh-2f6a</a>`).replace(">26m<", `><span class="sr">waiting </span>26m<`);
+  const top = `<p class="qcard__top"><span class="tile tile--sm tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"></use></svg></span><b><a class="code" href="/run?id=gh-2f6a">gh-2f6a</a> asks</b><span class="qcard__wait"><span class="sr">waiting </span>26m</span></p>`;
   const meta = `<p class="qcard__meta"><span class="ptag">api</span><a class="link" href="/runs?q=acme%2Fapi%23131">acme/api#131</a><span>triage, mini1</span></p>`;
   assert.equal(card, `<article class="card card--ring tone-parked qcard" aria-label="gh-2f6a asks">${top}${meta}<div class="qcard__body">The question is on its issue.</div>${answer}</article>`);
   // The answer box: the card's hidden label and field, its buttons, its hint, as the parked answer's form. The field

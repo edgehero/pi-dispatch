@@ -37,12 +37,11 @@ async function page(qs, d, role = "operator") {
 }
 const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
 
-test("a resident's open question that names an item parks that item, on the lanes and the timeline, with the way to Parked and to the question on its page", async () => {
+test("a resident's open question that names an item parks that item, on the lanes and the timeline, with the way to the question on its page", async () => {
   const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: "github:Acme/Web#2" } } });
   const lanes = await page("id=web", d);
   assert.match(lanes, /parked: awaiting owner decision/, "the cue's own words");
-  assert.match(lanes, /resident <span class="code">planner<\/span> asks: <a class="link" href="\/parked">answer it on Parked<\/a>/);
-  assert.match(lanes, new RegExp(`href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}"`), "the question on its resident's page");
+  assert.match(lanes, new RegExp(`resident <span class="code">planner</span> asks: <a class="link" href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}">read and answer it on its page</a>`), "the question on its resident's page, where its answer is given");
   const seed = seedOf(await page("id=web&view=timeline", d));
   const row = seed.rows.find((r) => r.ref === R(2));
   assert.deepEqual([row.status, row.parkedBy, row.parkedWords, row.parkedResident, row.waiting], ["parked", "resident", "awaiting owner decision", "planner", true]);

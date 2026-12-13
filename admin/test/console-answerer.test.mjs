@@ -2,54 +2,76 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { renderPage, pagePanels, parsePageQuery, loadPageData } from "../src/console/pages.mjs";
+import { PAGES, renderPage, pagePanels, parsePageQuery, loadPageData } from "../src/console/pages.mjs";
 import { answerForm } from "../src/console/kit.mjs";
-import { answererParked, answererProbabilities, offeredAnswerDraft } from "../src/console/panels/answerer.mjs";
+import { answererNotes, offeredAnswerDraft } from "../src/console/panels/answerer.mjs";
+import { needsList } from "../src/console/panels/needs.mjs";
 import { ANSWERER_CSS, ANSWERER_CSS_SHA256 } from "../src/console/answerer-css.mjs";
 import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { parseAuditQuery, auditQueryString, readAuditView } from "../src/console/audit-view.mjs";
 import { answererFixture, answererParkedRows, renderAnswererState } from "./helpers/answerer-goldens.mjs";
+import { drawnRules } from "./helpers/drawn-css.mjs";
+import { openRequest } from "./helpers/open-request.mjs";
 import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const AT = Date.parse("2026-10-31T12:00:00Z");
 
-test("answer rules show named evidence and probabilities in the inbox, never question or draft bytes", async () => {
-  const page = await renderAnswererState("populated", "operator", { now: AT });
+/** The open task of the fixture's question `jobId`, over `answerer`, and the Needs you list that names it (issue #1357). */
+const rowsOf = (id) => answererParkedRows(AT).filter((p) => p.jobId === id);
+const openTask = (id, answerer, opts = {}) => openRequest(rowsOf(id), { now: AT, ...opts, data: { parkedChecks: { [id]: { ok: true } }, answerer } });
+const listOf = (answerer, role = "operator", readOnly = false) => String(needsList({ page: "parked", role, readOnly, query: {}, env: {}, now: AT, pages: PAGES, data: { answerer, snapshot: { parked: answererParkedRows(AT) }, parkedChecks: Object.fromEntries(answererParkedRows(AT).map((p) => [p.jobId, { ok: true }])) } }));
+
+test("a drafted question says so on its row, and its open task draws the named evidence and probabilities, never question or draft bytes", () => {
   const fixture = answererFixture(AT);
-  assert.ok(!page.includes(fixture.privateDraft.question));
-  assert.ok(!page.includes(fixture.privateDraft.draft));
-  assert.match(page, /docs\/CONTRIBUTING\.md/);
-  assert.match(page, /aria-label="category: convention, 0\.86"/);
-  assert.match(page, /aria-label="answerable_from_sources: yes, 0\.91"/);
-  assert.match(page, /href="\/run\?id=gh-6e1d">Open the draft/);
-  assert.match(page, /href="\/parked\/rules#narrow-known-conventions-convention"/);
-  assert.match(page, /Adopted by you/);
-  assert.match(page, /confirmed|confirm/i);
+  const id = fixture.rows.find((r) => r.draftExists).runId;
+  const list = listOf(fixture);
+  assert.match(list, /<small>Drafted for you<\/small>/);
+  assert.ok(list.includes(`href="/run?id=${id}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"></use></svg>Open the draft</a>`), list);
+  const task = openTask(id, fixture);
+  for (const page of [list, task]) for (const words of [fixture.privateDraft.question, fixture.privateDraft.draft]) assert.ok(!page.includes(words));
+  assert.match(task, /docs\/CONTRIBUTING\.md/);
+  assert.match(task, /convention, 0\.86, and answerable from its sources, 0\.91: both reach the rule&#39;s 0\.80/);
+  assert.match(task, new RegExp(`href="/run\\?id=${id}"><svg[^]*?</svg>Open the draft</a>`));
+  assert.match(task, /href="\/parked\/rules#narrow-known-conventions-convention">Don&#39;t draft these<\/a>/);
 });
 
-test("probability bars show all recorded choices and refuse to invent a missing or malformed distribution", () => {
-  const fixture = answererFixture(AT), meta = fixture.rows[0], rule = fixture.rules[0];
-  const complete = String(answererProbabilities(meta, rule));
-  for (const [name, p] of Object.entries(meta.probabilities)) assert.ok(complete.includes(`aria-label="category: ${name}, ${p.toFixed(2)}"`));
-  assert.match(complete, /answerable_from_sources: no, 0\.09/);
-  assert.match(complete, /complement of the recorded binary yes confidence/);
-  assert.match(complete, /width="86"/);
+test("the classes a draft job weighed are drawn whole or not at all: a missing or malformed distribution is never made up", () => {
+  const fixture = answererFixture(AT), id = fixture.rows[0].runId, meta = fixture.rows[0];
+  const complete = openTask(id, fixture);
+  assert.match(complete, /<b>What was decided<\/b><span>convention 0\.86<\/span>/);
+  for (const [name, p] of Object.entries(meta.probabilities)) assert.match(complete, new RegExp(`<td>(?:<b>)?${name}(?:</b>)?</td><td class="num">${p.toFixed(2).replace(".", "\\.")}</td>`));
   for (const probabilities of [undefined, { convention: 0.86 }, { ...meta.probabilities, convention: 0.4 }, { ...meta.probabilities, surprise: 0 }]) {
-    const old = String(answererProbabilities({ ...meta, probabilities }, rule));
-    assert.match(old, /Category distribution unavailable\. Recorded selected confidence: 0\.86/);
-    assert.ok(!old.includes('aria-label="category:'));
+    const old = openTask(id, { ...fixture, rows: [{ ...meta, probabilities }, ...fixture.rows.slice(1)] });
+    assert.ok(!old.includes("What was decided") && old.includes("convention, 0.86"), "the recorded confidence still stands, and no distribution");
+  }
+  // A rule narrowed since the draft was made is not called reached.
+  const stricter = openTask(id, { ...fixture, rules: fixture.rules.map((r) => ({ ...r, confidence: 0.9 })) });
+  assert.match(stricter, /; the rule asks 0\.90 of both now/);
+  assert.ok(!stricter.includes("both reach"));
+});
+
+test("a viewer's and an agent's page say a draft is ready and no more: no class, source, standing text, rule or action, even from a private shared load", () => {
+  const fixture = answererFixture(AT);
+  const id = fixture.rows.find((r) => r.draftExists).runId;
+  for (const role of ["viewer", "agent"]) {
+    const list = listOf(fixture, role), task = openTask(id, fixture, { role });
+    assert.match(list, /<small>A draft is ready<\/small>/);
+    assert.match(list, /was answered from a draft today, by ops\./);
+    assert.match(task, /A draft is ready\. An operator reads and sends it\./);
+    for (const canary of [fixture.privateDraft.question, fixture.privateDraft.draft, "CONTRIBUTING", "convention", "category-disallowed", "0.86", "standing-answer-add", "data-action", "textarea", "example/drafter", "/parked/rules"]) for (const page of [list, task]) assert.ok(!page.includes(canary), `${role}: ${canary}`);
   }
 });
 
-test("viewer and agent rendering removes classification, sources, standing text, rules and every action even from a private shared load", () => {
-  const fixture = answererFixture(AT);
-  for (const role of ["viewer", "agent"]) {
-    const page = String(answererParked({ role, now: AT, data: { answerer: fixture, snapshot: { parked: answererParkedRows(AT) } } }));
-    assert.match(page, /A draft is ready/);
-    assert.ok(!page.includes('class="cols"'), "A role without a sidebar receives the full available width");
-    assert.match(page, /answered by ops/);
-    for (const canary of [fixture.privateDraft.question, fixture.privateDraft.draft, "CONTRIBUTING", "convention", "category-disallowed", "0.86", "standing-answer-add", "data-action", "textarea", "example/drafter"]) assert.ok(!page.includes(canary), `${role}: ${canary}`);
-  }
+test("a read that failed is said under the list, each failure its own: the results, and a triggers file that does not load", async () => {
+  const { ANSWERER_FILE_REFUSED, ANSWERER_READ_FAILURE, ANSWERER_VIEWER_UNREAD } = await import("../src/console/panels/answerer.mjs");
+  const notes = (answerer, role = "operator") => answererNotes({ role, now: AT, data: { answerer } }).map(String);
+  assert.deepEqual(notes({ state: "unavailable" }), [ANSWERER_READ_FAILURE]);
+  assert.deepEqual(notes({ state: "configuration-unavailable", configuration: "invalid" }), [ANSWERER_FILE_REFUSED]);
+  assert.deepEqual(notes({ state: "unavailable" }, "viewer"), [ANSWERER_VIEWER_UNREAD], "a viewer is told what is not known, never what to do");
+  assert.deepEqual(notes({ state: "ok", rows: [] }), []);
+  assert.deepEqual(answererNotes({ role: "operator", now: AT, data: {} }), [], "a deployment with no answer rule says nothing");
+  // The results unread: nothing is said of one question, since nothing is known of it.
+  assert.ok(!listOf({ ...answererFixture(AT), state: "unavailable" }).includes("Drafted for you"));
 });
 
 test("run answer prefill binds the exact retained source and refuses source-free, low-confidence or mismatched drafts", async () => {
@@ -94,13 +116,14 @@ test("a manual answer sends no draft attribution and prefilled hostile text is e
 });
 
 test("a read-only operator keeps sources and rule facts but has no answer, drop or adoption forms", async () => {
-  const page = await renderAnswererState("populated", "operator", { now: AT, readOnly: true });
+  const fixture = answererFixture(AT);
+  const page = openTask(fixture.rows.find((r) => r.draftExists).runId, fixture, { readOnly: true });
   assert.match(page, /docs\/CONTRIBUTING\.md/);
-  assert.match(page, /example\/drafter/);
   // The top line's search is the shell's, a GET to the runs page on every page (issue #1356); no form of this page's.
   const own = withoutShellSearch;
   assert.ok(!own(page).includes("<form"));
   const rules = await renderAnswererState("rules", "operator", { now: AT, readOnly: true });
+  assert.match(rules, /example\/drafter/);
   assert.match(rules, /Only a person changes this rule, here/);
   assert.doesNotMatch(rules, /data-action="answer-rule-set"/, "a read-only console draws no rule form");
   assert.match(rules, /Remove convention/);
@@ -117,12 +140,26 @@ test("the rule detail route is operator-only, has no query authority and stays n
   assert.match(page, /Reading and navigation work without JavaScript/);
 });
 
-test("answerer and action capability CSS are exact copies of the correctly styled source generators", () => {
+test("the rules' page says who answered from a draft in one sentence, a draft run's way in words, and an unread result of no question it does not show", async () => {
+  const page = await renderAnswererState("shadow", "operator", { now: AT });
+  assert.match(page, /<p><a class="link code" href="\/run\?id=gh-5a02">gh-5a02<\/a> was answered from a draft today, by ops, as drafted\.<\/p>/, "its run and its words are one line");
+  const { answerRulesPage, ANSWERER_VIEWER_UNREAD } = await import("../src/console/panels/answerer.mjs");
+  const failed = String(answerRulesPage({ role: "operator", now: AT, query: {}, data: { answerer: { state: "unavailable", rules: [] } } }));
+  assert.ok(failed.includes(ANSWERER_VIEWER_UNREAD) && !failed.includes("These questions"), "no question is listed here");
+  const passed = answererFixture(AT).rows.find((r) => r.passReason && r.draftRunId);
+  assert.match(openTask(passed.runId, answererFixture(AT)), new RegExp(`<a class="link" href="/run\\?id=${passed.draftRunId}">Open draft run</a>`), "words, not an id in code type");
+});
+
+test("the action capability CSS is an exact copy of its generator's, and the answerer's of every rule of its own the pages still draw", () => {
   const source = readFileSync(new URL("../../design/tools/gen_answerer.py", import.meta.url), "utf8");
   const css = source.match(/^CSS = """([\s\S]*?)"""/m)[1];
   const extra = [...source.matchAll(/^CSS \+= """([\s\S]*?)"""/gm)].map(m => m[1]).join("");
   const variants = source.match(/^VARIANT_CSS = """([\s\S]*?)"""/m)[1];
-  assert.equal(ANSWERER_CSS, css + extra + variants);
+  // Issue #1357: the Parked page's own parts of that card are gone from the console, so their rules are not served either.
+  const panel = readFileSync(new URL("../src/console/panels/answerer.mjs", import.meta.url), "utf8");
+  const drawn = new Set([...(panel.match(/\b(?:pa|wb|pap|pav)-[\w-]+/g) ?? []).map((c) => `.${c}`), "#p-answer-draft"]);
+  assert.equal(ANSWERER_CSS, drawnRules(css + extra + variants, /^(?:\.(?:pa|wb|pap|pav)-|#p-)/, drawn));
+  for (const gone of [".pa-q", ".pa-draft__t", ".pa-why", ".wb-p", ".pav-grid", "#p-answered"]) assert.ok(!ANSWERER_CSS.includes(`${gone} `) && !ANSWERER_CSS.includes(`${gone}{`), gone);
   const actions = readFileSync(new URL("../../design/tools/gen_components.py", import.meta.url), "utf8");
   assert.equal(AGENT_POLICY_CSS, actions.match(/^AGENT_POLICY_CSS = """([\s\S]*?)"""/m)[1]);
   assert.equal(createHash("sha256").update(ANSWERER_CSS).digest("hex"), ANSWERER_CSS_SHA256);
@@ -151,7 +188,7 @@ test("trusted shared live loads keep the operator draft while viewer, agent and 
   assert.deepEqual(asked.slice(2), [{ role: "viewer" }, { role: "agent" }, { role: "viewer" }, { role: "viewer" }, { role: "agent" }]);
 });
 
-test("every pass reason the worker records has words on the Parked page, the choice question's among them (#1165)", async () => {
+test("every pass reason the worker records has words for a person, the choice question's among them (#1165)", async () => {
   const { ANSWER_REASONS } = await import("@edgehero/pi-dispatch/answerer");
   const { ANSWERER_PASS_WORDS } = await import("../src/console/panels/answerer.mjs");
   for (const reason of ANSWER_REASONS) assert.ok(Object.hasOwn(ANSWERER_PASS_WORDS, reason), reason);

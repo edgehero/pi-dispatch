@@ -16,6 +16,7 @@
         "panels/fleet-read-only",
         "panels/lists-read-only",
         "panels/models-readonly",
+        "panels/needs-read-only",
         "panels/project-readonly",
         "panels/read-only",
         "panels/roadmap-read-only",

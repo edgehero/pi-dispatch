@@ -25,7 +25,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat may answer a parked question, and decide an approval,
 // only as a card the person confirms in their own session. The card is the console's: drafted from the question as the
-// person's own Parked page reads it, kept with the exact answer it binds, previewed only from that card with that very
+// person's own Needs you page reads it, kept with the exact answer it binds, previewed only from that card with that very
 // body, and sent once, recorded as the person's, given through the fleet chat.
 
 const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -109,7 +109,7 @@ test("an answer card's ask header: its conversation and its call, each once, wit
   assert.ok(CHAT_CARD_CALL_RE.test(call));
 });
 
-test("answerTargetForChat: read as the operator's own Parked page; which action answers it, what it takes, the choices it offers now; refusals in words (#1292)", async () => {
+test("answerTargetForChat: read as the operator's own Needs you page; which action answers it, what it takes, the choices it offers now; refusals in words (#1292)", async () => {
   const d = { pages: pagesOf(), pageDeps: {}, readOnly: () => false };
   const op = { role: "operator", person: "alice" };
   const target = async (input) => (await answerTargetForChat(input, d, op)).target;
@@ -119,7 +119,7 @@ test("answerTargetForChat: read as the operator's own Parked page; which action 
   assert.deepEqual(await target({ jobId: "gh-f1" }).then((t) => [t.action, t.names, t.takes]), ["question-answer", { questionId: QF, generation: 3 }, "decision"], "a fresh question is answered on its record");
   assert.deepEqual(await target({ questionId: QR }).then((t) => [t.kind, t.resident, t.action, t.names, t.takes, t.page]), ["resident", "triage", "question-answer", { questionId: QR, generation: 4 }, "text", "/automation/residents/triage"]);
   assert.match((await answerTargetForChat({ jobId: "gh-b1" }, d, op)).refusal, /a run takes its answer already \(gh-b1-answer\)/);
-  assert.match((await answerTargetForChat({ jobId: "gh-none" }, d, op)).refusal, /no open question or approval on Parked has that run/);
+  assert.match((await answerTargetForChat({ jobId: "gh-none" }, d, op)).refusal, /no open question or approval in Needs you has that run/);
   assert.match((await answerTargetForChat({ jobId: "gh-q1", questionId: QA }, d, op)).refusal, /not both/);
   assert.match((await answerTargetForChat({ questionId: "zz" }, d, op)).refusal, /64 hex characters/);
   for (const role of ["viewer", "agent"]) assert.match((await answerTargetForChat({ jobId: "gh-q1" }, d, { role })).refusal, /only an operator answers/, role);
@@ -213,7 +213,7 @@ test("the run page's load asks who answered for an operator or a live load alone
   }
 });
 
-test("the line follows that answer alone: a question asked again, answered on Parked or the forge after, or a run another answer took, draws none (#1292, the review)", async () => {
+test("the line follows that answer alone: a question asked again, answered in Needs you or the forge after, or a run another answer took, draws none (#1292, the review)", async () => {
   const given = { by: "alice", at: NOW, decisions: [TOOK], generation: 3 };
   const answered = (over = {}) => ({ id: QF, state: "answered", generation: 3, answer: { at: NOW, actorKind: "operator", decisionId: TOOK }, ...over });
   assert.equal(chatAnsweredNow(given, { question: answered() }), true);

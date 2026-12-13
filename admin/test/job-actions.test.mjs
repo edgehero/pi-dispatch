@@ -34,11 +34,12 @@ import {
   steerAuditTarget,
   removeFailedJobs,
 } from "../src/read-model.mjs";
-import { CONFIRM_READ_TIMEOUT_MS, FAILED_PLAN_TIMEOUT_MS, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
+import { APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { createHash } from "node:crypto";
+import { approvalConfigDigest } from "../../worker/src/approval-policy.mjs";
 import { makeApprovalStore } from "../../worker/src/approval-state.mjs";
 import { finishModelAttempt, modelAttemptIdOf, modelAttemptKey } from "@edgehero/pi-dispatch/model-attempts";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "@edgehero/pi-dispatch/retention";
@@ -743,6 +744,7 @@ for (const targetType of ["issue", "pull_request"]) {
     const got = await planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", by: "alice", triggersPath, runsFn: async () => [], now: () => Date.parse("2026-10-15T11:00:00Z") });
     assert.ok(got.plan, JSON.stringify(got));
     assert.equal(got.plan.queue, "pi-jobs@worker", "preview reads the authoritative private session owner queue");
+    assert.deepEqual([got.plan.jobId, got.plan.target], [jobId, "org/repo#7"], "the item and the run the preview names (issue #1357)");
     assert.equal(got.plan.job.trigger.comment.body, "/approve");
     assert.equal(got.plan.job.approvalRequestId, "a".repeat(64));
     assert.equal(got.plan.reserve.capMicros, 3_500_000, "approval previews the raised reservation without changing the original policy fields");
@@ -765,6 +767,61 @@ for (const targetType of ["issue", "pull_request"]) {
 });
 
 }
+
+test("issue #1357: an approval whose trigger changed is planned and ended by a person, judged on the live file both times; one that follows its trigger is not, and a later refused run does not answer it", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1357-approval-end-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  const gateFields = { gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8 };
+  const write = (over = {}) => writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...gateFields, ...over } }] }));
+  const now = () => Date.parse("2026-12-13T11:00:00Z");
+  const requestId = "e".repeat(64);
+  try {
+    write();
+    const trigger = { event: "issue_comment", action: "created", deliveryId: "approval-end", sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix", author_association: "OWNER" } };
+    const shared = await v.q("pi-jobs");
+    const { jobId } = await enqueueForgeJob(shared, "github", { repo: "org/repo", target: { type: "issue", ...ISSUE }, flow: "fix", resume: true, trigger, ...gateFields });
+    await shared.removeDeduplicationKey("org/repo#7:fix");
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-approval", approval: { requestId, action: "budget-raise" }, endedAt: "2026-12-13T10:00:00.000Z" });
+    const store = makeApprovalStore({ redis: v.redis, now });
+    const resumeJob = { kind: "github", repo: "org/repo", target: { type: "issue", number: ISSUE.number }, flow: "fix", resume: true, ...gateFields, trigger };
+    assert.equal((await store.publish({ requestId, runId: jobId, kind: "github", repo: "org/repo", target: { type: "issue", number: ISSUE.number }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(gateFields), sessionKey: "session", host: "worker", createdAt: Date.parse("2026-12-13T10:00:00Z"), resumeJob })).ok, true);
+    const plan = (id = requestId) => planApprovalEnd({ url: URL12, requestId: id, triggersPath, now });
+    const end = (p, by = "alice") => endApproval(p, { url: URL12, by, triggersPath, now });
+    const follows = /still follows its trigger, so it is approved or declined, never ended; nothing was changed/;
+    assert.match((await plan()).refusal, follows);
+    // The run that would do the work again was refused over the request, and its record is the newer one on the item: the
+    // request still waits, so it is still answered here, as the worker would take it.
+    const approve = () => planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", by: "alice", triggersPath, runsFn: async () => [{ jobId: "gh-refused", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: "2026-12-13T10:30:00.000Z" }], now });
+    assert.ok((await approve()).plan, "a later run refused over it is no answer");
+    write({ gateBudgetRaiseUsd: 20 });
+    assert.equal((await approve()).refusal, APPROVAL_POLICY_MOVED);
+    const got = await plan();
+    assert.deepEqual(got.plan, { kind: "approval-end", requestId, jobId, forge: "github", target: "org/repo#7", action: "budget-raise" });
+    write();
+    assert.match((await end(got.plan)).invalid, follows, "put back since the preview");
+    writeFileSync(triggersPath, "{ not json");
+    assert.match((await plan()).refusal, /could not be judged here .*nothing was changed/);
+    assert.match((await end(got.plan)).invalid, /could not be judged here/);
+    assert.equal((await store.read(requestId)).request.state, "pending", "and none of that ended it");
+    write({ gates: undefined, gateBudgetRaiseUsd: undefined });
+    assert.ok((await plan()).plan, "its gates are gone, where no reply on the forge can end it either");
+    const [one, two] = await Promise.all([end(got.plan), end(got.plan)]);
+    assert.deepEqual([one.ok, two.ok], [true, true], "pressed twice");
+    assert.match((await end(got.plan, "ada")).invalid, /has already ended/);
+    assert.match((await plan()).refusal, /has already ended/);
+    const ended = (await store.read(requestId)).request;
+    assert.deepEqual([ended.state, ended.decision.decision], ["finished", "declined"]);
+    assert.ok(!JSON.stringify(ended).includes("alice"), "who, as a digest alone");
+    assert.deepEqual(await store.find(resumeJob), { ok: true, request: null }, "the item is free");
+    assert.match((await plan("f".repeat(64))).refusal, /record is gone/);
+    assert.match((await plan("nope")).refusal, /named by its record's id/);
+    assert.deepEqual(await endApproval({ kind: "other" }, { url: URL12, by: "alice", triggersPath, now }), { refusal: "not an approval-end plan" });
+  } finally {
+    await v.done();
+  }
+});
 
 test("issue #1238: an approval's named choice is one its request offers, sent as /choose, and reserves no raise", live, async () => {
   const v = await freshValkey();

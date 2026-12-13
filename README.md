@@ -247,8 +247,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-12.5">
-  <img src="docs/images/console/console-overview.png?v=2026-12-12.5" alt="The console's home page: where the work is, in six steps from waiting to done, one question and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-13">
+  <img src="docs/images/console/console-overview.png?v=2026-12-13" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
 </picture>
 
 <sub>Home: where the work is, what needs you and what pi is doing. What is waiting and why is one click away.</sub>
@@ -375,16 +375,16 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([approval gates](docs/approval-gates.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-approval.png?v=2026-12-12.3" alt="An approval on the Parked page: what the job asks to do, with buttons to approve or decline with a reason, and a box to write your answer">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-13">
+  <img src="docs/images/console/console-approval.png?v=2026-12-13" alt="A task open beside the board: the job asks to raise its limit from 5 to 8 dollars, with what it suggests, and buttons to approve, to decline or to take its named choice">
 </picture>
 
 **Drafted answers:** a rule you write can have the agent draft an answer to a question from sources it read. You read it, and only
 you send it ([answer rules](docs/answer-rules.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-draft.png?v=2026-12-12.3" alt="A drafted answer on the Parked page, with the sources it cites and why it was allowed to draft, beside the rule that started it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-13">
+  <img src="docs/images/console/console-draft.png?v=2026-12-13" alt="A question open beside the board with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft or to write your own answer">
 </picture>
 
 **Picking up where it stopped:** if a machine restarts or a job's box dies, a job that opted in continues from its last checkpoint
@@ -433,8 +433,8 @@ unless you set it up otherwise, so reaching it from a phone takes a private tunn
 ([from another machine](docs/console.md#from-another-machine)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-12.4">
-  <img src="docs/images/console/console-overview-phone.png?v=2026-12-12.4" alt="The home page on a phone, one column, with where the work is at the top and what needs you under it" width="320">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-13">
+  <img src="docs/images/console/console-overview-phone.png?v=2026-12-13" alt="The home page on a phone, one column, with where the work is at the top and what needs you under it" width="320">
 </picture>
 
 ## Bring your own pi setup

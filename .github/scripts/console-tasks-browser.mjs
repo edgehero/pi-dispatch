@@ -19,6 +19,11 @@
  *   - a preview taller than the window, by its own lines and not by this machine's fonts, opens at its foot with both in
  *     view at each size, and one that fits the window but not above the tab bar does too;
  *   - no live update moves a tall preview in the window, at its foot or where a reader scrolled up to its lines;
+ *   - in the open task, an answer in a person's own words previews right under its box, its Confirm in the window, the words
+ *     still in the box;
+ *   - on Needs you, the list of everything that waits, an approval's preview opens above the rows, the row that asked ringed,
+ *     its Confirm in the window at each size; every button of every row is inside the card at 1440, 1280 and 1181 px before
+ *     anything is scrolled; and an update of the list leaves the reader's place in a table wider than a phone;
  *   - the board's next update waits while one is open, and on Cancel lands, the focus back on the button;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
@@ -35,12 +40,12 @@ import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-asse
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval" });
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised" });
 /** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
 const PREVIEWS = JSON.parse(readFileSync(new URL("../../admin/test/fixtures/console/answer-previews.json", import.meta.url), "utf8"));
 const ASKS = Object.freeze([
 	{ what: "a choice", path: "/tasks?open=github:acme/api%23131", button: "Per API key", card: "api#131", html: PREVIEWS.choice },
-	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Approve", card: "web#415", html: PREVIEWS.approval },
+	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Approve $8.00", card: "web#415", html: PREVIEWS.approval },
 ]);
 /** A desktop's window, a laptop's and a phone's. */
 const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
@@ -116,7 +121,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
-			await until("document.querySelector('.lanes') !== null", "the board");
+			await until("document.querySelector('.lanes, #p-wrq-needs .wt') !== null", "the page");
 			for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.ok(server.live() > 0, "the page's stream is open");
 		};
@@ -151,7 +156,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			const foot = tabs.height > 0 ? tabs.top : innerHeight, b = s.getBoundingClientRect(), r = s.querySelector('[data-confirm]').getBoundingClientRect();
 			const clear = (e) => { const x = e.getBoundingClientRect(); return x.top >= 0 && x.bottom <= foot && x.left >= 0 && x.right <= innerWidth && [x.top + 2, x.bottom - 2].every((y) => e.contains(document.elementFromPoint(x.x + x.width / 2, y))); };
 			return {
-				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref')].map((x) => x.textContent),
+				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref, tr.tk--asked .wt__t > .link')].map((x) => x.textContent),
 				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
 				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
 				answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
@@ -184,6 +189,59 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				}
 			}
 		}
+		// An answer in a person's own words: the box is under the request, and its preview right under the box.
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			server.serving.preview = PREVIEWS.choice;
+			await open("/tasks?open=github:acme/docs%2388");
+			await evaluate("document.querySelector('#p-wb-panel textarea[name=\"text\"]').value = 'On the docs site.'");
+			await click(await press("#p-wb-panel", "Preview the answer"));
+			await previewed("an answer in words");
+			const bar = await evaluate(BAR);
+			const under = await evaluate("(() => { const form = document.querySelector('#p-wb-panel textarea[name=\"text\"]').closest('form'); const s = document.getElementById('confirm-slot'); return { next: form.nextElementSibling === s || form.contains(s), kept: form.querySelector('textarea').value }; })()");
+			const said = `an answer in words at ${width}x${height}: ${JSON.stringify({ ...bar, ...under })}`;
+			assert.ok(under.next, `right under its box: ${said}`);
+			inView(bar, said);
+			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			assert.equal(under.kept, "On the docs site.", "the words stay in the box");
+			previews.push(["an answer in words", `${width}x${height}`, "#p-wb-panel", bar.wide, bar.high, ...bar.confirm].join(" "));
+		}
+		// On Needs you: the list's rows are a table's, so the preview opens above them all, the one that asked ringed.
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			server.serving.preview = ASKS[1].html;
+			await open("/parked");
+			await click(await press("#p-wrq-needs", ASKS[1].button));
+			await previewed("an approval's preview on Needs you");
+			const bar = await evaluate(BAR);
+			const said = `an approval at ${width}x${height}, from the list: ${JSON.stringify(bar)}`;
+			assert.ok(bar.before === "wt-wrap" && bar.ringed.length === 1 && bar.ringed[0] === ASKS[1].card, `above the rows, its row ringed: ${said}`);
+			inView(bar, said);
+			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			previews.push(["a row's approval", `${width}x${height}`, "#p-wrq-needs", bar.wide, bar.high, ...bar.confirm].join(" "));
+		}
+		// Every button of every row is in the list's card as the page opens, at the widths a computer has it, beside the two side
+		// cards or over them: the table scrolls in its own box, so a button past its edge is cut with nothing on the page to say
+		// so. Nothing is scrolled first, and both lists are measured: the story's, and the longest words the lanes raise.
+		for (const [width, height] of [[1440, 900], [1280, 800], [1181, 800]]) {
+			await size(width, height);
+			for (const path of ["/parked", "/parked?raised"]) {
+				await open(path);
+				const list = await evaluate("(() => { const wrap = document.querySelector('#p-wrq-needs .wt-wrap'); const box = wrap.getBoundingClientRect(); const acts = [...wrap.querySelectorAll('tbody .btn')].map((b) => { const r = b.getBoundingClientRect(); return { label: b.textContent, left: Math.round(r.left - box.left), right: Math.round(box.right - r.right) }; }); return { rows: wrap.querySelectorAll('tbody tr').length, scrolled: wrap.scrollLeft, acts }; })()");
+				assert.ok(list.rows >= 8 && list.acts.length >= list.rows && list.scrolled === 0, `${path} at ${width}: ${JSON.stringify(list)}`);
+				assert.deepEqual(list.acts.filter((b) => b.left < 0 || b.right < 0), [], `${path} at ${width}: a row's button is cut off by its own card`);
+			}
+		}
+		await size(...SIZES.at(-1));
+		// A phone's reader, scrolled sideways to a row's buttons and down the list, keeps both across an update.
+		await open("/parked");
+		const inList = await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); w.scrollLeft = 200; scrollTo(0, 420); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()");
+		assert.ok(inList.left > 0 && inList.top > 0, "there is something to lose in the list");
+		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("26m", "27m"));
+		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the list's update");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.deepEqual(await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()"), inList, "the list's update leaves the reader where they were");
+
 		// With a long answer too, which wraps: a decline says why, in a person's own words.
 		const reason = "/decline Keep the five dollars: the fourteen tests that fail are flaky on Mondays only, so run them again tomorrow, and ask once more if they still fail then.";
 		server.serving.preview = ASKS[1].html.replace(">/approve<", `>${reason}<`);

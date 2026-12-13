@@ -44,6 +44,7 @@ import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText,
 import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workSpentTail } from "../../work-view.mjs";
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
+import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE, approvalEndForm, endsOf } from "../needs-you.mjs";
 import { approvalChoicesFor, PARKED_ELSEWHERE_TITLE, QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -652,7 +653,7 @@ export const CHAT_ANSWERED_WORDS = "through the fleet chat";
 /**
  * Whether `given` (`chat:answered:*`) is this run's answer now: a parked run's, where the run that takes or took its answer
  * (`chat.answeringJobId`, else `chat.newer.jobId`) is the job the confirm queued; a question's, where its record is answered
- * at the generation the card answered, by that answer's decision id. Anything else (asked again since, answered on Parked
+ * at the generation the card answered, by that answer's decision id. Anything else (asked again since, answered in Needs you
  * or the forge after, a read that could not say) draws no line.
  */
 export function chatAnsweredNow(given, { chat = null, question = null } = {}) {
@@ -741,7 +742,7 @@ export function runChat(view) {
     const keptTranscript = view.data?.transcript?.exists === true;
     // A transcript that could not be read is not one that expired (issue #962): the forge thread still holds the question.
     const question = keptTranscript ? html`<div data-run-question></div><p class="card__sub">The question is the last assistant entry of the transcript <a href="#transcript">below</a>.</p>` : html`<p>Read the question on the forge thread: ${link}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
-    const answer = refusal !== null ? ui.banner({ status: "attention", sm: true, title: PARKED_ELSEWHERE_TITLE, body: refusal, actions: forgeLinkOf(record, view.env) ? ui.outLink({ href: forgeLinkOf(record, view.env), label: "Answer on the forge", btn: "primary" }) : null }) : canAct(view) ? record?.reason === "awaiting-approval" ? ui.approvalForms({ jobId, id: "run-approval", choices: approvalChoicesFor(record.approval?.requestId, view) }) : ui.answerForm({ jobId, id: "run-answer", hint: "Preview the answer before posting it and resuming the run.", guarded: Boolean(view.data?.answerer?.rules?.length), value: offered?.draft ?? "", draft: offered ? { draftRunId: offered.meta.draftRunId, digest: offered.digest } : null, keepStanding: Boolean(view.data?.answerer?.rules?.length && record?.project) }) : readOnly;
+    const answer = endsOf(check) !== null ? ui.banner({ status: "attention", sm: true, title: APPROVAL_MOVED_TITLE, body: APPROVAL_MOVED_SAYS, actions: canAct(view) ? approvalEndForm(endsOf(check)) : null }) : refusal !== null ? ui.banner({ status: "attention", sm: true, title: PARKED_ELSEWHERE_TITLE, body: refusal, actions: forgeLinkOf(record, view.env) ? ui.outLink({ href: forgeLinkOf(record, view.env), label: "Answer on the forge", btn: "primary" }) : null }) : canAct(view) ? record?.reason === "awaiting-approval" ? ui.approvalForms({ jobId, id: "run-approval", choices: approvalChoicesFor(record.approval?.requestId, view) }) : ui.answerForm({ jobId, id: "run-answer", hint: "Preview the answer before posting it and resuming the run.", guarded: Boolean(view.data?.answerer?.rules?.length), value: offered?.draft ?? "", draft: offered ? { draftRunId: offered.meta.draftRunId, digest: offered.digest } : null, keepStanding: Boolean(view.data?.answerer?.rules?.length && record?.project) }) : readOnly;
     const gate = record?.reason === "awaiting-approval" ? html`<p>Awaiting approval for <span class="code">${record.approval?.action ?? "unknown action"}</span>.</p><p>${record.approval?.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}</p>` : null;
     return ui.questionCard({ jobId, waited: Number.isFinite(msOf(record?.endedAt)) ? ageText(view.now - msOf(record.endedAt)) : null, project: record?.project, target: link, body: html`${gate}${question}${why}`, answer: html`${answer}${view.data?.answerer?.rules?.length && record?.project && changesOffered(view) && record?.reason !== "awaiting-approval" ? standingAnswerEditor({ id: "standing-from-answer", projects: [record.project], runId: jobId, repo: `${record.kind}:${String(record.target ?? "").split("#")[0]}` }) : null}` });
   }

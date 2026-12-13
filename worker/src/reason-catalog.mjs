@@ -161,7 +161,7 @@ const ROWS = [
 	// continuation before any spend.
 	["question-answered", QUESTION_COMMENTS["question-answered"], "Nothing to fix: open the run the question names to follow the new run of its flow."],
 	["question-already-answered", QUESTION_COMMENTS["question-already-answered"], "Nothing to fix: the first answer stands. Open the question on the console to see which run it started."],
-	["question-superseded", QUESTION_COMMENTS["question-superseded"], "Answer the question as it stands now, on the item or from the console's Parked page."],
+	["question-superseded", QUESTION_COMMENTS["question-superseded"], "Answer the question as it stands now, on the item or from the console's Needs you."],
 	["question-policy-changed", QUESTION_COMMENTS["question-policy-changed"], "Review the trigger that asked; if the question still matters, let the flow ask it again under the current trigger."],
 	["question-state-unavailable", QUESTION_COMMENTS["question-state-unavailable"], "Check that Valkey answers and that every worker and the console run this release, then run the flow again if its question still matters."],
 	["job-image-questions-unsupported", imageRefusal("questions a fresh job answers (both `questions` and `exitAuth`)", "its runner could not ask the question `run.awaitInput` arms without `run.resume`"), REBUILD],

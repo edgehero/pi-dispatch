@@ -26,8 +26,7 @@ REPLACED_BY = {
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
     # Parked
     "ApprovalRequest": ("WorkTask", "yours to decide"), "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"),
-    "ParkedRequests": ("WorkRequests", "the whole page"), "RequestAnatomy": ("WorkRequests", "Checked by pi-dispatch; the question in full on WorkTask"),
-    "RequestStates": ("WorkRequests", "every state"), "RequestTool": ("WorkTask", "the fields a question carries"),
+    "RequestAnatomy": ("WorkTask", "the question in full, and who writes and sees each part"), "RequestTool": ("WorkTask", "the fields a question carries"),
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),
@@ -64,8 +63,8 @@ REPLACED_BY = {
     "UpdatesScreen": ("WorkSecurity", "Updates"), "AuditScreen": ("WorkSecurity", "Audit log"), "DevicesScreen": ("WorkSignIn", "Remembered browsers"),
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec
-    **{n: ("", "the phone is not designed now (#1352)") for n in ["RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
-                                                                  "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"]},
+    **{n: ("", "the phone is not designed now (#1352)") for n in ["RunsPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
+                                                                  "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "RoadmapPhone"]},
     # Components
 }
 

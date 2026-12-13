@@ -82,34 +82,53 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       const result = await tab.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: rect.width, height: rect.height, scale: 1 } }, 60000);
       writeFileSync(join(shots, `${name}.png`), Buffer.from(result.data, "base64"));
     };
+    // Issue #1357: the inbox is three pages. The list (/parked) names each question and how far its draft is, the question's
+    // task has what was decided and from what, and /parked/rules has the rules, their numbers and the standing answers.
+    const TASK = `/tasks?open=${encodeURIComponent("github:acme/web#512")}#task-open`;
     const checkPaint = async ({ role, width, theme }) => {
-      const result = await evaluate(`(()=>{const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),heads:[...document.querySelectorAll('h2')].map(e=>e.textContent),probs:[...document.querySelectorAll('.wb-p__b')].filter(visible).map(e=>({label:e.getAttribute('aria-label'),height:e.getBoundingClientRect().height,fill:getComputedStyle(e.querySelector('.wb-p__fill')).fill,ratio:e.querySelector('.wb-p__fill').getBoundingClientRect().width/e.getBoundingClientRect().width,selected:e.closest('li').classList.contains('wb-p--on')})),actions:[...document.querySelectorAll('form[data-action]')].map(e=>e.dataset.action),text:document.body.textContent,csp:window.__answererCsp};})()`);
-      assert.ok(result.width <= width + 1, `${role} ${theme} ${width}: overflow to ${result.width}`);
+      const result = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),heads:[...document.querySelectorAll('h2')].map(e=>e.textContent),actions:[...document.querySelectorAll('form[data-action]')].map(e=>e.dataset.action),text:document.body.textContent,csp:window.__answererCsp};})()`);
+      const past = result.width <= width + 1 ? [] : await evaluate(`[...document.querySelectorAll('main *,.wf-panel *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>${width}+1).slice(-6).map(e=>e.tagName+'.'+(e.getAttribute('class')??'')+' in .'+(e.parentElement.getAttribute('class')??'')+': '+e.textContent.slice(0,50))`);
+      assert.ok(result.width <= width + 1, `${role} ${theme} ${width}: overflow to ${result.width}: ${JSON.stringify(past)}`);
       assert.equal(result.canvas, theme === "light" ? "#edeeec" : "#000000");
       assert.equal(result.fonts, "loaded"); assert.match(result.font, /system-ui|Arial|Segoe UI/); assert.equal(result.css, true); assert.deepEqual(result.csp, []);
       assert.ok(!result.text.includes(fixture.model.privateDraft.question) && !result.text.includes(fixture.model.privateDraft.draft), "The inbox never holds question/draft bytes");
       if (role !== "operator") {
         for (const forbidden of ["CONTRIBUTING", "convention", "confidence", "example/drafter", "category-disallowed"]) assert.ok(!result.text.includes(forbidden), `${role} received ${forbidden}`);
         assert.equal(result.actions.length, 0);
-        assert.ok(await evaluate("document.querySelector('.pav-grid').getBoundingClientRect().width/document.querySelector('#p-questions').getBoundingClientRect().width>=0.99"), "Read-only role cards fill the no-sidebar content width");
-      } else {
-        if (width <= PAGE_PHONE_MAX) assert.ok(await evaluate("[...document.querySelectorAll('.pap-jev')].some(e=>e.getClientRects().length&&e.textContent.includes('0.86')&&e.textContent.includes('0.91'))"));
-        else {
-          const expected = [...Object.entries(fixture.model.rows[0].probabilities).map(([name, p]) => [`category: ${name}, ${p.toFixed(2)}`, p]), ["answerable_from_sources: yes, 0.91", 0.91], ["answerable_from_sources: no, 0.09", 0.09]];
-          assert.deepEqual(result.probs.map(p => p.label), expected.map(([label]) => label), "Every recorded category and binary option has its visible label");
-          result.probs.forEach((p, index) => { assert.ok(p.height >= 8); assert.ok(Math.abs(p.ratio - expected[index][1]) < 0.001, "A bar's actual rendered length matches its recorded probability"); });
-          assert.deepEqual(result.probs.filter(p => p.selected).map(p => p.label), ["category: convention, 0.86", "answerable_from_sources: yes, 0.91"]);
-          assert.notEqual(result.probs[0].fill, result.probs[1].fill, "Selected and remaining choices keep their reference palette");
-        }
-        for (const section of ["Answer rule:", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
-        if (width <= PAGE_PHONE_MAX) {
-          assert.equal(await evaluate("[...document.querySelectorAll('.pa-desktop-actions a')].filter(e=>e.getClientRects().length).length"), 0);
-          assert.ok(await evaluate("[...document.querySelectorAll('.pa-q .qform__act')].every(e=>e.querySelector('.btn--answer').getBoundingClientRect().width/e.getBoundingClientRect().width>=0.99)"), "The phone's sole manual action fills its row, as the reference does");
-        }
       }
       return result;
     };
-    const widths = [320, 375, 390, 760, 761, 800, 1024, 1440];
+    const checkList = async ({ role, width, theme }) => {
+      const result = await checkPaint({ role, width, theme });
+      const list = await evaluate(`(()=>{const panel=document.querySelector('#p-wrq-needs'),card=panel.querySelector('.wf-card'),wrap=panel.querySelector('.wt-wrap').getBoundingClientRect(),row=[...panel.querySelectorAll('tbody tr')].find(e=>e.querySelector('a')?.textContent==='web#512');return{ref:row.querySelector('td:nth-child(2) a').getAttribute('href'),fill:card.getBoundingClientRect().width/panel.getBoundingClientRect().width,row:row.textContent,open:[...row.querySelectorAll('a.btn')].map(a=>[a.textContent,a.getAttribute('href')]),cut:[...panel.querySelectorAll('tbody .btn')].filter(e=>{const r=e.getBoundingClientRect();return r.left<wrap.left-0.5||r.right>wrap.right+0.5}).length};})()`);
+      assert.ok(list.fill >= 0.99, "The list fills its column, whoever reads it");
+      assert.ok(list.row.includes(role === "operator" ? "Drafted for you" : "A draft is ready"), list.row);
+      assert.equal(list.ref, TASK, `${role}: the row leads to the question's task`);
+      assert.deepEqual(list.open, role === "operator" ? [["Open the draft", `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`]] : []);
+      if (role === "operator") assert.ok(result.text.includes("Not answered for you"), "The question a rule passed on says so");
+      if (width >= 1181) assert.equal(list.cut, 0, `${role} ${theme} ${width}: every button of the list is inside its table`);
+      return result;
+    };
+    const checkTask = async ({ role, width, theme }) => {
+      const result = await checkPaint({ role, width, theme });
+      if (role !== "operator") { assert.ok(result.text.includes("A draft is ready. An operator reads and sends it.")); return result; }
+      await evaluate("[...document.querySelectorAll('.wf-panel summary')].find(e=>e.textContent.includes('What was decided')).parentElement.open=true");
+      const drawn = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden',panel=document.querySelector('.wf-panel'),inside=e=>{const r=e.getBoundingClientRect();return r.left>=-0.5&&r.right<=innerWidth+0.5},fold=[...panel.querySelectorAll('details')].find(e=>e.textContent.includes('What was decided'));return{text:panel.innerText,probs:[...fold.querySelectorAll('tbody tr')].filter(visible).map(r=>({name:r.cells[1].textContent,p:r.cells[2].textContent,selected:!!r.cells[0].querySelector('svg'),weight:Number(getComputedStyle(r.cells[1].firstElementChild??r.cells[1]).fontWeight)})),acts:[...panel.querySelectorAll('.ny__acts .btn')].filter(visible).map(e=>({label:e.textContent,inside:inside(e)}))};})()`);
+      assert.ok(drawn.text.includes("convention, 0.86, and answerable from its sources, 0.91"), "Both decisions are read at every width");
+      assert.deepEqual(drawn.probs.map(({ name, p }) => [name, p]), Object.entries(fixture.model.rows[0].probabilities).map(([name, p]) => [name, p.toFixed(2)]), "Every recorded category has its visible label and probability");
+      assert.ok(drawn.text.includes("yes 0.91, no 0.09"), "So has the binary option");
+      assert.deepEqual(drawn.probs.filter((p) => p.selected).map((p) => p.name), ["convention"], "The chosen class alone is marked");
+      assert.ok(drawn.probs[0].weight > drawn.probs[1].weight, "Selected and remaining choices read apart");
+      for (const source of fixture.model.privateDraft.sources) assert.ok(drawn.text.includes(source.name), `its source ${source.name}`);
+      for (const label of ["Open the draft", "Don't draft these", "Preview the answer"]) assert.ok(drawn.acts.some((a) => a.label === label && a.inside), `${label} is on the screen at ${width}: ${JSON.stringify(drawn.acts)}`);
+      return result;
+    };
+    const checkRules = async ({ width, theme }) => {
+      const result = await checkPaint({ role: "operator", width, theme });
+      for (const section of ["Answer rule:", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
+      return result;
+    };
+    const widths = [320, 375, 390, 760, 761, 800, 1024, 1181, 1280, 1440];
     const paints = [];
     for (const role of ["operator", "viewer", "agent"]) {
       await login(role);
@@ -117,8 +136,11 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         stage = `paint ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await navigate("/parked"); paints.push(await checkPaint({ role, width, theme }));
-        if ([390, 800, 1440].includes(width)) await capture(`answerer-${role}-${theme}-${width}`);
+        await navigate("/parked"); paints.push(await checkList({ role, width, theme }));
+        if ([390, 800, 1280, 1440].includes(width)) await capture(`answerer-${role}-${theme}-${width}`);
+        await navigate(TASK); paints.push(await checkTask({ role, width, theme }));
+        if ([390, 1440].includes(width)) await capture(`answerer-task-${role}-${theme}-${width}`);
+        if (role === "operator") { await navigate("/parked/rules"); paints.push(await checkRules({ width, theme })); }
       }
       if (role !== "operator") {
         stage = `${role} private run and rule routes`;
@@ -261,10 +283,14 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     stage = "unavailable answerer evidence remains an explicit failure";
     fixture.state.unavailable = true; await navigate("/parked");
     assert.ok(await evaluate("document.body.textContent.includes('Answer-rule results could not be read')"));
+    assert.equal(await evaluate("document.querySelector('#p-wrq-needs').textContent.includes('Drafted for you')"), false, "Nothing is said of a draft nobody could read");
+    await navigate("/parked/rules"); assert.ok(await evaluate("/answer-rule results could not be read/i.test(document.body.textContent)")); await navigate("/parked");
     await capture("answerer-unavailable"); fixture.state.unavailable = false;
     await fixture.close(); fixture = null;
     mkdirSync(join(work, "readonly-app")); fixture = await startAnswererBrowserFixture(join(work, "readonly-app"), { readOnly: true });
     await login("operator"); stage = "read-only keeps facts and refuses all writes"; await navigate("/parked");
+    assert.equal(await evaluate("document.querySelectorAll('form[data-action]').length"), 0);
+    await navigate(TASK);
     assert.ok(await evaluate("document.body.textContent.includes('docs/CONTRIBUTING.md')"));
     assert.equal(await evaluate("document.querySelectorAll('form[data-action]').length"), 0);
     await capture("answerer-readonly");
@@ -273,36 +299,43 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     await login("operator");
     const longPaints = [];
     let longRulePaints = 0;
+    // The smallest element `selector` matches that holds `text` whole: its lines, the card about it, and whether a box between them cuts it.
+    const labelsIn = (selector, card, text) => evaluate(`(()=>{const box=r=>({left:r.left,right:r.right}),all=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e=>e.textContent.includes(${JSON.stringify(text)})&&e.getClientRects().length),target=all.at(-1);if(!target)throw Error('missing label '+${JSON.stringify(text.slice(0, 40))});const around=target.closest(${JSON.stringify(card)}),range=document.createRange();range.selectNodeContents(target);return{text:target.textContent,card:box(around.getBoundingClientRect()),lines:[...range.getClientRects()].map(box),hidden:[...function*(node){for(;node&&node!==around;node=node.parentElement)yield node}(target)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
+    const held = (labels, what) => {
+      for (const label of labels) {
+        assert.equal(label.hidden, false, `${what}: long labels are wrapped rather than clipped or ellipsized`);
+        assert.ok(label.lines.length > 0 && label.lines.every(line => line.left >= label.card.left - 0.5 && line.right <= label.card.right + 0.5), `${what}: every rendered text line stays inside its card`);
+      }
+    };
     for (const theme of ["light", "dark"]) for (const width of widths) {
       stage = `long label paint ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/parked"); await checkPaint({ role: "operator", width, theme });
-      const labels = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden',box=e=>{const r=typeof e.getBoundingClientRect==='function'?e.getBoundingClientRect():e;return{left:r.left,right:r.right,width:r.width,height:r.height}};return [...document.querySelectorAll('#answerer-drafted h2 a,#answerer-drafted .pa-src,#p-questions .pa-st__n b')].filter(visible).map(e=>{const target=e.querySelector('.link')||e,range=document.createRange();range.selectNodeContents(target);const card=e.closest('.pa-q,.card');return{text:target.textContent,href:target.getAttribute('href'),box:box(target),card:box(card),lines:[...range.getClientRects()].map(box),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(target)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})})()`);
-      assert.equal(labels[0].text, fixture.sourceRunId, "The entire allowed run id remains readable");
-      assert.equal(labels[0].href, `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`, "Wrapping preserves the exact run destination");
-      for (const source of fixture.model.privateDraft.sources) assert.ok(labels.some(label => label.text.startsWith(source.name)), "Every source label retains its complete bytes");
-      if (width > PAGE_PHONE_MAX) assert.ok(labels.some(label => label.text === fixture.model.standing[0].title), "The standing title remains complete in the desktop side card");
-      for (const label of labels) {
-        assert.equal(label.hidden, false, "Long labels are wrapped rather than clipped or ellipsized");
-        assert.ok(label.lines.length > 0 && label.lines.every(line => line.left >= label.card.left - 0.5 && line.right <= label.card.right + 0.5), "Every rendered text line stays inside its complete card");
-      }
-      if (width <= PAGE_PHONE_MAX) assert.ok(labels[0].lines.length > 1, "The unbroken run id actually wraps on a phone");
+      await navigate("/parked"); await checkList({ role: "operator", width, theme });
+      const asked = await labelsIn("#p-wrq-checked .code", ".wf-card", fixture.sourceRunId);
+      held([asked], "the run that asked, on the list's side card");
+      if (width <= PAGE_PHONE_MAX) assert.ok(asked.lines.length > 1, "The unbroken run id actually wraps on a phone");
+      await navigate(TASK); await checkTask({ role: "operator", width, theme });
+      const sources = [];
+      for (const source of fixture.model.privateDraft.sources) sources.push(await labelsIn(".wf-panel dd, .wf-panel dd a", ".wf-panel", source.name));
+      held(sources, "every source of the draft");
+      assert.equal(await evaluate("[...document.querySelectorAll('.wf-panel a')].find(e=>e.textContent==='Open the draft').getAttribute('href')"), `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`, "The way to the draft names the exact run");
       longPaints.push({ width, theme });
       if ([375, 800, 1440].includes(width)) await capture(`answerer-long-${theme}-${width}`);
       if (shots && width === 375) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 600, deviceScaleFactor: 1, mobile: true });
-        await evaluate("document.querySelector('#answerer-drafted').scrollIntoView({block:'start'})");
+        await evaluate("document.querySelector('#task-open').scrollIntoView({block:'start'})");
         const shot = await tab.send("Page.captureScreenshot", { format: "png" });
         writeFileSync(join(shots, `answerer-long-${theme}-375-drafted.png`), Buffer.from(shot.data, "base64"));
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: true });
       }
       if ([375, 800, 1440].includes(width)) {
         await evaluate("document.activeElement?.blur();window.scrollTo(0,0)");
-        for (let tabCount = 0; tabCount < 45 && !await evaluate("document.activeElement===document.querySelector('#answerer-drafted h2 a')"); tabCount++) {
+        const draft = "document.activeElement?.textContent==='Open the draft'&&!!document.activeElement.closest('.wf-panel')";
+        for (let tabCount = 0; tabCount < 60 && !await evaluate(draft); tabCount++) {
           for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
         }
-        assert.equal(await evaluate("document.activeElement===document.querySelector('#answerer-drafted h2 a')"), true, "The wrapped run link stays reachable by Tab");
+        assert.equal(await evaluate(draft), true, "The way to the draft stays reachable by Tab");
         for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r", unmodifiedText: "\r" } : {}) });
         await until(`location.pathname==='/run'&&new URLSearchParams(location.search).get('id')===${JSON.stringify(fixture.sourceRunId)}`);
         await until("document.querySelector('#run-answer')");
@@ -314,6 +347,8 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         assert.ok(sourceRun.lines.every(line=>line.left>=sourceRun.card.left-0.5&&line.right<=sourceRun.card.right+0.5), "The private draft origin preserves every source-id line inside its card");
         assert.equal(sourceRun.whiteSpace, "normal");
         await capture(`answerer-long-run-${theme}-${width}`);
+      }
+      if ([375, 761, 800, 1024, 1440].includes(width)) {
         await navigate("/parked/rules");
         const standingTitle = await evaluate(`(()=>{const title=[...document.querySelectorAll('.pa-st__n b')].find(e=>e.textContent===${JSON.stringify(fixture.model.standing[0].title)}),card=title.closest('.card'),range=document.createRange();range.selectNodeContents(title);return{width:document.scrollingElement.scrollWidth,text:title.textContent,card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(title)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
         assert.ok(standingTitle.width <= width + 1); assert.equal(standingTitle.text, fixture.model.standing[0].title);
@@ -328,11 +363,13 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         stage = `long public label ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await navigate("/parked"); await checkPaint({ role, width, theme });
-        const publicLabel = await evaluate(`(()=>{const link=[...document.querySelectorAll('.pav-grid h2 a')].find(e=>e.textContent===${JSON.stringify(fixture.sourceRunId)}),card=link.closest('.card'),range=document.createRange();range.selectNodeContents(link);return{text:link.textContent,href:link.getAttribute('href'),card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),textOverflow:getComputedStyle(link).textOverflow,body:document.body.textContent}})()`);
-        assert.equal(publicLabel.text, fixture.sourceRunId); assert.equal(publicLabel.href, `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`);
-        assert.notEqual(publicLabel.textOverflow, "ellipsis"); assert.ok(publicLabel.lines.every(line=>line.left>=publicLabel.card.left-0.5&&line.right<=publicLabel.card.right+0.5), "Public long-id lines stay inside the no-sidebar role card");
-        for (const text of [fixture.model.privateDraft.question,fixture.model.privateDraft.draft,...fixture.model.privateDraft.sources.map(s=>s.name)]) assert.ok(!publicLabel.body.includes(text), "Public role never receives the private source or standing label");
+        await navigate("/parked"); await checkList({ role, width, theme });
+        held([await labelsIn("#p-wrq-checked .code", ".wf-card", fixture.sourceRunId)], `${role}: the run that asked`);
+        const publicBody = [await evaluate("document.body.textContent")];
+        await navigate(TASK); await checkTask({ role, width, theme });
+        publicBody.push(await evaluate("document.body.textContent"));
+        for (const body of publicBody) for (const text of [fixture.model.privateDraft.question,fixture.model.privateDraft.draft,...fixture.model.privateDraft.sources.map(s=>s.name)]) assert.ok(!body.includes(text), "Public role never receives the private source or standing label");
+        await navigate("/parked");
         longPaints.push({ role, width, theme }); await capture(`answerer-long-${role}-${theme}-${width}`);
       }
     }

@@ -1213,7 +1213,7 @@ test("/api/state is unchanged by the waiting jobs: the state document names none
   }
 });
 
-test("overview, Fleet and host share a cached waiting read; parked and config read no waiting jobs", async () => {
+test("overview, Fleet, host and Needs you share a cached waiting read; config reads no waiting jobs", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const logsDir = tempDir("pd-737-waiting-pages-");
   const v = fakeValkey();
@@ -1223,7 +1223,7 @@ test("overview, Fleet and host share a cached waiting read; parked and config re
   const deps = { fleet: readerOf(logsDir, snapshotValkey(v), { now: () => t }), now: () => t, env: {} };
   const reads = () => v.redis.log.filter(([cmd]) => cmd === "zrange" || cmd === "lrange").length;
   const others = async () => {
-    for (const name of ["parked", "config"]) {
+    for (const name of ["config"]) {
       const data = await loadPageData(name, {}, deps);
       assert.equal(Object.hasOwn(data.snapshot, "waiting"), false, `${name}: no waiting jobs in its data`);
     }
@@ -1234,7 +1234,7 @@ test("overview, Fleet and host share a cached waiting read; parked and config re
   assert.deepEqual(first.snapshot.waiting.rows.map((r) => r.jobId), ["gh-1"], "the overview's load reads them");
   const once = reads();
   assert.ok(once > 0);
-  for (const name of ["fleet", "host"]) {
+  for (const name of ["fleet", "host", "parked"]) {
     const data = await loadPageData(name, name === "host" ? { name: "build3" } : {}, deps);
     assert.equal(data.snapshot.waiting, first.snapshot.waiting, `${name}: reuses the overview's waiting read`);
   }

@@ -158,6 +158,9 @@ export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, 
 const RECORD = Object.freeze({ item: gh("web", 520), type: "issue", project: "web", runs: [{ runId: "gh-7f02", flow: "fix", triggerIndex: 1, cause: "start", outcome: "failed", reason: "container-exit", final: true, settledMicros: 310_000, endedAt: ago(52 * MIN) }], spentMicros: 310_000, spentEarlierMicros: 0, pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: ago(2 * HOUR), lookedAt: ago(4 * MIN), closedAt: null });
 const LIVE = Object.freeze({ target: "acme/web#520", kind: "github", flow: "fix", backend: "local", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 30, project: "web", host: "mini1", queue: "pi-jobs", triggerIndex: 1 });
 
+/** The planner's answers: every request can be answered here, with what the run each answer starts may hold. */
+export const CHECKS = Object.freeze({ "gh-2f6a": { ok: true, limitMicros: 1_000_000 }, "gh-7b21": { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 }, "gh-6d3b": { ok: true, limitMicros: 1_000_000 } });
+
 /** The canned fleet over `snapshot`: each read the board's load makes, answered as the reader answers it. */
 export function tasksFleet(snapshot, { titles = TITLES, texts = TEXTS, taskProgress = CARD_PROGRESS, live = LIVE } = {}) {
   return {
@@ -167,7 +170,7 @@ export function tasksFleet(snapshot, { titles = TITLES, texts = TEXTS, taskProgr
     runHolds: async (id) => (Object.hasOwn(LIMITS, id) ? [{ seq: 1, state: "held", amountMicros: LIMITS[id] }] : null),
     runLiveFacts: async () => live,
     runById: async () => ({ missing: true }),
-    parkedAnswerCheck: async () => ({ ok: true }),
+    parkedAnswerCheck: async (id) => CHECKS[id] ?? { ok: true },
     questionChoices: async (ids) => ({ choices: ids.includes(QUESTION_ID) ? { [QUESTION_ID]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } : {}, words: ids.includes(RESIDENT_ID) ? { [RESIDENT_ID]: { text: "Support issue 88 names two products. Which team owns it?", item: null } } : {} }),
     requestTexts: async () => ({ texts }),
     requestImages: async () => TASK_IMAGES_KEPT,
@@ -177,14 +180,14 @@ export function tasksFleet(snapshot, { titles = TITLES, texts = TEXTS, taskProgr
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The page's data, as a load for `role` reads it. */
-export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) } } = {}) {
+export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) } } = {}) {
   const parsed = parsePageQuery("tasks", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot());
   const deps = {
     fleet: fleet ?? tasksFleet(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
     work: { ofItem: async (item) => (record === "unread" ? { unread: true } : record !== null && record.item === item ? { record } : { none: true, item }) },
-    roadmap,
+    roadmap, ...(answerer === null ? {} : { answerer }),
   };
   return { query: parsed.query, data: await loadPageData("tasks", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
 }
@@ -250,6 +253,33 @@ const followedTitles = Object.freeze(Object.fromEntries(FOLLOWED.map((f, i) => [
 const open520 = `open=${encodeURIComponent(gh("web", 520))}`;
 const needy = () => tasksSnapshot({ list: NEEDY, running: [], waiting: [], parked: [] });
 
+// ---- the open task's ways to answer (issue #1357) ------------------------------------------------------------------------------
+
+const FRESH_ID = "e".repeat(64);
+const PICK_ID = "f".repeat(64);
+/** Questions a skill asked without a saved conversation, answered on their records: a decision asked twice, and a choice. */
+const fresh = (id, jobId, m, over) => ({ target: "acme/web#610", kind: "github", jobId, project: "web", parkedAt: ago(m * MIN), ageMs: m * MIN, answered: false, answering: false, chainCount: null, question: { id, state: "open", mode: "fresh", cue: "owner-decision", cueWords: "Awaiting owner decision", options: "approve-decline", generation: 2, askCount: 2, expiresAt: ago(0) + 30 * 24 * HOUR, ...over } });
+export const FRESH = Object.freeze([
+  fresh(FRESH_ID, "gh-f610", 50),
+  fresh(PICK_ID, "gh-f611", 20, { cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], generation: 1, askCount: 1 }),
+]);
+const FRESH_LABELS = Object.freeze([{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a <review>" }, { key: "skip", label: "Leave it" }]);
+export const FRESH_TEXTS = Object.freeze({ [FRESH_ID]: { text: "May this drop support for the old export format?" }, [PICK_ID]: { text: "The test is flaky. What should happen to it?" } });
+export const freshFleet = (snapshot) => ({ ...tasksFleet(snapshot, { texts: FRESH_TEXTS }), questionChoices: async (ids) => ({ choices: ids.includes(PICK_ID) ? { [PICK_ID]: FRESH_LABELS } : {}, words: {} }) });
+
+/** What an answer rule has of the board's docs#88: a draft with its sources, or the word that says why there is none. */
+const draftAnswerer = (over = {}) => ({ read: async ({ role }) => {
+  const row = { v: 1, runId: "gh-6d3b", draftRunId: "gh-a41c", ruleId: "docs", status: "drafted", draftExists: true, category: "convention", confidence: 0.86, answerableConfidence: 0.91, probabilities: { convention: 0.86, "how-to": 0.05, decided: 0.03, product: 0.02, security: 0.01, money: 0.01, scope: 0.01, approval: 0, uncovered: 0.01 }, sources: [{ id: "1".repeat(64), kind: "repository", name: "docs/CONTRIBUTING.md", revision: "4e1a9c2".padEnd(40, "0"), url: "https://github.com/acme/docs/blob/4e1a9c2/docs/CONTRIBUTING.md" }, { id: "2".repeat(64), kind: "standing", name: "changelog home", revision: "3".repeat(64) }], ...over };
+  if (role !== "operator") return { state: "ok", partial: false, rows: [{ runId: row.runId, draftExists: row.draftExists }] };
+  return { state: "ok", partial: false, rules: [{ id: "docs", projects: ["docs"], categories: ["convention"], confidence: 0.8, mode: "draft" }], standing: [], rows: [row] };
+} });
+const DOCS_TASK = `open=${encodeURIComponent(gh("docs", 88))}`;
+const WEB_610 = `open=${encodeURIComponent(gh("web", 610))}`;
+/** The board's fleet where the approval of web#415 was left behind by its trigger (`parkedAnswerCheck`'s `ends`). */
+export const MOVED = Object.freeze({ refusal: "its automation changed or moved since pi asked; nothing was queued", ends: "7b".repeat(32) });
+const movedFleet = (s) => ({ ...tasksFleet(s), parkedAnswerCheck: async (id) => (id === "gh-7b21" ? MOVED : CHECKS[id] ?? { ok: true }) });
+const ELSEWHERE = { refusal: "gh-6d3b parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge" };
+
 export const TASKS_DRAW = Object.freeze({
   "tasks-open.operator": () => drawTasks({ query: open520 }),
   "tasks-open.viewer": () => drawTasks({ role: "viewer", query: open520 }),
@@ -267,6 +297,19 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-images.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { texts: TASK_IMAGES }), query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-images.viewer": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { texts: TASK_IMAGES }), role: "viewer", query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-approval.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 415))}` }),
+  // Every other way to answer, in the open task: in words; on the records of two questions; what a rule drafted or passed on;
+  // not from here; and a request opened while the lanes were not read.
+  "tasks-words.operator": () => drawTasks({ query: DOCS_TASK }),
+  "tasks-fresh.operator": async () => { const s = await tasksSnapshot({ parked: FRESH }); return drawTasks({ snapshot: s, fleet: freshFleet(s), query: WEB_610 }); },
+  "tasks-fresh.viewer": async () => { const s = await tasksSnapshot({ parked: FRESH }); return drawTasks({ snapshot: s, role: "viewer", query: WEB_610 }); },
+  "tasks-draft.operator": () => drawTasks({ query: DOCS_TASK, answerer: draftAnswerer() }),
+  "tasks-draft.viewer": () => drawTasks({ role: "viewer", query: DOCS_TASK, answerer: draftAnswerer() }),
+  "tasks-draft-passed.operator": () => drawTasks({ query: DOCS_TASK, answerer: draftAnswerer({ draftExists: false, status: "passed", passReason: "category-disallowed" }) }),
+  "tasks-elsewhere.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: { ...tasksFleet(s), parkedAnswerCheck: async () => ELSEWHERE }, query: DOCS_TASK }); },
+  // An approval whose automation changed or moved since it asked: a person ends it, in place of every answer; and once one did, its story says so.
+  "tasks-approval-moved.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: movedFleet(s), query: `open=${encodeURIComponent(gh("web", 415))}` }); },
+  "tasks-approval-ended.operator": async () => { const s = await tasksSnapshot(); const p = s.parked.find((x) => x.jobId === "gh-7b21"); return drawTasks({ snapshot: { ...s, parked: s.parked.filter((x) => x !== p), approvalsEnded: [{ jobId: p.jobId, kind: p.kind, target: p.target, at: ago(2 * MIN) }] }, query: `open=${encodeURIComponent(gh("web", 415))}` }); },
+  "tasks-asks-lanes-unread.operator": async () => { const s = await tasksSnapshot({ over: { work: { read: "unreadable", lanes: null, items: [] } } }); return drawTasks({ snapshot: s, query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-setup.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("billing", 260))}` }),
   "tasks-review.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 521))}` }),
   "tasks-ready.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 516))}` }),
@@ -274,7 +317,7 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-follow-ups.operator": async () => { const s = await followedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: followedTitles }), query: `open=${encodeURIComponent(gh("web", 704))}`, record: { ...RECORD, item: gh("web", 704), spentMicros: 400_000, followUps: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3, since: ago(40 * MIN), sent: 3, wouldSend: 0 } } }); },
   "tasks-follow-ups.viewer": async () => { const s = await followedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", query: `open=${encodeURIComponent(gh("web", 702))}` }); },
   // The lanes are kept a while and the questions are not: one card whose answer a run took, one not asked any more.
-  "tasks-answered.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: { ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21").map((p) => (p.jobId === "gh-2f6a" ? { ...p, answering: "gh-2f6a.q1" } : p)) }, query: `open=${encodeURIComponent(gh("api", 131))}` }); },
+  "tasks-answered.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: { ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21").map((p) => (p.jobId === "gh-2f6a" ? { ...p, answering: "gh-2f9b", pendingScan: { jobId: "gh-2f9b" } } : p)) }, query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-in-line.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("ops", 12))}` }),
   "tasks-gone.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 1))}` }),
   "tasks-empty.operator": async () => { const s = await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] }); return drawTasks({ snapshot: s }); },

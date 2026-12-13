@@ -478,7 +478,7 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
   for (const kind of RESIDENT_NEED_KINDS) for (const r of rows) if (kinds.get(r).includes(kind)) out.push({ r, kind, ...NEED_LINES[kind](r, operator) });
   for (const r of rows) {
     const n = asks.counts.get(r.name) ?? 0;
-    if (n > 0) out.push({ r, tone: "parked", icon: "parked", said: `asks ${n === 1 ? "a question" : `${n} questions`} on its page, which a person answers there or on the Parked page`, act: "open", question: true });
+    if (n > 0) out.push({ r, tone: "parked", icon: "parked", said: `asks ${n === 1 ? "a question" : `${n} questions`} on its page, which a person answers there`, act: "open", question: true });
   }
   // A spent hold is said only of a resident that runs or is about to (`RESIDENT_KEEPING_STATES`: starting, running or
   // restarting), whatever else is named of it: "it runs without its model key until 00:00 UTC" is not true of one whose
@@ -943,7 +943,7 @@ function pageQuestion(q, view, i, wholeWords = false) {
   // Issue #1292: an answer a person confirmed on the fleet chat's card says so (`chat:answered:question:<id>`, by them).
   const given = view.data?.residentLiving?.answeredThrough;
   // Only for that answer: by its decision id and the generation it answered, so a question asked again and answered on
-  // Parked, by anyone, draws no such words (issue #1292, the review).
+  // Needs you, by anyone, draws no such words (issue #1292, the review).
   const mine = given !== null && typeof given === "object" && Object.hasOwn(given, q.id ?? "") ? given[q.id] : null;
   const through = operator && q.answer && mine?.by === q.answer.by && Number.isSafeInteger(mine?.generation) && mine.generation === q.generation && typeof q.answer.decisionId === "string" && Array.isArray(mine.decisions) && mine.decisions.includes(q.answer.decisionId) ? html` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : null;
   const state = operator && q.answer

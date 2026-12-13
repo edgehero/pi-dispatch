@@ -136,7 +136,8 @@ test("the overview, System, Fleet, Parked and a host's page drawn for an agent o
     // Issue #1356: the Hosts card, on the System page now.
     system: ["The hosts could not be read, so what they hold is not known."],
     fleet: ["Registry not read", "The hosts could not be read, so what they hold is not known.", "not known: the hosts could not be read"],
-    parked: ["The parked runs could not be read (unread); this is not an empty inbox."],
+    // Issue #1357: Tasks' Needs you, whose list is a floor over what was not read, and never "Nothing needs you".
+    parked: ["Nothing that could be read waits for a person.", "The parked runs could not be read, so the questions are not counted.", "The questions and approvals could not be read, so what was checked is not known."],
     host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],
   };
   try {
@@ -151,7 +152,7 @@ test("the overview, System, Fleet, Parked and a host's page drawn for an agent o
       const agent = await drawn(name, query, "agent");
       const viewer = await drawn(name, query, "viewer");
       for (const sentence of SAYS[name]) assert.ok(agent.text.includes(sentence), `${name}, an agent's page says: ${sentence}`);
-      for (const sentence of SAYS[name].filter((x) => !x.includes("(unread)"))) assert.ok(viewer.text.includes(sentence), `${name}, a viewer's page says the same: ${sentence}`);
+      for (const sentence of SAYS[name]) assert.ok(viewer.text.includes(sentence), `${name}, a viewer's page says the same: ${sentence}`);
       for (const never of ["No host is registered", "No live registry row for hosta", "No run is waiting on a person", "connect ECONNREFUSED", "said by Valkey"]) assert.ok(!agent.text.includes(never), `${name}: ${never}`);
       // The pill: drawn over data that could not be read whole, so the page's script holds it at Not live.
       for (const page of [agent, viewer]) assert.match(page.pill, /class="live live--off"[^>]* data-unread/, `${name}: ${page.pill}`);

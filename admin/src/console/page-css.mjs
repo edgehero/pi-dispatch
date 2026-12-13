@@ -86,8 +86,7 @@ import { ZERO_TOUCH_CSS } from "./zero-touch-css.mjs";
  *
  * PAGE CSS. A page PR adds `PAGE_CSS[<page>]`, the card's own small style, and `pageCss()` serves it under
  * `body[data-page="<page>"]`, the attribute every page's body carries. PR 1 added none; PR 2 added the sign-in pages',
- * the error pages' and the audit log's; PR 3 adds the overview's; PR 4 the runs page's and the parked page's (`runs-css.mjs`,
- * `parked-css.mjs`).
+ * the error pages' and the audit log's; PR 3 adds the overview's; PR 4 the runs page's (`runs-css.mjs`).
  *
  * THE BROWSER FLOOR (`docs/console.md`: Chrome 88, Safari 14, Firefox 78). A rule that needs a newer feature (`:has()`,
  * a container query) must leave the page readable where it is not understood: a browser drops the whole rule, so the
@@ -102,7 +101,6 @@ import { ARTIFACT_CSS, PINNED_CSS } from "./artifact-css.mjs";
 import { CHAT_CSS } from "./chat-css.mjs";
 import { SETUP_WAY_CSS, STARTERS_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
-import { PARKED_CSS } from "./parked-css.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { RUN_CSS } from "./run-css.mjs";
 import { LOADED_CSS } from "./loaded-css.mjs";
@@ -851,7 +849,7 @@ const TIMELINE_PAGE_CSS = `
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
 export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, trigger: `${LOADED_CSS}
-${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, parked: `${PARKED_CSS}${ANSWERER_CSS}`, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, starters: STARTERS_CSS, starter: STARTERS_CSS, host: `${HOST_DETAIL_CSS}
+${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, starters: STARTERS_CSS, starter: STARTERS_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 
 /**

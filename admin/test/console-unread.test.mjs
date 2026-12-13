@@ -242,44 +242,53 @@ test("/settings with no snapshot: counts and read-only cards from the files, no 
   assert.equal(wordsOf(bare).split("The deployment's Valkey could not be read. Reload to try again.").length - 1, 11);
 });
 
-test("/parked: unread parked runs draw no count, unread answer results no split and no zero, an unlisted standing list no none", async () => {
+test("/parked/rules: unread answer results draw no zero, and an unlisted standing list says it was not read", async () => {
   const none = wordsOf(await ANSWERER_DRAW["answerer-no-snapshot.operator"]());
-  assert.ok(none.includes(OVERVIEW_UNREAD_TEXT));
-  for (const said of ["Yours to answer", "Drafted for you", "Waiting for a person", "No retained answer from a draft today", "cited 0 times", "sent as drafted", "These questions still wait for a person"]) assert.ok(!none.includes(said), said);
+  for (const said of ["No retained answer from a draft today", "cited 0 times", "sent as drafted"]) assert.ok(!none.includes(said), said);
   assert.match(none, /Test command .* citations not known/);
   assert.match(none, /History could not be read; no count is inferred\./);
-  const viewer = wordsOf(await ANSWERER_DRAW["answerer-no-snapshot.viewer"]());
-  assert.ok(viewer.includes(OVERVIEW_UNREAD_TEXT));
-  for (const said of ["Waiting for a person", "Standing answers", "Answer rule:", "Answered today", "These questions still wait for a person"]) assert.ok(!viewer.includes(said), `viewer: ${said}`);
-
-  const draw = async (answerer, snapshot, role = "operator") => wordsOf((await renderPage("parked", { session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, env: {}, answerer, snapshot }, query: {} })).html);
-  const parked = answererParkedRows(NOW);
-  const snap = { parked, queue: { counts: {} }, hostBudgets: [] };
-  // The results unread over a read list: the questions, unsplit, and how many wait.
-  const model = { ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] };
-  const unsplit = await draw(model, snap);
-  assert.match(unsplit, /Waiting for a person 2 /);
-  for (const said of ["Yours to answer", "Drafted for you", "No retained answer from a draft today", "cited 0 times"]) assert.ok(!unsplit.includes(said), said);
-  assert.match(await draw({ state: "unavailable", partial: true, rows: [] }, snap, "viewer"), /Waiting for a person 2 /, "a viewer still reads how many wait");
+  const draw = async (answerer) => wordsOf((await renderPage("answer-rules", { session: { name: "ops", role: "operator" }, data: { now: NOW, env: {}, answerer, snapshot: null }, query: {} })).html);
+  const unread = await draw({ ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] });
+  for (const said of ["No retained answer from a draft today", "cited 0 times"]) assert.ok(!unread.includes(said), said);
   // The standing list unlisted (the file that holds it did not load): not "none adopted".
   const { standing, ...unlisted } = answererFixture(NOW);
-  const noList = await draw({ ...unlisted, state: "configuration-unavailable" }, snap);
+  const noList = await draw({ ...unlisted, state: "configuration-unavailable" });
   assert.ok(noList.includes(ANSWERER_STANDING_UNREAD) && !noList.includes("No standing answer has been adopted"));
-  // That state read the results (only the triggers file failed), and so does a partial read: the split stays.
-  assert.match(noList, /Yours to answer 1 /);
-  assert.match(noList, /Drafted for you 1 /);
-  assert.match(noList, /These questions still wait for a person/);
-  assert.match(await draw({ ...answererFixture(NOW), partial: true }, snap), /Yours to answer 1 .*Drafted for you 1 /);
-  // The parked fold alone unread, the results read: no count, and the reader's reason.
-  const fold = await draw(answererFixture(NOW), { ...snap, parkedUnreachable: "timeout" });
-  assert.match(fold, /The parked runs could not be read \(timeout\); this is not an empty inbox\./);
-  assert.ok(!fold.includes("Yours to answer") && !fold.includes("Drafted for you"));
   // The controls: everything read says its counts, and an empty standing list says none.
-  const all = await draw(answererFixture(NOW), snap);
-  assert.match(all, /Yours to answer 1 /);
-  assert.match(all, /Drafted for you 1 /);
-  assert.match(all, /cited 2 times/);
-  assert.match(await draw({ ...answererFixture(NOW), standing: [] }, snap), /No standing answer has been adopted\./);
+  assert.match(await draw(answererFixture(NOW)), /cited 2 times/);
+  assert.match(await draw({ ...answererFixture(NOW), standing: [] }), /No standing answer has been adopted\./);
+});
+
+test("/parked: what was not read makes the count a floor and says which, and what a rule did is said only where its results were read (#1357)", async () => {
+  const draw = async (answerer, snapshot, role = "operator") => {
+    const page = String((await renderPage("parked", { session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, env: {}, answerer, snapshot }, query: {} })).html);
+    return wordsOf(page.slice(page.indexOf('id="p-wrq-needs"'), page.indexOf('id="p-wrq-how"')));
+  };
+  const parked = answererParkedRows(NOW).map((p) => ({ ...p, pendingScan: { jobId: null }, answering: false }));
+  const snap = { parked, work: { read: "whole", cards: {} }, queue: { counts: {} }, hostBudgets: [], failed: { rows: [], more: 0 }, doctor: { rows: [] } };
+  for (const role of ["operator", "viewer"]) {
+    const none = await draw(undefined, null, role);
+    assert.ok(none.includes(OVERVIEW_UNREAD_TEXT), role);
+    assert.ok(!/Nothing needs you|All clear|at least/.test(none), role);
+  }
+  // The results unread over a read list: the questions and how many wait, and nothing of any draft.
+  const model = { ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] };
+  const unsplit = await draw(model, snap);
+  assert.match(unsplit, new RegExp(`most urgent first (?:at least )?${parked.length} `));
+  for (const said of ["Drafted for you", "Not answered for you", "was answered from a draft today"]) assert.ok(!unsplit.includes(said), said);
+  assert.match(unsplit, /so whether a draft is ready is not known/);
+  // That state read the results (only the triggers file failed), and so does a partial read: the rows say their drafts.
+  const { standing, ...unlisted } = answererFixture(NOW);
+  for (const answerer of [{ ...unlisted, state: "configuration-unavailable" }, { ...answererFixture(NOW), partial: true }, answererFixture(NOW)]) {
+    const read = await draw(answerer, snap);
+    assert.match(read, /Drafted for you/);
+    assert.match(read, /Not answered for you: /);
+  }
+  // The parked fold alone unread, the results read: no count of questions, the read that failed, and no draft of a question nobody listed.
+  const fold = await draw(answererFixture(NOW), { ...snap, parked: [], parkedUnreachable: "timeout" });
+  assert.match(fold, /not known Nothing that could be read waits for a person\./);
+  assert.match(fold, /The parked runs could not be read/);
+  assert.ok(!fold.includes("timeout") && !fold.includes("Drafted for you") && !fold.includes("All clear"));
 });
 
 test("/runs/sandboxes with no report: every card that reads it says so, and a read, empty inventory still says none", async () => {

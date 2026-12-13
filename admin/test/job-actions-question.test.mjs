@@ -20,7 +20,7 @@ test("an approve-decline question plans the answer job from its record: the deci
   const got = await plan(JSON.stringify(record()), { decision: "decline", text: "  split the change  " });
   assert.equal(got.refusal, undefined, got.refusal);
   const p = got.plan;
-  assert.deepEqual([p.kind, p.id, p.generation, p.forge, p.queue, p.target, p.cue, p.options], ["question-answer", QID, 2, "github", "pi-jobs", "acme/web#1360", "owner-decision", "approve-decline"]);
+  assert.deepEqual([p.kind, p.id, p.generation, p.forge, p.queue, p.target, p.askedRunId, p.cue, p.options], ["question-answer", QID, 2, "github", "pi-jobs", "acme/web#1360", "gh-ask", "owner-decision", "approve-decline"]);
   assert.deepEqual(p.job.questionAnswer, { id: QID, generation: 2 });
   assert.equal(p.job.trigger.comment.body, "/decline split the change");
   assert.deepEqual(p.job.console, { by: "ops" });
@@ -48,12 +48,12 @@ test("every refusal is said before anything is queued: a stale generation, a clo
 
 test("a withdraw plan names an open question of the generation the page drew, and refuses anything else", async () => {
   const withdraw = (raw, generation = 2) => planQuestionWithdraw({ url: "redis://unused", id: QID, generation, redisFn: reading(raw), now: () => T0 });
-  assert.deepEqual((await withdraw(JSON.stringify(record()))).plan, { kind: "question-withdraw", id: QID, generation: 2, target: "acme/web#1360", cue: "owner-decision" });
+  assert.deepEqual((await withdraw(JSON.stringify(record()))).plan, { kind: "question-withdraw", id: QID, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" });
   assert.match((await withdraw(JSON.stringify(record()), 1)).refusal, /asked again since the page was drawn/);
   assert.match((await withdraw(JSON.stringify(record({ state: "withdrawn" })))).refusal, /no longer open \(withdrawn\)/);
   // Answered and not yet claimed: withdrawing it is how an operator stops its new run (a cancel is queued again).
   const answered = record({ state: "answered", answer: { decisionId: "gh-c-1", actor: { kind: "forge", id: "h" }, text: "/approve", at: T0, continuation: "gh-question-cccccccccccc-2" } });
-  assert.deepEqual((await withdraw(JSON.stringify(answered))).plan, { kind: "question-withdraw", id: QID, generation: 2, target: "acme/web#1360", cue: "owner-decision", answered: true });
+  assert.deepEqual((await withdraw(JSON.stringify(answered))).plan, { kind: "question-withdraw", id: QID, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision", answered: true });
   assert.match((await withdraw(JSON.stringify({ ...answered, state: "claimed" }))).refusal, /already started its new run/, "a claimed one ran");
   assert.match((await withdraw(null)).refusal, /record is gone/);
   assert.deepEqual(await withdrawQuestion({ kind: "other" }, { url: "redis://unused", by: "ops" }), { refusal: "not a question-withdraw plan" });

@@ -7,7 +7,7 @@
  *   trigger-arm       Arm again for a spent one-shot, on its page and from Triggers; with `disarmed`, its Undo
  *   watch-rule-set    a watch rule added, changed or deleted, on Watch
  *   watch-source-set  a watch source added, changed or deleted, on Watch
- *   answer-rule-set   an answer rule added, changed or deleted, on Parked's answerer; never a tool (REQ-PARKED-ANSWERER)
+ *   answer-rule-set   an answer rule added, changed or deleted, on the answer rules' page; never a tool (REQ-PARKED-ANSWERER)
  *   envelope-rebase   `alloc:envelope:expected` set back to the envelope the fleet runs on, on Spend's budget split
  *
  * Every one is a person's (`action-policy.mjs`, policy `person`): no tool, no agent token, no fleet chat card, and no

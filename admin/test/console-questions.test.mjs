@@ -8,7 +8,7 @@ import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
 import { DOLLAR_RECORDS_TTL_MS, OPEN_RESIDENT_QUESTIONS_MAX, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
 import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
-import { parkedQuestions } from "../src/console/panels/parked.mjs";
+import { needsList } from "../src/console/panels/needs.mjs";
 import { chatFactsOf } from "../src/console/run-api.mjs";
 import { residentAsks } from "../src/residents-view.mjs";
 import { writeFileSync } from "node:fs";
@@ -84,14 +84,14 @@ test("Runs by project: the asking run keeps its green completed pill, and the qu
   assert.deepEqual(archive.map((i) => i.kind), ["ok"]);
 });
 
-test("Needs you: a purple row with the cue's words, the item linked, Answer to the Parked page for an operator, and the headline counts it", () => {
+test("Needs you: a purple row with the cue's words, the item linked, Answer to its task for an operator, and the headline counts it", () => {
   const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
   const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const draw = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   const operator = draw("operator");
   assert.match(operator, /Awaiting owner decision/);
   assert.match(operator, /href="https:\/\/github\.com\/acme\/web\/issues\/1360" rel="noreferrer noopener" target="_blank"/, "the item, linked out");
-  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/parked"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
+  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\?open=github%3Aacme%2Fweb%231360#task-open"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
   assert.ok(!operator.includes("owner-only"), "no model text");
   const viewer = draw("viewer");
   assert.ok(!viewer.includes("Awaiting owner decision") && !viewer.includes('href="/run?id=gh-ask"'), "a viewer reads its kind, no words and no control");
@@ -139,7 +139,7 @@ test("readOpenQuestions reads the index and the named records, publicly, and say
 
 // ---- one question, one waiting run: a resume chain that asked again (issue #917) ----
 
-test("a resume chain that asked again under the same key leaves ONE waiting row, the newest asker's, on Parked and Needs you", () => {
+test("a resume chain that asked again under the same key leaves ONE waiting row, the newest asker's, on Home and in Tasks' Needs you", () => {
   const ask = (jobId, at, generation) => run(jobId, { reason: "awaiting-input", startedAt: iso(at - MIN), endedAt: iso(at), question: { id: QID, generation, role: "ask", mode: "resume", cue: "input" } });
   const runs = [ask("gh-B", T0 - 5 * MIN, 2), ask("gh-A", T0 - 60 * MIN, 1)];
   const reopened = record({ mode: "resume", cue: "input", options: "free-text", generation: 2, askCount: 1, askedRunId: "gh-B", askedAt: T0 - 5 * MIN, runs: ["gh-B", "gh-A"] });
@@ -182,7 +182,7 @@ test("the run page asks the store for the question's private copy on an operator
 
 // ---- past the read's bound, and the fleet reader's fold ----
 
-test("open questions past the console's read bound are counted and said on Parked and Needs you, never cut silently", async () => {
+test("open questions past the console's read bound are counted and said on Home and in Tasks' Needs you, never cut silently", async () => {
   const raw = (id, over = {}) => JSON.stringify({ version: 1, id, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], ...over });
   const ids = ["a", "b", "c", "d"].map((c) => c.repeat(64));
   // The skills' index holds the four; the residents' own index (issue #1166) none.
@@ -195,9 +195,9 @@ test("open questions past the console's read bound are counted and said on Parke
   assert.equal(named.more, 1, "one a run named was read, so only one is not shown");
   const snapshot = { parked: [], parkedUnreachable: null, parkedQuestionsMore: 3, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } };
-  const parked = String(parkedQuestions(view));
+  const parked = String(needsList(view));
   assert.match(parked, /3 more open questions are not shown: the console reads the newest 200 open questions skills asked and the newest 100 residents asked\. Answer some, or withdraw a skill&#39;s, and the rest appear; a resident&#39;s question goes when the resident takes it off its page\./);
-  assert.ok(!parked.includes("Nothing is parked."), "not the empty state");
+  assert.ok(!parked.includes("Nothing needs you") && parked.includes('<span class="wf-card__sub">at least 3</span>'), "not the empty state, and a count that is a floor");
   const needs = String(homeYou({ ...view, page: "overview" }));
   assert.match(needs, /3 more open questions are not shown/);
   assert.ok(!needs.includes("All clear"));
@@ -243,12 +243,12 @@ test("the console's day counts for a question come from the record store's const
   const { readFileSync } = await import("node:fs");
   const { QUESTION_EXPIRY_MS } = await import("@edgehero/pi-dispatch/question-record");
   const { FORGE_JOB_RETENTION_DAYS } = await import("@edgehero/pi-dispatch/retention");
-  const { PARKED_HOW } = await import("../src/console/panels/parked.mjs");
+  const { NEED_STATES } = await import("../src/console/panels/needs.mjs");
   const days = QUESTION_EXPIRY_MS / 86_400_000;
-  assert.ok(PARKED_HOW.includes(`expires after ${days} days`));
+  assert.ok(NEED_STATES.some(([, title, text]) => title === "Expired" && text.includes(`A question closes after ${days} days`)));
   assert.ok(QUESTION_STATE_WORDS.expired.includes(`${days} days`));
   assert.ok(QUESTION_STATE_WORDS.unknown.includes(`${FORGE_JOB_RETENTION_DAYS} days`));
-  for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/run.mjs"]) {
+  for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/needs.mjs", "../src/console/panels/run.mjs"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /(?:after|unanswered after|within|job's) (?:30|31) days/, `${file}: a question's days are derived`);
   }
@@ -326,7 +326,7 @@ test("issue #1165: an older console's read of a version 2 record skips it as new
 const RQID = "a".repeat(64);
 const residentRaw = (over = {}) => ({ version: 2, id: RQID, state: "open", mode: "page", resident: "triage", key: "route", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 - 12 * MIN, expiresAt: T0 + 30 * 86_400_000, runs: [], text: "PRIVATE resident words", item: "github:acme/api#140", worker: "mini2", ...over });
 
-test("issue #1166: a resident's open question is a row of its own on Parked and Needs you, its resident named, with no target, run or project, and no words", async () => {
+test("issue #1166: a resident's open question is a row of its own on Home and in Tasks' Needs you, its resident named, with no target, run or project, and no words", async () => {
   // The resident's question in both indexes (issue #1166), the skill's in the shared one alone.
   const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [RQID] : [RQID, QID]; }, async zcard(k) { return k.endsWith("open:resident") ? 1 : 2; }, async zmscore(_k, ...ids) { return ids.map(() => "1"); }, async mget(...keys) { return keys.map((k) => JSON.stringify(k.endsWith(RQID) ? residentRaw() : { version: 1, ...record(), key: "owner-decision", continueJobJson: "{}" })); } };
   const questions = await readOpenQuestions({ redis });

@@ -31,6 +31,8 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
+import { approvalConfigDigest, makeCheckApprovalPolicy } from "@edgehero/pi-dispatch/approval-policy";
+import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
 import { approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
@@ -2208,11 +2210,18 @@ function commentTriggerFor(triggersPath, kind, fs) {
 }
 
 /**
+ * Issue #1357: an approval whose trigger has other gates, another deadline, raise or job cap than it was asked under, no
+ * gates any more, or stands at another place in the file, which is how a request names it. The worker refuses every decision on it, and while it stands, every run on its item: a person ends it.
+ */
+export const APPROVAL_POLICY_MOVED = "its automation changed or moved since pi asked; putting it back lets you decide (until then nothing can approve or decline it, approval-policy-changed, and no other run on its item starts), or end this request, and the task can run again; nothing was queued";
+
+/**
  * Whether a parked run's RETAINED JOB can take an answer typed into the console (issues #642, #647): `{ kind, delivery,
  * rule }` or `{ refusal }`. The planner's refusals that the job's data and the triggers file decide, in its order: the
  * data expired (`data` null), data a newer pi-dispatch queued (`jobDataNewer`, issue #761), not a forge issue's run, a
- * pull request's park, and a comment trigger the receiver would not route a reply through (absent, a command, without
- * `run.resume`, without a flow). ONE predicate, so the run page's Chat panel offers the reply form exactly where
+ * pull request's park, an approval asked under another policy than its trigger has now (issue #1357), and a comment
+ * trigger the receiver would not route a reply through (absent, a command, without `run.resume`, without a flow). ONE
+ * predicate, so the run page's Chat panel offers the reply form exactly where
  * `planParkedAnswer` would plan it, and shows this sentence where it would not; whether the run is parked and still
  * unanswered is the caller's (the record and `chatModeOf`).
  */
@@ -2231,7 +2240,10 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
     if (loaded.refusal) return loaded;
     const index = data.trigger?.matched?.index;
     const entry = loaded.entries[index];
-    if (!entry || entry.run.kind !== kind || !entryTypeMatches(entry, data) || !entry.run.gates || entry.run.resume !== true) return { refusal: "the approval's original trigger no longer declares resumable gates; nothing was queued" };
+    // Issue #1357: the worker's own rule (`makeCheckApprovalPolicy`). It binds a request to the gates, the deadline, the
+    // raise and the job cap it was asked under, and refuses every decision once the trigger says others, or another trigger
+    // stands at its place: what a person would approve is no longer what was asked.
+    if (!entry || entry.run.kind !== kind || !entryTypeMatches(entry, data) || !entry.run.gates || entry.run.resume !== true || approvalConfigDigest(entry.run) !== approvalConfigDigest(data)) return { refusal: APPROVAL_POLICY_MOVED };
     return { kind, delivery, rule: { index, run: entry.run, entry }, approval: true };
   }
   if (data.target?.type !== "issue") return { refusal: `${jobId} parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge` };
@@ -2342,7 +2354,9 @@ export async function planParkedAnswer({
       if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       choices = questionChoicesOf(current.record);
-    } else {
+    } else if (record.reason !== "awaiting-approval") {
+      // An approval follows its own request, read below: a later run on its item does not decide it, and one that was
+      // started over it is refused `approval-pending` (issue #1357).
       // Answered = a LATER run on the same kind and target (readParkedRuns' rule): the newest runs of this host and the
       // mirror, the fleet reader's wide window, which holds any run newer than this one.
       const runs = runsFn ? await runsFn() : await answeredWindow(redis, { logsDir, fs, now, timeoutMs });
@@ -2421,7 +2435,7 @@ export async function planParkedAnswer({
         comment: { body: bounded.text, ...(delivery.association ? { author_association: CONSOLE_ASSOCIATION } : {}) },
       },
     };
-    return { plan: { kind: "parked-answer", jobId, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "parked-answer", jobId, target: record.target, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2520,7 +2534,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2587,7 +2601,7 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
 
 /**
  * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
- * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, target, cue } }` or
+ * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, forge, target, askedRunId, cue } }` or
  * `{ refusal }`. A resident's question (issue #1166) is refused: it goes when it leaves its page.
  */
 export async function planQuestionWithdraw({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
@@ -2603,7 +2617,7 @@ export async function planQuestionWithdraw({ url, id, generation, redisFn = make
     if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };
     if (got.record.state !== "open" && got.record.state !== "answered") return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
     if (got.record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
-    return { plan: { kind: "question-withdraw", id, generation, target: targetFor(got.record.kind, got.record), cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
+    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
   } finally {
     try {
       redis.disconnect?.();
@@ -2626,6 +2640,81 @@ export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClien
     if (out.ok) return { ok: true };
     if (out.error) return { unreachable: "the question store did not answer; whether the question was withdrawn is not known, reload the page" };
     return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** The live file's approval check, the worker's own (`makeCheckApprovalPolicy`, `approvalPolicyOf`), over this console's file. */
+const approvalPolicyHere = (triggersPath, fs) => approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs }));
+
+/** What each refusal of an end says to the person who pressed it (issue #1357). */
+const APPROVAL_END_REFUSED = Object.freeze({
+  "approval-policy-current": "this request still follows its trigger, so it is approved or declined, never ended; nothing was changed",
+  "approval-request-missing": "this request's record is gone, so there is nothing to end; nothing was changed",
+  "approval-already-ended": "this request has already ended; nothing was changed",
+  "approval-state-conflict": "a decision on this request is being carried out; nothing was changed",
+});
+const APPROVAL_END_UNJUDGED = "whether this request still follows its trigger could not be judged here (its automation could not be read, does not load or was written by a newer release); nothing was changed";
+const endRefusal = (out) => (out.error ? "the approval request could not be read; nothing was changed, try again" : out.newer ? APPROVAL_END_UNJUDGED : APPROVAL_END_REFUSED[out.refused] ?? APPROVAL_END_UNJUDGED);
+
+/**
+ * Whether the approval request `requestId` can be decided (issue #1357), by the worker's own rule over its own record and
+ * this console's triggers file: `{ state }` (`pending`, `decided`, `claimed`, `finished`, or null for one that is gone) with
+ * `moved: true` where its trigger's policy changed since it asked, so that a person ends it, or `{ unreachable: true }`.
+ */
+export async function approvalStandingOf(requestId, { redis, triggersPath, fs = nodeFs, now = () => Date.now() } = {}) {
+  const read = await makeApprovalStore({ redis, now }).read(requestId);
+  if (!read.ok) return { unreachable: true };
+  if (!read.request) return { state: null };
+  const judged = typeof triggersPath === "string" && triggersPath !== "" ? await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs) }) : {};
+  return { state: read.request.state, ...(judged.ok === true ? { moved: true } : {}) };
+}
+
+/**
+ * Plan a person's end of an approval request nothing can decide any more (issue #1357, the `approval-end` action,
+ * person-only and audited): `{ plan: { kind, requestId, jobId, forge, target, action } }` or `{ refusal }`. Refused while the
+ * request follows its trigger (it is approved or declined), once it ended or a job carries its decision out, and where the
+ * triggers file cannot be judged. Reads alone.
+ */
+export async function planApprovalEnd({ url, requestId, triggersPath, fs = nodeFs, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (typeof requestId !== "string" || !/^[a-f0-9]{64}$/.test(requestId)) return { refusal: "an approval request is named by its record's id; nothing was changed" };
+  if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: APPROVAL_END_UNJUDGED };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const read = await within(makeApprovalStore({ redis, now }).read(requestId), timeoutMs, () => ({ error: "timeout" }));
+    if (!read.ok) return { refusal: endRefusal({ error: true }) };
+    const judged = await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs) });
+    if (!judged.ok) return { refusal: endRefusal(judged) };
+    const r = read.request;
+    return { plan: { kind: "approval-end", requestId, jobId: r.runId, forge: r.kind, target: targetFor(r.kind, r), action: r.action } };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * End the request a `planApprovalEnd` plan names, judged again on the live file (`endChangedApproval`): `by` is the session's
+ * token name, kept on the record as its sha256 only. `{ ok: true }`, `{ invalid }` where it ended, was decided or follows its
+ * trigger again since the preview, `{ unreachable }` when the store did not answer, so that whether it ended is not known.
+ */
+export async function endApproval(plan, { url, by, triggersPath, fs = nodeFs, redisFn = makeRedisClient, touchStore = null, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.kind !== "approval-end" || typeof by !== "string" || by === "") return { refusal: "not an approval-end plan" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const person = createHash("sha256").update(by).digest("hex");
+    const out = await within(endChangedApproval({ requestId: plan.requestId, person }, { store: makeApprovalStore({ redis, now }), policy: approvalPolicyHere(triggersPath, fs), touchStore: touchStore ?? makeTouchStore({ redis, now }), now }), timeoutMs * 2, () => ({ error: "timeout" }));
+    if (out.ok) return { ok: true, ...(out.touchWarning ? { touchWarning: out.touchWarning } : {}) };
+    if (out.error) return { unreachable: "the approval store did not answer; whether the request ended is not known, reload the page" };
+    return { invalid: endRefusal(out) };
   } finally {
     try {
       redis.disconnect?.();

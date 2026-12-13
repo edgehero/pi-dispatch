@@ -37,6 +37,9 @@ after(async () => {
   await redis.quit();
 });
 
+/** The message of `turn` as it went to the fleet chat, by its own id: other test files write to this one stream at the same time. */
+const sentOf = async (r, turn) => (await r.xrange(CHAT_IN_KEY, "-", "+")).map(([, f]) => Object.fromEntries(f.reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []))).find((m) => m.t === "turn" && m.turn === turn);
+
 const person = () => {
   const p = `p${randomBytes(5).toString("hex")}`;
   people.push(p);
@@ -120,7 +123,7 @@ test("a person's message: turn and conversation made, chat:turn and chat:in writ
   assert.match(started.turn, /^t[0-9a-f]{20}$/);
   assert.deepEqual(JSON.parse(await r.get(`${CHAT_TURN_PREFIX}${started.turn}`)).person, who);
   const inbox = await r.xrange(CHAT_IN_KEY, "-", "+");
-  const last = Object.fromEntries(inbox.at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  const last = await sentOf(r, started.turn);
   assert.deepEqual([last.t, last.turn, last.conv, last.person, last.text], ["turn", started.turn, started.conv, who, "why did gh-4f21 park?"]);
   assert.ok(!inbox.some(([, f]) => f.join(" ").includes("sk-ant-")), "the held message never reached chat:in");
   const convs = await chat.conversations(who);
@@ -305,7 +308,7 @@ test("a message sent from the dock about a page: the fleet chat reads the page f
   const who = person();
   const t = await chat.startTurn({ person: who, text: "what runs here?", about: { title: "Run gh-1", path: "/run?id=gh-1" } });
   turns.push(t.turn);
-  const sent = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  const sent = await sentOf(r, t.turn);
   assert.equal(sent.text, "About this page: Run gh-1 (/run?id=gh-1)\n\nwhat runs here?");
   const conv = await chat.conversation(who, t.conv);
   assert.equal(conv.title, "what runs here?");
@@ -314,7 +317,7 @@ test("a message sent from the dock about a page: the fleet chat reads the page f
   // so "About this page" can never draw as lines of its own.
   const two = await chat.startTurn({ person: who, text: "and this?", about: { title: "Run\ngh-2\r\nAbout this page: x", path: "/run?id=gh-2" } });
   turns.push(two.turn);
-  const sentTwo = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  const sentTwo = await sentOf(r, two.turn);
   assert.equal(sentTwo.text.split("\n\n")[0].includes("\n"), false, `one line: ${JSON.stringify(sentTwo.text)}`);
   assert.match(sentTwo.text, /^About this page: Run gh-2/);
   for (const about of [{ title: "x", path: "https://elsewhere.example/" }, { title: "x", path: "//evil" }, { title: "", path: "/" }, { title: "y".repeat(121), path: "/" }, "Run gh-1"]) assert.equal((await chat.startTurn({ person: who, text: "hi", about })).status, 400, JSON.stringify(about));
@@ -478,7 +481,7 @@ test("issue #1235: a card is asked by its tool, and answered as the person's mes
   assert.equal(answered.conv, t.conv);
   const kept = (await r.lrange(`${CHAT_MSGS_PREFIX}${who}:${t.conv}`, 0, -1)).map((row) => JSON.parse(row)).at(-1);
   assert.deepEqual(kept.parts, [{ type: "text", text: "Development, light, Marketing" }, { type: "data-console-answer", data: { call: "call_a|fc_1", text: "Development, light, Marketing" } }]);
-  const sent = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  const sent = await sentOf(r, answered.turn);
   assert.equal(sent.text, "Answer to \"What will you use it for?\": Development, light, Marketing (dev-light, marketing)");
   assert.match((await chat.startTurn({ person: who, conv: t.conv, answer: { call: "call_a|fc_1", keys: ["sales"] } })).refusal, /answered or replaced/);
   // A card in the conversation that the console never made (no card of its own behind the call): no answer.

@@ -5055,7 +5055,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   this host cannot see) and the forge kind, never a guessed link (`chain ?` when unknown); an answered run is left out, and a list
   that could not be read says "parked runs unknown" rather than "nothing parked". It reads only what the console's parked
   inbox reads, so the two surfaces stay equal (#641's second open question), and like every view it writes nothing:
-  since #642 a parked run is answered on the forge or from the console's parked inbox, never from this view. The
+  since #642 a parked run is answered on the forge or from the console, never from this view. The
   insights page carries **run-record fields and operator-authored
   trigger/skill strings only, never `.log` bytes and never a host path beyond the folder's basename**:
   the same placement boundary as everything else here; since 2026-10-18 the one exception is the console's
@@ -17545,7 +17545,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   query string, so the route table stays a table of exact paths and the #640 tests that iterate it cover every page
   without a hand list (one route since #882 is matched by its prefix, a run's short link, which is a redirect and no
   page: "A run's short link", below). `/` is the overview (since #737 PR 3b with the timeline's `rows`, `zoom` and `project`),
-  `/runs` the run history (the run filters and a `before` cursor), `/run?id=` one run, `/parked` the parked inbox,
+  `/runs` the run history (the run filters and a `before` cursor), `/run?id=` one run, `/parked` the parked inbox (Tasks' Needs you since 2026-12-13, #1357),
   `/spend?range=7d|30d|mtd` the spend and insights sections (since
   2026-10-18 also `whatif=` with `flow=`, and `paths=full`), `/fleet` the
   queues, hosts, schedules and failed jobs, `/settings` the configuration and `/settings/audit` the audit log (operator only).
@@ -17893,7 +17893,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     of an action: live shows a link to the transcript section (or the recovery job) and the steer and follow-up forms,
     which MOVE here from the Inbox panel while the panel draws them (`chatDrawsSteer`, the Inbox panel's own rule:
     an operator on a writable console, an active or continued steer-armed job, an open inbox), so the page never holds
-    two forms for one action; reply shows `parkedAnswerForm`, the one form the parked inbox draws; fork shows
+    two forms for one action; reply shows `parkedAnswerForm`, whose action and fields a request's open task posts too; fork shows
     `pi-dispatch chat <id>` to copy (shown, never run, like the sandbox command), or why the record names no session
     (no `run.resume`; a pull request, `sessionKeyOfRecord` null). Live and reply show the command too. A viewer gets the
     state and a refusal's sentence, never a form or a command; a read-only console draws no form; a fleet with no
@@ -17904,7 +17904,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `DES-TERMINAL-CHAT`), which `/parked` draws as its Answer column (no form for a park being answered) and the
     overview leaves out of its waiting count; `/api/state`'s parked projection does not carry it. Review round 2: the
     rows also carry the scan's own answer (`pendingScan`), and `/parked` draws a form only where `parkedVerdictOf`
-    says reply, the verdict the Chat panel reaches through `chatModeOf`, so an unknown park has no form on either screen.
+    says reply, the verdict the Chat panel reaches through `chatModeOf`, so an unknown park has no form on either screen
+    (since 2026-12-13, #1357, a row of Needs you and the open task, by the same verdict).
     AMENDED 2026-10-25 (#737 PR 3b): the overview's waiting count is now Needs you's count of questions, which leaves
     those parks out and says how many more are being answered.
   - **`GET /api/run`** (`run-api.mjs`, `INT-CONSOLE-STATE-API`): one run by `?id=` or `?url=` with its state, mode,
@@ -19078,17 +19079,49 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a real browser, in the width check's step. A person's acts are the existing ones through their previews: Start
     now, a request's choices, Cancel; Message pi is a link to the run's chat, and Merge one to the forge
     (`CONST-MERGE-NEVER-AUTOMATIC`). What is not built draws no control: New task (#1358), a change in two repositories
-    (#1319). Needs you, the section's other view, is the Parked page until its card is built. REJECTED: a filter the
+    (#1319). Needs you, the section's other view, is the bullet below. REJECTED: a filter the
     script applies (the live tick would undo it); drag between lanes (a lane is worked out, never set); pi's phase names as
     if a skill had declared them (they are said as phases, and a declared step as a step); a board drawn empty over lanes
     read in part; and a second lane rule for the page.
+  - **Needs you (NEW 2026-12-13, #1357).** `/parked` is the WorkRequests card: one table of every Needs you item. The panel
+    (`panels/needs.mjs`) builds no need of its own: `needsItemsOf`'s items are Home's, and `tasks.mjs` `raisedNeedsOf` hands it
+    what the board's Needs you lane holds that nobody asked, so a kind added to either is on the page the same day and none is
+    worded twice. Which page a row is on is worked out once (`needsPageOf`) for the load and the panels, from what every role
+    reads, so the load asks the store for the words and the planner for the checks of 20 rows, and a viewer's page and an
+    operator's hold the same ones. Answering moved to the task: a question needs its whole text, its choices' effects and a
+    box, which is more than a row can hold, and the board's side panel already draws one request in full (`requestsHtml`), now
+    with every other way to answer it (`parked.mjs` `requestWays`) and each request open on the item. It finds them by the item
+    (`task-board.mjs` `requestsOf`), so an answer is possible where the lanes were not read. What a press answers (Approve,
+    Decline, Retry) stays in the row. An approval's amount is the planner's (`answerLimitsOf`, beside its check): the caps are
+    the retained job's under the deployment's, and none is named where they cannot be read. The check first asks the worker's
+    own question, whether the live trigger still has the policy the request was asked under (`approvalConfigDigest`), so a
+    raise asked at $8 is never offered at today's $20 and then refused at pickup. Nothing else ends a request left behind that
+    way (no deadline, no sweep; no gates, no reply that binds), and each run on its item was refused over it, so a person does:
+    `approval-end` puts the worker's judgement (`judgeApprovalEnd`) in front of the store's own cancel, in the worker's module,
+    so that there is one rule and one transition. For that to be found, the row follows the request and not the runs after it:
+    a run refused over a request had cleared its row. REJECTED: ending it by itself when the trigger is edited (an edit put back
+    would have lost the question, and the file may be one host's mistake), offering Decline (a decline resumes the run), and
+    letting a person end a request that can still be decided. When an approval ends is read off its
+    request (`approvalEnds`, one key, a time alone, for every role); off the trigger it moved with each edit of the file and
+    with each trigger added above. A preview says first which request it is for (`answeredItem`): seven rows can read the same.
+    The two columns fold by what fits, with no breakpoint of their own (`.wf-cols--list`): the list keeps 736 px, the room its
+    longest button needs with any font, or the side cards go under it.
+    The roadmaps that wait are in the snapshot (`roadmapsWaiting`, counts and a time, from a read kept 10 seconds that a
+    person's decision drops), because the sidebar's badge is on every page and had to agree with the list; what one asks in
+    words is a second read, an operator's. A projects file that cannot be read makes them unread, never none. A task that asks
+    while the kept lanes still raise something else of it is its request's row alone. REJECTED: a cell that cuts its buttons,
+    or a narrower button, to keep two columns on a laptop; the trigger's deadline beside a request's own; answer boxes in the rows (a table cell is too narrow for a preview, and
+    twenty open boxes hide what is urgent); reading every request's words (a fleet's 200 questions on every tick); a page of
+    its own for one request (#1357 gives the task a page, which takes these parts); an order of its own for the page (Home
+    draws its five in the same one); counting what pi-dispatch raises itself in the badge now (one rule for the number is the
+    attention budget's, #1325, and the list says what it counts); and a council panel with invented rows before #1240.
   - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
     its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
     the renderer free of an import back into the overview. A request's words come from one operator-only read,
     `requestTexts`, made for the 5 most urgent of each kind (the Tasks board, AMENDED 2026-12-13, #1357: the ones its cards
     draw, at most 40) and kept 10 seconds, so a live page asks Valkey for them at
-    most that often; the answers post the Parked page's own action behind the planner's same check, one row of small buttons with only the first item's suggestion solid (the card's one solid button). REJECTED:
+    most that often; the answers post `parked-answer` behind the planner's same check, one row of small buttons with only the first item's suggestion solid (the card's one solid button). REJECTED:
     moving `needsOf` into the item's module now (it leans on a dozen of the overview's helpers; Home's page takes it with
     #1356's last pull request); a title from the forge (the console reads no issue; #1309's work records give one); and
     holding a panel for any open fold inside an item (the first detail is drawn open, which would hold the panel for good).
@@ -19886,7 +19919,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`answer-previews.json`) at 1440x900, 1280x800 and 390x844. REJECTED: under the card, in its lane, as first built: 228 px
     wide, a choice's preview was 939 px tall and an approval's 1,167, its Confirm below the window; a dialog over the board,
     which hides the question being answered; and a place of its own in the list, whose buttons stand in table cells, where
-    the bar never goes.
+    the bar never goes. AMENDED 2026-12-13 (#1357, Needs you): that list's buttons stand in cells too, so its table says
+    `data-slot-above`, as the lanes do, and each row `data-slot-here`; the script measures Needs you's preview of an approval at
+    the same sizes, and an answer in words under its box in the open task.
   - **A bar's buttons are clear of the phone's tab bar, on every page (AMENDED 2026-12-13, #1357).** The tab bar stays at the
     window's foot over the page, which no browser's scroll knows: with a Linux machine's fonts an approval's bar was 864 px
     high in an 844 px window, and its Confirm opened under the tab bar. `slotInView`, which every page's slot goes through,
@@ -20316,7 +20351,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     printed the text cut to 64 characters. Every reader holds the leaf's one pattern, not a copy of it (the state
     document's and `/api/run`'s too), and the panel's `/dispatch runs` table shows a token alone in its REASON column.
     The run page keeps its old banner until it is redrawn.
-  - **Parked: a card per question, and no question text** (`parkedQuestions`, `ui.questionCard`). The question is the
+  - **Parked: a card per question, and no question text** (`parkedQuestions`, `ui.questionCard`; SUPERSEDED 2026-12-13,
+    #1357, by the bullet "Needs you": an operator reads the request's scrubbed copy, as on Home since #1356, and the run page
+    alone draws `ui.questionCard`). The question is the
     run's last assistant message, transcript text, which `REQ-CONSOLE-SECURITY` (l) shows only in the run page's
     transcript section, and a parked row carries none by construction; so each card says where the question is read
     (`PARKED_QUESTION_WHERE`), for both roles. The ParkedPhone card drew the question in large text until 2026-10-30;
@@ -20417,14 +20454,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`RUN_FILTER_FIELDS`, `RUN_OUTCOME_VALUES`, `runMatches`, `runVenueOf`, `triggerValueOf`),
     admin/src/console/panels/runs.mjs (`runsFilters`, `runsSummary`, `runsTable`, their models and sentences,
     `endedHtml` and its `data-day`, `valueCell`),
-    admin/src/console/panels/parked.mjs (`parkedQuestions`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
+    admin/src/console/panels/parked.mjs (`requestWays`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
     admin/src/console/panels/common.mjs (`outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
     REASON), admin/src/console/live.mjs and admin/src/console/run-api.mjs (the leaf's pattern),
     admin/src/console/kit.mjs (`searchPill`, `filterToggle`, `fpill`, `fchip`, `chipRow`, `sumStrip`, `questionCard`,
     `answerForm`, `textarea`'s `maxlength`, `tbl`'s group rows, `SEARCH_ID`, `RESERVED_IDS`),
     admin/src/console/runs-css.mjs (`RUNS_CSS`, `RUNS_TABLE`, its `idMaxCh` and `valueMaxCh`),
-    admin/src/console/parked-css.mjs (`PARKED_CSS`,
-    `QCARD_CSS`),
+    admin/src/console/parked-css.mjs (`QCARD_CSS`),
     admin/src/console/page-css.mjs (`PAGE_CSS`, `TOP_BAR.searchRoom`, `ERROR_CSS`), admin/src/console/shell.mjs
     (`SEARCH_HREF`, the Search button, `frameHtml`'s `here`, the held note's template on every live page),
     admin/src/console/script.mjs (the search focus, `foldBars`, `inUse` and `picked`, `keepFocus`'s toggle, a filter
@@ -21486,7 +21522,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
        Rejected: failing open on it with the ten-minute semantic window as the backstop. The scan gives up only on a
        queue that deep, and there a queued answer can wait past those ten minutes, so the backstop has lapsed exactly
        when it would be needed. One mapping (`pendingFactsOf`, `parkedVerdictOf`, chat-mode.mjs) turns a scan into
-       the verdict, so `/parked` draws a form for exactly the parks the Chat panel does.
+       the verdict, so a request's task (`/parked` until 2026-12-13, #1357) draws a form for exactly the parks the Chat panel does.
      - **The reply form is the planner's.** The Chat panel offers it only where `planParkedAnswer` would plan the
        answer: the planner's own predicate over the retained job's data and the triggers file
        (`parkedAnswerRefusalOf`, through the fleet reader's `parkedAnswerCheck`, which hands back a sentence or ok,
@@ -22609,8 +22645,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
     the person.
   - **Sources are cited, or the form is not prefilled.** A citation is what lets the person check an answer in
     seconds, and what makes "drafted from what was already decided" true rather than claimed.
-  - **The question and the draft stay on the run pages.** Both are private bounded text. The Parked page shows the verdict
-    and the sources by name, and links to the runs.
+  - **The question and the draft stay on the run pages.** Both are private bounded text. A question's row in Needs
+    you says the verdict, its open task shows the sources by name, and both link the runs (the Parked page until 2026-12-13,
+    #1357).
 - **Why**: Many parked questions were already answered somewhere. A draft turns each of them into a quick check
   without adding a sender, a credential or a channel. And everything the draft job does is something a job already
   does under rules already written.
@@ -24806,7 +24843,7 @@ read the row as invalid).
 - **Its answer card and its writes** (ADDED 2026-12-09, #1292 part 2, the writes; the owner's decision of 2026-12-07:
   the chat may answer a parked question, and decide an approval, after the person confirms it). An answer is drafted as
   a card the CONSOLE keeps (`chat:card:<person>:<conv>:<call>`: the action, the exact body, its digest), from the item
-  as the person's own Parked page reads it, so the choices a card may offer are the ones that page draws buttons for;
+  as the person's own Needs you page reads it, so the choices a card may offer are the ones its task draws buttons for;
   the preview of a card's ask takes only that body (`answerCardDigest`, a leaf, `admin/src/chat-card.mjs`, beside the
   chat service and the console's actions), its ticket carries the digest, and the confirm takes the card set-if-absent
   before its audit row. Why the console's copy and not the conversation's: the card in the conversation is what the
@@ -26517,3 +26554,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1355, a project's Skills page) | **`DES-SKILLS-PAGE` NEW**: every skill pi can run in a project before any run, its repositories read by a worker that holds their read credential, asked for by an operator's page and kept some minutes, in one shallow fetch bounded in bytes by the kernel, in entries and in time, that is ended with its process group, follows no redirect and asks for no file it did not name; folders at `HEAD` by the console; overlays, packages and skills folders by each host. REJECTED: a credential for the console, four file APIs, a fetch a page load, the map's folder read for the page. **`DES-SKILL-STEPS` AMENDED**: reading a file has 250 ms and a walk 1 second, whatever is made of the text, and the process is given back after each file (one repository could hold the worker for minutes); out of time is said to be a busy machine's and never the file's,  what a step calls stands under it on the run page, and the possible calls of a skill with no steps on an ended run's. **`DES-GRAPH-EDGE-DERIVATION` AMENDED**: NEW edge kind `declared` from a step's `uses`; a mention draws an edge only where no steps are declared, and is drawn as "possible". **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-HOST-REGISTRY` and `DES-DELEGATED-MERGE` UNCHANGED, checked: the page follows the one order, the gate reads what it read, no registry field is added, and the merge gate takes its credential and clone address from the functions it took them from, now shared. |
 | 2026-12-13 (#1357, the Tasks board) | **`DES-WORK-LANES` AMENDED**: a run that could not start for the setup is in Needs you by a closed list of reasons (REJECTED: every policy refusal, a mark in the catalogue), a refused follow-up over its own red pull request among them (REJECTED: In line by its `held` state, which the next look sends into the same refusal); a parked question keeps its item on the board past the looks' 7 days; a first run that still waits is in line, found by the waiting rows the snapshot already lists (the earlier rejection of a scan for it stands: none was added); the board's cards built in the lanes read and kept with it (REJECTED: cards in every snapshot, a record per card, a read per lane); titles in a key of their own (REJECTED: a field of the record, a forge call, the run record). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Tasks": the board, the list and the side panel, every choice in the address, acts through the existing previews, the reader's place kept over a live update; NEW bullet "On the board the slot goes above the lanes"; NEW bullet "A bar's buttons are clear of the phone's tab bar, on every page": whole where it fits, else its foot, the tab bar measured, and no change around the slot moves it (REJECTED: a rule for the board alone, `scroll-padding`, a Confirm kept on the window's foot). `DES-FOLLOW-UPS` UNCHANGED, checked: the board reads what a follow-up's state and job say and decides nothing of it. UNCHANGED, checked: `DES-WORK-RECORD-LOOK`, `DES-ITEM-CLOSED-AT-PICKUP`, the order of `laneOf`'s other lines. |
 | 2026-12-13 (#1405, images in a request's details) | **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: a kept file a run's request names is an operator's alone, by a mark on the file in the store that the reader enforces by default; six ways rejected. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the kept files' manifest at version 2 for that mark, and why the two records, the run record and the job environment need none. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: no page, panel or action is added, and the one new rule of the stylesheet came through `design/`. `DES-AWAIT-INPUT-ENDS-THE-JOB` UNCHANGED, checked: the park's order is what it was, and the names are read before the files are kept, after the container has gone. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: the record says what was shown, the store whether it is still there. |
+| 2026-12-13 (#1357, Needs you) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Needs you": one table of Home's items and the board's own, worked out once for the load and the panels, 20 rows read at a time; a request answered on its task, found by its item; the raise's amount and the policy from the planner's own check, a person's end for a request its trigger left behind, the end from the request; the preview names the task; the columns fold by what fits; the waiting roadmaps in the snapshot for the badge of every page. REJECTED: answer boxes in rows, every request's words on every tick, a page for one request, an order of its own, the badge counting what nobody asked before #1325, council rows before #1240. The bullet "On the board the slot goes above the lanes" AMENDED: the list too. "Parked: a card per question, and no question text" SUPERSEDED. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-FLEET-CHAT` AMENDED**, words only: where a verdict shows, and the page an answer card's item is read through. UNCHANGED, checked: `DES-WORK-LANES` (the page reads the lanes' cards and places none), `DES-TERMINAL-CHAT`, the planner's check, the roadmap store and who writes it. |

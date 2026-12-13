@@ -2323,7 +2323,7 @@ test("a one-time code's return path (issue #708): one of this console's own page
   }
 });
 
-test("a page request tells loadPageData who asks and the console's readOnly, so a read-only console's Parked page reads no planner check", async () => {
+test("a page request tells loadPageData who asks and the console's readOnly, so a read-only console's Needs you reads no planner check", async () => {
   for (const readOnly of [true, false]) {
     const loads = [];
     const pages = { ...fakePages(), loadPageData: async (name, query, deps, who) => (loads.push({ name, who }), { name }) };

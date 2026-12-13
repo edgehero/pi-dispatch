@@ -169,5 +169,5 @@ normal CSP and theme controls. **Answered from a draft** shows distinct workload
 person-confirmed draft, edited or as drafted, within the same covered interval and project/repository selection.
 Each remains a human touch. Duplicate deliveries and record/index copies count once; offered, unsent, refused
 answers and internal draft jobs add none. Partial history labels the retained count; unavailable evidence is not zero.
-Answer rules, standing answers and sending are managed on Parked. Sandbox management stays on its own Runs tab;
+Answer rules and standing answers are managed on the answer rules' page (`/parked/rules`), and a draft is sent from its run's page. Sandbox management stays on its own Runs tab;
 this count exposes no draft text or answer controls.

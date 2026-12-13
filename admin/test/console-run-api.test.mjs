@@ -5,7 +5,8 @@ import { after, test } from "node:test";
 import { CHAT_REFUSALS, parkedVerdictOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { recoveryJobId } from "@edgehero/pi-dispatch/recovery-queue";
 import { CANDIDATES_MAX, chatFactsOf, NEWER_CACHE_MS, PARK_CHECK_CACHE_MS, parkedAnswerCheckOf, parseRunQuery, resolveRunChat, runNotTold, RUN_UNREADABLE, runDocument, safeRunOf, TARGET_RUNS_MAX } from "../src/console/run-api.mjs";
-import { parkedQuestions, runChat } from "../src/console/panels.mjs";
+import { runChat } from "../src/console/panels.mjs";
+import { openRequest } from "./helpers/open-request.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
@@ -864,14 +865,14 @@ test("chatFactsOf: once the answer seen running is gone, the cached newer-run se
   assert.equal(calm.calls.runsPage.length, 1);
 });
 
-test("the Chat panel and the parked inbox draw an answer form for exactly the same pending scans, and say the same sentence when they refuse (review round 2)", async () => {
+test("the Chat panel and the open task draw an answer form for exactly the same pending scans, and say the same sentence when they refuse (review round 2)", async () => {
   const parked = record("gh-park5", { reason: "awaiting-input", target: "acme/web#12" });
   const scans = [{ jobId: "gh-77" }, { jobId: null }, { unknown: true, tooMany: false }, { unknown: true, tooMany: true }, { unreachable: true }];
   for (const scan of scans) {
     const fleet = fakeFleet({ records: { "gh-park5": parked }, jobs: { "gh-park5": { found: true, state: "completed", continuesAs: null } }, pending: scan });
     const chat = await chatFactsOf(fleet, "gh-park5", parked, { now: () => T0 });
     const panel = String(runChat({ role: "operator", readOnly: false, env: {}, now: T0, query: { id: "gh-park5" }, data: { chat, run: { record: parked }, chatAnswer: { ok: true } } }));
-    const inbox = String(parkedQuestions({ role: "operator", readOnly: false, env: {}, now: T0, data: { snapshot: { parked: [{ target: "acme/web#12", kind: "github", jobId: "gh-park5", parkedAt: T0, ageMs: 0, chainCount: 1, pendingScan: scan }] }, parkedChecks: { "gh-park5": { ok: true } } } }));
+    const inbox = openRequest([{ target: "acme/web#12", kind: "github", jobId: "gh-park5", parkedAt: T0, ageMs: 0, chainCount: 1, pendingScan: scan }], { now: T0, data: { parkedChecks: { "gh-park5": { ok: true } } } });
     const form = (html) => html.includes('data-action="parked-answer"');
     assert.equal(form(panel), form(inbox), `${JSON.stringify(scan)}: both screens draw the form, or neither`);
     assert.equal(form(panel), scan.jobId === null, `${JSON.stringify(scan)}: only a complete look that found no answer offers one`);

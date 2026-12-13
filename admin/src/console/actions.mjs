@@ -73,7 +73,7 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
-import { erroredReadWords, fieldNamed, queueErrorsLead, queueErrorsOf, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
+import { erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
 import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
@@ -1363,10 +1363,38 @@ async function failedJob(ctx, jobId, queue) {
   return { job };
 }
 
+/**
+ * Issue #1357: what an answer answers, as Needs you names it: "web#415 (gh-7b21)", the item and the run that asked. Several
+ * requests can carry the same words, so every preview of an answer says it first and the banner after it says it again. The
+ * run alone where no item is known.
+ */
+export function answeredItem(target, runId) {
+  const run = typeof runId === "string" && runId !== "" ? runId : null;
+  if (typeof target !== "string" || target === "") return run ?? "its item";
+  return `${shortRef(target)}${run === null ? "" : ` (${run})`}`;
+}
+
+/** The whole reference and its forge, a line of its own: two repositories, or two forges, can share the short name. */
+const answeredWhere = (plan) => (typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
+
+/** The banner after a question's answer. */
+const answeredQuestion = (plan) => (typeof plan.resident === "string" ? `Answered the question resident ${plan.resident} asked` : `Answered the question on ${answeredItem(plan.target, plan.askedRunId)}`);
+
+/** The banner after a parked run's answer: what was sent, never that the worker took it. */
+function answeredRun(plan) {
+  const item = answeredItem(plan.target, plan.jobId);
+  if (!plan.approval) return `Answered ${item}`;
+  if (plan.approval.choice) return `Sent your choice "${plan.approval.choice.label}" for ${item}`;
+  const said = String(plan.job?.trigger?.comment?.body ?? "");
+  return /^\/approve\s*$/.test(said) ? `Sent your approval of ${item}` : /^\/decline(?:\s|$)/.test(said) ? `Sent your decline of ${item}` : `Sent your question about ${item}`;
+}
+
 function failedOne({ name, kind, verb, fn }) {
   return {
     name,
     kind,
+    // Issue #1357: the job leaves what the board and Needs you say of its task, so the next read is a fresh one.
+    movesTask: true,
     paid: verb === "Retry",
     bulk: false,
     needs: JOB_NEEDS,
@@ -1419,6 +1447,7 @@ function failedAll({ name, kind, verb, fn }) {
   return {
     name,
     kind,
+    movesTask: true,
     paid: verb === "Retry",
     bulk: true,
     needs: JOB_NEEDS,
@@ -1916,7 +1945,7 @@ const jobActions = [
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [`${p.approval?.choice ? `Choose "${p.approval.choice.label}" (${p.approval.choice.key}) for approval of` : p.approval ? "Decide approval for" : "Answer parked run"} ${jobId} on ${p.forge}, as ${ctx.session.name}`, ...(p.approval?.choice ? ["A named choice resumes the run with that choice and approves nothing: no permission is granted and no raise is reserved."] : []), ...(p.approval ? [`Gate ${p.approval.action}, request ${p.approval.requestId}`, p.approval.action === "budget-raise" ? `Approval permits an absolute resumed-job cap of $${p.approval.cap}, within deployment and scoped budgets; decline or a question grants no increase.` : "This external action is advisory; approval does not grant a new worker permission."] : []), `It resumes the parked transcript on queue ${p.queue}; once the job passes every check and reserve, the worker posts one comment on the issue saying the operator console answered, quoting the answer.`, ...runFieldsLines(p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [`${p.approval?.choice ? `Choose "${p.approval.choice.label}" (${p.approval.choice.key}) for approval of` : p.approval ? "Decide approval for" : "Answer"} ${answeredItem(p.target, jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), ...(p.approval?.choice ? ["A named choice resumes the run with that choice and approves nothing: no permission is granted and no raise is reserved."] : []), ...(p.approval ? [`Gate ${p.approval.action}, request ${p.approval.requestId}`, p.approval.action === "budget-raise" ? `Approval permits an absolute resumed-job cap of $${p.approval.cap}, within deployment and scoped budgets; decline or a question grants no increase.` : "This external action is advisory; approval does not grant a new worker permission."] : []), `It resumes the parked transcript on queue ${p.queue}; once the job passes every check and reserve, the worker posts one comment on the issue saying the operator console answered, quoting the answer.`, ...runFieldsLines(p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -1990,7 +2019,7 @@ const jobActions = [
         payload: { plan: p },
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: [p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for the question on ${p.target ?? "its item"}, as ${ctx.session.name}` : `${p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${p.target ?? "its item"}, as ${ctx.session.name}`, "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
+        summary: [`${p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for` : p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${answeredItem(p.target, p.askedRunId)}, as ${ctx.session.name}`, ...answeredWhere(p), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
         diff: textHtml(answer),
       };
     },
@@ -2014,11 +2043,34 @@ const jobActions = [
       const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, now: ctx.now }));
       if (!got.plan) return got;
       return { target: got.plan.id, payload: { plan: got.plan }, summary: got.plan.answered === true
-        ? [`Withdraw the answered question on ${got.plan.target ?? "its item"}: the new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.`, "The flow can ask it again; asking again opens it again."]
-        : [`Withdraw the question on ${got.plan.target ?? "its item"}: it stops showing as waiting, and no answer to it can start a run.`, "The flow can ask it again; asking again opens it again."] };
+        ? [`Withdraw the answered question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "The new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.", "The flow can ask it again; asking again opens it again."]
+        : [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "It stops showing as waiting, and no answer to it can start a run.", "The flow can ask it again; asking again opens it again."] };
     },
     async apply(entry, ctx) {
       return funnelResult(await ctx.a.rm.withdrawQuestion(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now }), {});
+    },
+  },
+  {
+    // Issue #1357 (REQ-APPROVAL-GATES): a person ends an approval request nothing can decide any more, because its trigger's
+    // policy changed since it asked. While it stood, every run on its item was refused over it, and one asked with no
+    // deadline stood for ever. Person-only and audited; free, and it starts nothing. Judged again at the confirm, on the live
+    // triggers file: a request that follows its trigger is approved or declined, never ended.
+    name: "approval-end",
+    kind: "approval-end",
+    paid: false,
+    bulk: false,
+    forgetsQuestions: true,
+    movesTask: true,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const { rm, paths } = ctx.a;
+      const got = planned(await rm.planApprovalEnd({ url: paths.valkeyUrl, requestId: str(body, "requestId", { required: true, max: 64 }), triggersPath: paths.triggersPath ?? null, now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), "This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`, "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
+    },
+    async apply(entry, ctx) {
+      return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, now: ctx.now }), {});
     },
   },
   {
@@ -2574,6 +2626,7 @@ export const UNDO_SENTENCES = Object.freeze({
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
+  approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
   envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -3021,9 +3074,10 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: (out) => (out.free === true ? UNDO_SENTENCES.residentAnswer : UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
-  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew question ${String(out.target).slice(0, 12)}` },
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered parked run ${out.target}` },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: (out) => (out.free === true ? UNDO_SENTENCES.residentAnswer : UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => answeredRun(out.payload.plan) },
   steer: {
     fields: ["jobId", "mode", "text"],
     danger: false,

@@ -26,8 +26,8 @@ publishes a durable request, and marks issues with `pi-awaiting-approval` alongs
 
 An authorized forge reply `/approve` approves; `/decline` with an optional reason declines. Other text asks a question
 and resumes the agent with a question result. On pull requests, keep the configured comment phrase before the command.
-A question consumes this request; the agent can answer and request approval again. Console operators can use the
-parked inbox or run chat, and terminal `/dispatch chat` accepts the same commands. Viewer accounts cannot decide.
+A question consumes this request; the agent can answer and request approval again. Console operators can use
+[Needs you](console.md#needs-you), the request's task or run chat, and terminal `/dispatch chat` accepts the same commands. Viewer accounts cannot decide.
 
 `budget-raise` is worker-enforced: approval changes the trigger cap to the declared absolute amount for one resumed
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
@@ -102,8 +102,8 @@ request_approval({
 ```
 
 A named choice is answered with `/choose <key>` on the forge, the command alone (after the comment phrase on a pull
-request), or with its button on the Parked page and the run page, which an operator alone sees, each choice's effect
-under them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
+request), or with its button on the request's task and the run page, which an operator alone sees, with what each
+choice does beside them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
 does: it approves nothing, and a `budget-raise` answered with a choice keeps the trigger's own cap. A key the request
 does not offer is an ordinary question, its words as sent. The fixed comment at the park names `/choose` only when the
 request offers choices.
@@ -119,11 +119,25 @@ the fields with the request.
 
 A request belongs to the trigger that parked it as that trigger was then: its gates, their `gateTimeout` and
 `gateBudgetRaiseUsd`, and its `maxCostUsd`. Change any of them (on the trigger's card, the job cap is the one of them it
-edits) and:
+edits), or move the trigger to another place in the file (one added above it does), and:
 
 - every queued job of that trigger is refused `approval-policy-changed` at pickup, before it spends;
-- each parked request is cancelled as `approval-policy-changed` when it is answered, or when it reaches its deadline, with a
-  fixed comment on its item. No continuation starts.
+- each parked request is cancelled as `approval-policy-changed` when it is answered on the forge, or when it reaches its
+  deadline, with a fixed comment on its item. No continuation starts;
+- until then the request stands, and every other run on its item is refused `approval-pending`. One asked with no
+  `gateTimeout` stands until somebody ends it, and where the trigger has no gates any more, no reply on the forge can.
+
+**End this request.** The console takes no decision on such a request: it would be refused, and the amount it would name is
+the trigger's now, not the one asked for. In place of Approve, Decline and the choices it offers **End this request**,
+wherever the request is drawn (Needs you, Home, the board and its task). It is a person's alone: a viewer, an agent and the
+fleet chat do not get it. Its preview says: "This ends the request. Nothing is approved and nothing starts. The task can run
+again." The audit log keeps it as `approval-end` with your token's name, the task's story says that a person ended it, and it
+has no undo: the task asks again if its next run needs an approval. A request that still follows its trigger cannot be ended
+this way; approve or decline it. To decide one after all, put its trigger back as it was and where it was.
+
+A reply on the forge that was queued before the end finds the request gone and starts nothing. An `/approve` written after it
+is an ordinary comment: it approves nothing, and it can start a new run of the comment trigger, which spends. The console
+writes nothing on the forge, so the comment that says "Reply /approve" and the waiting label stay on the issue.
 
 A GitLab merge request trigger that matches by label (`on.any` or `on.all`) is the same trigger to these checks while it is
 unchanged: its event is its own, `pull_request`, though GitLab reports the match as a label.

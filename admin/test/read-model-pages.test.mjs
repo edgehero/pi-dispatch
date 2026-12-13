@@ -1283,6 +1283,116 @@ test("createFleetReader: parkedCount is the snapshot's unanswered parked runs, o
   assert.equal(await fleetOf(tempDir("pd-737-parked-none-"), emptyRedis()).parkedCount(), 0, "nothing parked is a known zero");
 });
 
+test("createFleetReader: the roadmaps that wait for a person are in the snapshot, counts and a time with no word of them, and in the badge's count; unread ones leave the count unknown, and a deployment that keeps none reads nothing (#1357)", async () => {
+  const logsDir = tempDir("pd-1357-roadmaps-waiting-");
+  writeLocal(logsDir, rec("gh-p1", AT - 3 * MIN, { target: "acme/web#2", reason: "awaiting-input" }));
+  const projectsFile = join(logsDir, "projects.json");
+  const project = (id, mode) => ({ id, name: id, members: [`github:acme/${id}`], ...(mode ? { roadmap: { mode } } : {}) });
+  const PRIVATE = "PRIVATE the launch moved";
+  const stored = { "roadmap:web:proposal": JSON.stringify({ basis: "0".repeat(16), at: "2026-10-05T11:00:00.000Z", requests: [{ kind: "into-now", ref: "github:acme/web#20", from: "next", to: "now", why: PRIVATE }], changes: [], roadmap: null }) };
+  let asked = [], down = false;
+  const redis = { ...emptyRedis(), async mget(...keys) { const list = keys.flat(); if (list.some((k) => k.startsWith("roadmap:"))) { asked.push(...list); if (down) throw new Error("Command timed out"); } return list.map((k) => stored[k] ?? null); }, async get(k) { if (k.startsWith("roadmap:")) { asked.push(k); if (down) throw new Error("Command timed out"); } return stored[k] ?? null; } };
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  // No project keeps a roadmap: the snapshot is what it was, and nothing is asked.
+  writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: [project("web"), project("api", "off")] }));
+  const none = await readerOf().snapshot();
+  assert.equal(Object.hasOwn(none, "roadmapsWaiting"), false);
+  assert.deepEqual(asked, []);
+  assert.equal(await readerOf().parkedCount(), 1);
+  // Two keep one; one waits.
+  writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: [project("web", "keep"), project("api", "advise"), project("docs", "off")] }));
+  const reader = readerOf();
+  const snap = await reader.snapshot();
+  assert.deepEqual(snap.roadmapsWaiting, { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: "2026-10-05T11:00:00.000Z" }] });
+  assert.ok(!JSON.stringify(snap).includes("PRIVATE"), "what it asks in words is not in a snapshot every role is read from");
+  assert.ok(!asked.some((k) => k.includes(":docs:")), "a project whose roadmap is off is not asked for");
+  assert.equal(await reader.parkedCount(), 2, "the parked run and the roadmap");
+  assert.deepEqual((await reader.roadmap.waiting(["web"], { words: true })).rows[0].first, { ref: "github:acme/web#20", from: "next", to: "now", why: PRIVATE }, "an operator's page reads the words for itself");
+  down = true;
+  const lost = readerOf();
+  const cut = (await lost.snapshot()).roadmapsWaiting;
+  assert.deepEqual(cut.rows, []);
+  assert.ok(cut.unreadable, "said, never an empty list");
+  assert.equal(await lost.parkedCount(), null, "a count with an unread part is not known");
+  down = false;
+  // Past the 64 one round of the read asks: every project is asked, so the last one's roadmap waits here too.
+  stored["roadmap:p069:proposal"] = stored["roadmap:web:proposal"];
+  const many = Array.from({ length: 70 }, (_, i) => `p${String(i).padStart(3, "0")}`);
+  writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: many.map((id) => project(id, "keep")) }));
+  const wide = readerOf();
+  assert.deepEqual((await wide.snapshot()).roadmapsWaiting.rows.map((r) => r.project), ["p069"]);
+  assert.equal(await wide.parkedCount(), 2);
+  // A projects file nobody can read, or that does not load, hides which projects keep one: never "none waits".
+  writeFileSync(projectsFile, "{ not json");
+  const broken = readerOf();
+  assert.deepEqual((await broken.snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" });
+  assert.equal(await broken.parkedCount(), null);
+  nodeFs.rmSync(projectsFile);
+  nodeFs.mkdirSync(projectsFile);
+  assert.deepEqual((await readerOf().snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" }, "a path that cannot be read");
+  nodeFs.rmSync(projectsFile, { recursive: true });
+  assert.equal(Object.hasOwn(await readerOf().snapshot(), "roadmapsWaiting"), false, "a deployment with no projects file keeps no roadmap");
+});
+
+test("createFleetReader: an approval waits while its request does, whatever was refused over it since, is gone once it ended, and is not known where the store did not answer (issue #1357)", async () => {
+  const id = (c) => c.repeat(64);
+  const logsDir = tempDir("pd-1357-standing-");
+  const asked = (jobId, n, requestId, at) => writeLocal(logsDir, rec(jobId, at, { kind: "github", target: `acme/web#${n}`, reason: "awaiting-approval", approval: { requestId, action: "budget-raise" } }));
+  asked("gh-p1", 1, id("a"), AT - 60 * MIN);
+  asked("gh-p2", 2, id("b"), AT - 50 * MIN);
+  asked("gh-p3", 3, id("c"), AT - 40 * MIN);
+  asked("gh-p4", 4, id("d"), AT - 30 * MIN);
+  // The run that would do #1's work again was refused over its request; a run did go on from #4's, whose record is gone.
+  writeLocal(logsDir, rec("gh-r1", AT - 20 * MIN, { kind: "github", target: "acme/web#1", outcome: "policy", reason: "approval-pending" }));
+  writeLocal(logsDir, rec("gh-r4", AT - 10 * MIN, { kind: "github", target: "acme/web#4" }));
+  const base = { version: 1, kind: "github", repo: "acme/web", action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT - 60 * MIN, identity: "x" };
+  const revoked = (jobId) => ({ state: "finished", jobId, decision: { decisionId: "revocation-x", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: AT - 5 * MIN } });
+  const stored = {
+    [id("a")]: { ...base, requestId: id("a"), runId: "gh-p1", target: { type: "issue", number: 1 }, state: "pending" },
+    [id("b")]: { ...base, requestId: id("b"), runId: "gh-p2", target: { type: "issue", number: 2 }, ...revoked(`console-end-${"1".repeat(64)}`) },
+    [id("c")]: { ...base, requestId: id("c"), runId: "gh-p3", target: { type: "issue", number: 3 }, ...revoked(`approval-expiry-${id("c")}`) },
+  };
+  let down = false;
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; if (of === undefined) return null; if (down) throw new Error("Command timed out"); return stored[of] ? JSON.stringify(stored[of]) : null; } };
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = readerOf();
+  const snap = await reader.snapshot();
+  assert.deepEqual(snap.parked.map((p) => p.jobId), ["gh-p1"], "the one that still waits, and none that ended");
+  assert.equal(snap.parkedUnreachable, null);
+  assert.equal(await reader.parkedCount(), 1);
+  assert.deepEqual(snap.approvalsEnded, [{ jobId: "gh-p2", kind: "github", target: "acme/web#2", at: AT - 5 * MIN }], "what a person ended, for its task's story: no name and no word of it");
+  // Ended here: the console's own write drops what was kept, so the next read has no row for it.
+  stored[id("a")] = { ...stored[id("a")], ...revoked(`console-end-${"2".repeat(64)}`) };
+  assert.equal((await reader.snapshot()).parked.length, 1, "kept, as the questions are");
+  reader.forgetQuestions();
+  assert.deepEqual((await reader.snapshot()).parked, []);
+  // A store that did not answer: an approval a later run would clear is not called answered, and the list says it is not whole.
+  down = true;
+  const lost = readerOf();
+  const cut = await lost.snapshot();
+  assert.ok(cut.parkedUnreachable, "said, never an empty list");
+  assert.ok(cut.parked.some((p) => p.jobId === "gh-p1" && p.answered === null), JSON.stringify(cut.parked));
+  assert.equal(await lost.parkedCount(), null);
+  assert.equal(Object.hasOwn(cut, "approvalsEnded"), false);
+});
+
+test("createFleetReader: approvalEnds is each approval's own end, off its request: the time, null for none, nothing for one that is gone, and unreachable where the store is (issue #1357)", async () => {
+  const base = { version: 1, runId: "gh-1", kind: "github", repo: "acme/web", target: { type: "issue", number: 6 }, action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT, state: "pending", identity: "x" };
+  const id = (c) => c.repeat(64);
+  const stored = { [id("a")]: { ...base, requestId: id("a"), expiresAt: AT + 7 * 86_400_000 }, [id("b")]: { ...base, requestId: id("b") } };
+  const asked = [];
+  let down = false;
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { asked.push(key); if (down) throw new Error("Command timed out"); const got = stored[key.replace("run:approval:request:", "")]; return got ? JSON.stringify(got) : null; } };
+  const logsDir = tempDir("pd-1357-ends-");
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  assert.deepEqual(await reader.approvalEnds([id("a"), id("b"), id("c"), "not-an-id", null]), { ends: { [id("a")]: AT + 7 * 86_400_000, [id("b")]: null } });
+  assert.deepEqual(asked, [id("a"), id("b"), id("c")].map((x) => `run:approval:request:${x}`), "one read of each id, and no other key");
+  assert.deepEqual(await reader.approvalEnds([]), { ends: {} });
+  down = true;
+  const lost = await reader.approvalEnds([id("a")]);
+  assert.deepEqual(lost, { unreachable: true });
+});
+
 test("createFleetReader: concurrent counts and snapshots share ONE wide-window read, at first and when the cache runs out; a read that fails is not handed out again (issue #737)", async () => {
   const logsDir = tempDir("pd-737-wide-shared-");
   writeLocal(logsDir, rec("gh-p1", AT - 3 * MIN, { target: "acme/web#2", reason: "awaiting-input" }));

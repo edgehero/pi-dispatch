@@ -169,7 +169,7 @@ function placerOf(stored, ref) {
 /** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */
 const placerMark = (item) => (item.placer && item.placer !== "person" && (item.placer === "agent" || item.pinned !== "now") ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
 
-/** A resident's question's parked words: its cue's fixed words, as Parked says them, lower case after "parked:". */
+/** A resident's question's parked words: its cue's fixed words, lower case after "parked:". */
 const residentParkedText = (p) => `parked: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
 
 /** What waits on an item, as its chip says it: a run's question or approval, a resident's question, the flow's wait. */
@@ -206,10 +206,10 @@ function dependencyHtml(m, item) {
   ].filter(Boolean);
   const st = item.status;
   const runs = st ? [...st.parked, ...st.running].map((r) => r.jobId).filter((id) => typeof id === "string").slice(0, 2) : [];
-  const where = runs.length > 0 ? html`<li>${st.parked.some((p) => p.by !== "resident") ? html`<a class="link" href="${hrefOf("parked", {})}">answer it on Parked</a>, ` : null}run ${runs.map((id, i) => html`${i > 0 ? ", " : ""}<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`)}</li>` : null;
-  // A resident's question about it: answered on Parked, and read on its resident's page (an operator's, as the mark is).
+  const where = runs.length > 0 ? html`<li>${st.parked.some((p) => p.by !== "resident") ? html`<a class="link" href="${hrefOf("parked", {})}">answer it in Needs you</a>, ` : null}run ${runs.map((id, i) => html`${i > 0 ? ", " : ""}<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`)}</li>` : null;
+  // A resident's question about it: read and answered on its resident's page (an operator's, as the mark is).
   const asked = m.operator && st ? st.parked.filter((p) => p.by === "resident").slice(0, 2) : [];
-  const residents = asked.map((p) => html`<li>resident <span class="code">${p.resident}</span> asks: <a class="link" href="${hrefOf("parked", {})}">answer it on Parked</a>, <a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">read it on its page</a></li>`);
+  const residents = asked.map((p) => html`<li>resident <span class="code">${p.resident}</span> asks: <a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">read and answer it on its page</a></li>`);
   // What the flow says it waits for, in its words: an operator's to read, as its reason is.
   const waits = m.operator && st ? st.parked.filter((p) => p.by === "wait" && typeof p.why === "string").slice(0, 1).map((p) => html`<li>waits for ${waitWho(p, true)}: ${p.why}</li>`) : [];
   if (lines.length === 0 && where === null && residents.length === 0 && waits.length === 0) return null;
@@ -911,11 +911,4 @@ export function nowByProject(view) {
     return shown === r ? html`<span class="code">${r}</span>` : html`<span class="code" title="${r}">${shown}</span>`;
   };
   return ui.card({ title: "Now, by project", sub: `${rows.length} roadmap${rows.length === 1 ? "" : "s"}`, body: html`<ul class="rows">${rows.map((r) => html`<li class="rowpill">${ui.ptag(r.project)}<span class="muted">${r.now.length === 0 ? "nothing in Now" : html`${r.now.slice(0, 3).map((x, i) => html`${i ? ", " : null}${ref(r.project, x)}`)}${r.now.length > 3 ? ` and ${r.now.length - 3} more` : null}`}</span><a class="link" href="${hrefOf("project-roadmap", { id: r.project })}">Its roadmap</a></li>`)}</ul>` });
-}
-
-/** Parked's roadmap group (`p-parked-roadmap`): each project whose roadmap waits for a person, linked to its tab. */
-export function parkedRoadmap(view) {
-  const rows = view?.data?.roadmapWaiting?.rows;
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  return ui.card({ title: "Roadmaps", sub: `${rows.length} waiting`, body: html`<ul class="rows">${rows.map((r) => html`<li class="rowpill">${ui.ptag(r.project)}<span class="muted">${[r.proposal ? "a proposal to apply" : null, r.requests > 0 ? `${r.requests} request${r.requests === 1 ? "" : "s"}` : null, r.goals ? "new goals proposed" : null].filter(Boolean).join(", ")}</span><a class="link" href="${hrefOf("project-roadmap", { id: r.project })}">Decide on its roadmap</a></li>`)}</ul>` });
 }

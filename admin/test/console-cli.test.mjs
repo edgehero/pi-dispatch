@@ -792,9 +792,10 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   for (const name of ["overview", "fleet", "parked", "config"]) {
     const from = modules.fleet.asked.length;
     const data = await realPages.loadPageData(name, {}, deps);
-    // Issue #1356: Home asks the same snapshot for the lanes of work in flight too.
-    assert.deepEqual(modules.fleet.asked.slice(from), [name === "overview" ? { waiting: true, work: true } : name === "fleet" ? { waiting: true } : null], name);
-    // The Parked page also reads the answerer's rows with a client of its own, on the deployment's Valkey (issue
+    // Issue #1356: Home asks the same snapshot for the lanes of work in flight too; issue #1357: Needs you for the waiting jobs
+    // and the lanes' cards, which are rows of its list.
+    assert.deepEqual(modules.fleet.asked.slice(from), [name === "overview" ? { waiting: true, work: true } : name === "parked" ? { waiting: true, work: "cards" } : name === "fleet" ? { waiting: true } : null], name);
+    // Needs you also reads the answerer's rows with a client of its own, on the deployment's Valkey (issue
     // #1060: here that was the default address, dialled for real). This deployment names none a client can be built
     // for, so the read fails before it connects; an answer from a Valkey would be that Valkey's state, not this one.
     if (name === "parked") assert.deepEqual(data.answerer, { state: "unavailable", partial: true, rows: [] });
@@ -867,7 +868,7 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
 
 test("a fake deployment names no Valkey a client can be built for, so no test here dials the default one (#1060)", () => {
   // The rule, not the site: every serve test in this file runs on `fakeModules` and `deployment()`, and real page deps
-  // built over them open their own clients on `paths.valkeyUrl` (the Parked page's read does). With the real default
+  // built over them open their own clients on `paths.valkeyUrl` (Needs you's read does). With the real default
   // there, one test sent that read to 127.0.0.1:6379. Held here: the client factory itself refuses the fake's address,
   // synchronously, so nothing built on it can reach a socket.
   const paths = fakeModules().readModel.resolvePaths(deployment().env);

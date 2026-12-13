@@ -393,6 +393,19 @@ export function queueErrorsLine(errored) {
   return `${queueErrorsLead(errored)}; whether the ${unknown === 1 ? "other is" : "others are"} paused is not known`;
 }
 
+/** What each forge is called in a sentence and on a button that leads to it. */
+export const FORGE_LABELS = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
+
+/**
+ * A reference as the pages write it, the repository's own name and its number ("web#455" for `github:acme/web#455` or
+ * `acme/web#455`); anything else as it is (`local:site`, a job id).
+ */
+export function shortRef(ref) {
+  const text = String(ref).replace(/^(?:github|gitlab|forgejo|azure):/, "");
+  const m = /^(?:[^#!\s]*\/)?([^/#!\s]+)([#!][0-9]+)$/.exec(text);
+  return m === null ? text : `${m[1]}${m[2]}`;
+}
+
 /** Names in a sentence: "a", "a and b", "a, b and c". The order is the caller's. */
 export function listed(names) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

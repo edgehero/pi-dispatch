@@ -129,6 +129,7 @@
     "./parked": "./src/parked.mjs",
     "./deferred-start": "./src/deferred-start.mjs",
     "./approval-policy": "./src/approval-policy.mjs",
+    "./approval-runtime": "./src/approval-runtime.mjs",
     "./approval-state": "./src/approval-state.mjs",
     "./question-contract": "./src/question-contract.mjs",
     "./request-contract": "./src/request-contract.mjs",
