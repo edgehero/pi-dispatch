@@ -29,6 +29,23 @@ test("the step answers the resolved job, or the worker's reason for a role it ca
 	assert.equal((await step({ kind: "github" }, { settings: { ...SETTINGS, model: "role:editor" } })).job.model, "first");
 });
 
+// Issue #1240's reviews: each of these runs in a mode of the runner that refuses a role map beside its own input, so on a deployment
+// with a map every one of them ended in its container with a configuration refusal.
+test("a council, a model pool check, a question grouping and a dispatcher's decision read no map, as their runner takes none", async () => {
+	let reads = 0;
+	const readRoles = () => { reads += 1; return ROLES; };
+	const base = { kind: "local", provider: "anthropic", model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5", "openai/gpt-5.2"], maxCostUsd: "0.30" };
+	for (const mark of [{ council: { id: "a".repeat(64) } }, { modelPoolCheck: { version: 1 } }, { questionGrouping: { project: null } }, { dispatcherDecision: { dispatcherId: "d" } }]) {
+		const got = await step({ ...base, ...mark }, { readRoles });
+		assert.deepEqual([got.pass, got.job.modelRoles, got.job.models], [true, undefined, base.models], JSON.stringify(mark));
+	}
+	assert.equal(reads, 0);
+	assert.ok((await step(base, { readRoles })).job.modelRoles, "an ordinary local job still takes it");
+	const { assertWatchCompatible } = await import("../../image/runner/src/watch.mjs");
+	assert.throws(() => assertWatchCompatible({}, { roles: { default: {} } }), /watch jobs cannot load/, "what they met in the container");
+	assert.doesNotThrow(() => assertWatchCompatible({}, { roles: null }));
+});
+
 test("a watch job, an answer draft and a workflow step read no map, and a random pool's job only gets the aliases", async () => {
 	let reads = 0;
 	const readRoles = () => { reads += 1; return ROLES; };

@@ -247,12 +247,21 @@ export function modelPickedLater(job) {
 }
 
 /**
+ * A job that takes no role map: it names its models itself, and its runner refuses a map beside its own input
+ * (`assertWatchCompatible`, image/runner/src/watch.mjs). A watch investigation, an answer draft, a workflow step (issue #789, #1219's
+ * lab), and since issue #1240's reviews the four that were never named here: a council, a model pool check, a question grouping
+ * and a dispatcher's decision. Those have no base commit, and a map is staged with the agent files of one (`stageModelRoleInputs`), so on
+ * a deployment with a map each failed before its container started.
+ */
+const takesNoRoles = (data) => Boolean(data.watch || data.answerDraft || data.workflowStep || data.council || data.modelPoolCheck || data.questionGrouping || data.dispatcherDecision);
+
+/**
  * The pickup's model role step (issue #1145): ONE function for the worker's model selection (index.mjs) and the console's
  * model role edit preview, which asks it about every job in line under the role map as it stands and as proposed, so the
  * jobs the preview names are the ones the worker refuses, by the reason it records. The effective job first
  * (`effectiveJobOf`: the deployment default fills a job that names no model, a default that is a role included, and the
- * deployment's allowed-model list one that names no list), then the live role map in the job's `project`. A watch job and
- * an answer draft read no map (`readRoles` is not asked), so a role either names is refused whatever the map says; a
+ * deployment's allowed-model list one that names no list), then the live role map in the job's `project`. A job of
+ * `takesNoRoles` reads no map (`readRoles` is not asked), so a role it names is refused whatever the map says; a
  * random pool's job is never refused here, the map's aliases only join it.
  *
  * Answers `{ pass: true, job }`, the job every later step reads, or `{ refused }`, the reason a role refuses it with
@@ -262,8 +271,7 @@ export function modelPickedLater(job) {
 export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null, limited = null } = {}) {
 	const base = effectiveJobOf(data, settings, allowedModels, log);
 	try {
-		// Issue #789: a workflow step is a read-only job as a watch investigation is, and takes no role map (#1219's lab).
-		const roles = data.watch || data.answerDraft || data.workflowStep ? {} : await readRoles();
+		const roles = takesNoRoles(data) ? {} : await readRoles();
 		const aliases = roleMapFor(roles, project);
 		if (base.modelSelection !== undefined) return { pass: true, job: { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
 		// Issue #1193: a scope with a role of candidates is resolved against what this host holds, before the map is taken.
