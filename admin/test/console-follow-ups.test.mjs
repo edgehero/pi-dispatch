@@ -10,7 +10,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
-import { previewBarHtml } from "../src/console/confirm-view.mjs";
+import { AT_ONCE_WAITS, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shortBoardOf } from "../src/console/task-board.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
@@ -255,24 +255,104 @@ test("settings: the worker's defaults where the file says nothing, and why one c
 
 // ---- a press in the browser --------------------------------------------------------------------------------------------------
 
+const AT_ONCE_URL = "/api/act/trigger-follow-up";
+const atOnceBar = (over = {}) => String(previewBarHtml({ title: "Put follow-ups in shadow", lines: ["x"], confirmLabel: "Put follow-ups in shadow", expiresAt: NOW + 300_000, now: NOW, ...over }));
+const confirmsOf = (w) => w.fetch.calls.filter((c) => c.url === `${AT_ONCE_URL}/confirm`).map((c) => JSON.parse(c.init.body));
+const slotOf = (w) => w.document.getElementById("confirm-slot");
+/** The automation's page in the script's stand-in, one of its buttons pressed, its preview not answered yet. */
+async function pressFollow(mode, { entry = FOLLOW_ENTRY, before = () => {} } = {}) {
+  const w = runConsoleScript(CONSOLE_SCRIPT, String(await followPage({ entry })), { url: "/automation/triggers/0" });
+  const form = w.document.querySelectorAll('form[data-action="trigger-follow-up"]').find((f) => f.querySelector(`input[type=hidden][name="mode"][value="${mode}"]`));
+  before(w);
+  w.submit(form);
+  return { w, form, previews: () => w.fetch.open(`${AT_ONCE_URL}/preview`), answer: (over = {}, status = 200) => w.fetch.open(`${AT_ONCE_URL}/preview`).answer(status, { ticket: "tk-1", action: "trigger-follow-up", kind: "trigger-edit", html: atOnceBar(), ...over }) };
+}
+
 test("a press that only stops them is confirmed by the page where the server says it may be; anything else waits for a person's Confirm", async () => {
-  const url = "/api/act/trigger-follow-up";
-  const bar = () => String(previewBarHtml({ title: "Put follow-ups in shadow", lines: ["x"], confirmLabel: "Put follow-ups in shadow", expiresAt: NOW + 300_000, now: NOW }));
-  const press = async (mode, answer, entry = FOLLOW_ENTRY) => {
-    const w = runConsoleScript(CONSOLE_SCRIPT, String(await followPage({ entry })), { url: "/automation/triggers/0" });
-    const form = w.document.querySelectorAll('form[data-action="trigger-follow-up"]').find((f) => f.querySelector(`input[type=hidden][name="mode"][value="${mode}"]`));
-    w.submit(form);
-    const sent = JSON.parse(w.fetch.open(`${url}/preview`).init.body);
-    await w.fetch.open(`${url}/preview`).answer(200, { ticket: "tk-1", action: "trigger-follow-up", kind: "trigger-edit", html: bar(), ...answer });
-    return { sent, confirms: w.fetch.calls.filter((c) => c.url === `${url}/confirm`).map((c) => JSON.parse(c.init.body)) };
-  };
-  const stop = await press("shadow", { atOnce: true });
-  assert.equal(stop.sent.mode, "shadow");
-  assert.deepEqual(stop.confirms, [{ ticket: "tk-1" }], "its own preview's ticket, once");
-  assert.deepEqual((await press("shadow", { atOnce: false })).confirms, [], "the server says it is more than a stop");
+  const stop = await pressFollow("shadow");
+  assert.equal(JSON.parse(stop.previews().init.body).mode, "shadow");
+  await stop.answer({ atOnce: true });
+  assert.deepEqual(confirmsOf(stop.w), [{ ticket: "tk-1" }], "its own preview's ticket, once");
+  const more = await pressFollow("shadow");
+  await more.answer({ atOnce: false });
+  assert.deepEqual([confirmsOf(more.w), slotOf(more.w).hidden], [[], false], "the server says it is more than a stop");
   // Turn on is no such press, so even an answer that called it one waits for the person.
-  const shadowed = followEntry({}, { mode: "shadow" });
-  assert.deepEqual((await press("on", { atOnce: true }, shadowed)).confirms, []);
+  const on = await pressFollow("on", { entry: followEntry({}, { mode: "shadow" }) });
+  assert.equal(slotOf(on.w).hidden, false, "its preview opens as it is pressed");
+  await on.answer({ atOnce: true });
+  assert.deepEqual(confirmsOf(on.w), []);
+});
+
+test("a press that applies at once opens and scrolls nothing on its way, and the page read again shows its banner, with the focus on it", async () => {
+  const { w, form, answer } = await pressFollow("shadow");
+  assert.deepEqual([slotOf(w).hidden, w.document.scrolls], [true, []]);
+  await answer({ atOnce: true });
+  // The same press again while it is applied is no second change.
+  w.submit(form);
+  await w.fetch.open(`${AT_ONCE_URL}/confirm`).answer(200, { ok: true });
+  w.submit(form);
+  assert.deepEqual([slotOf(w).hidden, w.document.scrolls, w.location.reloads, confirmsOf(w).length, w.fetch.calls.filter((c) => c.url.endsWith("/preview")).length], [true, [], 1, 1, 1]);
+  assert.deepEqual([w.history.state, w.history.scrollRestoration], [{ atOnce: true }, "manual"], "told to the page that comes, with nothing in its address");
+  const done = { summary: "Put trigger 1's follow-ups in shadow", by: "ops", auditSeq: 7, undo: "turn them on again", inverse: { action: "trigger-follow-up", body: { index: 0, mode: "on" } } };
+  const page = String(await followPage({ flash: done }));
+  const next = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0", state: { ...w.history.state, runTimeline: 3 } });
+  const banner = next.document.querySelector("[data-done]");
+  const title = banner.querySelector(".banner__t");
+  assert.equal(next.document.activeElement, title);
+  assert.ok(banner.querySelector('form[data-action="trigger-follow-up"]'), "the Undo stands in the same banner");
+  assert.equal(next.document.scrolls.at(-1).el, title);
+  assert.deepEqual(next.history.state, { runTimeline: 3 }, "once, and what else the entry holds stays");
+  next.document.activeElement = next.document.body;
+  next.windowEvent("load");
+  assert.equal(next.document.activeElement, title, "and again once the page is whole, past an address's fragment");
+  // The browser restores the old scroll right after `load` where it may by then, so it may only as the page is left.
+  next.history.scrollRestoration = "manual";
+  next.windowEvent("load");
+  assert.equal(next.history.scrollRestoration, "manual");
+  next.windowEvent("pagehide");
+  assert.equal(next.history.scrollRestoration, "auto");
+  // Left by another such press, whose page lands too, the browser is not told to restore.
+  const twice = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0", state: { atOnce: true } });
+  twice.submit(twice.document.querySelectorAll('form[data-action="trigger-follow-up"]').find((f) => f.querySelector('input[type=hidden][name="mode"][value="off"]')));
+  await twice.fetch.open(`${AT_ONCE_URL}/preview`).answer(200, { ticket: "tk-3", html: atOnceBar(), atOnce: true });
+  await twice.fetch.open(`${AT_ONCE_URL}/confirm`).answer(200, { ok: true });
+  twice.windowEvent("pagehide");
+  assert.deepEqual([twice.history.state, twice.history.scrollRestoration], [{ atOnce: true }, "manual"]);
+  // Any other write's page is read again where the reader was, as before.
+  const other = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0" });
+  assert.deepEqual([other.document.activeElement, other.document.scrolls], [other.document.body, []]);
+});
+
+test("where another form holds a change not applied, such a press shows its preview, says why and waits; a Confirm goes on, and Cancel keeps what was typed", async () => {
+  const typed = (w) => { w.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]').value = "9.00"; };
+  const { w, answer } = await pressFollow("off", { before: typed });
+  assert.equal(slotOf(w).hidden, false);
+  await answer({ atOnce: true });
+  assert.deepEqual(confirmsOf(w), [], "nothing is confirmed for the person");
+  assert.ok(slotOf(w).textContent.includes(AT_ONCE_WAITS), slotOf(w).textContent);
+  assert.equal(w.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]').value, "9.00");
+  slotOf(w).querySelector("[data-confirm]").click();
+  assert.deepEqual(confirmsOf(w), [{ ticket: "tk-1" }]);
+  // A box ticked the other way and a list's other choice are changes too; a field typed back as it was is none.
+  const box = await pressFollow("off", { before: (p) => { const b = p.document.getElementById("p-trigger-follow-edit").querySelector("input[type=checkbox]"); b.checked = !b.checked; } });
+  assert.equal(slotOf(box.w).hidden, false);
+  const same = await pressFollow("off", { before: (p) => { const f = p.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]'); f.value = String(f.defaultValue); } });
+  assert.equal(slotOf(same.w).hidden, true);
+});
+
+test("whatever such a press is answered but its change made opens the slot: a refusal, no change, a confirm that failed or got no answer", async () => {
+  const opens = async (run, says) => { const p = await pressFollow("shadow"); await run(p); assert.equal(slotOf(p.w).hidden, false, says); assert.match(slotOf(p.w).textContent, new RegExp(says)); assert.equal(p.w.location.reloads, 0); return p; };
+  await opens((p) => p.answer({ ticket: undefined, html: String(refusalHtml({ state: "refused", sentence: "the file changed" })) }, 409), "The file changed");
+  await opens((p) => p.answer({ ticket: undefined, unchanged: true, html: String(unchangedBarHtml({ summary: "follow-ups are in shadow already" })) }), "shadow already");
+  await opens(async (p) => { await p.answer({ atOnce: true }); await p.w.fetch.open(`${AT_ONCE_URL}/confirm`).answer(409, { html: String(refusalHtml({ state: "changed", sentence: "the file moved" })) }); }, "The file moved");
+  const lost = await opens(async (p) => { await p.answer({ atOnce: true }); await p.w.fetch.open(`${AT_ONCE_URL}/confirm`).fail(); }, "may or may not have been made");
+  assert.deepEqual(confirmsOf(lost.w).length, 1, "and is never sent again");
+  // Preview again, from the open slot, is read there: it waits for a Confirm.
+  const again = await opens(async (p) => { await p.answer({ atOnce: true }); await p.w.fetch.open(`${AT_ONCE_URL}/confirm`).answer(409, { html: String(refusalHtml({ state: "ticket", sentence: "it was used" })) }); }, "It was used");
+  slotOf(again.w).querySelector("[data-again]").click();
+  assert.equal(slotOf(again.w).hidden, false);
+  await again.answer({ atOnce: true, ticket: "tk-2" });
+  assert.equal(confirmsOf(again.w).length, 1);
 });
 
 test("the form sends the mode picked, the causes ticked and the boxes filled, and nothing of an empty one", async () => {

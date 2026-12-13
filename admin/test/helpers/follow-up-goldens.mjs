@@ -18,8 +18,8 @@ export const SHADOW_TOTALS = Object.freeze({ sent: 0, green: 0, would: { checks:
 export const FOLLOW_DIGEST = "f".repeat(64);
 
 /** One automation's page. */
-export const followPage = ({ entry = FOLLOW_ENTRY, totals = FOLLOW_TOTALS, role = "operator", projects = null, readOnly = false } = {}) =>
-  triggerGolden({ pageDigest: role === "operator" ? FOLLOW_DIGEST : null, role, projects, readOnly, trigger: { ...normalizeTriggerForDisplay(entry), index: 0 }, followUpTotals: totals });
+export const followPage = ({ entry = FOLLOW_ENTRY, totals = FOLLOW_TOTALS, role = "operator", projects = null, readOnly = false, flash = null } = {}) =>
+  triggerGolden({ pageDigest: role === "operator" ? FOLLOW_DIGEST : null, role, projects, readOnly, flash, trigger: { ...normalizeTriggerForDisplay(entry), index: 0 }, followUpTotals: totals });
 
 /** A project's Settings, its follow-ups on or off. */
 async function settingsPage(followUps, { role = "operator", readOnly = false } = {}) {

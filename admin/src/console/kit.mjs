@@ -757,11 +757,12 @@ export function waitBar(segments, { label } = {}) {
 
 /**
  * A banner: what happened (`title`), what it means or what to do (`body`), and its `actions`, in a status's tint with
- * the status's icon (or `icon`) on a tile. `sm` is the compact notice. `role="status"`.
+ * the status's icon (or `icon`) on a tile. `sm` is the compact notice; `done` marks the banner of a write just made, which the
+ * script brings into view after a press that applied at once. `role="status"`.
  */
-export function banner({ status, title, body = null, actions = null, icon: glyph = null, sm = false, block = false }) {
+export function banner({ status, title, body = null, actions = null, icon: glyph = null, sm = false, block = false, done = false }) {
   const s = statusOf(status, "banner");
-  return html`<div class="${classes("banner", sm && "banner--sm", `tone-${s.tone}`)}" role="status"><span class="tile">${icon(glyph ?? s.icon)}</span><div><p class="banner__t">${title}</p>${given(body) ? block ? html`<div class="banner__s">${body}</div>` : html`<p class="banner__s">${body}</p>` : null}</div>${given(actions) ? html`<div class="banner__act">${actions}</div>` : null}</div>`;
+  return html`<div class="${classes("banner", sm && "banner--sm", `tone-${s.tone}`)}" role="status"${done ? html` data-done` : null}><span class="tile">${icon(glyph ?? s.icon)}</span><div><p class="banner__t">${title}</p>${given(body) ? block ? html`<div class="banner__s">${body}</div>` : html`<p class="banner__s">${body}</p>` : null}</div>${given(actions) ? html`<div class="banner__act">${actions}</div>` : null}</div>`;
 }
 
 /**
@@ -1042,7 +1043,8 @@ export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
-  // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does.
+  // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does
+  // (script.mjs, "a press that applies at once": the one way, for every such act).
   return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 

@@ -3449,7 +3449,7 @@ test("retry-all-failed shows each job's reserve and the sum; a job whose data ca
   assert.deepEqual([r.change.auditSeq, r.change.auditLast, r.change.count, r.change.inverse], [rows[0].seq, rows[1].seq, 2, null], "the first and the last ok row, never a compensating one");
   // What happened, how many of how many, in the attention tone, since one job was not done.
   assert.deepEqual([r.change.summary, r.change.done, r.change.count], ["Retried failed jobs: 1 of 2 done", 1, 2]);
-  assert.ok(String(doneBannerHtml(r.change)).startsWith('<div class="banner tone-attention" role="status">'), "a banner over part of a bulk act is not a success");
+  assert.ok(String(doneBannerHtml(r.change)).startsWith('<div class="banner tone-attention" role="status" data-done>'), "a banner over part of a bulk act is not a success");
   assert.match(r.html, /^<div class="banner tone-attention" role="status">/, "a refused job makes it attention");
   assert.ok(r.html.includes("<p class=\"banner__t\">1 of 2 retried</p>"), r.html);
   // How many rows, from the first, linked to it; never "rows A to B", which another writer's row can sit inside.
@@ -3479,14 +3479,14 @@ test("a bulk confirm where no job landed leaves no banner; part of the list is a
   const some = (await c.both("remove-all-failed", { queue: "pi-jobs" })).confirm.json();
   assert.deepEqual([some.change.summary, some.change.done, some.change.count], ["Removed failed jobs in pi-jobs: 1 of 3 done", 1, 3]);
   const someBanner = String(doneBannerHtml(c.sessions.flashes.at(-1).change));
-  assert.match(someBanner, /^<div class="banner tone-attention" role="status">/);
+  assert.match(someBanner, /^<div class="banner tone-attention" role="status" data-done>/);
   assert.ok(someBanner.includes('<p class="banner__t">Removed failed jobs in pi-jobs: 1 of 3 done</p>'), someBanner);
   // All of it: the ok tone, what happened in the past tense, and the rows it wrote counted from the first.
   landed = ["gh-a", "gh-b", "gh-c"];
   const all = (await c.both("remove-all-failed", { queue: "pi-jobs" })).confirm.json();
   assert.equal(all.change.summary, "Removed 3 failed jobs in pi-jobs");
   const allBanner = String(doneBannerHtml(all.change));
-  assert.match(allBanner, /^<div class="banner tone-ok" role="status">/);
+  assert.match(allBanner, /^<div class="banner tone-ok" role="status" data-done>/);
   assert.ok(allBanner.includes(`>3 audit rows, from row ${all.change.auditSeq}</a>.`), allBanner);
   assert.equal(ticks, 2);
   // A one-job list wrote one row, and both the bar and the banner say "Audit row N", never a range of one.

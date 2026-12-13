@@ -926,8 +926,9 @@ export const GLOBALS = Object.freeze(["document", "location", "history", "fetch"
  * `EventSource` (and `streams`), `timers`, and the helpers `submit(form, submitter)`, `type(field, value)`, `tick` and
  * `hash(fragment)`. `innerHeight` is the window's height for a test that gives an element a box of its own
  * (`getBoundingClientRect`); left out, the script has no measure, as with no layout.
+ * `state` is the history entry's own, as a page read again finds what the one before it left there.
  */
-export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined } = {}) {
+export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null } = {}) {
   const document = parseDocument(markup);
   const at = new URL(url, "http://127.0.0.1:4790");
   const location = {
@@ -951,7 +952,12 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
   };
   const history = {
     states: [],
-    replaceState(_state, _title, u) {
+    // The entry's own state, which a reload keeps, and who puts the scroll back after one.
+    state,
+    scrollRestoration: "auto",
+    replaceState(kept, _title, u) {
+      this.state = kept;
+      if (u === undefined) return;
       this.states.push(String(u));
       const next = new URL(String(u), at);
       location.pathname = next.pathname;
