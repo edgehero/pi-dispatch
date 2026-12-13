@@ -555,16 +555,18 @@ the read-only switch, a console that cannot read Valkey, host setup that needs r
 **The preview bar.** A preview opens in one bar right after the card whose button you pressed, never inside a table.
 On [the board](#tasks) it opens above the lanes, as wide as the board, with a yellow ring round the card whose button you
 pressed, and the board holds still until you confirm or close it. In the open task's panel it opens right under the question
-or the buttons it is for. Confirm is in view however much the bar says and however low the window is.
+or the buttons it is for. On every page its Confirm and Cancel are in view when it opens, clear of a phone's tab bar, however
+much the bar says and however low the window is: a bar that fits shows whole, and a taller one opens at its foot, with the
+rest of its lines a scroll up.
 On Home a button in its two columns (Needs you's Retry or Answer, Pinned's Unpin), and on the System page one in its
 top row (In line, Running), opens it under the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
 opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
 reader and the Tab key go on from the bar; an answer that redraws the bar while the focus is in it puts the focus on
 its new title, and never takes a focus you moved elsewhere meanwhile. Each time the bar's contents change while it is
 open (the answer arrives, a refusal, a line of the page's own), the page scrolls just enough again, so an answer taller
-than the "Previewing" bar never leaves its Confirm below the screen's edge; and so it does when the page changes around
-the bar while you can see it (a card above it redrawn, the "Updates paused while you edit" note, a live note, the
-sign-out banner), but not once you have scrolled the bar wholly out of view to read something else. Closing the bar
+than the "Previewing" bar never leaves its Confirm below the screen's edge. When the page changes around the bar while you
+can see it (a card above it redrawn, the "Updates paused while you edit" note, a live note, the sign-out banner), the bar
+stays where it is on your screen, also when you scrolled up to read its lines. Closing the bar
 (Cancel, Close, or after an answer) puts the focus back on the button you pressed, or, when that card was redrawn
 meanwhile, on the same button in the redrawn card (the System page's Hosts card is redrawn almost every second, as its beat
 ages change), or on the card itself when it has no such button any more, so Tab goes on from where you were; it does so

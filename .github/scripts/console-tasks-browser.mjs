@@ -14,8 +14,11 @@
  *     lanes, which the arrow keys scroll; and one of the open task leaves its folds as the reader left them;
  *   - the console's REAL previews of a choice and of an approval (`answer-previews.json`, which a test of the console writes)
  *     open above the lanes, the card that asked ringed, and in the open task's panel right under what asked; at each size in
- *     `SIZES` their Confirm is inside the window with nothing over it, and all of the answer shows, none cut off;
- *   - a preview taller than the window still has its Confirm in it;
+ *     `SIZES` their Confirm and Cancel are inside the window with nothing over them, the phone's tab bar included, a bar
+ *     that fits shows whole, and all of the answer shows, none cut off;
+ *   - a preview taller than the window, by its own lines and not by this machine's fonts, opens at its foot with both in
+ *     view at each size, and one that fits the window but not above the tab bar does too;
+ *   - no live update moves a tall preview in the window, at its foot or where a reader scrolled up to its lines;
  *   - the board's next update waits while one is open, and on Cancel lands, the focus back on the button;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
@@ -139,18 +142,25 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.deepEqual(await place(), { ...reader, focus: "the lanes" }, "the update leaves the reader where they were");
 
 		// Every preview where a person opens it: above the lanes for a card's button, under what asked for the open task's, and
-		// its Confirm in the window, whole and with nothing over it, at each size.
+		// its Confirm and Cancel in the window, whole and with nothing over them, at each size. The window ends for a reader at
+		// the phone's tab bar (`foot`); a bar that fits above it shows whole, and a taller one its foot.
 		const press = (scope, button) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)} + ' form[data-action="parked-answer"] button')].find((x) => x.textContent === ${JSON.stringify(button)}); b.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 		const previewed = async (what) => until("document.querySelector('#confirm-slot .confirm__list') !== null && document.querySelector('#confirm-slot [data-confirm]')?.disabled === false && document.querySelector('#confirm-slot [data-expires]') !== null", what);
 		const BAR = `(() => {
-			const s = document.getElementById('confirm-slot'), c = s.querySelector('[data-confirm]'), a = s.querySelector('.diff');
-			const b = s.getBoundingClientRect(), r = c.getBoundingClientRect(), over = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+			const s = document.getElementById('confirm-slot'), a = s.querySelector('.diff'), tabs = document.querySelector('.wf-tabbar').getBoundingClientRect();
+			const foot = tabs.height > 0 ? tabs.top : innerHeight, b = s.getBoundingClientRect(), r = s.querySelector('[data-confirm]').getBoundingClientRect();
+			const clear = (e) => { const x = e.getBoundingClientRect(); return x.top >= 0 && x.bottom <= foot && x.left >= 0 && x.right <= innerWidth && [x.top + 2, x.bottom - 2].every((y) => e.contains(document.elementFromPoint(x.x + x.width / 2, y))); };
 			return {
 				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref')].map((x) => x.textContent),
-				wide: Math.round(b.width), high: Math.round(b.height), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && c.contains(over),
+				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
+				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
 				answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
 			};
 		})()`;
+		const inView = (bar, said) => {
+			assert.ok(bar.shows, `its Confirm and Cancel are in the window, with nothing over them: ${said}`);
+			assert.ok(bar.placed, `whole where it fits, else at its foot: ${said}`);
+		};
 		const previews = [];
 		for (const [width, height] of SIZES) {
 			await size(width, height);
@@ -168,7 +178,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 					const said = `${ask.what} at ${width}x${height}, from ${scope}: ${JSON.stringify(bar)}`;
 					if (scope === "#lane-you") assert.ok(bar.before === "lanes" && bar.ringed.length === 1 && bar.ringed[0] === ask.card, `above the lanes, its card ringed: ${said}`);
 					else assert.ok(bar.after === "ny ny--full" && bar.ringed.length === 0, `right under what asks: ${said}`);
-					assert.ok(bar.shows, `its Confirm is in the window, with nothing over it: ${said}`);
+					inView(bar, said);
 					assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
 					previews.push([ask.what, `${width}x${height}`, scope, bar.wide, bar.high, ...bar.confirm].join(" "));
 				}
@@ -182,8 +192,51 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await click(await press("#p-wb-panel", ASKS[1].button));
 		await previewed("an approval's preview in a low window");
 		const low = await evaluate(BAR);
-		assert.ok(low.high > 560 && low.shows, `a preview taller than the window keeps its Confirm in it: ${JSON.stringify(low)}`);
+		assert.ok(low.high > 560, `taller than the window: ${JSON.stringify(low)}`);
+		inView(low, JSON.stringify(low));
 		assert.ok(low.answer === reason && low.cut <= 0, `and a person reads all of what they send: ${JSON.stringify(low)}`);
+
+		// Taller than any window here by its own lines, whatever the fonts: it opens at its foot, and stays where the reader has
+		// it while the page is live, at its foot or scrolled up to its lines. The browser's own scroll anchoring is off, since
+		// not every browser has it and it would hide a console that does not hold the place itself.
+		const lines = /<ul class="confirm__list">(.*?)<\/ul>/.exec(ASKS[1].html)[1];
+		server.serving.preview = ASKS[1].html.replace(lines, () => lines.repeat(8));
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			for (const up of [0, 300]) {
+				await open(ASKS[1].path);
+				await evaluate("document.documentElement.style.overflowAnchor = 'none'");
+				const [board, panel] = await evaluate("['p-wb-board', 'p-wb-panel'].map((id) => document.getElementById(id).innerHTML)");
+				await click(await press("#lane-you", ASKS[1].button));
+				await previewed("a tall preview");
+				const tall = await evaluate(BAR);
+				assert.ok(tall.high > height, `taller than the window: ${JSON.stringify(tall)}`);
+				inView(tall, `a tall preview at ${width}x${height}: ${JSON.stringify(tall)}`);
+				await evaluate(`scrollBy(0, ${-up})`);
+				const at = await evaluate(BAR);
+				assert.equal(at.top, tall.top + up, "the reader scrolls up to its lines");
+				server.push("p-wb-board", `${board} `);
+				await until("document.querySelector('#p-wb-board .held') !== null", "the kept-still note");
+				server.push("p-wb-panel", `<p id="pushed">More of it.</p>${panel}`);
+				await until("document.getElementById('pushed') !== null", "the open task's update");
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				assert.deepEqual(await evaluate(BAR), { ...at, before: "lanes" }, `at ${width}x${height}, ${up} px up from its foot, a live update leaves it where it is`);
+				previews.push(["a tall one", `${width}x${height}`, `${up} up`, tall.wide, tall.high, ...at.confirm].join(" "));
+			}
+		}
+		// One that the phone's window holds and the part above its tab bar does not: the window is made 30 px taller than it.
+		server.serving.preview = ASKS[1].html;
+		await open(ASKS[1].path);
+		await size(390, 844);
+		await click(await press("#lane-you", ASKS[1].button));
+		await previewed("an approval's preview on a phone");
+		await size(390, (await evaluate(BAR)).high + 30);
+		await open(ASKS[1].path);
+		await click(await press("#lane-you", ASKS[1].button));
+		await previewed("an approval's preview in a phone's window it just fits");
+		const close = await evaluate(BAR);
+		assert.ok(close.high > close.foot, `the tab bar leaves it too little: ${JSON.stringify(close)}`);
+		inView(close, JSON.stringify(close));
 
 		// The board's next update waits for an open preview, and Cancel lets it land.
 		await size(1280, 800);
@@ -195,7 +248,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		server.push("p-wb-board", next);
 		await until("document.querySelector('#p-wb-board .held') !== null", "the kept-still note");
 		assert.equal(await evaluate("document.getElementById('p-wb-board').textContent.includes('27m ago')"), false, "the board holds still under the preview");
-		assert.ok((await evaluate(BAR)).shows, "and the note over it does not push its Confirm out of the window");
+		assert.ok((await evaluate(BAR)).shows, "and the note over it does not push its Confirm and Cancel out of the window");
 		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
 		await until("document.getElementById('p-wb-board').textContent.includes('27m ago')", "the held update, once the preview is closed");
 		const after = await evaluate("(() => { const s = document.getElementById('confirm-slot'); return { kept: s !== null && s.hidden, inBoard: document.getElementById('p-wb-board').contains(s), focus: document.activeElement.textContent, slots: document.querySelectorAll('#confirm-slot').length, ringed: document.querySelectorAll('.tk--asked').length }; })()");

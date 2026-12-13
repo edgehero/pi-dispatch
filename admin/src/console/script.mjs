@@ -147,12 +147,13 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     titles it "Previewing: <the button's words>" with Confirm disabled, and shows it, scrolled into view by the least
  *     move (`scrollIntoView`, block nearest), the focus on its title (issue #737: the slot can sit a screen away from
  *     the button); every fill while it is open scrolls it into view again, since an answer is taller than the skeleton
- *     it replaces and its Confirm would otherwise land below the fold, and so does every other change this script
- *     makes to the page while the slot shows (a panel swapped, the kept-still note, a live note, the sign-out banner:
- *     `outside`); an answer that replaces what held the focus gives it to the new title, and takes none that was
- *     elsewhere; and closing it gives the focus back to the button that opened it, else, where a swap replaced that
- *     button, to the button of the form with the same action and the same hidden fields in the swapped card, else to
- *     the card that asked, when the focus was in the slot. The answer's `html`
+ *     it replaces and its Confirm would otherwise land below the fold. In view is clear of the phone's tab bar, and a
+ *     slot taller than the window shows its foot, where its buttons are (`slotInView`); no other change this script
+ *     makes to the page while the slot shows moves it in the window (a panel swapped, the kept-still note, a live note,
+ *     the sign-out banner: `outside`); an answer that replaces what held the focus gives it to the new title, and takes
+ *     none that was elsewhere; and closing it gives the focus back to the button that opened it, else, where a swap
+ *     replaced that button, to the button of the form with the same action and the same hidden fields in the swapped
+ *     card, else to the card that asked, when the focus was in the slot. The answer's `html`
  *     (server-rendered and escaped, like a panel: the preview, no-change or refusal bar) is put in the slot and nowhere
  *     else. Its buttons are one delegated listener: `[data-confirm]` posts the ticket (held in this closure only) to
  *     `/api/act/<name>/confirm`; `[data-cancel]` and `[data-close]` put the skeleton back and hide the slot;
@@ -1588,41 +1589,50 @@ ${FIT_JS}
     if (typeof t.hasAttribute === "function" && typeof t.setAttribute === "function" && !t.hasAttribute("tabindex")) t.setAttribute("tabindex", "-1");
     try { t.focus({ preventScroll: true }); } catch (e) { /* focus stays where it was */ }
   }
-  // The slot brought into view by the least scroll that shows it (block: nearest), where the browser has the call; a slot
-  // taller than the window by its buttons, so what a person presses is in view whatever is said above it.
+  // The slot's box in the window; null for one that is not drawn, or where there is no layout to ask.
+  function slotBox() {
+    return slot && !slot.hidden && typeof slot.getBoundingClientRect === "function" && typeof innerHeight === "number" ? slot.getBoundingClientRect() : null;
+  }
+  // Where the window ends for a reader: at the phone's tab bar, which stays at the window's foot over the page, else at
+  // the window's edge. Measured, so it is the stylesheet's own size whatever the font. The chat's dock lies over the tab
+  // bar, so nothing covers a slot in it.
+  function windowFoot() {
+    var bar = closestOf(slot, "#fc-dock") ? null : document.querySelector(".wf-tabbar");
+    var box = bar && typeof bar.getBoundingClientRect === "function" ? bar.getBoundingClientRect() : null;
+    return box && box.height > 0 ? Math.min(innerHeight, box.top) : innerHeight;
+  }
+  // The slot brought into view by the least scroll that shows it (block: nearest), then its buttons, which moves nothing
+  // when the slot shows whole; then up from under the tab bar, which no browser counts as covering anything. So a slot
+  // that fits shows whole, and one taller than the window (or than the chat's log) shows its foot: what a person presses
+  // is in view whatever is said above it, in any font, and the rest is a scroll up.
   function slotInView() {
-    if (typeof slot.scrollIntoView === "function") {
-      try { slot.scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
+    var parts = [slot, inSlot(".confirm__act")];
+    for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") {
+      try { parts[i].scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
     }
-    var acts = typeof slot.getBoundingClientRect === "function" && typeof innerHeight === "number" && slot.getBoundingClientRect().height > innerHeight ? inSlot(".confirm__act") : null;
-    if (acts && typeof acts.scrollIntoView === "function") {
-      try { acts.scrollIntoView({ block: "nearest" }); } catch (e) { /* the slot's top is what shows */ }
-    }
+    var box = slotBox();
+    var under = box ? box.bottom - windowFoot() : 0;
+    if (under > 0) window.scrollBy(0, under);
   }
-  // Whether the slot is open and some part of it is inside the window, where the browser can say; one that cannot is
-  // taken to show it.
-  function slotShows() {
-    if (!slot || slot.hidden) return false;
-    if (typeof slot.getBoundingClientRect !== "function" || typeof innerHeight !== "number") return true;
-    var r = slot.getBoundingClientRect();
-    return r.bottom > 0 && r.top < innerHeight;
-  }
-  // EVERY CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT BRINGS IT INTO VIEW AGAIN (issue #737), as every fill does: a
-  // panel swapped (above the slot, its height is the slot's place), the kept-still note put into the panel the slot
-  // holds, a live note shown or hidden, the stale note's words, the sign-out banner. Each moves what is under it, and
-  // the slot with its Confirm went below the fold a moment after the answer: at 1440 px the Hosts card, which changes
-  // every tick, took its kept-still note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px
-  // of a 1000 px window. Only where the slot showed before the change: a reader who scrolled it wholly out of view to
-  // read another card keeps their place (on the overview the Hosts card changes every tick, and every tick would pull
-  // them back). What changes no one's place is left out: the live pill's word and the transcript's status line (one
-  // line each), a countdown inside the slot, and the transcript, which is drawn after every card that opens the slot.
+  // NO CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT MOVES IT IN THE WINDOW (issue #737): a panel swapped (above the
+  // slot, its height is the slot's place), the kept-still note put into the panel the slot holds, a live note shown or
+  // hidden, the stale note's words, the sign-out banner. Each moves what is under it, and the slot with its Confirm went
+  // below the fold a moment after the answer: at 1440 px the Hosts card, which changes every tick, took its kept-still
+  // note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px of a 1000 px window. So the page is
+  // scrolled by what the slot moved. It is never brought into view again here (issue #1357): a slot taller than the
+  // window opens at its foot, and a reader who scrolled up to its lines would be pulled back down on every tick. Only
+  // where the slot showed before the change: a reader who scrolled it wholly out of view to read another card keeps
+  // their place in that one. What changes no one's place is left out: the live pill's word and the transcript's status
+  // line (one line each), a countdown inside the slot, and the transcript, which is drawn after every card that opens
+  // the slot.
   var changing = 0;
   function outside(change) {
     if (changing > 0) return change();
-    var shows = slotShows();
+    var was = slotBox();
     changing += 1;
     try { change(); } finally { changing -= 1; }
-    if (shows) slotInView();
+    var now = was && was.bottom > 0 && was.top < innerHeight ? slotBox() : null;
+    if (now && now.top !== was.top) window.scrollBy(0, now.top - was.top);
   }
   // A fill replaces what held the focus, and a browser then hands it to the page's body: focus that was in the slot
   // goes to its new title, so an answer arriving never takes the reader's place away. edit is what the caller writes
