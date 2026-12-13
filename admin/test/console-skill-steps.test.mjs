@@ -7,7 +7,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { activeProgressOf, modelRunRecord, parseProgress, readProgress } from "../src/read-model.mjs";
 import { runProgress } from "../src/console/panels/run.mjs";
 import { progressFactsOf } from "../src/console/run-api.mjs";
-import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepsSourceText, stepStates, stepsUnreadableText, stepsWhyText } from "../src/skill-steps-words.mjs";
+import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepsFileText, stepStates, stepsUnreadableText, stepsWhyText } from "../src/skill-steps-words.mjs";
 
 // Issue #1355: the steps a run's skill declares, on today's run page: "Step 3 of 5: Change the code", and what is done,
 // now and not reached, for viewers too, from the run's steps key while it runs and from its record after.
@@ -33,7 +33,7 @@ const view = (data, role = "viewer") => ({ role, query: { id: "gh-1" }, readOnly
 const record = (extra = {}) => ({ jobId: "gh-1", outcome: "completed", reason: null, kind: "github", target: "acme/web#520", flow: "frontend-fix", startedAt: new Date(AT - 600_000).toISOString(), endedAt: new Date(AT - 60_000).toISOString(), ...extra });
 const steps = (out) => [...out.matchAll(/<li class="(wf-step[^"]*)"[^>]*>.*?<span>(.*?)<\/span><\/li>/g)].map(([, cls, body]) => [cls.replace("wf-step wf-step--", "").replace("wf-step", "plain"), body.replace(/<small.*<\/small>/, "").replace(/<[^>]+>/g, "")]);
 /** The note under each step, as `[place, text]`, and nothing else's. */
-const notesIn = (out) => [...out.matchAll(/<li class="wf-step[^"]*"[^>]*>(.*?)<\/li>/g)].flatMap(([, body], i) => { const note = /<small class="wf-stepnote">(.*?)<\/small>/.exec(body); return note ? [[i, note[1]]] : []; });
+const notesIn = (out) => [...out.matchAll(/<li class="wf-step[^"]*"[^>]*>(.*?)<\/li>/g)].flatMap(([, body], i) => { const note = /<small class="wf-stepnote">((?!calls <code).*?)<\/small>/.exec(body); return note ? [[i, note[1]]] : []; });
 
 test("a running job's steps: which one it is on, what is done, now and not reached, and the commit they were read at, the same for a viewer", async () => {
   const progress = await read(worker(FACTS, THREE));
@@ -42,7 +42,7 @@ test("a running job's steps: which one it is on, what is done, now and not reach
     assert.match(out, /<p class="run-phase">Step 3 of 5: Change the code, 1 of 3 done<\/p>/, role);
     assert.deepEqual(steps(out), [["done", "Read the issue and the code, done"], ["done", "Reproduce it in a browser, done"], ["now", "Change the code, now"], ["next", "Run the browser tests, not reached"], ["next", "Open the pull request, not reached"]]);
     assert.equal((out.match(/aria-current="step"/g) ?? []).length, 1);
-    assert.match(out, /The steps frontend-fix declares, read from \.pi\/skills\/frontend-fix\/SKILL\.md at 9c1e2f4\./);
+    assert.match(out, /The steps <code class="wf-mono">frontend-fix<\/code> declares, read from \.pi\/skills\/frontend-fix\/SKILL\.md at 9c1e2f4\./);
     assert.doesNotMatch(out, /Phase \d|Phase names/);
     assert.equal(out.includes("the agent&#39;s own words"), role === "operator", "the note is the agent's: an operator's alone");
   }
@@ -166,7 +166,7 @@ test("unreadable steps name the line, the fault and the file, and what the run d
 
 test("the file said is the one that was read: its own path where it is not in the folder of the skill's name, and no path at all for one that is not kept", () => {
   const draw = (more) => String(runProgress(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: { ...FACTS, ...more } }) } }))).replaceAll("&#39;", "'");
-  assert.match(draw({ file: "web/frontend/SKILL.md" }), /The steps frontend-fix declares, read from \.pi\/skills\/web\/frontend\/SKILL\.md at 9c1e2f4\./);
+  assert.match(draw({ file: "web/frontend/SKILL.md" }), /The steps <code class="wf-mono">frontend-fix<\/code> declares, read from \.pi\/skills\/web\/frontend\/SKILL\.md at 9c1e2f4\./);
   assert.match(draw({ file: "?" }), /read from another file under \.pi\/skills at 9c1e2f4\./);
   assert.doesNotMatch(draw({ file: "../<b>.md" }), /<b>|\.\.\//, "a forged path is not drawn");
   assert.match(draw({ source: "trigger", file: "frontend/SKILL.md" }), /read from frontend\/SKILL\.md in the trigger's skills folder\./);
@@ -206,7 +206,7 @@ test("an agent's copy of a read holds no step name: the record's and the live ke
 
 test("every source, reason and state has its words, in plain English with no dash for punctuation", () => {
   const all = [
-    ...SKILL_STEPS_SOURCES.map((source) => stepsSourceText({ ...FACTS, source, package: "@acme/skills" })),
+    ...SKILL_STEPS_SOURCES.map((source) => stepsFileText({ ...FACTS, source, package: "@acme/skills" })),
     ...SKILL_STEPS_WHY.map((why) => stepsWhyText({ ...FACTS, reported: false, why })),
     ...Object.keys(STEP_FAULTS).map((fault) => stepsUnreadableText({ ...FACTS, unreadable: { line: 2, fault } })),
     ...Object.values(STEP_STATE_WORDS),

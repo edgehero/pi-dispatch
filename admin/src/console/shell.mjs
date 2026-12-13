@@ -373,7 +373,7 @@ export function signedInHtml(since, now) {
  * The crumbs above a page's head (the WorkShell card's top line): System for a System section, the section's item, and
  * the page itself when it is not its section's first page; a page about one subject (a run, a host, a resident) names it.
  */
-function crumbsHtml(name, here, heading) {
+function crumbsHtml(name, here, heading, query = null) {
   const section = here !== null && here !== "chat" ? sectionOf(here) : null;
   const entry = [...SIDEBAR.work, ...SIDEBAR.system].find(([id]) => id === here) ?? null;
   const parts = [];
@@ -382,7 +382,9 @@ function crumbsHtml(name, here, heading) {
   // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
   // section's own and the crumbs would say "Spend / Spend"; a page about one subject names the subject.
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
-  parts.push(html`<span aria-current="page">${view ?? heading}</span>`);
+  // Issue #1355: a project's skills are a page of the project, which its title names.
+  if (name === "project-skills") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
+  else parts.push(html`<span aria-current="page">${view ?? heading}</span>`);
   const sep = html` <span aria-hidden="true">/</span> `;
   return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;
 }
@@ -510,7 +512,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   const person = personMenuHtml({ session: ctx?.session, role, theme: ctx?.theme, now: ctx?.data?.now ?? null });
-  const crumbs = crumbsHtml(name, here, heading);
+  const crumbs = crumbsHtml(name, here, heading, ctx?.query);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
 <div class="${dock === null ? "wf" : `wf page--chat-${dockMode}`}">

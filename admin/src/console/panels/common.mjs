@@ -613,6 +613,10 @@ const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h =
  *   - overview, fleet, since the same issues and #986: the waiting set's marks (a list or a paused flag not read, a
  *     set of queues that may be short), a queue Valkey answered with an error, and a schedule list read in part.
  *
+ *   - project-skills (issue #1355): the projects file where it could not be read, what the workers kept of the
+ *     repositories, the triggers file, which says what starts each skill, and the registry, which says whose overlay and
+ *     packages count. A forge that gave a worker no answer is the repository's, not this page's, and is said in other words.
+ *
  * NOT MARKS, each because it would hold the pill at Not live for good, or is not the console's read: where a run was
  * looked for (`runPlaces`: a finished run's lookup can be "not whole" for ever); what a host published about itself
  * (a job list, a CPU reserve or a publication it calls unreadable); a run's kept files that this host's store cannot
@@ -620,6 +624,7 @@ const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h =
  * says.
  */
 const PAGE_UNREAD = Object.freeze({
+  "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:
   // the waiting set's (`waitingMarked`), a queue Valkey answered with an error (`queueErrors`, in none of the counts),
   // and a schedule list read in part (`schedulersReadInPart`).
@@ -757,6 +762,7 @@ const PAGE_PARTS = Object.freeze({
   sandboxes: [],
   residents: [],
   resident: [],
+  "project-skills": [],
 });
 const EVERY_PART = Object.freeze(["registry", "active", "parked"]);
 

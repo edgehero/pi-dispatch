@@ -19014,6 +19014,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
     shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
     the page's at its load (the stream redraws panels, not the heading).
+  - **A project's Skills, and a trigger's steps (AMENDED 2026-12-13, #1355).** `/projects/<id>/skills` is the WorkSkills
+    card (`panels/skills.mjs`, `DES-SKILLS-PAGE`), a fifth tab of a project's pages, each tab with its mark as the card
+    draws the row. A live page, read every 3 seconds: it waits on workers, and a read that came is drawn without a reload.
+    Its pill marks the console's own reads alone; a forge that gave a worker no answer is the repository's, and is said in
+    other words. The trigger's page gains "What <skill> does", the WorkAutomation card's Inside Build without
+    the word Build, which no page has until #1359 builds that one; the page is drawn once, so a read under way says to reload. REJECTED: the card's Board, Timeline and
+    Knowledge tabs and its New task button, whose pages are not built (#1357, #1358).
   - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
     its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
@@ -21202,6 +21209,10 @@ file is the last problem, after every one the card orders. No golden draws it: t
   such a run. It is in no record, no viewer's page, no `/api/state` or `/api/run` answer and no agent's copy
   (`AGENT_READ_PRIVATE_FIELDS`), so it is gone a day after the run. REJECTED: the record, whose PII-free rule holds no
   word of the agent's; a longer note, or every note, which is the transcript's to keep.
+- **What a step calls (AMENDED 2026-12-13, #1355)** stands under its name on the run page, one level: what that skill's
+  own steps are is its own page's. For a skill that declares none, an ended run's page names the skills its text mentions as
+  possible calls, marked as a guess, from what was last read of its repository or folder (`DES-SKILLS-PAGE`) and not from
+  the run, whose record keeps no text: so it names the commit it read, and says nothing where nothing was read.
 - **On today's run page**: "Step 3 of 5: Change the code", the WorkRunLive card's list with each step done (a later
   report followed it), now, or not reached, and the file and commit. A skipped step is not called done. An ended run says
   the last step reported, done only when the run completed, since a run that failed on a step did not finish it. Where a

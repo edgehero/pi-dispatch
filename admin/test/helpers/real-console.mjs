@@ -115,7 +115,7 @@ export const wordsOf = (markup) => String(markup).replace(/<(script|style|templa
  * in other words than "could not be read" cannot sit under a Live pill unseen. A page that says one is Not live, or the
  * sentence is on `NOT_THE_PILLS` below, by name and with why.
  */
-export const UNREAD_WORDS = [/could not be read/, /could not read\b/, /cannot be read/, /\bnot read\b/, /\bunreadable\b/, /read in part/, /did not answer/, /\bincomplete\b/,
+export const UNREAD_WORDS = [/could not be read/, /could not read\b/, /cannot be read/, /\bnot read\b/, /\bunreadable\b/, /read in part/, /could not be opened/, /did not answer/, /\bincomplete\b/,
   // The words of the other marks of a snapshot that answered (issues #1037, #1064, #986): a list read short of every
   // queue ("Not every queue could be found", "Not every queue's schedules could be read"), a queue Valkey answered
   // with an error ("Not read, so not in these counts"), and a host's own queue that no read asked.
@@ -147,7 +147,7 @@ export const NOT_THE_PILLS = [
   [/Result unreadable|CPU budget unreadable|running jobs unreadable/g, "the labels of the three sentences above, on a host's row"],
   [/The registered shell list is incomplete: at least \d+ more(?: and \d+ unreadable registrations?)?\./g, "a list that was read and is full, or holds a registration that does not parse: not a read that failed"],
   [/\bgrant(?:-folder)?-unreadable\b/g, "a resident's egress check's closed word (issue #1152), on its card, its page and its audit row: the proxy's grant helper did not confirm its grant, or its worker could not list its grant folder, not a read of the console's"],
-  [/\bsteps unreadable, line \d+\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault: the page read what the run recorded of it"],
+  [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */
 export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.some((phrase) => phrase.test(left)); };

@@ -150,6 +150,10 @@ steps:
 **Steps are labels.** They add no tool, stage or permission, and nothing decides anything from them. The agent may skip,
 repeat or reorder them, and its report of where it is can be wrong.
 
+**Where they show.** Before a run, on the project's [Skills page](console.md#a-projects-skills), which names every skill pi
+can run there and what to mend, and on the page of each trigger that starts the skill. In a run, on
+[its page](console.md#run-progress). And on the [Flows map](graph.md#how-to-read-an-edge), where `uses` is a declared call.
+
 **The form is strict.** pi-dispatch reads this list and nothing looser: the file's first line exactly `---`, `steps:`
 alone on its line, each step starting
 with two spaces and `- `, its other fields under it at four spaces, and each value as plain text or in one pair of quotes.

@@ -44,9 +44,6 @@ export function stepsFileText(s) {
   return `${other ? "another file" : file} in ${place}`;
 }
 
-/** Whose steps these are and where they were read. */
-export const stepsSourceText = (s) => `The steps ${s.skill} declares, read from ${stepsFileText(s)}.`;
-
 const WHY = Object.freeze({
   "progress-off": "The run's trigger does not turn progress on, so it reported none of them.",
   image: "The run's job image does not take a skill's steps, so the run reports its own phases.",

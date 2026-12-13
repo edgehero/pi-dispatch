@@ -123,10 +123,12 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * most once per 15 s, so it is held to 5 s. A resident's page (issue #1167) reads, beside the snapshot, its living page
  * and its questions' records from Valkey, its files on its host (the triggers file, its feed copy, its audit rows) and
  * up to twelve run checks per load, so it is held to 2 s, as a run's page is: its worker reads page.json once a minute
- * and ticks every 5 s, so a 2 s view misses nothing a person could act on. Between loads the last data is rendered
- * again (cheap), so a new view of the same page and query is drawn at once from it.
+ * and ticks every 5 s, so a 2 s view misses nothing a person could act on. A project's skills
+ * (issue #1355) are a snapshot, two Valkey reads and a folder's git reads, which their reader keeps half a minute; a
+ * worker looks for an ask every 2 s, so 3 s. Between loads the last data is rendered again (cheap), so a new view of the
+ * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000, resident: 2000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000, resident: 2000, "project-skills": 3000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 

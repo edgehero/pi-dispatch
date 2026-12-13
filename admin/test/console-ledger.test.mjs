@@ -77,6 +77,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
+  // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
+  WorkSkills: 1355,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,

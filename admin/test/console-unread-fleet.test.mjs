@@ -324,6 +324,7 @@ test("dataUnread: a failed read, or a snapshot read with the registry, the activ
 const SNAP = Object.freeze({ work: { read: "whole", lanes: {}, items: [], projects: 0, byItem: {} }, queue: { fleetDegraded: null }, failures24h: 0, waiting: { rows: [] }, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, settings: { path: "settings.json", overlay: {} }, triggers: { triggers: [] }, parked: [] });
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
+  "project-skills": { snapshot: SNAP, projectSkills: { places: [{ kind: "repository", state: "unread", why: "timeout" }] } },
   system: { snapshot: SNAP },
   timeline: { snapshot: SNAP },
   fleet: { snapshot: SNAP },
@@ -394,6 +395,13 @@ const MARKS = Object.freeze({
     ["the planner's check of a question", { parkedChecks: { "gh-3": { unreachable: true } } }],
     ["a question whose pending answer the scan could not reach", { snapshot: { ...SNAP, parked: [{ ...PARKED_ROW, pendingScan: { unreachable: true } }] } }],
     ["a question whose pending answer a partial scan did not find", { snapshot: { ...SNAP, parked: [{ ...PARKED_ROW, pendingScan: { unknown: true, tooMany: false } }] } }],
+  ],
+  "project-skills": [
+    ["what the workers kept", { projectSkills: { unkept: true } }],
+    ["what starts each skill", { projectSkills: { triggersUnread: true } }],
+    ["whose overlays count", { projectSkills: { hostsUnread: true } }],
+    ["whose overlays count, in part", { projectSkills: { hostsPart: true } }],
+    ["the projects file", { projectSkills: null, snapshot: { ...SNAP, projects: { unreadable: "EACCES" } } }],
   ],
   runs: [
     ["this host's run files unread", { runsPage: { ...READ.runs.runsPage, unreachable: "EACCES", mirror: "off" } }],
@@ -522,7 +530,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

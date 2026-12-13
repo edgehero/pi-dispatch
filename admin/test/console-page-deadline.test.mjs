@@ -71,6 +71,8 @@ const READS = {
   "fleet.runById": ["bound", () => ({ missing: true })],
   "fleet.runsPage": ["bound", () => ({ runs: [], next: null, mirror: "ok", truncated: false, examined: 0 })],
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
+  // Issue #1355: what the workers read of a project's skills, and whether a person's page asks for them again.
+  "skills.read": ["valkey", () => ({ repositories: new Map(), hosts: new Map(), asks: new Map() })],
   hostLoads: ["valkey", () => ({ hosts: [], more: 0 })],
   "answerer.read": ["bound", () => ({ state: "ok", partial: false, rows: [] })],
   gatewayView: ["valkey", () => ({ enabledHosts: [], sessions: [] })],
@@ -189,6 +191,7 @@ function outageAnswers() {
   return (name) => {
     if (Object.hasOwn(real, name)) return real[name];
     if (name.startsWith("fleet.")) return (...args) => reader[name.slice("fleet.".length)](...args);
+    if (name === "skills.read") return (...args) => reader.skills.read(...args);
     if (name.startsWith("watch.")) return (...args) => reader.watch[name.slice("watch.".length)](...args);
     if (kindOf(name) === "bound") return READS[name][1];
     return () => Promise.reject(refused());
@@ -232,7 +235,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     if (verdict === "refuse") return Promise.reject(refused());
     return new Promise((_, reject) => { time.timers.setTimeout(() => reject(refused()), verdict); });
   };
-  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null };
+  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") } };
   for (const name of Object.keys(READS)) if (name.startsWith("fleet.") && !without.includes(name)) fleet[name.slice("fleet.".length)] = read(name);
   const deps = {
     now: () => NOW, env: {}, fleet,
@@ -329,7 +332,7 @@ const CASES = [
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
-  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "automation" },
+  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "automation" },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
   // Issue #1097: one dispatcher's page, the triggers file's block and its state.
@@ -674,7 +677,7 @@ const STARTS = {
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
   // What takes the snapshot.
-  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
+  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
   // What is keyed on a run's record.
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // The live facts of a run with no record look the job up by its id, as the chat facts do: after them, so that the
