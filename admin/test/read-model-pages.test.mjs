@@ -1360,6 +1360,13 @@ test("createFleetReader: a waiting request carries its council's record, read on
   assert.equal(await reader.parkedCount(), 1);
   down = true;
   assert.equal(await reader.parkedCount(), 2, "and where no council was read, every request is the person's");
+  // A project's councils are kept a few seconds, until a person answers or takes one over here.
+  let lists = 0;
+  Object.assign(redis, { zrevrange: async () => { lists += 1; return []; }, hgetall: async () => ({}) });
+  for (const n of [1, 1]) { await reader.councils.ofProject("web"); assert.equal(lists, n); }
+  reader.forgetQuestions();
+  await reader.councils.ofProject("web");
+  assert.equal(lists, 2);
   const cut = await reader.snapshot();
   assert.deepEqual([cut.councilsUnreachable, cut.parked.length, cut.parked.some((p) => Object.hasOwn(p, "council"))], [true, 2, false], "the requests are still there, and what is not known of them is said");
 });

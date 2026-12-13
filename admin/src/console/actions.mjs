@@ -2250,6 +2250,8 @@ const jobActions = [
     kind: "council-take-over",
     paid: false,
     bulk: false,
+    // Its write gives a person their request back, on every list and in every count.
+    forgetsQuestions: true,
     needs: [...JOB_NEEDS, "fleet"],
     async preview(body, ctx) {
       const got = planned(await ctx.a.rm.planCouncilTakeOver({ url: ctx.a.paths.valkeyUrl, council: str(body, "council", { required: true, max: 64 }), now: ctx.now }));
@@ -2269,7 +2271,6 @@ const jobActions = [
       const { plan } = entry.payload;
       const taken = await ctx.a.rm.takeCouncil(plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
       if (!taken?.ok) return funnelResult(taken, {});
-      ctx.a.fleet.councils?.forget?.();
       if (!taken.voting) return { ok: true, jobId: plan.jobId };
       const stop = await Promise.resolve().then(() => ctx.a.fleet.cancelActive({ jobId: plan.jobId })).catch(() => null);
       if (stop?.ack !== undefined) return { ok: true, jobId: plan.jobId, ack: stop.ack === "" ? "the worker" : String(stop.ack) };

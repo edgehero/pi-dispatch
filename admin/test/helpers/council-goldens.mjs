@@ -132,7 +132,7 @@ export async function councilData({ councils = [CARD()], council = API_COUNCIL, 
   for (const { record, text } of councils) assert.equal(await store.open(record, text), true);
   redis.hashes.set(`council:day:${project}:2026-12-13`, new Map([["spent", String(day.spent)], ["held", String(day.held)], ["councils", "4"]]));
   for (const d of decisions) redis.zsets.set(`council:d:${project}`, new Map([...(redis.zsets.get(`council:d:${project}`) ?? []), [JSON.stringify(d), d.at]]));
-  const s = { projects: { projects: [{ id: "web", members: ["github:acme/web"], council: null }, { id: project, members: ["github:acme/api"], council }] }, triggers: { triggers: [] }, parked: waits, active: [], hostBudgets: [], queue: {}, ...snapshot };
+  const s = { projects: { projects: [{ id: "web", members: ["github:acme/web"], council: null }, { id: project, members: ["github:acme/api"], council }] }, triggers: { triggers: [] }, parked: waits.map((row) => ({ ...row, council: councils.find(({ record }) => record.request.id === (row.approval?.requestId ?? row.question?.id))?.record })), active: [], hostBudgets: [], queue: {}, ...snapshot };
   const deps = { now: () => COUNCIL_NOW, fleet: { snapshot: async () => s, councils: makeCouncilReads({ redis, now: () => COUNCIL_NOW }), runById: async () => ({ record: { v: 1, jobId: "x", host: "mini1", backend: "local" } }), ...over } };
   const parsed = parsePageQuery("council", new URLSearchParams({ id: project, ...(run === null ? {} : { run }) }));
   assert.ok(parsed.query, parsed.refusal);

@@ -6565,6 +6565,8 @@ export function createFleetReader(
       parkedPending = null;
       answerBackKept.clear();
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
+      // Issue #1240: and each project's kept councils: what a person decided, or took over, is what their list says next.
+      councilReads.forget();
       // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
       forgetLanes();
     },

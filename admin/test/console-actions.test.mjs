@@ -3878,7 +3878,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   let taken = { ok: true, voting: true };
   let stop = { ack: "mini1" };
   const rm = { ...RM, planCouncilTakeOver: async (opts) => (calls.push(["plan", opts.council]), planned), takeCouncil: async (p) => (calls.push(["take", p.council]), taken) };
-  const fleet = { snapshot: async () => ({}), cancelActive: async (opts) => { calls.push(["stop", opts.jobId, opts.interventionOrigin]); if (stop instanceof Error) throw stop; return stop; }, councils: { forget: () => calls.push(["forget"]) } };
+  const fleet = { snapshot: async () => ({}), cancelActive: async (opts) => { calls.push(["stop", opts.jobId, opts.interventionOrigin]); if (stop instanceof Error) throw stop; return stop; }, forgetQuestions: () => calls.push(["forget"]) };
   const c = await start({ paths, a: { rm, fleet } });
   const preview = (await c.act("council-take-over", { council })).json();
   assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Decide now", false]);
@@ -3886,7 +3886,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   assert.deepEqual(calls.splice(0), [["plan", council]], "a preview stops nothing");
   const done = await c.confirm("council-take-over", preview.ticket);
   assert.equal(done.status, 200, done.text);
-  assert.deepEqual(calls.splice(0), [["take", council], ["forget"], ["stop", jobId, "human"]], "the record before the job");
+  assert.deepEqual(calls.splice(0), [["take", council], ["stop", jobId, "human"], ["forget"]], "the record before the job, and what was kept of it last");
   assert.equal(done.json().change.summary, "Took api#131 (gh-2f6a) over from api's council: answer it on its task");
   const row = lastWrite(c);
   assert.deepEqual([row.kind, row.target], ["council-take-over", jobId]);
@@ -3905,7 +3905,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   assert.deepEqual([lost.status, lost.json().error, calls], [409, taken.invalid, [["take", council]]]);
   taken = { invalid: "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page", partial: true };
   const unknown = await again();
-  assert.deepEqual([unknown.json().error, calls.length], [taken.invalid, 1]);
+  assert.deepEqual([unknown.json().error, calls], [taken.invalid, [["take", council], ["forget"]]], "it may have landed");
   assert.ok(unknown.json().html.includes("The change did not finish"), "never said as nothing changed");
   // One that has not started has no job to stop.
   planned = { plan: { ...plan, voting: false, voted: null } };
@@ -3955,7 +3955,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
