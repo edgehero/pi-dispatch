@@ -9142,9 +9142,39 @@ decision model is still refused under a cap as `unboundable`.
 - **One card for an issue and its own pull request.** A run, a question or a waiting job on a joined pull request
   counts for its issue, as its runs are one record. A lane's `since` comes from times a look does not rewrite, so the
   longest waiting comes first.
-- **What is on no lane, said.** An item past the bounds, one whose looks stopped, and a first run not started yet
-  (only items already followed or running are looked for in the queues) are on no lane, which the docs say; each comes
-  back with its next run. REJECTED: scanning every waiting job's data to find items nobody follows yet.
+- **What is on no lane, said.** An item past the bounds and one whose looks stopped are on no lane, which the docs say;
+  each comes back with its next run. **AMENDED 2026-12-13 (#1357): a first run not started yet is in line.** The board has
+  to show a person the task they just started, and a label put on an issue was on no lane until its run began. No new scan
+  finds it: the snapshot already lists the waiting jobs for Home and System with each one's reason, and those rows now name
+  their item. The count on Home and in `/api/state` follows, since one rule says where a task is (REJECTED: the board
+  counting what Home does not). Where the waiting list was cut or not read, the lanes say they were read in part.
+- **A run that could not start for the setup is a person's (NEW 2026-12-13, #1357).** The WorkMap and WorkBoard cards put it
+  in Needs you, and until now it was on no lane: refused, never retried, with no pull request to look at. `laneOf` reads it
+  from the facts' own `last`, after everything that runs, waits or asks and where no pull request is open, whose checks and
+  review say more, and none ended since the refusal, which is the work done with its issue open or not; but before a red one (failed checks, a conflict) is judged, whatever the refused run was for. A
+  follow-up the setup refused leaves its state `held` until a look comes, and then is sent again into the same refusal, so
+  the setup is what a person has to see, not In line and not what its follow-ups stopped on. A few reasons need only another
+  run, which nothing starts by itself, and the card says that rather than that the next run is refused too. Four end
+  `failed`, after their retries; `model-not-allowed` is also how the runner stops a run that did start, so a run's entry says
+  whether its container ran (`ran`). The reasons are a closed list beside it (`setup-reasons.mjs`), sorted from the whole catalogue by a
+  test that fails on a new reason until someone says whether a person mends it. REJECTED: every `policy` refusal, which
+  would ask a person about a budget that a new day frees or a wait that ended; a mark on each catalogue entry, which the
+  catalogue's other readers do not need; and the catalogue's "What to do" as the test, since every reason has one.
+- **What asks keeps its item (NEW 2026-12-13, #1357).** The looks follow an item for 7 days after it moved, and a question can
+  wait longer: its task left the board while the question still waited. A park names its item as a running and a waiting
+  job do. The lanes are kept 15 seconds and the questions are read fresh, so after an answer the two disagree for a
+  moment: this console's own answer drops the kept lanes, and a card whose question is gone says that its answer is being
+  worked or that it could not be read, and never falls through to what its pull request would need.
+- **The board is one read (NEW 2026-12-13, #1357).** Each lane's cards are built in the lanes read itself, from facts it
+  already has in hand, and kept with it 15 seconds; a card names the runs that hold it there by id, and the page finds
+  each in the snapshot it draws from, so a card and Home never say two things of one run. What a card needs beyond that
+  (its title, a running job's limit and progress, a request's words) is read for the cards the page draws, at most 10 a
+  lane or 40 of the one opened with Show all, and for the task open beside them. REJECTED: the cards in every snapshot,
+  which would grow `/api/state` and Home's tick by every task; a record per card (up to 32 KiB each); and a read per lane.
+- **Titles are the worker's to write and a page's to ask for (NEW 2026-12-13, #1357).** A title is a stranger's text, so
+  it is in a key of its own that only one console read names (`INT-WORK-RECORD`). REJECTED: a field of the record or of
+  its facts, which the run page, Home, `/api/state` and `dispatch_work` read for every role; the console asking the forge, which would need a token and a call per
+  card; and the title in the run record, which says it holds no issue text.
 - **What Home reads of them (AMENDED 2026-12-12, #1356).** The block also gives each lane's spend (its items' settled
   spend where any is known, null where none is, never a made-up 0), how many projects the laned items are in, and each
   laned item's lane, bounded by the items read (600), so Coming up says each roadmap reference's state by `laneOf`'s one
@@ -19008,7 +19038,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     greets by the console's clock, UTC on every page. REJECTED: greeting in the reader's zone (a page is drawn on the
     server; a script rewriting the heading would flash, and the goldens hold the server's words); keeping the overview's
     two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
-    page needed one until #1357's board; Home draws references); drawing merged pull requests from run records now
+    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records now
     (#1308's outcome records are their source, and a second reckoning would drift from it); a composer or suggestions
     with buttons that do nothing (#1358, #1314, #1268, #1313 build them). Residuals, said: the week's read assembles Spend's 7-day
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
@@ -19021,11 +19051,30 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     other words. The trigger's page gains "What <skill> does", the WorkAutomation card's Inside Build without
     the word Build, which no page has until #1359 builds that one; the page is drawn once, so a read under way says to reload. REJECTED: the card's Board, Timeline and
     Knowledge tabs and its New task button, whose pages are not built (#1357, #1358).
+  - **Tasks (NEW 2026-12-13, #1357).** `/tasks` is the WorkBoard card: `task-board.mjs` says which cards stand in each
+    lane under the page's filters and how many are drawn, once for the load and the panels, so the load reads for exactly
+    what is drawn; `panels/tasks.mjs` draws the board, the list and the side panel with the parts the card uses, and the
+    Needs you lane with `needItemHtml` at card size. Every choice (view, filters, a lane opened whole, the task beside the
+    board) is in the address and a link, so the page works with no script and a live tick redraws what the address says.
+    The side panel is a panel of its own (`p-wb-panel`), placed by the shell in the card's third column, under the board
+    on a narrow window and while the chat dock is open. A task that needs a person carries what it needs there, the Needs you
+    item in full or its merge, since at 1,280 px the panel stands over the lane its card is in. A live swap keeps where each
+    named region of a panel was scrolled and a focus on one (`script.mjs` `placesIn`, `regionOf`), in the side panel each
+    fold as the reader left it (`foldsIn`), and a page opened on a
+    task brings its lane into view sideways: both need layout, so `.github/scripts/console-tasks-browser.mjs` holds them in
+    a real browser, in the width check's step. A person's acts are the existing ones through their previews: Start
+    now, a request's choices, Cancel; Message pi is a link to the run's chat, and Merge one to the forge
+    (`CONST-MERGE-NEVER-AUTOMATIC`). What is not built draws no control: New task (#1358), a change in two repositories
+    (#1319). Needs you, the section's other view, is the Parked page until its card is built. REJECTED: a filter the
+    script applies (the live tick would undo it); drag between lanes (a lane is worked out, never set); pi's phase names as
+    if a skill had declared them (they are said as phases, and a declared step as a step); a board drawn empty over lanes
+    read in part; and a second lane rule for the page.
   - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
     its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
     the renderer free of an import back into the overview. A request's words come from one operator-only read,
-    `requestTexts`, made for the 5 most urgent of each kind and kept 10 seconds, so a live page asks Valkey for them at
+    `requestTexts`, made for the 5 most urgent of each kind (the Tasks board, AMENDED 2026-12-13, #1357: the ones its cards
+    draw, at most 40) and kept 10 seconds, so a live page asks Valkey for them at
     most that often; the answers post the Parked page's own action behind the planner's same check, one row of small buttons with only the first item's suggestion solid (the card's one solid button). REJECTED:
     moving `needsOf` into the item's module now (it leans on a dozen of the overview's helpers; Home's page takes it with
     #1356's last pull request); a title from the forge (the console reads no issue; #1309's work records give one); and
@@ -19813,6 +19862,19 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     whole query. A load that fails is said once for all the queries that share it, and a `pageMinMs` page's cadence is
     its data key's. `serve` passes `pages.mjs`'s `dataQueryOf` where the module has one; a hub given none loads once per
     distinct query, as before.
+  - **On the board the slot goes above the lanes (AMENDED 2026-12-13, #1357).** Under the whole board it opened 1,290 px
+    below the button pressed. The lanes say `data-slot-above`, so `openSlot` puts the slot before them, inside the panel and
+    as wide as the board, and rings the card that asked (`data-slot-here`, `tk--asked`) while it is open; closing it gives the
+    focus back to that card's button, which brings it into view. A long panel with one thing to answer marks that thing
+    alone, and the slot goes right under it: the open task's Needs you item, and its Message pi and Cancel. The panel is
+    held while the slot is open in it, as it always was, and a swap puts the slot after the panel first (`slotOut`), so new
+    markup never takes the page's one slot with it. A bar taller than the window is brought into view by its buttons
+    (`slotInView`), and an answer wraps (`textHtml`, `diff--text`): a person sees what they confirm and the button that does
+    it. `console-tasks-browser.mjs` measures the console's own previews of a choice and of an approval
+    (`answer-previews.json`) at 1440x900, 1280x800 and 390x844. REJECTED: under the card, in its lane, as first built: 228 px
+    wide, a choice's preview was 939 px tall and an approval's 1,167, its Confirm below the window; a dialog over the board,
+    which hides the question being answered; and a place of its own in the list, whose buttons stand in table cells, where
+    the bar never goes.
   - **The confirm slot is never a grid's cell.** `slotAnchor` (`script.mjs`) puts the slot after the card that asked;
     after a KPI card that is one more cell of `.cards-4`. So a wrapper that is a GRID of cards carries `data-slot-after`
     (`slotAfter`), and the script, after lifting the anchor out of a `.legacy` wrapper, lifts it to the outermost
@@ -21237,8 +21299,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-SKILLS-PAGE
 
-- **Status**: issue #1355 (2026-12-13), built. The task page's and the board's steps wait for #1357, and an automation's
-  chain for #1359: until then the trigger's page opens the steps.
+- **Status**: issue #1355 (2026-12-13), built. The Tasks board says a running task's step and, in the task open beside
+  it, the whole list (#1357); the task page's steps wait for that page, and an automation's chain for #1359: until
+  then the trigger's page opens the steps.
 - **Decision**: a project's Skills page (`/projects/<id>/skills`, the WorkSkills card) lists every skill pi can run in the
   project, what it declares, what it calls, what starts it and where it lives, before any run. Its repositories are read by
   a worker that holds their read credential, asked for by the page and kept some minutes (`INT-SKILLS-KEYS`); its folders by
@@ -26417,3 +26480,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1309 part 3, follow-ups) | **`DES-FOLLOW-UPS` NEW**: the worker's look starts a follow-up (REJECTED: routes for check events), everything read again at the claim and at pickup, the claim on the item's record before the job (REJECTED: the queue's ids alone), who pushed asked of the forge beside the pinned head, three tries no new pull request renews, a stop that holds until someone asks for a run, shadow by the same rules. CHOSEN, the narrower reading each time, and decided so on 2026-12-13: only checks that say the change is broken, no merge permission on a follow-up, Try once more not past `maxItemUsd` nor past someone else's push, the receiver's Forgejo permission token not taken by the worker, the issue's author asked and never who labelled it, one comment a conflict. A departure from #1309: no follow-ups on an issue trigger, whose field is refused. An attempt is let through once its container starts (REJECTED: once it passed the check), a job of the item holds a pickup (REJECTED: ends it), and one that ran nothing gives its try back within 20 an item. **`DES-WORK-LANES` AMENDED**: failed checks and a conflict are in In line while a follow-up waits for them. **`DES-WORK-RECORD-LOOK` AMENDED**: Forgejo measured, a refusal settled over two looks (REJECTED: a second read in one look, the merge route), and what a look read handed to the follow-ups. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a follow-up's six ends are silent. **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` AMENDED**: one more processor deferral that logs each time. `DES-DELEGATED-MERGE` UNCHANGED, checked: the gate keeps its own look, and its tally's state and names are what they were. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: `followUp` in job data and `followUps` in projects.json take its rule. `DES-ITEM-CLOSED-AT-PICKUP` UNCHANGED, checked: a follow-up meets it first. `DES-QUEUE-BULLMQ-OVER-CUSTOM` UNCHANGED, checked: no window, and the id is the guard. |
 | 2026-12-13 (#1431, commit statuses past the first page) | **`DES-DELEGATED-MERGE` CORRECTED**: a head with more than 100 commit statuses on GitHub reads `unreadable` and is left for a person, as one with more than 100 check runs was; it read as passed when the failed one came after the first page, and a grant in merge mode could merge it where the branch names no required checks. REJECTED: reading more pages, which the check runs' bound does not do either. |
 | 2026-12-13 (#1355, a project's Skills page) | **`DES-SKILLS-PAGE` NEW**: every skill pi can run in a project before any run, its repositories read by a worker that holds their read credential, asked for by an operator's page and kept some minutes, in one shallow fetch bounded in bytes by the kernel, in entries and in time, that is ended with its process group, follows no redirect and asks for no file it did not name; folders at `HEAD` by the console; overlays, packages and skills folders by each host. REJECTED: a credential for the console, four file APIs, a fetch a page load, the map's folder read for the page. **`DES-SKILL-STEPS` AMENDED**: reading a file has 250 ms and a walk 1 second, whatever is made of the text, and the process is given back after each file (one repository could hold the worker for minutes); out of time is said to be a busy machine's and never the file's,  what a step calls stands under it on the run page, and the possible calls of a skill with no steps on an ended run's. **`DES-GRAPH-EDGE-DERIVATION` AMENDED**: NEW edge kind `declared` from a step's `uses`; a mention draws an edge only where no steps are declared, and is drawn as "possible". **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-HOST-REGISTRY` and `DES-DELEGATED-MERGE` UNCHANGED, checked: the page follows the one order, the gate reads what it read, no registry field is added, and the merge gate takes its credential and clone address from the functions it took them from, now shared. |
+| 2026-12-13 (#1357, the Tasks board) | **`DES-WORK-LANES` AMENDED**: a run that could not start for the setup is in Needs you by a closed list of reasons (REJECTED: every policy refusal, a mark in the catalogue), a refused follow-up over its own red pull request among them (REJECTED: In line by its `held` state, which the next look sends into the same refusal); a parked question keeps its item on the board past the looks' 7 days; a first run that still waits is in line, found by the waiting rows the snapshot already lists (the earlier rejection of a scan for it stands: none was added); the board's cards built in the lanes read and kept with it (REJECTED: cards in every snapshot, a record per card, a read per lane); titles in a key of their own (REJECTED: a field of the record, a forge call, the run record). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Tasks": the board, the list and the side panel, every choice in the address, acts through the existing previews, the reader's place kept over a live update; NEW bullet "On the board the slot goes above the lanes". `DES-FOLLOW-UPS` UNCHANGED, checked: the board reads what a follow-up's state and job say and decides nothing of it. UNCHANGED, checked: `DES-WORK-RECORD-LOOK`, `DES-ITEM-CLOSED-AT-PICKUP`, the order of `laneOf`'s other lines. |

@@ -1939,6 +1939,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   read-only mode, bounded whoever asks (one read of a repository in 5 minutes, only of one the worker's own projects file
   names), and needs no ticket and has no audit row, as no person's data or permission changes. A viewer's load, an agent's, the fleet
   chat's and a live tick of a run's page write none of it, so nobody who may only look starts a read with a credential. The console still holds no forge credential.
+- **AMENDED 2026-12-13 (#1357), titles are an operator's alone.** The title of an issue or a pull request is text a
+  stranger may have written, so it shall reach one place: the Tasks page of a signed-in operator, where `html` escapes it
+  as every value. It shall not reach a viewer's page, a load made for an agent token, a load made for the fleet chat (which reads a page as
+  its operator and hands its text to a model), `/api/state`, `dispatch_work` or any other model-callable tool, a live
+  load that only viewers watch, or a log line. The page load reads titles only for such an operator, and a live load
+  operators and viewers share draws a viewer's panels without them. The Tasks page loaded for the fleet chat shall also
+  leave out pi's own note and phase names. A test writes a title with markup and an instruction in it through the worker's
+  own writer and looks for it in each of those (`admin/test/console-tasks.test.mjs`, "a markup-laden title reaches an
+  operator's board escaped, and no viewer, agent, chat, /api/state, tool or shared load").
 - **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App without a change to this policy.** The console's own CSP,
   `form-action 'self'` and side-effect-free GETs are UNCHANGED, checked: GitHub's manifest form is served by the setup
   child's loopback listener, never by the console, behind a 32-byte door only the confirming person's answer carries,
@@ -2738,8 +2747,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (#1352, the WorkShell card), with no other layout and no switch between layouts. A sidebar shall hold pi-dispatch, Work
   (Home, Tasks, Projects, Automations) and System (Runs, Fleet, Spend, Settings): the eight sections of #1259 under
   their new words, each item opening its section's page and lighting where the page stands (`aria-current`), an item
-  whose page the role may not open left out. Tasks shall open the Parked inbox, its badge the Parked count, until #1357
-  builds the task board; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
+  whose page the role may not open left out. Tasks shall open the board (`/tasks`, AMENDED 2026-12-13, #1357; until then the
+  Parked inbox), its badge the Parked count; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
   pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
   "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
   hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
@@ -2830,6 +2839,43 @@ writes retain their existing interactive confirmation. This adds no unattended p
   panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. Tests:
   `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
   the WorkHome ledger (`admin/test/console-ledger.test.mjs`).
+- **AMENDED 2026-12-13 (#1357), Tasks**: `/tasks` (viewer, live) shall be the WorkBoard card: every task in flight, an
+  issue or a pull request, in the six lanes of `REQ-WORK-ITEMS`, each lane with its count and a line on what it means.
+  - **A card** shall show its project, its reference, for an operator its title, one line on what is so now, how long it
+    has been in its lane and what it cost. In line says why it waits in Home's words (`explainWait`), with Start now on a
+    dated or checked wait and the page that clears a wait only a person can clear. Working says what pi does, its step (a
+    skill's declared step, else the phase pi named) and its run's limit; its spend shows when the run ends. A follow-up
+    (`REQ-FOLLOW-UPS`) shall say itself: running, what it fixes and which try it is ("Fixing 2 failed checks on PR #167",
+    "follow-up 1 of 3"); waiting, what it goes back for and what it waits for; and in Needs you why none goes back (stopped,
+    in shadow, or none can go). To every role, from closed words and counts, never a check's name. Needs you is
+    the Needs you item at card size (at most 2 choices, the rest in the open task), a last run that could not start for the
+    setup (the catalogue's sentence, and its run's page), or a merge its gate left, a failed check or a conflict, with its
+    page on the forge. A card whose question is answered or unread since its lane was shall say that, never another need. A
+    choice's preview shall open above the lanes, its card ringed. In review says its checks and review; Ready to merge links to the forge, where
+    a person merges (`CONST-MERGE-NEVER-AUTOMATIC`); Done is folded and has what ended last first.
+  - **Bounds**: a lane draws 10 cards, 40 with Show all (`?all=<lane>`), and says how many more there are. A title, a limit,
+    a progress and a request's words are read for the cards drawn and the task open, and no others.
+  - **Beside the lanes**: the questions of residents stand under Needs you in their own words, outside its count, and one
+    line says how many other things need a person, with Home.
+  - **Views and filters** are links, kept in the address: Board, List (`?view=list`), Timeline (`/projects/timeline`),
+    project, and everyone, pi or people (a pull request the job's identity did not open).
+  - **One task beside the board** (`?open=<item>`, `p-wb-panel`), with no script: what happens now, in
+    its card's own line; for a task in Needs you its item in full, with every choice, or what its run or pull request
+    needs, and for one that is ready its link to the forge; its facts, its follow-ups among them, the steps of its run, Message pi (the run's chat, where the run takes a message now) and Cancel or Start now through their existing
+    previews, the newest 8 lines of its story, and under the hood its run, machine, model and session. An item that is on
+    no lane says so, with its record where it has one.
+  - **The reader's place**: a live update shall leave the lanes and the page where the reader scrolled them, a focus on the
+    lanes where it was and the open task's folds as the reader left them; opened on a task, the board shall show its lane.
+  - **Roles**: a viewer has the same lanes, counts, references, pi-dispatch's facts, times and amounts, and no title, no
+    words of pi or of a request, no check name, no control and no sentence that asks them to act: a person decides
+    (`REQ-CONSOLE-SECURITY`, `REQ-RUN-PROGRESS`). On a read-only console nobody has a control.
+  - **What was not read is said**: lanes read in part say a lane may hold more, above the board; lanes not read say so,
+    never an empty board; both hold the pill at Not live. No task in flight and no task under a filter are said apart.
+  - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) and a change in two
+    repositories as one card (#1319) are not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
+    `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
+    WorkBoard ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-client-states.test.mjs` (the swap and the
+    slot), `.github/scripts/console-tasks-browser.mjs` (both in a real browser).
 - **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
   as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
   has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
@@ -5940,7 +5986,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     get none. A form's submit moves the slot after the card that asked (the form's panel, else its banner, lifted out of
     that panel's `.legacy` wrapper and, since #737 PR 3b, out of every layout grid around it marked `data-slot-after`,
     the overview's row of four cards, to after the outermost; a column of cards carries no mark, so there the slot stays
-    under its card), never inside a panel, a table cell or such a grid, titles it "Previewing: <the button's words>"
+    under its card), never inside a panel, a table cell or such a grid (AMENDED 2026-12-13, #1357: but on the Tasks board
+    inside its panel, which holds still while the slot is open there: above the lanes, the card that asked ringed, and in the
+    open task right after the part marked `data-slot-here` that asked; the slot is out of the panel before the panel is next
+    drawn, and its Confirm is in the window at 1440x900, 1280x800 and 390x844 with the console's own words), titles it "Previewing: <the button's words>"
     with Confirm disabled until a ticket arrives, and, since #737 PR 3b, whatever the anchor put it after, scrolls it
     into view by the least move (`block: "nearest"`) and gives its title the focus, so a keyboard and a screen reader go
     on from the slot (the title made focusable by the script alone, `tabindex="-1"`, outside the tab order); an answer
@@ -6393,7 +6442,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Progress panel shows counters, running tools, recent steps and phase integers to both roles and the phase names, a
     `<progress>` bar and the note to the
     operator role alone, escaped, and a finished run shows its record's `progress` by the worker's rule; hostile values
-    stay inert. The panel's ACTIVE row shows the turn, steps, the running tool and the phase, rich and plain, within
+    stay inert. AMENDED 2026-12-13 (#1357): the Tasks page is the second place pi's note and phase names are drawn, on a
+    running task's card, in its side panel and its story, to the operator role alone and escaped; a viewer reads the
+    step's numbers there, and the names of the steps its skill declares ((i)), and a load made for the fleet chat or an
+    agent reads the numbers alone. The panel's ACTIVE row shows the turn, steps, the running tool and the phase, rich and plain, within
     every width, for a remote host's job, and without a progress seam (or with one that fails) keeps the integers and
     names no phase. No phase name or note reaches `/api/state`, a list or a model-callable tool; `/api/state`'s
     `active[].progress` carries `updatedAt`. A snapshot that has not ended and was not written for 180 s is STALE: the
@@ -7853,8 +7905,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   spend, and `status --target` prints it. **PARTIAL** (2026-12-12, issue #1309, This work): a run's page shows its item's
   record (`REQ-OPERATOR-CONSOLE-SCREENS`), and `dispatch_work` reads it for an agent and the fleet chat. **PARTIAL**
   (2026-12-12, issue #1309 part 2, the lanes): each followed or running item is in one of six lanes, counted in
-  `/api/state` and listed by `dispatch_work` with no reference; Home's strip draws them (#1356), and the Tasks board
-  (#1357) and a project's views (#1328) will. **PARTIAL**
+  `/api/state` and listed by `dispatch_work` with no reference; Home's strip draws them (#1356), the Tasks board
+  draws each item as a card (2026-12-13, #1357), a first run that still waits and one refused for its setup among them,
+  and a project's views (#1328) will. **PARTIAL**
   (2026-12-12, issue #1309 part 1, the pull request look): the
   record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
   read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
@@ -7862,13 +7915,16 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309. **PARTIAL**
   (2026-12-13, issue #1309 part 4, closed items): a waiting job whose item closed is dropped at pickup, free ("Closed
   items stop costing" below). **PARTIAL** (2026-12-13, issue #1309 part 3, follow-ups): the record says where an item's
-  follow-ups stand (`REQ-FOLLOW-UPS`); the pages that show them are the next piece.
+  follow-ups stand (`REQ-FOLLOW-UPS`), and the Tasks board says it on the task (#1357); Try once more and Stop following
+  come with the task's own page.
 - **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
   every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
   writes, with no text anyone wrote (`INT-WORK-RECORD`). **AMENDED 2026-12-12 (#1309, the pull request look)**: but the
   names of its pull request's checks, at most 20 of at most 100 characters, which whoever wrote the workflow chose (a
   fork's author, or the agent on a job's own branch): they are for operators only, escaped wherever drawn, and never in
-  a viewer's or an agent's copy or a log line.
+  a viewer's or an agent's copy or a log line. **AMENDED 2026-12-13 (#1357)**: the item's title is kept beside the record,
+  in a key the record's readers never read, cut to 200 characters and scrubbed, for an operator's Tasks board alone
+  (`REQ-CONSOLE-SECURITY`); an item without one is shown by its reference.
 - **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
   included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
   local jobs or pi-dispatch's internal runs.
@@ -13607,3 +13663,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1355, the steps a skill declares) | **`REQ-RUN-PROGRESS` AMENDED**, its statement and a NEW acceptance clause (i): a skill may declare its steps in its `SKILL.md`, a run whose trigger sets `run.progress` reports against them, every role reads the file's names, and the record keeps them with their source and commit; labels only, no job refused for them. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no page and no panel is added. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a step's name is the reviewed file's text and not the agent's, escaped like any other, and the note, the phase names and the transcript stay an operator's. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added, and `dispatch_runs` leaves the new field out. `REQ-PER-TRIGGER-SKILLS` UNCHANGED, checked: an injected skill's copy is read, never its source folder. |
 | 2026-12-13 (#1309 part 3, follow-ups) | **`REQ-FOLLOW-UPS` NEW**, PARTIAL: the worker's half of follow-ups on failed checks and merge conflicts, on by default as the owner decided on 9 Dec, on GitHub and Forgejo, for label triggers alone (a departure from #1309: an issue trigger's could never go), with a trigger's mode and a project's opt-out, the rules a start stands on, the claim, the four stop reasons and the two things a person may ask. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: its record says where an item's follow-ups stand. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a follow-up's six ends are silent by decision. `REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked: the self-identity refusal stands, since the worker's look queues a follow-up and no webhook does. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: a follow-up resumes by the same key, and cron runs still wait for cron resume. `REQ-DELEGATED-MERGE` UNCHANGED, checked: the gate judges a follow-up's run as any run of its trigger. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an open one holds a follow-up, and an answer to one it asked is never asked about the pull request again. `REQ-ROADMAPS` UNCHANGED, checked: a run drive started is followed as its trigger's label run is. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no action yet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page, tool or state answer carries a check's name, a signature or a label of the follow-ups' state. |
 | 2026-12-13 (#1355, a project's Skills page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "a project's Skills": `/projects/<id>/skills`, every skill pi can run in a project with its steps, its calls, what starts it and where it lives, what needs a fix and one skill's file; a trigger's page opens its skill's steps, and the run page names what a step calls and what a skill with no steps may call. **`REQ-CONSOLE-SECURITY` AMENDED**: an operator's load of those pages may ask a worker to read the project's repositories again, the one thing it writes. **`REQ-TOPOLOGY-GRAPH` AMENDED**: declared edges from a step's `uses`, and a mention drawn as "possible" only where no steps are declared. `REQ-RUN-PROGRESS`, `REQ-PER-TRIGGER-SKILLS`, `REQ-GLOBAL-PI-OVERLAY` and `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no run reads a step another way, no tier or order moves, and no tool is added. |
+| 2026-12-13 (#1357, the Tasks board) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Tasks": `/tasks` is the WorkBoard card, the six lanes as cards or a list with one task open beside it, live, for both roles; a task's follow-up in the card's words (`REQ-FOLLOW-UPS` UNCHANGED, checked: nothing is sent or stopped from here); the one shell's Tasks opens it and Home's lanes lead to it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on the board the confirm slot goes above the lanes with the card that asked ringed, and in the open task right under what asked. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet: titles are an operator's alone, and no viewer, agent, fleet chat, `/api/state`, tool or log holds one. **`REQ-RUN-PROGRESS` (g) AMENDED**: pi's note and phase names are drawn on the Tasks page too, to an operator alone. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the board draws the lanes, a first run that still waits is in line, a run that could not start for the setup and a question however old are in Needs you, and the title is kept beside the record. UNCHANGED, checked: `CONST-MERGE-NEVER-AUTOMATIC` (Merge is a link to the forge), `REQ-STEER-RUNNING-JOB` and the actions' previews (the board posts the existing ones), `REQ-ADMIN-VIA-PI-EXTENSION` (`dispatch_work` keeps its shape). |

@@ -553,6 +553,9 @@ it, and a test fails when a page says a new one. What stays on the host for good
 the read-only switch, a console that cannot read Valkey, host setup that needs root, and the 421 page's tunnel.
 
 **The preview bar.** A preview opens in one bar right after the card whose button you pressed, never inside a table.
+On [the board](#tasks) it opens above the lanes, as wide as the board, with a yellow ring round the card whose button you
+pressed, and the board holds still until you confirm or close it. In the open task's panel it opens right under the question
+or the buttons it is for. Confirm is in view however much the bar says and however low the window is.
 On Home a button in its two columns (Needs you's Retry or Answer, Pinned's Unpin), and on the System page one in its
 top row (In line, Running), opens it under the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
 opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
@@ -844,11 +847,12 @@ forms that change something ([Actions](#actions)) are shown to operators only, a
 console.
 
 Every page is drawn in the same shell (the WorkShell design card, issue #1356). On the left a sidebar holds
-pi-dispatch, then the work: **Home** (what needs me), **Tasks** (what waits for a person; it opens the Parked inbox
-until the task board is built), **Projects** (what each project works toward) and **Automations** (what starts work on
+pi-dispatch, then the work: **Home** (what needs me), **Tasks** (every task pi works on, by where it stands, and the
+questions that wait for a person), **Projects** (what each project works toward) and **Automations** (what starts work on
 its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and **Settings**. At its foot are **Ask
 pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
-section's other pages are views under the page's head (Spend's five views and Models; Settings' Secrets, Connections,
+section's other pages are views under the page's head (Tasks' Board and Needs you, the Parked inbox; Spend's five views
+and Models; Settings' Secrets, Connections,
 Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
 no More menu: Models is a view of Spend, and the audit log a view of Settings for operators. Tasks shows how many
 parked runs are waiting for an answer, kept current on the pages that update themselves; it shows no number when
@@ -897,6 +901,7 @@ opens the page it pointed at.
 | Page | What it shows |
 |---|---|
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
+| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
@@ -1076,20 +1081,19 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 
 - **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge,
   Done), one strip left to right, each with its count, a line and up to three references, from each task's work record
-  ([work.md](work.md)). Each lane opens the page that lists its kind (System's In line and Running, Parked, Runs) until
-  the board (#1357) does. A lane counts tasks; Working's line also says the runs that work on no task (a local or a
+  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks; Working's line also says the runs that work on no task (a local or a
   scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
 - **What should pi do next?**: the composer is #1358's; until then its tile says so. An operator's alone.
-- **Needs you**: each Needs you item, the most urgent first, five at most, with All on Tasks (Parked until #1357); then
+- **Needs you**: each Needs you item, the most urgent first, five at most, with All on Tasks (its Needs you view, the Parked page); then
   what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
   superseded, each read that failed by name, and the last 24 hours' failed and refused runs. All clear only when the
   line under the heading says so.
 - **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
   it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
-  run ends. A list of running jobs that was not read whole says so.
+  run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
 - **pi suggests**: #1314, #1268 and #1313 fill it; until then its tile says so. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
@@ -1413,8 +1417,8 @@ the overview's):
   residents page's own action, through its preview, which refuses while the kill switch holds it) beside **Open its
   page**, and **Open its page** otherwise ([Residents](residents.md#in-the-console)); an egress fact is not
   counted from a status that is only what its worker last said, and a spent hold, which Needs a look on the Residents
-  tab names, is not counted. Past five it says how many of how many ("5 of 8"), with **All on Tasks** (the Parked page until
-  Tasks is built) and Fleet where something to fix is not shown; the line under Home's heading counts both. A question that a queued or running job is already answering is not counted: a line says
+  tab names, is not counted. Past five it says how many of how many ("5 of 8"), with **All on Tasks** (the Parked page, Tasks'
+  Needs you view) and Fleet where something to fix is not shown; the line under Home's heading counts both. A question that a queued or running job is already answering is not counted: a line says
   how many more are being answered now. Under them, the last 24 hours: "Last 24 hours: 2 failed and 9 refused, not
   counting runs an operator cancelled.", each count linked to those runs on the runs list, and "at least" when the run
   history the console read does not reach back a day; when that history holds neither, the line says so ("Last 24
@@ -1588,6 +1592,60 @@ is still here, or one click away:
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
   System page counts them in Running and the Timeline page draws each one.
 
+### Tasks
+
+Tasks, at `/tasks`, is every task pi works on across the projects, by where it stands (issue #1357, the WorkBoard card).
+A task is an issue or a pull request with its runs on it, the same six lanes Home counts ([which lane](work.md#lanes)).
+
+**The board** has one lane for each: In line, Working, Needs you, In review, Ready to merge and Done. A card names its
+project, its reference and, for an operator, its title ([where titles come from](work.md#what-the-record-holds)); then
+what is so now:
+
+- **In line**: what it waits for, in the words Home uses, with when that ends where it is known. A dated task and one
+  held on a check offer **Start now** ([what it skips](#starting-a-held-job-now)); a wait only a person can clear links
+  the page that clears it. A red pull request that goes back to pi is here too, with what for and what it waits for: "Goes
+  back to pi for 2 failed checks on PR #167, once its other checks end".
+- **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
+  [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
+  its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
+  try it is: "Fixing 2 failed checks on PR #167", "follow-up 1 of 3".
+- **Needs you**: the question or the approval with its choices, as [everywhere](#the-needs-you-item): the two a person
+  needs first, and the rest in the open task. A task whose last run could not start for
+  [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
+  left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
+  its follow-ups have a say, why none goes back to pi: every try used, the same failure again, someone else's push, what
+  its trigger may spend, a person who stopped them, or follow-ups in shadow. These
+  four are in the lane's count and not yet in Home's Needs you or the number beside Tasks. A question answered since the
+  lanes were read says that its answer is being worked on.
+- **In review**: its pull request, its checks ("7 of 9 done") and its review.
+- **Ready to merge**: **Merge on GitHub** (or its forge) opens the pull request there. pi-dispatch merges nothing from
+  this page. A task its merge gate is about to merge says so.
+- **Done**: what merged or closed in the last 24 hours, folded to a count; **Show** opens it.
+
+A lane draws ten cards, the longest waiting first (Needs you has Blocking and High first, Done the newest first), and
+**Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
+on stand apart, since they are no task's, and one line says how many more things need you that are not on the board, such
+as a failed job.
+
+**List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
+**Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
+
+**A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
+what happens now; for a task that needs you what it needs, whole: the question with every choice and what pi says
+beside it, the approval, what to do about the setup, or the pull request; **Merge on GitHub** for one that is ready; then
+its status, project, who works on it, the trigger that started it, its pull request, checks, review and follow-ups, what it cost so
+far and its place on the roadmap; the steps of its skill, done, now and next; **Message pi** (to
+[its run's chat](#steering-a-running-job)) and **Cancel**, the run page's own; its story, the newest eight lines; and
+under the hood its run, machine, model and session. The board opens on that task's lane. On a phone the panel stands
+under the board. Cancel and Start now move the task within a second or two.
+
+The board keeps your place: an update leaves the lanes, and the page, where you scrolled them.
+
+A viewer sees the same lanes, counts, references, pi-dispatch's own facts, times and amounts: no title, nothing pi
+wrote, no question's words and no buttons. On a read-only console nobody has a button. A part that could not be read
+is said above the board, and a lane then may hold more; a board that could not be read at all says so, never an empty
+one. A page of many tasks reads each card it draws and no more.
+
 ### Pinned
 
 Home's Pinned, the kept files and pages someone pinned (issue #1192; "Nothing is pinned." where none is): at most 8, the same on
@@ -1605,11 +1663,12 @@ pin and where it points, never the file.
 
 ### The Needs you item
 
-Everything Needs you lists is drawn as one item (issue #1356), the same one the board and a task's page will draw. Its
-top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
+Everything Needs you lists is drawn as one item (issue #1356), the same one [the board](#tasks) draws in its Needs you
+lane, narrower: two choices, Answer or the task for the rest, and why in its first words. A task's page will draw it in
+full. Its top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
 `api#131`, the whole name on hover), its kind, its priority when it is Blocking or High, and how long it has waited
 (on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
-decision") or an approval's action until work records name a task's title (#1309); and the text it says first.
+decision") or an approval's action, and on the board the task's own title; and the text it says first.
 
 For a question or an approval an operator reads the agent's own words, quoted, with the run that asked, then **Why
 you**, **pi suggests** (the answer the agent recommends, how sure it is and why) and **Blocks** (what the request holds
@@ -3185,9 +3244,9 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents, resident and skills pages update
+The setup, Home, Tasks, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents, resident and skills pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, a project's Skills about every 3 seconds, and
+some pages read theirs less often: the setup page, the run page, the Tasks page and a resident's page about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
@@ -3252,7 +3311,7 @@ hears the word, so neither the first load (drawn Not live, then Live) nor a reco
 Valkey once a second for every open page together,
 and only while a page is open, so ten open tabs cost the deployment what one does; the Timeline page's choices
 (`rows`, `zoom`, `project`) only regroup that one read, so every Timeline tab shares it, while the runs page, whose
-filters make each view its own read, refreshes about every 5 seconds, a run's page and the setup page about every 2
+filters make each view its own read, refreshes about every 5 seconds, a run's page, the Tasks page and the setup page about every 2
 seconds, a resident's page, which also reads its living page, its questions and its files, about every 2 seconds, and
 the parked page, which checks up to 20 answers on each read, and Sandboxes about every 5 seconds. Only the parts of the page that changed are sent,
 the line under Home's title included.
