@@ -9,8 +9,8 @@ reference passes as source-unavailable rather than guessing from a transcript or
 a skill that asked in a pull request review has no comment id to pass, and leaves it out. Answer rules follow
 resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job. A choice
 question (`options: "choice"`) asks a person to pick one of its named choices, which no draft answers: its park passes
-as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and the Parked
-page says so.
+as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and its
+row in [Needs you](console.md#needs-you) says so.
 
 A person writes rules at `/parked/rules`, where each is added, changed or deleted after a preview, a Confirm and an audit row, with an Undo (`answer-rule-set`), or in the deployment’s `triggers.json`. Each narrowing the page proposes is a form there too.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.
@@ -71,8 +71,9 @@ bind the source revision. Arbitrary URLs, external private repositories and the 
 External skills can interpret private persona/project guidance later and propose ordinary bounded platform
 actions; they cannot add authority or credentials to a draft.
 
-The Parked list shows operators the verdict, source names and draft-run link. The source run page offers the
-question, draft, citations and answer form. Preview binds the draft ID/digest; Confirm rechecks the rule, project
+Tasks > Needs you shows operators the verdict on the question's row, and the question's task its source names and
+draft-run link. The rules, their numbers and the standing answers are on their own page, `/parked/rules`, linked from
+Needs you. The source run page offers the question, draft, citations and answer form. Preview binds the draft ID/digest; Confirm rechecks the rule, project
 and source/configuration before queueing. A stale/dropped draft refuses with a named reason. “Answer myself”
 opens the ordinary answer path; “Don’t draft these” shows a narrower configuration proposal for hand review.
 The viewer and agent projections contain no source, classification, rule, standing text or draft.

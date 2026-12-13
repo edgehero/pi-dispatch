@@ -551,11 +551,11 @@ question expires 30 days after it was asked; an answer not delivered within 30 d
 and a delivered one whose block stays on the page, are kept 32 days; after that, if the block is still on the page, it
 asks again as a new question within the hour, while the resident runs.
 
-**Answered in the console.** The question shows on the Parked page, counts in Overview's Needs you, and the Residents
-tab's Needs a look names the resident. An operator answers it with the same action as a skill's question,
+**Answered in the console.** The question waits in [Needs you](console.md#needs-you), on Home and in Tasks, and the Residents
+tab's Needs a look names the resident. An operator answers it on its page with the same action as a skill's question,
 `question-answer`: a person only, never a tool, audited (the [fleet chat](fleet-chat.md#answering-for-you) may draft
 one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
-paid one. On the Parked page and on its page, an operator reads each question's words whole while they fit the panel's
+paid one. On its page, an operator reads each question's words whole while they fit the panel's
 share (about 30 questions of 1,200 characters each); past it they are cut at 300 characters with **Read all of it on its
 page**, which opens its page with that question drawn whole. The question cannot be withdrawn from the console: it goes
 when the resident takes it off its page, or when
@@ -566,8 +566,8 @@ an agent token reads its ids, states and counts.
 **On a roadmap.** A question whose `item` is an item of a project's roadmap (`github:acme/api#140` on a project whose
 members hold `acme/api`; the repository is matched ignoring case, and an Azure work item by its project) marks that
 item parked on the project's Roadmap tab, its Overview and both Timelines: "parked: awaiting owner decision", in the
-cue's own words, drawn from the day it was asked as a parked run is, with the way to answer it on Parked and to read it
-on this resident's page. It stays while the question is open and goes when it is answered, withdrawn or expires. Only
+cue's own words, drawn from the day it was asked as a parked run is, with the way to read and answer it on this
+resident's page. It stays while the question is open and goes when it is answered, withdrawn or expires. Only
 an operator sees it: which item a question names is the resident's own words, so a viewer's roadmap and an agent token's
 read never mark it ([roadmaps.md](roadmaps.md#what-holds-an-item-and-what-depends-on-what)).
 
@@ -575,7 +575,7 @@ read never mark it ([roadmaps.md](roadmaps.md#what-holds-an-item-and-what-depend
 when one of them changed, and at least every 5 minutes), and right before each start, its worker
 writes each answer into its `/inbox` as `<seq:06d>-<id>.json`, under a temporary name with a leading dot, then renamed,
 read-only to everyone. Then, and only then, the question is marked delivered. A stopped resident's answer waits for its
-next start, its question `answered` until then; the Parked page lists open questions only, so an answered one leaves it
+next start, its question `answered` until then; Needs you lists open questions only, so an answered one leaves it
 at once. The file:
 
 ```json

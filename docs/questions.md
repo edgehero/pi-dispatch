@@ -43,8 +43,8 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 
 The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
 worker's store, cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked. A
-choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on the Parked
-page's buttons and the run page.
+choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on the
+buttons of the question's task and on the run page.
 
 `withdraw_question({ key })` says the item no longer needs a question this flow asked in an earlier run, for example
 because the change it asked about was fixed. It does not end the run, and it counts only when the run ends normally: a
@@ -83,7 +83,8 @@ does for every job that can ask; a job of an older worker, or on an older image,
 parks as before. The worker judges the fields again against the job's forge, cleans every text of the job's secrets as
 it cleans the question, holds back a link or a ref the cleaning changed, and keeps them in the question's record
 beside the private copy of the question. The run record gains only the priority and how many blocks, choices, details
-and links the request kept. The Parked page and the run page draw them in a later release (#1239).
+and links the request kept. The console's Needs you and the question's task draw them for an operator ([the Needs you
+item](console.md#the-needs-you-item)).
 
 Since issue #1356 the tool also takes `summary`: what the agent asks, in a few sentences of plain text (16,384
 characters at most, line breaks allowed), which a person reads first, In short, before the question. It is offered only
@@ -161,9 +162,10 @@ withdraw or its expiry.
 
 ## Answering in the console and the terminal
 
-The Parked page lists every open question with its cue, how often it was asked, the run that asked and the item. An
-operator answers it there (an answer box, Preview approval and Preview decline, or a button per choice) or withdraws it, each through a
-preview and a Confirm, recorded in the audit log. The preview shows the cap of the run the answer starts. A viewer sees
+Tasks' [Needs you](console.md#needs-you) lists every open question with what it asks, its item and how long it has
+waited, the most urgent first. Its **Answer** opens the question's task, where an operator answers it (an answer box,
+Approve and a decline with a reason, or a button per choice) or withdraws it, each through a preview and a Confirm,
+recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer starts. A viewer sees
 the questions and cannot answer. No agent tool can answer or withdraw a question.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
@@ -171,7 +173,7 @@ and as a resume-mode console answer already is: the item's thread holds every an
 so before Confirm. Leave anything private out of a console answer, as you would on the forge.
 
 The console reads the newest 200 open questions skills asked, and beside them the newest 100 that residents asked
-([below](#questions-a-resident-asks)), so neither kind takes the other's room. Past either, the Parked page and Needs you
+([below](#questions-a-resident-asks)), so neither kind takes the other's room. Past either, Home and Needs you
 say how many more are open and not shown, and count them.
 
 `pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer,
@@ -181,10 +183,10 @@ Where a question shows ([console.md](console.md)):
 
 - **The Timeline page**: the run that asked keeps its green completed pill, and the question is the purple parked item
   beside it, under its cue's words.
-- **Needs you**: a purple row with the cue's words and the item, counted in the headline.
+- **Needs you**, on Home and in Tasks: an item with its mark, its item and, for an operator, its words; counted in
+  Home's headline.
 - **Tasks**: its issue or pull request is a card in the board's Needs you lane, for an operator with the question and
   its choices ([the board](console.md#tasks)).
-- **The Parked page**: as above.
 - **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
   copy for an operator, with a choice question's choices and the one taken.
@@ -195,21 +197,21 @@ Where a question shows ([console.md](console.md)):
 
 A [resident](residents.md#its-questions) asks on its living page, with a `question` block of the same key, cue, options
 and choices, where its entry says `"pages": {"questions": true}`. Its question is a record of the same store, shown in the
-same places with the same fixed words: on the Parked page as a card that names the resident (linked to its page), in
-Needs you, under the board's Needs you lane, and in the Residents tab's Needs a look. What differs:
+same places with the same fixed words: in Needs you, on Home and in Tasks, as an item that names the resident (linked to
+its page), where it is answered, under the board's Needs you lane, and in the Residents tab's Needs a look. What differs:
 
 - **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
   [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
   run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
-  operator reads the question's words on its Parked card and on the board, where a skill's question sends them to its run
-  page.
+  operator reads the question's words in Tasks > Needs you and on the board, and answers it on the resident's page. A
+  read-only console shows the words too, and no choice.
 - **No item, no comment, no run.** Nothing is posted anywhere and no flow continues: the answer reaches the resident as
   a file in its read-only `/inbox`, written by its own worker, once.
 - **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its
   page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
   and an answer given meanwhile waits for the resident's next start.
-- **Up to 50** at a time, one per block on the page, and at most 100 opened an hour. Its words show on its Parked card,
-  cut at 300 characters once the page holds more than its share, with a link to read them whole on its page.
+- **Up to 50** at a time, one per block on the page, and at most 100 opened an hour. Its words show in Tasks > Needs
+  you, cut at 160 characters, and on the board, cut at 300 characters, with a link to read them whole on its page.
 
 A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
 resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its
@@ -322,10 +324,10 @@ await_human_input({
 The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
 the question names.
 
-- **In the console**: the Parked page shows the question, "Awaiting decision", with three buttons: "Fix it in this pull
+- **In the console**: the pull request's task shows the question with three buttons: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
-  token name. A viewer sees "Awaiting decision" and no buttons.
+  token name. A viewer sees that a question waits, and no buttons.
 - **On the forge**: a comment `@pi /choose fix` answers it. `@pi /approve`, `@pi /choose later` (no choice of that
   key) or any other comment runs as the ordinary comment job it is.
 - **The new run** reads the answer in `/job/event.json` (trimmed here):

@@ -223,7 +223,7 @@ The run page has a **Chat** panel, between Progress and Inbox, that offers the s
 
 - a running run: a link to its live transcript and the **Steer** and **Follow-up** forms (they move here from the
   Inbox panel while the run takes messages, so the page never holds them twice);
-- a parked run: the answer form, the same one the parked page draws, but only where the console would accept the
+- a parked run: the answer form, the same answer its task takes, but only where the console would accept the
   answer (otherwise the reason it would refuse, in its place); a park already being answered links the run that
   answers it;
 - a finished run: the `pi-dispatch chat <id>` command to run on the host that keeps the sessions, or why its session

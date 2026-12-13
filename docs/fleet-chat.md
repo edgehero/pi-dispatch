@@ -125,7 +125,7 @@ filter, so the chat chooses between few tools:
 
 | Tool | What it reads |
 |---|---|
-| `dispatch_parked` | Every open question and approval, in Parked's order (newest first): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, its page and its question record's id (which `dispatch_answer` names a resident's question by); and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
+| `dispatch_parked` | Every open question and approval, in the order [Needs you](console.md#needs-you) lists them (*blocking*, then *high*, then the longest waiting; the ones a run is answering now last): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, its page and its question record's id (which `dispatch_answer` names a resident's question by); and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
 | `dispatch_projects` | Every project: its members, what is parked and in line for it, its roadmap's mode and Now, and its spend in its window against its share. |
 | `dispatch_roadmap` | One project's roadmap whole (`project`), or with none every roadmap and every central list at once (each list's projects, its Now limit, whether its projects' jobs and residents may move its items, a project that went and its lanes), or one list whole (`list`). References only: an item's title is read on the forge. A project's or a list's goals are not read. |
 | `dispatch_automation` | One `section`, or all: `triggers` (each one's row, flow, schedule, next run and stalls), `merge` (each merge grant's mode, its decisions with the shadow's, whether merging is stopped), `watch`, `dispatchers` (and one's journal, `dispatcher`), `held` (requests held on a wait condition; for an operator what each waits on) and `starters`. |
@@ -133,7 +133,7 @@ filter, so the chat chooses between few tools:
 | `dispatch_fleet` | The hosts (version, beat, slots, budget, venues, kept sandboxes), each host's failing and warning doctor checks, the queues and workers, and for an operator the audit log's 20 newest rows. |
 | `dispatch_page` | The page your message is about, or another by its address (`path`): what that page shows you, as plain text, each console link with its address. Of the [images in a request](questions.md#images-in-a-request) it reads how many, never a name or a caption, for an operator too. |
 
-- **The page you are on.** A message sent from the dock says the page it is about (*About: Parked inbox*); the chat
+- **The page you are on.** A message sent from the dock says the page it is about (*About: Needs you*); the chat
   reads that page with `dispatch_page`, so "this" means the page. An address the console does not know, a page your
   role does not open (an operator's page for a viewer), and a run, project or resident the console does not have read
   nothing and say why.
@@ -157,16 +157,16 @@ deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
   linked to its page, where the question itself is.
 - **The answer, exactly as it will be sent**: one of the question's choices with its label, Approve, Decline with its
   reason, or the written answer whole, with its line breaks. A question with choices takes one of them and nothing
-  else, and the console checks the choice against the choices the question offers now, as the Parked page reads them.
+  else, and the console checks the choice against the choices the question offers now, as Needs you's own load reads them.
 - **Why**, in the chat's own words, from the question's choices and what it read.
 
 Nothing is sent until you press **Review and confirm** on the card and confirm the console's own preview, in your own
-session: the same preview the Parked page shows (what is sent, where, and what it reserves, since an answer starts a
+session: the same preview the question's task shows (what is sent, where, and what it reserves, since an answer starts a
 paid run). The preview takes only the answer the card holds: a changed answer, another question or a card already sent
 is refused, and a card sends one answer however many times its preview is opened. The answer is recorded as yours,
 given through the fleet chat: the [audit log](console.md#the-audit-log) shows your name with "through the fleet chat"
 under it (the row's `asked` names the conversation), the run's page says "Answered by <you> through the fleet
-chat", and a resident's page says "by <you> through the fleet chat" under its answered question. The comment the worker posts on the item is a console answer's, as from the Parked page.
+chat", and a resident's page says "by <you> through the fleet chat" under its answered question. The comment the worker posts on the item is a console answer's, as from the question's task.
 
 Only an operator's conversation drafts one, on a console that takes changes. Text from outside in the conversation
 changes nothing here: an answer always waits for your confirm, and the card shows the exact answer, so words a run put
@@ -204,7 +204,7 @@ in the middle the one open; on the right what it did and the fleet chat's own st
   data, and the page never draws it. Stop ends the answer.
 - **Its answers in a small markdown subset** (#1292): bold (`**word**`), bullet lists (`- ` or `* `), numbered lists
   (`1. `), inline code (one backtick each side), code blocks (three backticks on a line before and after), and links to
-  the console's own pages (`[Parked](/parked)`, an address that starts with one `/`). Anything else shows as written: a
+  the console's own pages (`[Needs you](/parked)`, an address that starts with one `/`). Anything else shows as written: a
   heading's `#`, a quote, an image, HTML, a link to anywhere outside the console (`https://`, `//host`, `javascript:`),
   and a marker that is not closed. Your own messages, its thought and the console's notes stay plain text, and a
   message keeps its line breaks. Nothing in an answer is ever read as markup: the page builds each element itself.

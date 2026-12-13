@@ -26,8 +26,8 @@ publishes a durable request, and marks issues with `pi-awaiting-approval` alongs
 
 An authorized forge reply `/approve` approves; `/decline` with an optional reason declines. Other text asks a question
 and resumes the agent with a question result. On pull requests, keep the configured comment phrase before the command.
-A question consumes this request; the agent can answer and request approval again. Console operators can use the
-parked inbox or run chat, and terminal `/dispatch chat` accepts the same commands. Viewer accounts cannot decide.
+A question consumes this request; the agent can answer and request approval again. Console operators can use
+[Needs you](console.md#needs-you), the request's task or run chat, and terminal `/dispatch chat` accepts the same commands. Viewer accounts cannot decide.
 
 `budget-raise` is worker-enforced: approval changes the trigger cap to the declared absolute amount for one resumed
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
@@ -102,8 +102,8 @@ request_approval({
 ```
 
 A named choice is answered with `/choose <key>` on the forge, the command alone (after the comment phrase on a pull
-request), or with its button on the Parked page and the run page, which an operator alone sees, each choice's effect
-under them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
+request), or with its button on the request's task and the run page, which an operator alone sees, with what each
+choice does beside them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
 does: it approves nothing, and a `budget-raise` answered with a choice keeps the trigger's own cap. A key the request
 does not offer is an ordinary question, its words as sent. The fixed comment at the park names `/choose` only when the
 request offers choices.
@@ -123,7 +123,8 @@ edits) and:
 
 - every queued job of that trigger is refused `approval-policy-changed` at pickup, before it spends;
 - each parked request is cancelled as `approval-policy-changed` when it is answered, or when it reaches its deadline, with a
-  fixed comment on its item. No continuation starts.
+  fixed comment on its item. No continuation starts. The console takes no decision on one: it would be refused, and the
+  amount it would name is the trigger's now, not the one asked for. Its task says so; start the work again.
 
 A GitLab merge request trigger that matches by label (`on.any` or `on.all`) is the same trigger to these checks while it is
 unchanged: its event is its own, `pull_request`, though GitLab reports the match as a label.

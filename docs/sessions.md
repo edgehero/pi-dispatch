@@ -285,7 +285,7 @@ Rules:
   without the tool. Adding
   `awaitInput` to a trigger does the same to its jobs that were already queued: re-run them.
 
-An operator can also answer from the console's parked page or a run's **Chat** panel
+An operator can also answer from the console, on the question's task or in a run's **Chat** panel
 ([`console.md`](console.md#answering-a-parked-run)), or from a terminal with `pi-dispatch chat <job id>`, which shows
 the question and sends the same answer ([`chat.md`](chat.md#reply-answer-a-parked-run)).
 

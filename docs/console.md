@@ -853,12 +853,13 @@ pi-dispatch, then the work: **Home** (what needs me), **Tasks** (every task pi w
 questions that wait for a person), **Projects** (what each project works toward) and **Automations** (what starts work on
 its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and **Settings**. At its foot are **Ask
 pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
-section's other pages are views under the page's head (Tasks' Board and Needs you, the Parked inbox; Spend's five views
+section's other pages are views under the page's head (Tasks' Board and Needs you; Spend's five views
 and Models; Settings' Secrets, Connections,
 Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
 no More menu: Models is a view of Spend, and the audit log a view of Settings for operators. Tasks shows how many
-parked runs are waiting for an answer, kept current on the pages that update themselves; it shows no number when
-none is waiting or the count could not be read.
+questions, approvals and roadmaps wait for a person, kept current on the pages that update themselves; it shows no
+number when none waits or the count could not be read. What pi-dispatch raises itself (a failed job, a failing doctor,
+failed checks) is in [Needs you](#needs-you) and not yet in this number.
 
 Above each page's head is a top line: where you are (the section, and the page when it is one of the section's
 others, or a run, a host or a resident named), a search that opens the runs page with your words ([Finding
@@ -912,8 +913,8 @@ opens the page it pointed at.
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
-| `/parked` | A card for each question a resident asked on its living page (the resident linked to its page, its cue's words, for an operator its words and its answer forms, which start nothing; [questions a resident asks](questions.md#questions-a-resident-asks)), and a card for each run waiting for an answer: who asked (the run, linked to its page), how long it has waited, its project, a link to where the question was asked, its forge and how many times the session was resumed, and where to read the question (on its issue or pull request, or on its run page while the live transcript is kept); the card never shows the question itself. Then how it can be answered: being answered by a run (linked), not known, an answer box, or why it cannot be answered here ([A parked run](#outcomes-and-reasons)). |
-| `/parked/rules` | Operators only: the answer rules, read only, as `triggers.json` declares them ([Answer rules](answer-rules.md)). |
+| `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
+| `/parked/rules` | Operators only: the answer rules with what each did in the last 30 days, today's answers sent from a draft, the standing answers, and a person's forms to change them ([Answer rules](answer-rules.md)). Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's five linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`), Breakdown (`/spend/breakdown`) and Flows map (`/spend/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
 | `/automation/residents` | Residents, a tab of Fleet ([Residents](residents.md#in-the-console)), every resident but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings; where it runs on a host that publishes what its residents reserve, the summary says its share is in that), each fact said once and the rest folded: one summary line (how many residents the triggers file declares and on which hosts, how many run now, today's money settled against the day holds, what residents reserve from the hosts' budgets); Needs a look, the one place a problem is said (a crash loop, a refusal, an exit 2, an egress grant a check found not holding with what the resident reaches meanwhile, an egress proxy no check has read for more than a minute, a worker name two workers carry with "give each host its own `PI_WORKER_NAME`", questions a resident asks on its page, a spent hold of one that runs, each with its one action, in that order); then one card per resident, the two of one exchange drawn as a pair with an arrow: its state, purpose (an operator's alone), its living page's summary line (a viewer its tone and time) or one sentence of its state (a crash loop's "Stopped at <time> after <n> failures in <window>. Resume starts it from its entry." over its stored pause, and with none stored yet that its worker keeps it stopped while it stores one, a refusal with what to fix, a lease another worker holds), Open and Pause, or Resume over a stored pause, Resume's preview opening under the cards; and what each state means, folded. Where it runs elsewhere is read from the lease, never from a status row: a lease another worker name holds, or one whose holder's name two live workers carry ([Residents](residents.md#two-workers-one-name)); where the holder wrote a fresh status, that is its state, with who holds its lease beside it, and only where it has said nothing fresh is the resident drawn as Runs elsewhere. A Valkey that did not answer every read draws each resident it could not read as Not known, and a status its worker wrote more than a minute ago as what it last said. Viewers see no credential name, egress host, reason code, word of a resident's page or action. The facts update live. |
@@ -936,7 +937,7 @@ opens the page it pointed at.
 | `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
 | `/projects/timeline` | Every project's roadmap on one timeline (#1254): each project's items of Now, Next and Later as bars in its row (the flow's forecast, or an estimate in the roadmap's order), what each depends on as an arrow, across projects too, and what holds it (parked, held, being worked, waiting for a person), with a Done (14 days) group of what was closed, over a table of the same. Each [central list](roadmaps.md#central-lists) is a header row of its own under the projects, its items of Now, Next and Later drawn as their projects' bars in the list's order, with the arrows between them, and a table of the same that says which item has no bar. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists): every declared list (its name, its projects, its Now limit, a note where a project left it or where its projects' jobs and residents may not move its items), and the one the address names (`?id=`, else the first) drawn whole: its lanes as a project's Roadmap tab draws them (each item by its project and its short reference, its pin, blocked on the forge), Not on the list, what it says (its goals, an operator's to read) and what changed. An operator adds, changes and deletes lists, and moves and pins their items, on a console that takes changes; a viewer sees the same lanes and no control. |
-| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
+| `/projects/<id>` | One project's Overview: what of it waits for a person (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
@@ -1089,7 +1090,7 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
 - **What should pi do next?**: the composer is #1358's; until then its tile says so. An operator's alone.
-- **Needs you**: each Needs you item, the most urgent first, five at most, with All on Tasks (its Needs you view, the Parked page); then
+- **Needs you**: each Needs you item, the most urgent first, five at most, with **All on Tasks** ([Tasks' Needs you](#needs-you), which lists them all); then
   what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
   superseded, each read that failed by name, and the last 24 hours' failed and refused runs. All clear only when the
   line under the heading says so.
@@ -1119,11 +1120,12 @@ lines:
 - "All clear. 4 jobs running, nothing needs you.", only when the Needs you card says All clear (below); when jobs
   still wait to start it says so after it, with the reason where they all share one, so a long line is never hidden:
   "All clear. Nothing is running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m.";
-- "Needs you: 1 question and 3 to fix. 4 jobs running.", for what it counted;
+- "Needs you: 1 question, 1 roadmap to decide and 3 to fix. 4 jobs running.", for what it counted;
 - when something Needs you reads could not be read, which one and what that leaves: "The failed jobs could not be
   read, so what needs you is not known. 4 jobs running.", or, beside what it did count, "Needs you: 1 question. The
-  failed jobs could not be read, so more may need you. 4 jobs running.". Needs you reads four things: the parked
-  runs, the failed jobs, the doctor results and the host registry, whose hosts' failing doctors it counts to fix. A
+  failed jobs could not be read, so more may need you. 4 jobs running.". Needs you reads the parked runs, the failed
+  jobs, the doctor results, the host registry, whose hosts' failing doctors it counts to fix, the automations that are
+  always on, the waiting jobs with their subscriptions, and the roadmaps that wait for a person. A
   registry that could not be read this time is never taken as read, even when the queue still sees a worker
   connected (the queue's own list says only whether a worker is online, not which hosts there are), so the line says
   "The host registry could not be read, so what needs you is not known." (or "so more may need you" beside what it
@@ -1147,7 +1149,7 @@ deployment's files hold: a host page says the hosts could not be read rather tha
 the steps it could not judge as not known, Triggers lists the file's rules without their next fires, Configuration shows
 its files read-only, its two secret cards counted from the files too, Connections shows the triggers, the MCP servers
 and the staged packages the files hold and says the hosts' doctor results and the subscription status are not known,
-and Parked and Sandboxes show no count of what they did not read. Runs lists what the fleet's run mirror holds where
+Needs you says which read failed and counts only what was read, as "at least", and Sandboxes shows no count of what it did not read. Runs lists what the fleet's run mirror holds where
 this host's own run files could not be listed, and says that this host's runs the mirror does not hold are missing.
 A page that could not read the deployment says why, in the words of the cause: "Valkey could not be read" where
 nothing answered; "Valkey answered this page's read with WRONGTYPE" where Valkey answered with an error, with what
@@ -1164,12 +1166,12 @@ that failed beside others that worked: a Configuration tab shows no count for a 
 Not known for the trigger and forge steps when the triggers file cannot be read, and Sandboxes offers no New sandbox
 button when its report was not read. And "could not be read" is said only of a read that failed: a pause-windows file
 that does not exist means no quiet windows, a triggers file that does not exist means no rules (Triggers counts 0,
-Parked and Watch show their empty state, and Sandboxes says there is no trigger to prepare a sandbox as), a projects
+Watch shows its empty state and the answer rules' page says none is configured, and Sandboxes says there is no trigger to prepare a sandbox as), a projects
 file that does not exist means no project (a project's page is then not found, and Secrets says there is no projects
 file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
-not load where it was read and is refused. That holds on Triggers, a project's page, Secrets, Configuration, Parked,
+not load where it was read and is refused. That holds on Triggers, a project's page, Secrets, Configuration, the answer rules,
 Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the flows page. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
 file that does not load is not a read that failed, so a live page's pill stays Live over it. Triggers says a rule had 0 runs where
@@ -1193,8 +1195,8 @@ whether a queue a one-queue pause does not know belongs to such a host. Models s
 proposals are not known rather than that there are none. Meanwhile a live page's pill says Not live (its tooltip says
 the console could not read all it needs for the page), also when only a part was not read, on the pages that draw
 that part: the host registry on Home, the System page, Fleet, a host's page, Set up and an operator's page of
-a refused run; the running jobs on Home, the System page, Fleet and a host's page; the parked runs on the
-Home and Parked; and on each live page whatever a card there says could not be read: on Home the waiting
+a refused run; the running jobs on Home, the System page, Fleet and a host's page; the parked runs on
+Home and in Needs you, whose list also stands on the host registry, the board's lanes and the other reads of Home's; and on each live page whatever a card there says could not be read: on Home the waiting
 jobs, the failed jobs, the doctor results, the day's runs, the lanes of work, the week's spend, the roadmaps and a list of waiting jobs that was not read, or a look for
 queues that did not finish; on the System page the waiting jobs, the doctor results and a settings overlay nobody could
 read; on Fleet the waiting jobs, the failed jobs, the doctor results and the held jobs; on the System page and Fleet, a
@@ -1203,14 +1205,14 @@ answered with an error and schedules read in part; on Set up the doctor
 results and a triggers file nobody could read; on a host's page the waiting jobs and the doctor results, the same of
 its own queue and the shared one, and the run records of a host with no row; the run history or its last 24 hours on Runs; a run's record, transcript, inbox or chat, and
 for a refused run its host's doctor results and the day's runs; the open shells or cleanup notices on Sandboxes, and
-its configuration where a file of it could not be read; the answer rules on Parked where the triggers file could not
+its configuration where a file of it could not be read; the answer rules in Needs you where the triggers file could not
 be read, and a question's check that could not be made. A file that was read and does not load is said as that and
 is not a read that failed. A page whose reads were cut short says Not live too. A viewer's page is judged by what a
 viewer is drawn: a read that only an operator's cards say (the search for a run's child runs, a refused run's host and
 queue) does not turn its pill. A list that is full is
 not one that could not be read: with more open shells or cleanup notices than the 256 a list holds, or with an entry
 that does not parse, the page says that and stays Live. The pill does not follow what a host published about itself as unreadable, or a host's capacity history,
-which is read when the page loads. A page kept as last seen shows no Parked count until it is read again.
+which is read when the page loads. A page kept as last seen shows no number beside Tasks until it is read again.
 Since 2026-11-21 (#962) the configuration pages follow it too: Secrets still lists the profiles and bundles the
 settings overlay, the triggers file and the `.env` declare, read-only, and says what runs received and which hosts serve
 a profile are not known; a trigger's page names its bundle from the files; Updates says a host Valkey did not answer for
@@ -1406,8 +1408,8 @@ the overview's):
   clears by itself stays under In line), then up to five of them, the most urgent first (Blocking, then High, then the
   oldest), each drawn as the Needs you item ([The Needs you item](#the-needs-you-item)), with its
   project (where a run record the console read names one; a line says so once when a row has none), its reference and
-  its way on: on a console that takes changes a question is answered from the item, or its **Answer** opens its run's
-  page, whose Chat panel takes the answer ([The Chat panel](#the-chat-panel)), and a failed job's **Retry** puts it back
+  its way on: on a console that takes changes a question is answered from the item, or its **Answer** opens its task
+  beside the board, which takes every answer ([Needs you](#needs-you)), and a failed job's **Retry** puts it back
   in the queue and can cost money ([Actions](#actions)); a viewer's question has no control, and on a read-only console
   it says where its choices are made; a failed job's **Open the run** goes to its run's page, and a failing host's
   **Open the machine** to Fleet. A resident that needs a person is to fix too, one row per need: stopped in a
@@ -1419,8 +1421,8 @@ the overview's):
   residents page's own action, through its preview, which refuses while the kill switch holds it) beside **Open its
   page**, and **Open its page** otherwise ([Residents](residents.md#in-the-console)); an egress fact is not
   counted from a status that is only what its worker last said, and a spent hold, which Needs a look on the Residents
-  tab names, is not counted. Past five it says how many of how many ("5 of 8"), with **All on Tasks** (the Parked page, Tasks'
-  Needs you view) and Fleet where something to fix is not shown; the line under Home's heading counts both. A question that a queued or running job is already answering is not counted: a line says
+  tab names, is not counted. Past five it says how many of how many ("5 of 8"), with **All on Tasks** ([Tasks'
+  Needs you](#needs-you)) and Fleet where something to fix is not shown; the line under Home's heading counts both. A question that a queued or running job is already answering is not counted: a line says
   how many more are being answered now. Under them, the last 24 hours: "Last 24 hours: 2 failed and 9 refused, not
   counting runs an operator cancelled.", each count linked to those runs on the runs list, and "at least" when the run
   history the console read does not reach back a day; when that history holds neither, the line says so ("Last 24
@@ -1617,7 +1619,7 @@ what is so now:
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
   its follow-ups have a say, why none goes back to pi: every try used, the same failure again, someone else's push, what
   its trigger may spend, a person who stopped them, or follow-ups in shadow. These
-  four are in the lane's count and not yet in Home's Needs you or the number beside Tasks. A question answered since the
+  four are in the lane's count and in [Needs you](#needs-you), and not yet in Home's or the number beside Tasks. A question answered since the
   lanes were read says that its answer is being worked on.
 - **In review**: its pull request, its checks ("7 of 9 done") and its review.
 - **Ready to merge**: **Merge on GitHub** (or its forge) opens the pull request there. pi-dispatch merges nothing from
@@ -1627,20 +1629,20 @@ what is so now:
 A lane draws ten cards, the longest waiting first (Needs you has Blocking and High first, Done the newest first), and
 **Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
 on stand apart, since they are no task's, and one line says how many more things need you that are not on the board, such
-as a failed job.
+as a failed job, and leads to [Needs you](#needs-you), which lists them.
 
 **List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
 **Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
 
 **A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
-what happens now; for a task that needs you what it needs, whole: the question with every choice and what pi says beside
-it, its [images](#the-needs-you-item) drawn where its card says how many there are, the approval, what to do about the
-setup, or the pull request; **Merge on GitHub** for one that is ready; then its status, project, who works on it, the
-trigger that started it, its pull request, checks, review and follow-ups, what it cost so far and its place on the
-roadmap; the steps of its skill, done, now and next; **Message pi** (to [its run's chat](#steering-a-running-job)) and
-**Cancel**, the run page's own; its story, the newest eight lines; and under the hood its run, machine, model and
-session. The board opens on that task's lane. On a phone the panel stands under the board. Cancel and Start now move the
-task within a second or two.
+what happens now; for a task that needs you what it needs, whole: every question and approval open on it with every way
+to answer ([below](#answering-a-request)), its [images](#the-needs-you-item) drawn where its card says how many there are,
+what to do about the setup, or the pull request; **Merge on GitHub** for one that is ready; then
+its status, project, who works on it, the trigger that started it, its pull request, checks, review and follow-ups, what it cost so
+far and its place on the roadmap; the steps of its skill, done, now and next; **Message pi** (to
+[its run's chat](#steering-a-running-job)) and **Cancel**, the run page's own; its story, the newest eight lines; and
+under the hood its run, machine, model and session. The board opens on that task's lane. On a phone the panel stands
+under the board. Cancel and Start now move the task within a second or two.
 
 The board keeps your place: an update leaves the lanes, and the page, where you scrolled them.
 
@@ -1648,6 +1650,45 @@ A viewer sees the same lanes, counts, references, pi-dispatch's own facts, times
 wrote, no question's words and no buttons. On a read-only console nobody has a button. A part that could not be read
 is said above the board, and a lane then may hold more; a board that could not be read at all says so, never an empty
 one. A page of many tasks reads each card it draws and no more.
+
+### Needs you
+
+Tasks' second page, at `/parked`, is everything that waits for a person, in one list (issue #1357, the WorkRequests card).
+The most urgent is first: Blocking, then High, then what has waited longest. Home draws five of the same items in the same
+order, without the board's own tasks, the last kind below.
+
+**What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
+a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
+machine whose doctor fails; an automation that stopped; a subscription to sign in to again, or used up past its retest; a
+wait check nobody can read; and what the board's Needs you lane holds that nobody asked: a run
+[the setup](work.md#lanes) refused, failed checks, a pull request that no longer merges, and a merge left to a person. A
+failed job whose task the setup refused is one row, with its Retry and why.
+
+**A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
+one action. A question's **Answer** opens its task beside the board, with the request whole and every way to answer it;
+where a rule drafted an answer it says **Open the draft**. An approval has **Approve**, with the amount where it raises a
+limit, and **Decline** in its row: each opens its preview above the list, with the row that asked ringed, and nothing
+happens until you confirm. **Decide** opens the project's roadmap. A request's own words are the agent's: quoted, plain
+text, cut at 160 characters here and whole on its task. A request of an older runner says where to read it. An approval
+whose run named choices of its own says that they are on its task. A row about an issue or a pull request also links it on
+its forge, and names the repository whole where two on the list share a short name. A failing machine says when its doctor
+last ran ("checked 3d ago"), and stands in the list by that time.
+
+The list draws 20 rows at a time, with **More urgent** and **Less urgent** under it. A question a run is already
+answering is not on it: a line under the list names it with that run. A line says how many more open questions the
+console did not read, and one for each read that failed; the count is then "at least", and an empty list never says that
+nothing needs you unless every part of it was read, the projects file among them: which projects keep a roadmap is in it.
+
+**Checked by pi-dispatch** is about the most urgent question or approval: when it was asked and by which run, what waits
+in line behind it on the same item, what an answer holds (a job slot and up to the run's limit; for a raise, the new
+limit; nothing where it cannot be answered here), when it ends by itself, and what the worker replaced or left out of its
+words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches
+you** says the way from the agent to you, with a link to [the answer rule](answer-rules.md), and **Every state a request
+can be in** explains each. What a project's council is voting on and what it settled wait for #1240 and say so.
+
+A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many items it blocks and its wait: no
+title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and **Open**,
+and offers no choice.
 
 ### Pinned
 
@@ -1667,8 +1708,8 @@ pin and where it points, never the file.
 ### The Needs you item
 
 Everything Needs you lists is drawn as one item (issue #1356), the same one [the board](#tasks) draws in its Needs you
-lane, narrower: two choices, Answer or the task for the rest, and why in its first words. A task's page will draw it in
-full. Its top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
+lane, narrower: two choices, the task for the rest, and why in its first words; the open task draws it in full, and
+[Needs you](#needs-you) as a row. Its top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
 `api#131`, the whole name on hover), its kind, its priority when it is Blocking or High, and how long it has waited
 (on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
 decision") or an approval's action, and on the board the task's own title; and the text it says first.
@@ -1686,9 +1727,9 @@ it was not scrubbed. All of the agent's text is scrubbed of the job's secrets an
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
 
 Where the console can take the answer, the item's choices are one row of small buttons, pi's suggestion first, each
-opening the same preview as the Parked page's; only the first item's suggestion is solid. An approval offers Approve,
-Decline and its named choices; a reason for declining, or a question back, is given on Parked. Elsewhere **Answer**
-goes where the question is answered. What pi-dispatch raises itself (a failed job, a failing doctor, an always-on
+opening its preview; only the first item's suggestion is solid. An approval offers Approve (with the new limit, for a
+raise), Decline and its named choices; a reason for declining, or a question back, is given on its task. Elsewhere
+**Answer** opens the question's task ([Answering a request](#answering-a-request)). What pi-dispatch raises itself (a failed job, a failing doctor, an always-on
 automation's need, a wait only you can clear) says so in its own fixed words, with **What to do** and its action:
 **Retry** (its preview says what it holds), **Open the machine**, **Resume** or **Open its page**, **Open
 Connections** or **Open the trigger**.
@@ -2203,26 +2244,22 @@ Venue column, and in pi, `/dispatch` shows the same view: `u` for the hosts, the
 `FORGEJO_URL`, `AZURE_ORG_URL`). When that URL is not set, or the run's target does not look like a repository and a
 number on that forge, the page shows the target without a link.
 
-**A parked run** is one that ended asking a person a question (see [sessions](sessions.md)). The parked page shows each
-one nobody has answered as a card: who asked, how long it has waited, its project, a link to its issue, its forge and
-how many times its session was resumed, and where to read the question: on its issue or pull request, or on its run page
-while its live transcript is kept (24 hours after the run). The card never shows the question itself, for either role,
-because the question is the run's own words, which only a run page's transcript shows. A park leaves the page once a
-later run on the same issue exists, because an answer is a new delivery on that issue. "The same issue" ignores the case
-of the repository path and leading zeros in the number. Until that later run ends it has no record, so the console also
-looks in the queue: a park with a run queued or running on its issue is **being answered**, its card links that run, and
-it gets no answer form. The console reads the queue for this at most every 15 seconds while something is parked (a look
-that could not be read is made again after 5), up to
-10,000 queued and running jobs in all (it reads each job's kind and issue, never its text). When that look cannot see
-everything, the card says so and the park gets no answer form, as the run page's Chat panel draws none: a queue too deep
-to check says so ("answer it on the forge, or wait until the queue is shorter"), because on such a queue an answer
-already sent can wait longer than the ten minutes in which a second one would be dropped as a duplicate. Home's
-Needs you leaves the parks being answered out of its questions and says how many more are being answered now. The count
-of resumes comes from the session store, so the console can read it only when `PI_SESSIONS_DIR` is on its own host;
-anywhere else, and for a pull request (whose session the record cannot name), the card leaves it out rather than showing
-zero. An operator can answer an issue's parked run from this page
-([Answering a parked run](#answering-a-parked-run)). On a wide screen the cards stand beside a short note on how
-answers work; below 1,200 pixels and on a phone they are one column.
+**A parked run** is one that ended asking a person a question (see [sessions](sessions.md)). [Needs you](#needs-you) lists
+each one nobody has answered. Its words are the agent's: an operator reads them there, quoted and scrubbed, from the copy
+the run handed over; a viewer never does. A request of a run whose image is older has no copy, and its row says to read it
+on its issue or run: it is the run's last message, on its run page while its live transcript is kept (24 hours after the
+run). A park leaves the list once a later run on the same issue exists, because an answer is a new delivery on that issue.
+"The same issue" ignores the case of the repository path and leading zeros in the number. Until that later run ends it has
+no record, so the console also looks in the queue: a park with a run queued or running on its issue is **being answered**,
+is named under the list with that run, and gets no answer form. The console reads the queue for this at most every 15
+seconds while something is parked (a look that could not be read is made again after 5), up to 10,000 queued and running
+jobs in all (it reads each job's kind and issue, never its text). When that look cannot see everything, the row and its
+task say so and the park gets no answer form, as the run page's Chat panel draws none: a queue too deep to check says so
+("answer it on the forge, or wait until the queue is shorter"), because on such a queue an answer already sent can wait
+longer than the ten minutes in which a second one would be dropped as a duplicate. The open task says how often the
+session was resumed and, for a question asked again, how often it was asked. The count of resumes comes from the session
+store, so the console can read it only when `PI_SESSIONS_DIR` is on its own host; anywhere else, and for a pull request
+(whose session the record cannot name), it is left out rather than shown as zero.
 
 **A failed job's reason** (BullMQ's message for the attempt that failed) is the one free text the screens show. It
 is the worker's own message, trimmed and cleaned, but it can still carry a fragment of something a job touched, so
@@ -2756,9 +2793,9 @@ an issue on the forge, so it previews and confirms as every action does.
 | Fleet | Remove | Deletes a failed job from the queue. Its run record stays. |
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
-| Parked | Answer | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
-| The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on Parked, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
-| Parked | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)). An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked costs nothing and starts no run, and that question has no Withdraw. |
+| Needs you, a task | Answer, Approve, Decline | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
+| The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
+| A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)). An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
 | Run | Steer, Follow-up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |
@@ -2804,14 +2841,37 @@ held job whose cancel may have partly landed, never "not done"), and the audit l
 can start up to 100 paid jobs from one confirm, each still held to every cap. The preview of cancel all held waits for
 the fleet at most 10 seconds, as a held job's cancel does, then says the fleet did not answer: nothing was changed.
 
+### Answering a request
+
+Every way to answer a question or an approval is on its task, open beside the board (`/tasks?open=<item>`), under the
+request itself; [Needs you](#needs-you), Home and the board lead there, and a run on no task is answered on its run's page.
+Where two requests wait on one task, both are there.
+
+- **A question** has an answer box ("Your answer, as the reply on the issue", **Preview the answer**), or one button per
+  choice where it names its choices.
+- **An approval** has **Approve**, **Decline** and its named choices, and folded under them a decline with your reason and
+  a question back, which resumes the run and approves nothing. It says whether the worker enforces the approval.
+- **A question a rule drafted an answer for** has **Open the draft**, with what the draft cites and why the rule let it
+  draft ([below](#cited-answer-drafts)); **Don't draft these** opens the rule's page.
+- **Withdraw the question** takes any question with an open record back: its run stops waiting.
+
+Each opens its preview right there, and nothing is sent until you confirm. The preview says first which request you answer,
+the task and the run that asked ("Decide approval for web#415 (gh-7b21)"), then the whole reference and its forge, since
+several requests can carry the same words; the banner after it names the same.
+
+An approval belongs to its trigger as that was when it asked: its gates, their deadline, the raise and the job cap. Once one
+of those changes, the worker refuses every decision on it ([a trigger that changes](approval-gates.md#a-trigger-that-changes)),
+so the console offers none: its row has Open, and its task says to start the work again. Where it cannot be answered from the console
+the task says why, in full, with a link to its item on the forge; one whose check could not be read says so and links its
+run. A viewer, and a read-only console, read the request's state and get no control.
+
 ### Answering a question a skill asked
 
-A question a skill asked ([questions.md](questions.md)) is purple on the Timeline page, in Needs you and on the Parked page,
-under its cue's fixed words ("Awaiting owner decision"), never the question itself. Each surface reads the question's
-record: a later run on the item does not clear it, and a record the console could not read says so. On the Parked page
-an operator answers a fresh-mode question there (an answer box, Preview approval and Preview decline for one that
-takes a decision, or a button per choice for a choice question, each showing its label), through a preview that shows
-the cap of the run the answer starts, and can withdraw any open question; both are recorded in the audit log, and no
+A question a skill asked ([questions.md](questions.md)) is purple on the Timeline page and waits in Needs you. Each surface
+reads the question's record: a later run on the item does not clear it, and a record the console could not read says so.
+On its task an operator answers a fresh-mode question on that record (an answer box, **Approve** and a decline with your
+reason for one that takes a decision, or a button per choice for a choice question, each showing its label), through a
+preview that shows the cap of the run the answer starts, and can withdraw any open question; both are recorded in the audit log, and no
 agent tool can do either. The fleet chat may draft an answer as a card, which you confirm in that same preview
 ([fleet chat](fleet-chat.md#answering-for-you)); no tool sends one. A resume-mode choice question's buttons answer its parked run with the key and its label. A
 viewer sees the cue's words and no label. A question asked again since the page was drawn refuses the answer, so reload
@@ -2819,20 +2879,19 @@ and answer it as it stands. The run page of the run that asked keeps its own out
 record's state, how often it was asked, the item, and for an operator the private copy of the question the skill handed
 over, with a choice question's choices and the one taken.
 
-**A question a resident asked** ([residents](residents.md#its-questions)) is a card of its own on the Parked page: the
-resident asks, its name linked to its page, under the cue's fixed words. An operator reads the question's words on that
-card, escaped (no run page holds them), and answers it with the same forms, through a preview that says the answer
-starts no run and spends nothing: its confirm is not a paid one and its button reads Send the answer. The answer reaches
+**A question a resident asked** ([residents](residents.md#its-questions)) is a row of its own in Needs you, in the
+resident's words for an operator, escaped. Its **Answer** opens that question on the resident's page, where it is answered
+with the same forms, through a preview that says the answer starts no run and spends nothing: its confirm is not a paid
+one and its button reads Send the answer. The answer reaches
 the resident as a file in its `/inbox`, written by its own worker; there is no withdraw, since the question goes when
 the resident takes it off its page, or when its entry stops asking or goes (pausing the resident leaves it open). Needs
-you counts it among its questions, its row naming the resident (an operator's Answer goes to the Parked page, a viewer's
-Open to the resident's page), and the Residents tab's Needs a look names the resident and how many questions it asks. A
+you counts it among its questions, its row naming the resident and linking its page, and the Residents tab's Needs a look names the resident and how many questions it asks. A
 viewer sees the state, the time and the cue's words, never the resident's words; an agent token reads ids, states and
 counts.
 
 **Right after an answer.** The console keeps its read of the question store for up to 15 seconds. An answer or a
-withdrawal made on this console drops that read and what its open pages hold, so Overview, Needs you, Needs a look,
-Parked and the resident's page say what the question's record now says as soon as the confirm returns: a resident's
+withdrawal made on this console drops that read and what its open pages hold, so Home, Needs you, the board, Needs a
+look and the resident's page say what the question's record now says as soon as the confirm returns: a resident's
 question is answered, a withdrawn one is gone. A skill's question asked without a saved conversation stays open until
 the worker takes the answer from its queue, usually seconds later; for 15 seconds after an answer the console reads the
 store every second, so it shows then. One made in the pi panel, on another host's console, on the forge or with
@@ -2840,19 +2899,18 @@ store every second, so it shows then. One made in the pi panel, on another host'
 
 **Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. Cancelling that
 queued run does not hold: until the new run takes the answer, the worker queues it again every half hour, for up to 30
-days. To stop it, withdraw the question: the Question card of an answered question offers Withdraw to an operator (the
-Parked page lists only open questions). The new run then never starts (a queued one is refused when it is picked up, and
+days. To stop it, withdraw the question: the Question card of an answered question offers Withdraw to an operator (Needs
+you lists only open questions). The new run then never starts (a queued one is refused when it is picked up, and
 spends nothing), and it is not queued again. A question whose new run already started cannot be withdrawn.
 
 ### Answering a parked run
 
-On the parked page, an operator can type an answer under a run that is waiting on an issue and send it. The page offers
-the answer box only where the console has checked, as it will before it queues anything, that it can build the answer
-(for the first 20 parked runs on the page, each check kept 15 seconds, one that refused or could not be read 5; the run
-page checks the rest): a park it cannot
-answer from here (a pull request, expired data, a comment trigger that would not route a reply) says why under "This
+On its task, an operator can type an answer to a run that is waiting on an issue and send it. The page offers the answer
+box only where the console has checked, as it will before it queues anything, that it can build the answer (for the rows
+Needs you draws and the task you open, each check kept 15 seconds, one that refused or could not be read 5): a park it
+cannot answer from here (a pull request, expired data, a comment trigger that would not route a reply) says why under "This
 question cannot be answered here", and one whose check could not be read sends you to its run page, whose Chat panel
-takes the answer too. A viewer, and a read-only console, see the cards without a box. The console does not comment on
+takes the answer too. A viewer, and a read-only console, see the request without a box. The console does not comment on
 the issue itself: it queues the same job a reply on the issue would have queued, through your comment trigger, with your
 answer as the reply text. The run resumes from where it stopped, and reads your answer as data, exactly as it reads a
 comment.
@@ -3083,7 +3141,7 @@ answered by a later run, being answered, finished or unknown) and offers the cha
   the Inbox panel, so the page never holds two of either; the Inbox panel keeps the list and the Withdraw buttons.
   A run that is not steer-armed, or whose inbox is closed, says so instead, and when the run's inbox could not be
   read at all the panel warns that it cannot tell (rather than saying "not steer-armed").
-- **A parked run**: the answer form, the very one the parked page draws ([Answering a parked run](#answering-a-parked-run)),
+- **A parked run**: the same answer its task takes ([Answering a parked run](#answering-a-parked-run)),
   and the question from its last assistant transcript entry while that transcript is kept. After expiry, read it on the forge thread. The form is drawn only where the console would accept the answer: for a pull
   request's park, job data that has expired, or a comment trigger that would not route a reply, the panel shows the
   sentence the console would refuse with instead of the form (and no terminal command). When that check could not be
@@ -3257,10 +3315,10 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents, resident and skills pages update
+The setup, Home, Tasks, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident and skills pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page and a resident's page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
@@ -3326,7 +3384,7 @@ and only while a page is open, so ten open tabs cost the deployment what one doe
 (`rows`, `zoom`, `project`) only regroup that one read, so every Timeline tab shares it, while the runs page, whose
 filters make each view its own read, refreshes about every 5 seconds, a run's page, the Tasks page and the setup page about every 2
 seconds, a resident's page, which also reads its living page, its questions and its files, about every 2 seconds, and
-the parked page, which checks up to 20 answers on each read, and Sandboxes about every 5 seconds. Only the parts of the page that changed are sent,
+Needs you, which checks up to 20 answers on each read, and Sandboxes about every 5 seconds. Only the parts of the page that changed are sent,
 the line under Home's title included.
 
 A live page holds one connection open. Each token may hold `PI_CONSOLE_MAX_STREAMS` of them (default 4) across all
@@ -3560,7 +3618,7 @@ what it does not defend are in [`SECURITY.md`](../SECURITY.md#the-operator-conso
 
 ### Approval requests
 
-A run with declared gates can end as `awaiting-approval`. It leaves no container waiting. The Parked page and run chat show the named action, whether the worker enforces it, and operator controls to approve, decline with an optional reason, or ask a question. Every choice previews and confirms through the existing audited parked-answer action. A question resumes the agent without granting approval. Since issue #1238 an approval whose request offers named choices beside Approve and Decline shows one button per choice to an operator, each choice's effect listed under them (labels and effects are the agent's words, escaped): a choice previews as `parked-answer` with the key, posts `/choose <key>`, and resumes the run with that choice and no approval, reserving the trigger's own cap. A choice the request no longer offers is refused (`approval-choice-invalid`). Viewers and read-only consoles have no decision controls and see no choice. The terminal chat uses `/approve`, `/decline [reason]`, `/choose <key>`, or ordinary question text through the same API.
+A run with declared gates can end as `awaiting-approval`. It leaves no container waiting. Needs you lists it with Approve and Decline; its open task and its run's chat show the named action, whether the worker enforces it, and operator controls to approve, decline with an optional reason, or ask a question ([Answering a request](#answering-a-request)). Every choice previews and confirms through the existing audited parked-answer action. A question resumes the agent without granting approval. Since issue #1238 an approval whose request offers named choices beside Approve and Decline shows one button per choice to an operator, each choice's effect listed under them (labels and effects are the agent's words, escaped): a choice previews as `parked-answer` with the key, posts `/choose <key>`, and resumes the run with that choice and no approval, reserving the trigger's own cap. A choice the request no longer offers is refused (`approval-choice-invalid`). Viewers and read-only consoles have no decision controls and see no choice. The terminal chat uses `/approve`, `/decline [reason]`, `/choose <key>`, or ordinary question text through the same API.
 
 `budget-raise` is worker-enforced and uses the cap declared by the trigger, within deployment and scoped limits. Other declared external actions are advisory. Push-to-default-branch and PR-open gates are refused until they can be enforced. Summary and reason text stay in the transcript and forge comment, never the run record.
 
@@ -3665,7 +3723,7 @@ read the deployment in time, so it offers no change. ..." where Valkey answered 
 alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
 Add a trigger, Triggers (which then has no Add a trigger button), [a project's page](#one-project) and Models follow the same
-rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on Parked and the
+rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
 envelope and priorities forms of the budget split. Pause and Resume on Fleet and the System page are the one exception: the kill
 switch is never withheld for this, and the event check on Triggers, which only reads, stays too. When only the run history could
 not be read every form is offered, since the page still shows the hosts, what runs and what waits; a trigger's counts are then "at least", and its page says the run history could not be read rather
@@ -3696,7 +3754,7 @@ spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-le
 A spent one-shot has **Arm again** on its Other kinds card (`trigger-arm`). A random pool's weights are typed beside each
 candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), watch rules and sources on Watch
-(`watch-rule-set`, `watch-source-set`), the answer rules on Parked (`answer-rule-set`, never a tool), a project's limits on
+(`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
 its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re-base** (`envelope-rebase`).
 
 ### What a trigger's skill does
@@ -4241,9 +4299,10 @@ counts as a human intervention for Zero touch.
 
 ## Cited answer drafts
 
-[Answer rules](answer-rules.md) start an isolated, capped draft job when an eligible run parks. The Parked list shows
-an operator its verdict and source names. The question and draft stay on operator run pages, where the draft fills
-the existing answer form. Preview and Confirm send it as the signed-in person’s answer, naming its draft run.
+[Answer rules](answer-rules.md) start an isolated, capped draft job when an eligible run parks. Its row in
+[Needs you](#needs-you) says that an answer is drafted for you, that the draft job is on its way, or why none was made,
+and its open task shows an operator the sources it cites, its class and both probabilities against the rule, and every
+class it weighed. The question and draft stay on operator run pages, where the draft fills the existing answer form. Preview and Confirm send it as the signed-in person’s answer, naming its draft run.
 Editing it is allowed. Dropping it changes no question. “Don’t draft these” opens a narrower rule proposal for a
 reviewed hand edit, including classify-only mode when the final category would otherwise be removed.
 
