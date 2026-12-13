@@ -264,7 +264,6 @@ def requests_page():
 
 
 CSS5 = """
-.wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
 """
 
 README5 = {

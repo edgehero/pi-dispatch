@@ -529,14 +529,6 @@ CSS2 = """
 .wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
 .wf-stat.tone-ok b { color: var(--ok-ink); }
 .wf-stat small { color: var(--ink-faint); font-size: 12px; }
-.wt-wrap { overflow-x: auto; }
-.wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
-.wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.wt td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; }
-.wt .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.wt td:first-child, .wt th:first-child { padding-left: 0; }
-.wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
-.wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
 .pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
 .pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
@@ -578,14 +570,6 @@ CSS2 = """
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .vw li > span { display: grid; font-size: 13.5px; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
-.chs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: ch; }
-.ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
-.ch .ic { color: var(--running-ink); }
-.ch b { font-size: 14px; }
-.ch small { color: var(--ink-muted); }
-.ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
-.ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
-.ch--off .ic { color: var(--ink-faint); }
 .ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
 .ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ins__h .ic { color: var(--running-ink); }
@@ -622,24 +606,17 @@ CSS2 = """
 .st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-.setl { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.setr { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
-.setr:first-child { border-top: 0; }
-.setr > span { display: grid; gap: 2px; font-size: 14px; min-width: 0; }
-.setr small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
   .wl2 > span:last-child { grid-column: 2; }
-  .setr { flex-wrap: wrap; }
 }
 """
 

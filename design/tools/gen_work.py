@@ -557,27 +557,14 @@ def task_panel():
 
 # ---------------------------------------------------------------- style
 # The shell's rules (the sidebar, the top line and head, cards, marks, lanes and the task card, facts, steps and folds,
-# the columns and the state tiles) live in components/bundle.css since #1356, so the console can paste them; what
-# stays here is each page's own, and the Needs you item's until the pull request that builds it.
+# the columns and the state tiles) live in components/bundle.css since #1356, and so do the Needs you item's, Home's and,
+# since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, so the
+# console can paste them; what stays here is each page's own.
 CSS = """
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
 
-/* panel */
-.wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
-.wf-panel__top { display: flex; align-items: center; gap: 8px; }
-.wf-panel__top .btn { margin-left: auto; }
-.wf-x { width: 32px; height: 32px; background: var(--surface-2); }
-.wf-panel__t { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -.015em; }
-.wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
-.wf-now .ic { flex: none; margin-top: 2px; }
-.wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
-.wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
-.wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-
-@media (max-width: 760px) { .wf-panel { padding: 16px; } }
 """
 
 
@@ -940,7 +927,6 @@ TASK_CSS = """
 .wf-choice small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
 .wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); }
 """
 
 
@@ -998,37 +984,6 @@ def newtask_page():
 
 
 NEW_CSS = """
-.wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
-.wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
-.wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
-.wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
-.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.wf-dlg__h .wf-x { margin-left: auto; }
-.wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
-.wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
-.wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.wf-dlg__draft { padding: 16px; border-radius: 16px; background: var(--surface-2); }
-.wf-dlg__draft .wf-props { grid-template-columns: minmax(0, 1fr); }
-.wf-box { padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.wf-hint { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; }
-.wf-h3 .wf-pi { vertical-align: middle; margin-left: 4px; }
-.wf-h4 { margin-bottom: 6px; font-size: 13px; font-weight: 750; }
-.wf-dw { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 19px; }
-.wf-next2 { display: grid; gap: 10px; }
-.wf-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-flow li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; align-items: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 18px; }
-.wf-flow .ic { margin-top: 1px; color: var(--ink-muted); }
-.wf-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
-.wf-dlg__f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
-.wf-dlg__f > .btn:first-of-type { margin-left: auto; }
-.wf-check { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
-.wf-check input { accent-color: var(--ink); }
-@media (max-width: 1180px) { .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) {
-  .wf-dlg { padding: 16px; }
-  .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
-  .wf-dlg__f > .btn:first-of-type { margin-left: 0; }
-}
 """
 
 
@@ -1165,10 +1120,6 @@ AUTO_CSS = """
 .wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .wf-auto__m p b { color: var(--ink); }
 .wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--line-strong); }
-.wf-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); }
-.wf-sw--on { background: var(--ok); }
-.wf-sw--on::after { left: 19px; }
 .wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
 .wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
