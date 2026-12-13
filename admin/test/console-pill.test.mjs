@@ -188,14 +188,18 @@ test("the words of a failed read and the sentences that are never the pill's are
     "Result unreadable|CPU budget unreadable|running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
+    "\\bsteps unreadable, line \\d+\\b",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 18);
+  assert.equal(NOT_THE_PILLS.length, 19);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
   assert.equal(saysUnread("Heartbeat not read this time: the host registry was read in part"), true);
   assert.equal(saysUnread("The host registry was read in part: some hosts' rows did not answer in time, so those hosts are as they were last seen."), true);
   assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. Its list is incomplete."), false);
+  // Issue #1355: the phrase with its line, and nothing looser.
+  assert.equal(saysUnread("triage: steps unreadable, line 9 of .pi/skills/triage/SKILL.md at 9c1e2f4: a step has name but no id."), false);
+  for (const words of ["steps unreadable", "steps unreadable, line", "the run's steps unreadable", "triage: steps unreadable, line 9: the run's record could not be read"]) assert.equal(saysUnread(words), true, words);
   assert.equal(saysUnread("The triggers file does not load, so its answer rules and standing answers are not shown. No live registry row for build9."), false);
 });
 

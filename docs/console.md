@@ -2360,10 +2360,20 @@ run page is a live page: its panels and transcript share one connection and one 
   job's transcript.
 - **Phases are opt in.** A trigger with `"progress": true` gives its jobs a `report_progress` tool, and the agent
   names its phases with it ([triggers](triggers.md#optional-run-fields)).
+- **A skill's own steps take the phases' place.** When the skill [declares its
+  steps](workflows.md#say-what-a-skills-steps-are), the panel says "Step 3 of 5: Change the code" and lists them: done
+  (the agent has since reported another), now, and not reached. Under the list it says which file and commit they were
+  read from. Viewers see them too, since the names are the file's and not the agent's. After the run the same list comes
+  from its record, with the last step it reported; that one counts as done only on a run that completed. Under each step an
+  operator also reads pi's last note on it, while the run goes and for a day after; a viewer reads that there are notes
+  for operators only. On such a run the panel's counts of what pi did read "Tool calls" and "Recent tool calls", so that
+  "step" is always the skill's. When the file's steps are not in the form they need, the panel says "steps unreadable, line
+  9", the file and what to change; when the job image does not take steps, or the trigger does
+  not set `progress`, it says that.
 - **It is advisory.** The agent can write its own transcript, so a phase or a count can be wrong on purpose. Nothing
   decides anything from it.
 - **Phase names and notes are the agent's words.** They are redacted like the transcript and shown to operators
-  only, and never in a list, in `/api/state` or in the run record, which keeps numbers only.
+  only, and never in a list, in `/api/state` or in the run record, which keeps numbers and a skill's declared steps.
 - **Where it comes from**: each worker writes one small Valkey key per running job, kept 24 hours after the run
   ends. `PI_RUN_PROGRESS=0` on a worker stops it.
 - **A stale job says so.** The worker rewrites a running job's key at least every 30 seconds. When it has not changed

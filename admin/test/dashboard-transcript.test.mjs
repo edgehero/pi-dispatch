@@ -471,11 +471,11 @@ test("the ACTIVE row of a running recovery names its phase through progressOfRun
   const d = createDashboardDeps({ valkeyUrl: "redis://unused:1" }, { redisFn: () => ({ status: "ready", on() {}, get: async (k) => (gets.push(k), null), quit: async () => {}, disconnect() {} }), makeQueueFn: () => ({ name: "pi-jobs", close: async () => {}, getJob: async () => null }) });
   // The wrapper hands the record on: its recoveryOf picks the key and its reason sets continues (review D13).
   const got = await d.progressOfRun("gh-9.r1", { jobId: "gh-9.r1", recoveryOf: "gh-9", reason: "recovery-enqueued" });
-  assert.deepEqual(gets, ["run:progress:gh-9"]);
+  assert.deepEqual(gets, ["run:progress:gh-9", "run:steps:gh-9"]);
   assert.equal(got.continues, true);
   gets.length = 0;
   assert.equal((await d.progressOfRun("gh-9.r1")).continues, false);
-  assert.deepEqual(gets, ["run:progress:gh-9.r1"]);
+  assert.deepEqual(gets, ["run:progress:gh-9.r1", "run:steps:gh-9.r1"]);
   await d.dispose();
 });
 
