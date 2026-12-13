@@ -49,6 +49,20 @@ function classOf(c) {
 	return { category: c.category, confidence: c.confidence, probabilities: { ...c.probabilities } };
 }
 
+/**
+ * How many votes the runner has written so far, or null where nothing can be read. A number for whoever is looking while a
+ * council votes: the file is still being written and nothing has signed it, so it decides nothing.
+ */
+export function votesSoFar({ dir, fs = nodeFs }) {
+	const bytes = typeof dir === "string" ? bytesOf(join(dir, "council.json"), fs) : null;
+	try {
+		const votes = bytes === null ? null : JSON.parse(bytes.toString("utf8"))?.votes;
+		return Array.isArray(votes) && votes.length <= 10 ? votes.length : null;
+	} catch {
+		return null;
+	}
+}
+
 /** `{ stop, classed, earlier, votes, reasons }` for `record`'s council, or null where nothing can be trusted. */
 export function readCouncilOutput({ dir, digest, record, fs = nodeFs }) {
 	if (typeof dir !== "string" || !/^[a-f0-9]{64}$/.test(digest ?? "")) return null;

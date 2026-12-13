@@ -26,12 +26,13 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { COUNCIL_DECISIONS_MIN, councilClass, countCouncil } from "./council-count.mjs";
+import { COUNCIL_DECISIONS_MIN, councilClass } from "./council-count.mjs";
+import { councilCounted, councilEnded } from "./council-end.mjs";
 import { councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
 import { COUNCIL_ASK_MAX, councilId, councilJobId, utcDay } from "./council-record.mjs";
 import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { councilOn, councilSettingsDigest, councilSetupDigest } from "./council-settings.mjs";
-import { readCouncilOutput } from "./council-output.mjs";
+import { readCouncilOutput, votesSoFar } from "./council-output.mjs";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { inputOnlyClassifier } from "./model-status.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -39,6 +40,7 @@ import { parseUsdMicros } from "./money.mjs";
 import { projectOf } from "./projects.mjs";
 import { readReply } from "./question-runtime.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
+import { requestCounts } from "./request-contract.mjs";
 
 export const COUNCIL_KIND = "council";
 /** The reasons this runtime gives a council's job that ends without a vote (reason-catalog.mjs words them). */
@@ -48,6 +50,8 @@ export const COUNCIL_START_MS = 6 * 60 * 60_000;
 /** How long past its own minutes a vote may still settle before the sweep ends it, and how often the sweep looks. */
 export const COUNCIL_SETTLE_GRACE_MS = 15 * 60_000;
 export const COUNCIL_LOOK_MS = 10 * 60_000;
+/** How often the votes that are in are counted while a council votes, for whoever is looking. */
+export const COUNCIL_FOLLOW_MS = 2000;
 /** How long a resume-mode reply is given to say what it chose (`decided`) before the sweep records that nobody knows. */
 const REPLY_GRACE_MS = 10 * 60_000;
 const GIT_MS = 60_000;
@@ -77,7 +81,7 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * credential (`makeResidentForgeReader`) and `selfId(kind)` the account it has there; `resolveClassifier` the decision model as a job resolves it; `enqueue(reference,
  * jobId)` and `jobState(jobId)` the shared queue.
  */
-export function makeCouncilRuntime({ store, projects, approvals, questions, approvalPolicy, questionPolicy, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, log = () => {} }) {
+export function makeCouncilRuntime({ store, projects, approvals, questions, approvalPolicy, questionPolicy, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
 	const redact = makeRedactor();
 	const settingsOf = (project) => (projects() ?? []).find((p) => p?.id === project)?.council ?? null;
 	const readRequest = async (kind, id) => {
@@ -116,20 +120,8 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		}
 		return { view, settings: settingsOf(record.project), race, why };
 	}
-	/** The count of a record as it stands, with what its end adds. The one place a council's outcome is written from. */
-	function counted(record, { stop = null, race = null, votes = record.votes ?? [], classed = record.classed ?? null } = {}) {
-		return countCouncil({
-			mode: record.mode, members: record.members.length, rounds: record.rounds, choices: record.request.choices, votes, classed, mandate: record.mandate, stop, race,
-			request: { kind: record.request.kind, gate: record.request.gate, raiseMicros: record.request.raiseMicros, declaredMicros: record.request.declaredMicros },
-			knows: record.knows,
-		});
-	}
-	/** A record's last write: its end, its count and its outcome, off the open index. `person` is read off the record it is handed. */
-	const ended = (record, over, { why = null, ...fields } = {}) => {
-		const race = record.person ? (record.person.ended === "asked-again" ? "request-changed" : "taken-over") : over.race ?? null;
-		const stop = over.stop ?? null;
-		return { ...record, ...fields, ...counted({ ...record, ...fields }, { stop, race }), stop, state: "finished", endedAt: now(), why };
-	};
+	/** A record's last write (council-end.mjs), off the open index. What a person did is read off the record it is handed. */
+	const ended = (record, over, fields = {}) => councilEnded(record, over, { ...fields, at: now() });
 	/** End a council that never asked a member. Answers the record, or null where it had already moved on. */
 	async function endUnasked(id, over, why, knew = {}) {
 		const got = await store.update(id, (record) => (["pending", "queued"].includes(record.state) ? { record: ended(record, over, { why, knows: { ...record.knows, ...knew } }), open: null } : null));
@@ -153,7 +145,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			const person = outcome.person ? { choice, by: "person", at: outcome.person.at ?? now(), ended: null, agreed: null } : { choice: null, by: null, at: outcome.at ?? now(), ended: outcome.ended ?? "unknown", agreed: null };
 			// Decided before the votes were counted, and told only now: the person was first, so nothing here was settled.
 			const first = record.state === "finished" && person.at < record.endedAt;
-			const told = first ? { ...record, ...counted(record, { stop: record.stop, race: person.ended === "asked-again" ? "request-changed" : "taken-over" }) } : record;
+			const told = first ? { ...record, ...councilCounted(record, { stop: record.stop, race: person.ended === "asked-again" ? "request-changed" : "taken-over" }) } : record;
 			const next = { ...told, person: { ...person, agreed: told.would !== null && outcome.person ? choice === told.would : null } };
 			const decision = outcome.person ? {
 				at: person.at, kind: record.request.kind, class: councilClass(record.classed), gate: record.request.gate, choice, label: text?.choices.find((c) => c.key === choice)?.label ?? null,
@@ -196,7 +188,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				const at = now();
 				const record = {
 					v: 1, id, project, mode: settings.mode, state: "pending",
-					request: { kind: view.kind, id: view.id, generation: view.generation, runId: view.runId, item: view.item, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: view.raiseMicros, choices: view.choices.map((c) => c.key) },
+					request: { kind: view.kind, id: view.id, generation: view.generation, runId: view.runId, item: view.item, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: view.raiseMicros, choices: view.choices.map((c) => c.key), counts: requestCounts(view.fields, { choices: view.choices.length }) },
 					source: { kind: view.source.kind, repo: view.source.repo }, requestDigest: councilRequestDigest(view), settingsDigest: councilSettingsDigest(settings), setup: councilSetupDigest(settings), knows,
 					members: settings.members.map((m) => ({ role: m.role, model: m.model })), rounds: settings.rounds, capMicros: usd(settings.maxCostUsd), dayMicros: usd(settings.dayUsd), minutes: settings.maxMinutes,
 					mandate: settings.mandate, at, jobId: councilJobId(id), baseSha: base, itemDigest: given?.digest ?? null, votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null,
@@ -287,6 +279,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: COUNCIL_KIND }), { mode: 0o444 });
 			const input = councilInputOf({ settings, decisionModel: given.decisionModel, view, data, earlier, asks });
 			fs.writeFileSync(join(jobDir, "council.json"), JSON.stringify(input), { mode: 0o444 });
+			Object.defineProperty(job.council, "outbox", { value: outboxDir, configurable: true });
 			Object.defineProperty(job.council, "read", { value: read, configurable: true });
 			// Whether a class was asked for at all, which is when one may come back (council-output.mjs).
 			Object.defineProperty(job.council, "asked", { value: input.asks !== null, configurable: true });
@@ -318,7 +311,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 					open: startedAt + record.minutes * 60_000 + COUNCIL_SETTLE_GRACE_MS, hold: record.capMicros, count: 1, day, dayLimit: usd(settingsOf(record.project).dayUsd),
 				};
 			});
-			if (held.ok) return {};
+			if (held.ok) { follow(job.council, held.record); return {}; }
 			// Closed by `refused`, as every other cap with no room for it is.
 			if (held.capped) return { result: policy("council-day-cap") };
 			const waits = held.declined && ["pending", "queued"].includes(held.record.state);
@@ -336,8 +329,9 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		async collect({ job, prepared, containerRan = true, usage = null }) {
 			const id = refOf(job);
 			if (id === null) return null;
+			job.council.unfollow?.();
 			if (!containerRan) {
-				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, read: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
+				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, voted: null, read: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
 				return null;
 			}
 			const stored = await store.stored(id);
@@ -424,6 +418,31 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			return { looked };
 		},
 	};
+
+	/**
+	 * While the members vote: how many votes are in, on the record, so that a person who looks sees them come and can decide not to
+	 * wait. It looks at the file the runner writes after each vote and stops when the votes are collected, or at the council's own
+	 * end for a job that never gets there. A venue that copies the folder back only at the end shows none, and nothing here fails.
+	 */
+	function follow(council, { id, deadlineAt }) {
+		let last = 0;
+		let busy = false;
+		const stop = () => stopEvery(timer);
+		const timer = every(async () => {
+			if (now() > deadlineAt + COUNCIL_SETTLE_GRACE_MS) return stop();
+			const voted = busy ? null : votesSoFar({ dir: council.outbox, fs });
+			if (voted === null || voted <= last) return undefined;
+			busy = true;
+			try {
+				const got = await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, voted } } : null));
+				last = voted;
+				if (!got.ok) stop();
+			} catch {} finally { busy = false; }
+			return undefined;
+		}, COUNCIL_FOLLOW_MS);
+		timer?.unref?.();
+		Object.defineProperty(council, "unfollow", { value: stop, configurable: true });
+	}
 
 	async function lookAtJob(id) {
 		const record = await store.stored(id);

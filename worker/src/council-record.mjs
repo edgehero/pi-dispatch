@@ -29,6 +29,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { REQUEST_CHOICE_KEY_RE } from "./request-contract.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
+import { requestRecordOf } from "./run-history.mjs";
 
 export const COUNCIL_PREFIX = "council:";
 export const COUNCIL_RECORD_VERSION = 1;
@@ -56,7 +57,8 @@ export const COUNCIL_DECISIONS_KEPT = 50;
 export const COUNCIL_DECISIONS_KEPT_MS = 90 * 86_400_000;
 /** The longest ask and the longest words kept with an earlier decision, in characters. */
 export const COUNCIL_ASK_MAX = 280;
-const DAY_KEPT_MS = 3 * 86_400_000;
+/** How long a day's money is kept after its last change: past it, a day with nothing in it says nothing. */
+export const COUNCIL_DAY_KEPT_MS = 3 * 86_400_000;
 
 const ID_RE = /^[a-f0-9]{64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -89,7 +91,9 @@ export function councilRecordOf(value) {
 	const number = (v) => (whole(v) ? v : null);
 	return {
 		v: value.v, id: value.id, project: value.project, mode: value.mode, state: value.state,
-		request: { kind: r.kind, id: r.id, generation: r.generation, runId: typeof r.runId === "string" ? r.runId : null, item: typeof r.item === "string" ? r.item : null, gate: typeof r.gate === "string" ? r.gate : null, choices: [...r.choices] },
+		request: { kind: r.kind, id: r.id, generation: r.generation, runId: typeof r.runId === "string" ? r.runId : null, item: typeof r.item === "string" ? r.item : null, gate: typeof r.gate === "string" ? r.gate : null, choices: [...r.choices],
+			// Its priority and how much it holds, as a run's record counts it (`requestRecordOf`): what a viewer reads of a request.
+			counts: requestRecordOf(r.counts) },
 		members: value.members.map((m) => ({ role: m.role, model: m.model })),
 		rounds: number(value.rounds), capMicros: number(value.capMicros), dayMicros: number(value.dayMicros), minutes: number(value.minutes),
 		mandate: { classes: (value.mandate?.classes ?? []).filter(word), gates: (value.mandate?.gates ?? []).filter(word) },
@@ -99,6 +103,11 @@ export function councilRecordOf(value) {
 		jobId: typeof value.jobId === "string" ? value.jobId : null,
 		read: plain(value.read) ? readOf(value.read) : null,
 		classed: plain(value.classed) && COUNCIL_CLASSED.every((text) => plain(value.classed[text]) && word(value.classed[text].category) && plain(value.classed[text].probabilities)) ? Object.fromEntries(COUNCIL_CLASSED.map((text) => [text, classOf(value.classed[text])])) : null,
+		// Whether a class was asked of this request at all, and how many votes were in when the worker last looked while they came.
+		asked: typeof value.asked === "boolean" ? value.asked : null,
+		voted: whole(value.voted) && value.voted <= value.members.length * 2 ? value.voted : null,
+		// When a person took the request over while this council waited or voted (council-end.mjs). Who did is the audit log's.
+		taken: plain(value.taken) && whole(value.taken.at) ? { at: value.taken.at } : null,
 		votes: votes.map((v) => ({ member: v.member, round: v.round, choice: v.choice, sure: v.sure, enough: v.enough === true, flagged: v.flagged !== false, costMicros: number(v.costMicros), ms: number(v.ms) })),
 		costMicros: number(value.costMicros),
 		conditions: (Array.isArray(value.conditions) ? value.conditions : []).filter((c) => COUNCIL_CONDITIONS.includes(c?.name)).map(conditionOf),
@@ -184,6 +193,12 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 	}
 	return {
 		read,
+		/** The councils of `ids` in one read, id to record: one that is not there is left out, one of a later release is `{ newer, id }`. */
+		async readMany(ids) {
+			const wanted = [...new Set(ids)].filter((id) => ID_RE.test(id ?? ""));
+			const raws = wanted.length === 0 ? [] : await redis.mget(...wanted.map(recordKey));
+			return new Map(wanted.map((id, i) => [id, councilRecordOf(parse(raws[i]))]).filter(([, record]) => record !== null));
+		},
 		/** The record as it is stored, with the fields the runtime alone reads (digests, the hold, what the project knew), or null. */
 		async stored(id) {
 			const value = ID_RE.test(id ?? "") ? parse(await redis.get(recordKey(id))) : null;
@@ -224,7 +239,7 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 				const body = move.text ? JSON.stringify(councilTextOf({ ...move.text, item: undefined })) : "";
 				if (Buffer.byteLength(body) > COUNCIL_TEXT_MAX_BYTES) throw new RangeError("council text is too large");
 				const answer = await redis.eval(MOVE, 7, recordKey(id), openKey, waitingKey, dayKey(exposed.project, day), decisionsKey(exposed.project), textKey(id), itemKey(id),
-					raw, next, id, at(move.open), at(move.waiting), String(move.hold ?? 0), String(move.spend ?? 0), String(move.count ?? 0), move.dayLimit === undefined ? "" : String(move.dayLimit), DAY_KEPT_MS,
+					raw, next, id, at(move.open), at(move.waiting), String(move.hold ?? 0), String(move.spend ?? 0), String(move.count ?? 0), move.dayLimit === undefined ? "" : String(move.dayLimit), COUNCIL_DAY_KEPT_MS,
 					decision ? JSON.stringify(decision) : "", decision ? decision.at : 0, now() - COUNCIL_DECISIONS_KEPT_MS, COUNCIL_DECISIONS_KEPT, COUNCIL_DECISIONS_KEPT_MS, body, move.record.state === "finished" ? "1" : "");
 				if (answer === "ok") return { ok: true, record: councilRecordOf(move.record) };
 				if (answer === "capped") return { capped: true };
