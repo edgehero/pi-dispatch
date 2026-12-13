@@ -1060,5 +1060,7 @@ button.wf-sw[disabled] { cursor: default; }
 .mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
 .mini a { color: inherit; text-decoration: none; }
 .mini a:hover { text-decoration: underline; }
+.mini > span a { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wf-sys__l + .minis { margin-top: 10px; }
 .mini > small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

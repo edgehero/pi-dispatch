@@ -304,11 +304,12 @@ def automation_page():
   <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
 </ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
     stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
-    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out.") +
+    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out. Each is a paid run that starts by itself: at most 3 runs a pull request, $6.00 in all. A start lost to a crash may cost that again.") +
                    props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00, the automation&#39;s limit"), ("One task in all", "$6.00"),
                           ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", "1, after the same checks failed again")]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
                    acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")) +
+                   note("Put in shadow and Turn off apply at once, with an Undo: they only stop starts. Change shows what it may cost first.") +
                    note("On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing."), id_="p-wa1-follow")
     side = f"""<div class="wf-stack">
   {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Per merged change", "$1.12")]), id_="p-wa1-delivered")}
@@ -685,7 +686,7 @@ README2 = {
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
-- **Follow-ups** (#1309): on unless the project opts out in its Settings. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing, and Turn off does neither: both apply at once, with an Undo, for they only stop paid runs. In shadow or off the button is Turn on, which shows what it may cost first. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
+- **Follow-ups** (#1309): on unless the project opts out in its Settings, and what on means for a person who never opened the form: each is a paid run that starts by itself, how many at most and what they come to in all. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing, and Turn off does neither: both apply at once, with an Undo, for they only stop starts, and the card says which they are. In shadow or off the button is Turn on, which shows what it may cost first. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
 
 **Panels.** `p-wa1-chain`, `p-wa1-applies`, `p-wa1-merge`, `p-wa1-delivered`, `p-wa1-follow`, `p-wa1-hold`.
 
