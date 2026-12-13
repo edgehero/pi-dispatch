@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "44360ab46694bc867fde5e5803a8ff0ed69dcc962eadb48acfce2440a1712f16";
+export const PULSE_CSS_SHA256 = "63ae6ed1ad49973a1053b702738a7ac6e799fa9e5dd127badfb775f2a36cc38a";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -400,7 +400,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .diff__b .d-add { background: var(--ok-tint); color: var(--ink); }
 .diff__b .d-add::before { content: "+"; color: var(--ok-ink); font-weight: 700; }
 .diff__b .d-gap { color: var(--ink-faint); }
-.confirm { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 2px var(--primary); }
+.confirm { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 2px var(--primary); }
 .confirm--paid { box-shadow: inset 0 0 0 2px var(--attention); }
 .confirm--danger { box-shadow: inset 0 0 0 2px var(--failed); }
 .confirm__h { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
@@ -598,7 +598,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-tools__f > .projseg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* more projects than room: it scrolls inside the row */
 
 /* cards */
-.wf-card { display: grid; gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
+.wf-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
 .wf-card__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wf-card__h h2 { font-size: 16px; line-height: 22px; font-weight: 750; }
 .wf-card__sub { color: var(--ink-muted); font-size: 13px; }
@@ -640,7 +640,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 
 /* facts, steps and folds */
 .wf-props { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
-.wf-props > div { display: grid; gap: 3px; min-width: 0; }
+.wf-props > div { display: grid; gap: 3px; align-content: start; min-width: 0; }  /* a value stays under its label when its neighbour wraps */
 .wf-props dt { color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
 .wf-props dd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 13.5px; font-weight: 600; min-width: 0; }
 .wf-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -649,16 +649,20 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-step--done .ic { color: var(--ok); }
 .wf-step--now { background: var(--running-tint); color: var(--running-ink); font-weight: 700; }
 .wf-step--next { color: var(--ink-faint); }
+/* what pi said of a step, under its name (WorkRun's What pi did, #1355) */
+.wf-stepnote { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
 /* a short list of a task's runs (WorkTask's side, WorkRun's This work, #1309) */
 .wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .wf-att li > :last-child { margin-left: auto; }
+.wf-att li > .code { flex: none; white-space: nowrap; }  /* a run's id stays whole, in the side card too */
 .wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
 .wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }
 .wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
+.wf-fold__b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command wraps in its card */
 
 /* columns and lists */
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
@@ -668,7 +672,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-next { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-next li { display: flex; gap: 10px; align-items: flex-start; }
 .wf-next li > span { display: grid; gap: 1px; font-size: 13.5px; }
-.wf-next .wf-ptag { flex: none; display: inline-flex; white-space: nowrap; }
+.wf-next .wf-ptag { flex: none; display: inline-flex; gap: 5px; white-space: nowrap; }
 .wf-next small { color: var(--ink-muted); font-size: 12px; }
 .wf-sys__l { color: var(--ink-muted); font-size: 12.5px; }
 
@@ -681,6 +685,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .stt .tk__acts { margin-top: 8px; }
 .wf-cols--task { grid-template-columns: minmax(0, 1fr) 360px; }
 .wf-side2 { gap: 14px; }
+.wf-side2 .code { white-space: normal; overflow-wrap: anywhere; }
 .wf-say { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 
 @media (max-width: 1180px) {
@@ -778,6 +783,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 /* the item in full (its task): no frame of its own, the card is its frame */
 .ny--full { gap: 12px; padding: 0; background: none; box-shadow: none; }
 .ny--full .ny__q { background: var(--surface-2); }
+.ny--full .ny__q p { display: block; }
 .ny__opts { display: grid; gap: 8px; }
 .ny__opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
 .ny__opt input { margin-top: 3px; accent-color: var(--parked); }
@@ -808,7 +814,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .fl__hm { color: var(--ink-muted); font-size: 12.5px; }
 .fl__h .link { margin-left: auto; }
 .pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.pin { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 13px; }
+.pin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; overflow-wrap: anywhere; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 13px; }
 .pin small { display: block; color: var(--ink-muted); font-size: 12px; }
 .pin__f { height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: linear-gradient(180deg, transparent 55%, var(--running-tint) 55%); }
 .pin--image .pin__f { background: var(--surface-3); }
@@ -890,5 +896,109 @@ a.chip { text-decoration: none; }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
   .wf-row__a, .wf-row__n { justify-content: flex-start; justify-items: start; }
   .wf-compose__row .btn { margin-left: 0; }
+}
+
+/* ============ a task's pages and New task (WorkBoard, WorkRequests, WorkTask, WorkCouncil, WorkNewTask, #1357, #1358) ============ */
+/* Moved from the Work cards' page style (#1352), so the console can paste them: the side panel, tables, the chain's strip,
+   setting rows and switches, and the New task dialog. The dialog lost its raw drop shadow: cards are flat. */
+/* the side panel a task opens in, beside the board */
+.wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
+.wf-panel__top { display: flex; align-items: center; gap: 8px; }
+.wf-panel__top .btn { margin-left: auto; }
+.wf-x { width: 32px; height: 32px; background: var(--surface-2); }
+.wf-panel__t { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -.015em; }
+.wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
+.wf-now .ic { flex: none; margin-top: 2px; }
+.wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
+.wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
+.wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
+
+/* a story with whole times, and tables */
+.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); }
+.wt-wrap { overflow-x: auto; }
+.wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
+.wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.wt td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.wt .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wt td:first-child, .wt th:first-child { padding-left: 0; }
+.wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
+.wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
+.wt__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a row's kind, under what it says */
+
+/* numbers side by side */
+.wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.wf-stat { display: grid; align-content: start; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
+.wf-main > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
+.wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
+.wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
+.wf-stat.tone-ok b { color: var(--ok-ink); }
+.wf-stat small { color: var(--ink-faint); font-size: 12px; }
+
+/* a strip of steps, left to right */
+.chs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: ch; }
+.ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
+.ch .ic { color: var(--running-ink); }
+.ch b { font-size: 14px; }
+.ch small { color: var(--ink-muted); }
+.ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
+.ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
+.ch--off .ic { color: var(--ink-faint); }
+.chs--plain .ch .ic { color: var(--ink-muted); }  /* a strip that explains: nothing in it runs now, so nothing is blue */
+
+/* a setting a line, and its switch */
+.setl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
+.setr { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+.setr:first-child { border-top: 0; }
+.setr > span { display: grid; gap: 2px; font-size: 14px; min-width: 0; }
+.setr small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.seg button[disabled] { color: var(--ink-faint); cursor: not-allowed; }  /* a level no one may choose: a lock and its word, never a blank */
+.setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wf-sw { position: relative; flex: none; width: 38px; height: 22px; border-radius: 11px; background: var(--line-strong); }
+.wf-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); }
+.wf-sw--on { background: var(--ok); }
+.wf-sw--on::after { left: 19px; }
+
+/* the New task dialog, over the board it was opened from */
+.wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
+.wf-below { grid-row: 3; }  /* what a page draws under the dialog: the two above share row 2, and a phone has no top line */
+.wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
+.wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wf-dlg__h .wf-x { margin-left: auto; }
+.wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
+.wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
+.wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.wf-dlg__draft { padding: 16px; border-radius: 16px; background: var(--surface-2); }
+.wf-dlg__draft .wf-props { grid-template-columns: minmax(0, 1fr); }
+.wf-dlg__draft .wf-fold { background: var(--surface); }
+.wf-dlg__draft .wf-fold .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wf-box { padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.wf-hint { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; }
+.wf-h3 .wf-pi { vertical-align: middle; margin-left: 4px; }
+.wf-h4 { margin-bottom: 6px; font-size: 13px; font-weight: 750; }
+.wf-dw { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 19px; }
+.wf-next2 { display: grid; gap: 10px; }
+.wf-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wf-flow li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; align-items: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 18px; }
+.wf-flow .ic { margin-top: 1px; color: var(--ink-muted); }
+.wf-n { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
+.wf-dlg__f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.wf-dlg__f > .btn:first-of-type { margin-left: auto; }
+.wf-check { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
+.wf-check input { accent-color: var(--ink); }
+.wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
+@media (max-width: 1180px) { .chs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .wf-panel { padding: 16px; }
+  .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setr { flex-wrap: wrap; }
+  .setr:has(> .wf-sw) { flex-wrap: nowrap; }  /* a switch keeps its place at the row's end */
+  .setr > .seg { max-width: 100%; overflow-x: auto; }  /* a setting's choices scroll inside their row */
+  .confirm__act .btn { height: auto; min-height: 38px; padding-block: 8px; white-space: normal; }  /* a long Confirm wraps inside its bar */
+  .wf-dlg { padding: 16px; }
+  .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
+  .wf-dlg__f > .btn:first-of-type { margin-left: 0; }
 }
 `;

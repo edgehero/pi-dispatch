@@ -311,27 +311,11 @@ export function readStagedSkills({ globalPiDir, readFile = readFileSync, fileExi
 	if (!manifest) return out;
 
 	for (const pkg of manifest.packages) {
-		const root = join(globalPiDir, PACKAGES_SUBDIR, pkg.dir);
-		let sources;
-		try {
-			const parsed = JSON.parse(readFile(join(root, "package.json"), "utf8").replace(/^\uFEFF/, ""));
-			const pi = parsed !== null && typeof parsed === "object" && parsed.pi !== null && typeof parsed.pi === "object" && !Array.isArray(parsed.pi) ? parsed.pi : null;
-			const listed = (field) => Array.isArray(pi?.[field]) && pi[field].every((e) => typeof e === "string");
-			if (RESOURCE_DIRS.some(listed)) {
-				const entries = listed("skills") ? pi.skills : [];
-				if (entries.some((e) => e.startsWith("!") || e.startsWith("+") || e.startsWith("-") || e.includes("*") || e.includes("?"))) {
-					out.unenumerable.push(pkg.name);
-					continue;
-				}
-				// `..`-carrying entries are dropped rather than resolved: the stager never writes one, and
-				// following one would make an advisory reader walk outside the staged tree. A segment
-				// test, not a prefix test, so it holds on Windows separators too (parsePackagePaths' rule).
-				sources = entries.filter((e) => !e.split(/[\\/]/).includes("..")).map((e) => resolve(root, e));
-			} else {
-				sources = [join(root, "skills")];
-			}
-		} catch {
-			continue; // no readable package.json: pi would skip it too
+		const sources = stagedSkillSources(join(globalPiDir, PACKAGES_SUBDIR, pkg.dir), { readFile });
+		if (sources === null) continue; // no readable package.json: pi would skip it too
+		if (sources === "patterns") {
+			out.unenumerable.push(pkg.name);
+			continue;
 		}
 		for (const source of sources) {
 			for (const skillFile of walkSkillFiles(source, fileExists, readDir)) {
@@ -340,6 +324,29 @@ export function readStagedSkills({ globalPiDir, readFile = readFileSync, fileExi
 		}
 	}
 	return out;
+}
+
+/**
+ * Where one package tree's skills come from, by the rule above: the paths its manifest lists or its `skills/` folder,
+ * `"patterns"` for a manifest whose entries are globs or overrides, or null with no readable package.json. Exported for
+ * the one reader that goes on to open the files as pi does (issue #1355, skill-steps-read.mjs), which asks it of a canary
+ * job's candidate too, a tree outside the overlay.
+ */
+export function stagedSkillSources(root, { readFile = readFileSync } = {}) {
+	try {
+		const parsed = JSON.parse(readFile(join(root, "package.json"), "utf8").replace(/^\uFEFF/, ""));
+		const pi = parsed !== null && typeof parsed === "object" && parsed.pi !== null && typeof parsed.pi === "object" && !Array.isArray(parsed.pi) ? parsed.pi : null;
+		const listed = (field) => Array.isArray(pi?.[field]) && pi[field].every((e) => typeof e === "string");
+		if (!RESOURCE_DIRS.some(listed)) return [join(root, "skills")];
+		const entries = listed("skills") ? pi.skills : [];
+		if (entries.some((e) => e.startsWith("!") || e.startsWith("+") || e.startsWith("-") || e.includes("*") || e.includes("?"))) return "patterns";
+		// `..`-carrying entries are dropped rather than resolved: the stager never writes one, and
+		// following one would make an advisory reader walk outside the staged tree. A segment
+		// test, not a prefix test, so it holds on Windows separators too (parsePackagePaths' rule).
+		return entries.filter((e) => !e.split(/[\\/]/).includes("..")).map((e) => resolve(root, e));
+	} catch {
+		return null;
+	}
 }
 
 /**

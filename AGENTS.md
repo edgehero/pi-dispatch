@@ -73,10 +73,11 @@ Two consequences worth internalising before you design anything:
   `overrides`; `.github/scripts/pi-pin-check.mjs` holds those, the lockfile and every hand-written copy of the
   pin to the runner's. A copy of a pi file's logic is pinned by that file's content hash, not by pi's version.
 - **No secrets or PII in logs.** Log key *names*, never values, and never payload text. The run record is
-  PII-free by construction: it holds no attacker-chosen string, but for two named residuals: code in the runner's process can forge
-  four kinds of fact on `loaded`, each within a narrow shape: an extension tool's name, `pi`, each count and an append-source hash; and
+  PII-free by construction: it holds no attacker-chosen string, but for three named residuals: code in the runner's process can forge
+  four kinds of fact on `loaded`, each within a narrow shape: an extension tool's name, `pi`, each count and an append-source hash;
   `providerMessage` holds a provider's own error text beside a provider error, its secrets taken out and cut to 500 characters, kept
-  out of every comment and every model (`INT-RUN-HISTORY-FILE-CONTRACT`). The same text is the one provider text in the worker log, its
+  out of every comment and every model; and `skillSteps` holds the names of the steps a skill's reviewed `SKILL.md` declares, read
+  before the agent ran and never its words, at most 12 of 64 characters, and that file's short path where it is not the one expected, kept out of every comment and every model too (`INT-RUN-HISTORY-FILE-CONTRACT`). The same text is the one provider text in the worker log, its
   `provider_error` line.
 - **Fail loudly, or fail open and say which.** A silent no-op is the worst outcome available here. If a
   feature cannot do what it was asked, it refuses with a reason an operator can act on. Where it fails open,
@@ -226,7 +227,7 @@ Two consequences worth internalising before you design anything:
   the console's pasted copies (`admin/test/design-folder.test.mjs`: the tokens equal, the stylesheet equal or exactly
   the version recorded as waiting to be pasted); and `docs/console.md`'s screens table against `PAGES`
   (`console-doc-tables.test.mjs`); and `docs/console.md`'s Loaded states against `LOADED_STATES`, `outcomeNote`'s words in the docs
-  and the requirements, and the root README's What a job gets against the card's lines; and what a run loaded: `INT-RUNNER-EXIT-CODE-PROTOCOL`'s `loaded` table and clamps (`image/runner/test/loaded.test.mjs`), `INT-RUN-HISTORY-FILE-CONTRACT`'s `loaded` table and `docs/global-pi-overlay.md`'s by-tier list (`worker/test/loaded-record.test.mjs`), and `INT-DOCTOR-RESULTS-KEY`'s lists and worst size (`worker/test/host-loads.test.mjs`); and the fields a flow row's `basis` covers, `FLOW_INPUT_FIELDS`, against `flowTierOf`'s own signature, its second argument's names pinned so no trigger field rides in there, and their one spelling in `INT-DOCTOR-RESULTS-KEY`, `docs/console.md` and the TriggerEnvironment card's README (`worker/test/host-loads.test.mjs`); and each ledger's panels and words against its design card (`console-ledger.test.mjs`,
+  and the requirements, and the root README's What a job gets against the card's lines; and what a run loaded: `INT-RUNNER-EXIT-CODE-PROTOCOL`'s `loaded` table and clamps (`image/runner/test/loaded.test.mjs`), `INT-RUN-HISTORY-FILE-CONTRACT`'s `loaded` table and `docs/global-pi-overlay.md`'s by-tier list (`worker/test/loaded-record.test.mjs`), and `INT-DOCTOR-RESULTS-KEY`'s lists and worst size (`worker/test/host-loads.test.mjs`); and a declared step's bounds and skill charset in the runner's `progress-steps.mjs` against `flow-gate.mjs`, with the job input the worker writes read back by the runner's own reader (`worker/test/skill-steps.test.mjs`), and the file those steps are read from against the one pi's own loader loads, case by case (the same test), and the characters a step's name may not hold against `escapeControls`, over every code point (`worker/test/flow-gate.test.mjs`); and the fields a flow row's `basis` covers, `FLOW_INPUT_FIELDS`, against `flowTierOf`'s own signature, its second argument's names pinned so no trigger field rides in there, and their one spelling in `INT-DOCTOR-RESULTS-KEY`, `docs/console.md` and the TriggerEnvironment card's README (`worker/test/host-loads.test.mjs`); and each ledger's panels and words against its design card (`console-ledger.test.mjs`,
   `onCard` for a fragment a test keeps), so a rebuilt card fails until its ledger is re-read; and the READMEs: the docs
   index against `docs/`, the worker's commands against the CLI, every image and cache tag, links to the root README's
   headings, and `launch/console-picks.mjs` against `docs/images/console/` and what shows them (`readmes.test.mjs`); and the root README's install prompt, its one command and its Open the web page section, against the commands and the versions they describe (`readmes.test.mjs`); and the explaining pictures in `launch/explainers.mjs`: their words against the README's plain-word rules, each claim against the sentence that makes it true, every colour against the design tokens, and each PNG against the SVG it was shot from (`explainers.test.mjs`); and the record shape each release's `buildRecord` makes from the
@@ -383,6 +384,7 @@ and merges it.
   - the `pinned-api.test.mjs` hashes are of single FUNCTIONS cut out by `piFunction`; the failing assertion prints
     the new values, so copy them from there;
   - the whole-file hashes (`models-json.test.mjs`'s `MIRRORED_PI_FILES`, `pricing.test.mjs`'s `models.js`,
+    `worker/test/skill-steps.test.mjs`'s two, for which `SKILL.md` pi loads,
     `admin/test/helpers/renderer.mjs`'s `PI_TUI_UTILS_SHA256`) are `shasum -a 256` of the named file.
 
   Put the new value in the same commit as any fix.

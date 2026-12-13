@@ -238,7 +238,8 @@ import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
 import { isFinalOutcome, makeLateForge, settleInbox } from "./inbox-settle.mjs";
 import { makeHeldSettle } from "./held-settle.mjs";
-import { readProgressKey } from "./run-progress.mjs";
+import { readProgressKey, readStepsKey } from "./run-progress.mjs";
+import { makeSkillSteps } from "./skill-steps-read.mjs";
 import { makeStatusCommenter, makeStatusCommentRegistry, renderStatusText, STATUS_OUTCOMES, STATUS_RETRYING } from "./status-comment.mjs";
 import { readOverlay, resolveSettings, SETTINGS_VERSION } from "./runtime-settings.mjs";
 import { JOB_DATA_VERSION } from "./job-data-version.mjs";
@@ -1145,6 +1146,7 @@ export async function startWorker(
 		// Issue #644: the progress key's bounded read, a seam so a wiring test can hand `recordRun` an earlier attempt's
 		// comment id without a Valkey.
 		readProgressKey: readProgressKeyFn = readProgressKey,
+		readStepsKey: readStepsKeyFn = readStepsKey, // issue #1355: the steps key beside it, the same seam for the same reason
 		makeSecretsResolver: makeSecretsResolverFn = makeSecretsResolver,
 		makeImagePreflight: makeImagePreflightFn = makeImagePreflight,
 		makeScopeClaimSweeper: makeScopeClaimSweeperFn = makeScopeClaimSweeper,
@@ -4721,6 +4723,8 @@ export async function startWorker(
 			// Issue #1136: the residents' folders, from this worker's own triggers file, refused to any local job.
 			checkResidentFolders: (job) => (job?.kind === "local" ? checkResidentFolders(job, { directories: residentDirectoriesNow() }) : null),
 			checkSecretFilesPlacement: (job, { prepared = null } = {}) => checkSecretFilesPlacement(job, { jobsDir: config.jobsDir, globalPiDir: config.globalPiDir, prepared }),
+			// Issue #1355: the steps a job's skill declares, read off its prepared directory, the overlay and the staged packages.
+			skillStepsOf: makeSkillSteps({ globalPiDir: config.globalPiDir, log }),
 			packageCanary: makePackageCanaryRuntime({ globalPiDir: config.globalPiDir, env, host: config.workerName, log, publishFacts: (facts) => publishCanaryFacts(redis, facts) }),
 			prepareWorkspace: makePrepareWorkspaceFn({
 				jobsDir: config.jobsDir,
@@ -5189,6 +5193,9 @@ export async function startWorker(
 			const snap = key?.snapshot;
 			const own = snap !== null && typeof snap === "object" && snap.ended === false && Number.isSafeInteger(snap.startedAt) && snap.startedAt > 0 && snap.startedAt <= at0 && Number.isSafeInteger(job.timestamp) && snap.startedAt >= job.timestamp;
 			const crashedProgress = own ? { turns: snap.turn, steps: snap.steps, failed: snap.failed, interrupted: snap.interrupted, replayed: snap.replayed } : null;
+			// Issue #1355: the same attempt's declared steps, off the steps key its writer paired with the progress key.
+			const stepsKey = own ? await Promise.resolve().then(() => readStepsKeyFn({ redis, jobId: runId })).catch(() => null) : null;
+			const crashedSteps = stepsKey !== null && stepsKey.startedAt === snap.startedAt ? stepsKey.skillSteps : null;
 			const r = await enqueueRecovery({ job, cause: "stall", pointer });
 			if (!r?.enqueued) return false;
 			// `attemptsMade` already counts this attempt here (moveToFailed added one), and `buildRecord` adds one for a record
@@ -5197,7 +5204,7 @@ export async function startWorker(
 			recordRun({
 				job: { id: job.id, name: job.name, data: job.data, opts: job.opts, attemptsMade: Math.max(0, (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 1) - 1), timestamp: job.timestamp },
 				// The snapshot's integer counts, rebuilt by `buildRecord` (`recordedProgress`): a bad value is dropped, never copied.
-				result: { outcome: "failed", reason: "recovery-enqueued", ...(crashedProgress !== null ? { progress: crashedProgress } : {}) },
+				result: { outcome: "failed", reason: "recovery-enqueued", ...(crashedProgress !== null ? { progress: crashedProgress } : {}), ...(crashedSteps !== null ? { skillSteps: crashedSteps } : {}) },
 				startedAt: own ? new Date(snap.startedAt).toISOString() : null,
 				endedAt: new Date(at).toISOString(),
 			});

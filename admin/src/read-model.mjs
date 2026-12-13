@@ -119,7 +119,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 // publisher cannot drift on the stream's contract.
 import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
-import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, progressKeyFor } from "@edgehero/pi-dispatch/run-progress";
+import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
@@ -9210,6 +9210,18 @@ export function parseProgress(raw) {
   return { v: 1, turn: p.turn, steps: p.steps, failed: p.failed, interrupted: p.interrupted, running, recent, phase, phases: [...p.phases], note: p.note === "" ? null : p.note, prior, startedAt: p.startedAt, updatedAt: p.updatedAt, ended: p.ended, outcome: p.outcome, ...(Object.hasOwn(p, "replayed") ? { replayed: p.replayed } : {}) };
 }
 
+/**
+ * A snapshot with the steps its run's skill declares beside it (issue #1355, `INT-RUN-STEPS-KEY`), as `skillSteps`, from
+ * the run's steps key, and the agent's last note on each as `stepNotes`, `[{ step, note }]` (model text, as `note` is: the
+ * run page draws it for an operator, and an agent's copy of a read leaves it out). Only the same attempt's: the two keys carry one `startedAt`, so a key an earlier attempt left is
+ * passed over. A value that is not the contract's adds nothing, and the snapshot still draws, as phases.
+ */
+export function withDeclaredSteps(snapshot, raw) {
+  if (!isProgressSnapshot(snapshot)) return snapshot;
+  const got = parseStepsKey(raw);
+  return got !== null && got.startedAt === snapshot.startedAt ? { ...snapshot, skillSteps: got.skillSteps, stepNotes: got.notes } : snapshot;
+}
+
 /** Whether `got` (a `readProgress` answer) is a snapshot rather than one of its three absences. */
 export const isProgressSnapshot = (got) => isPlainObject(got) && got.v === 1;
 
@@ -9308,17 +9320,20 @@ export function parseToolLog(raw) {
  * A job's progress snapshot ON A CLIENT THE CALLER OWNS (never disconnected): the snapshot (`parseProgress`), `{ absent:
  * true }` for no key (never published, `PI_RUN_PROGRESS=0`, or expired: 24 h after the end, 7 days after the first
  * write), `{ invalid }` for a key that is not the contract's or a job id outside the run-id charset (checked before the
- * key is built), or `{ unreachable }` (an error code at most, never the error's text). One GET, bounded. Never throws.
+ * key is built), or `{ unreachable }` (an error code at most, never the error's text). Two GETs sent together, since issue
+ * #1355 the second the run's steps key, bounded: a steps key that could not be read costs the steps alone. Never throws.
  */
 export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
   if (!redis) return { unreachable: "no Valkey client" };
   const ms = Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : PROGRESS_TIMEOUT_MS;
   try {
-    const raw = await withTimeout(redis.get(progressKeyFor(jobId)), ms, Symbol.for("progress-timeout"));
+    const progress = withTimeout(redis.get(progressKeyFor(jobId)), ms, Symbol.for("progress-timeout"));
+    const steps = withTimeout(redis.get(stepsKeyFor(jobId)), ms, null).catch(() => null);
+    const raw = await progress;
     if (raw === Symbol.for("progress-timeout")) return { unreachable: "timed out reaching the progress key" };
     if (raw === null || raw === undefined) return { absent: true };
-    return parseProgress(raw);
+    return withDeclaredSteps(parseProgress(raw), await steps);
   } catch (err) {
     return { unreachable: progressFailure(err) };
   }
@@ -10502,8 +10517,11 @@ export function modelRunRecord(record, { list = false } = {}) {
   // Issue #1106: the provider's own message beside a provider error is text a provider wrote, so it stays in the
   // operator's record and worker log, and a model reads the reason and the closed `providerFailure` instead.
   const hasProviderMessage = Object.hasOwn(record, "providerMessage");
-  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage) return record;
-  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, ...rest } = record;
+  // Issue #1355: a step's name is text the repository's file holds, for the people who follow the run. A model reads how
+  // far a run got from `progress`, as numbers.
+  const hasSteps = Object.hasOwn(record, "skillSteps");
+  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps) return record;
+  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
     const files = recordedSecretFiles(record.secretFiles);

@@ -1,6 +1,8 @@
 import { clip, LIVE_OUTCOMES, LIVE_TOOL_RE, LIVE_TTL_ENDED_MS, LIVE_TTL_LIVE_MS } from "./live-transcript.mjs";
 import { escapeControls } from "./projects.mjs";
 import { PROGRESS_RECORD_TOOLS, sanitizeJobId } from "./run-history.mjs";
+import { STEPS_MAX } from "./flow-gate.mjs";
+import { recordedSkillSteps } from "./skill-steps.mjs";
 
 /**
  * Run progress (issue #644, `DES-RUN-PROGRESS`, `INT-RUN-PROGRESS-KEY`): where a running job is, as a small summary
@@ -21,12 +23,29 @@ import { PROGRESS_RECORD_TOOLS, sanitizeJobId } from "./run-history.mjs";
  * or any other decision, and every field is bounded so a forged file cannot grow it. Model text (a phase name, a note)
  * is redacted and escaped and goes only to the key, where readers show it to operators alone; the record and the forge
  * comment carry integers and closed words only.
+ *
+ * DECLARED STEPS (issue #1355, `DES-SKILL-STEPS`). A run whose skill declares steps, on an image that takes them, reports a
+ * step's id where another run names a phase. The id is looked up in the list the worker read before the agent ran, so the
+ * name is never the agent's. What a later console needs goes to a second key, `run:steps:` (`INT-RUN-STEPS-KEY`), and this
+ * one keeps the shape it had: its `phases` are the declared names and `phase.index` is the step's place among them, so a
+ * console of an earlier release, which refuses a key with a field it does not know, draws "Phase 3 of 5" with the right name.
  */
 
 /** The key's prefix; the key is this plus the sanitized job id, as `run:live:` is. */
 export const PROGRESS_KEY_PREFIX = "run:progress:";
 /** One run's progress key. */
 export const progressKeyFor = (jobId) => `${PROGRESS_KEY_PREFIX}${sanitizeJobId(jobId)}`;
+/**
+ * The steps key's prefix (issue #1355, `INT-RUN-STEPS-KEY`): the declared steps of a running job and which of them it
+ * reported, beside its progress key and with its lifetime. A key of its own because the progress key's readers are strict.
+ */
+export const STEPS_KEY_PREFIX = "run:steps:";
+/** One run's steps key. */
+export const stepsKeyFor = (jobId) => `${STEPS_KEY_PREFIX}${sanitizeJobId(jobId)}`;
+/** The shape version of the steps key's value. */
+export const STEPS_KEY_VERSION = 1;
+/** The steps key's ceiling, in UTF-8 bytes: twelve steps at every bound fit, each with a note of 200 four-byte characters. */
+export const STEPS_KEY_MAX_BYTES = 16 * 1024;
 /** The serialized snapshot's ceiling, in UTF-8 bytes. */
 export const PROGRESS_MAX_BYTES = 16 * 1024;
 /** Open steps held at once; past it the oldest open step is dropped and counted as an anomaly. */
@@ -103,6 +122,42 @@ function bounded(promise, ms) {
 	]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * One run's steps key as a reader takes it (issue #1355): `{ startedAt, skillSteps, notes }`, or null for a value that is
+ * not the contract's. `notes` is the agent's last note on each step, `[{ step, note }]` with `step` the index: MODEL TEXT,
+ * redacted, escaped and cut as the progress key's note is, so an operator's alone, and never the record's, which is built
+ * from `skillSteps`. One that is not the shape is left out, and the steps stand. `startedAt` is the attempt's, the progress key's own: a reader pairs the two only when they are equal, so a
+ * key an earlier attempt of the same job left behind is never read as this one's, and an attempt whose skill declares no
+ * steps needs no delete. Pure.
+ */
+export function parseStepsKey(raw) {
+	if (typeof raw !== "string" || Buffer.byteLength(raw) > STEPS_KEY_MAX_BYTES) return null;
+	let value;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (value === null || typeof value !== "object" || value.v !== STEPS_KEY_VERSION || !isCount(value.startedAt)) return null;
+	const skillSteps = recordedSkillSteps(value.skillSteps);
+	if (skillSteps === null) return null;
+	const notes = new Map();
+	for (const row of Array.isArray(value.notes) ? value.notes.slice(0, STEPS_MAX) : []) {
+		if (isCount(row?.step) && row.step < (skillSteps.steps?.length ?? 0) && typeof row.note === "string" && row.note !== "" && [...row.note].length <= PROGRESS_NOTE_MAX) notes.set(row.step, row.note);
+	}
+	return { startedAt: value.startedAt, skillSteps, notes: [...notes].sort(([a], [b]) => a - b).map(([step, note]) => ({ step, note })) };
+}
+
+/** One run's steps key off Valkey, `parseStepsKey`'s answer; null too for no key and no answer in time. Never throws. */
+export async function readStepsKey({ redis, jobId, timeoutMs = OP_TIMEOUT_MS } = {}) {
+	if (!redis || typeof redis.get !== "function" || (typeof redis.status === "string" && redis.status !== "ready")) return null;
+	try {
+		return parseStepsKey(await bounded(redis.get(stepsKeyFor(jobId)), timeoutMs));
+	} catch {
+		return null;
+	}
+}
+
 /** The marks a recovered run's runner puts on the results it synthesises for orphaned calls (issue #645). */
 export const RECOVERY_MARKS = Object.freeze(["replayed", "interrupted", "not-started"]);
 
@@ -120,8 +175,8 @@ export function recordToolOf(name) {
 }
 
 /**
- * `makeProgress({ jobId, phasesEnabled, redact, now })` returns `{ consume(parsed, ts, flags), reset(), snapshot(),
- * finalSnapshot(outcome), summary(), version(), stats() }`.
+ * `makeProgress({ jobId, phasesEnabled, skillSteps, carrySteps, redact, now })` returns `{ consume(parsed, ts, flags),
+ * reset(), snapshot(), finalSnapshot(outcome), summary(), skillSteps(), stepNotes(), version(), stats() }`.
  *
  *   - `consume(parsed, ts, { prior, replay })` takes one parsed transcript line and the time the transcript mapping
  *     gave it. `prior` marks a line that ended at or before the resume baseline (the staged file's size when the
@@ -137,6 +192,16 @@ export function recordToolOf(name) {
  *     `recoveryNotStarted` (issue #662) count this attempt's recovery marks of those two words; they are the processor's
  *     fallback for a recovery's counts, and `recordedProgress` keeps them out of the record's `progress`.
  *
+ *   - `skillSteps()` (issue #1355) is what the steps key and the run record hold of the run's declared steps, null when its
+ *     skill declares none: the facts the worker read before the container started, with `reached` and `last` when the run
+ *     reports against them. Then a `report_progress` call is read for `step` alone, an id of that list, and any other call
+ *     is ignored, as the runner answered it with an error. `carrySteps` is a recovery's: the lost attempt's own reports
+ *     are in the prior lines and this run goes on from them, where a resumed session's prior lines are an earlier run's,
+ *     whose steps this run has not reached.
+ *   - `stepNotes()` is the last note this attempt gave on each declared step, `[{ step, note }]`, bounded and made safe as
+ *     `note` is, for the steps key alone: a report with no note leaves the step the one it had. Apart from `skillSteps()`
+ *     on purpose, since that goes to the record and these are the agent's words, which never do.
+ *
  * THE RESET RULE. A reset means the file was rewritten and the tailer reads it again from 0. The counts this attempt
  * already has are kept, and the rewritten file's bytes up to its size at the reset are taken as already seen: a
  * `replay` line counts nothing (no turn, no step, no prior, no anomaly, no phase), with one exception, a result that
@@ -148,7 +213,7 @@ export function recordToolOf(name) {
  * closed ones, `PROGRESS_PHASES_MAX` phase names, and as many prior `report_progress` calls as open steps, each keyed by
  * an id of at most `PROGRESS_ID_MAX` units.
  */
-export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, redact = (t) => String(t ?? ""), now = () => Date.now() } = {}) {
+export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skillSteps: skillStepsFacts = null, carrySteps = false, redact = (t) => String(t ?? ""), now = () => Date.now() } = {}) {
 	const startedAt = now();
 	let updatedAt = startedAt;
 	let version = 0;
@@ -175,6 +240,12 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, reda
 	const phases = [];
 	let phase = null;
 	let note = null;
+	// Issue #1355: the declared steps, and the list to look a reported id up in, only for a run asked to report against them.
+	const facts = recordedSkillSteps(skillStepsFacts);
+	const declared = facts?.reported === true ? facts.steps : null;
+	const reached = new Set();
+	let last = null;
+	const stepNotes = new Map(); // index -> the last note on that step
 	const prior = { turns: 0, steps: 0, seen: false };
 	const priorPhaseCalls = new Map(); // id -> validated phase arguments, prior lines only
 	let ended = false;
@@ -217,23 +288,38 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, reda
 	 */
 	const phaseArgsOf = (args) => {
 		if (args === null || typeof args !== "object" || Array.isArray(args)) return null;
-		const { phase: name, done, total, note: text } = args;
-		if (typeof name !== "string") return null;
-		const points = [...name].length;
-		if (points < 1 || points > PROGRESS_PHASE_MAX || name.trim() === "") return null;
+		const { phase: name, step, done, total, note: text } = args;
+		const index = declared === null ? null : declared.findIndex((s) => s.id === step);
+		if (index === -1) return null;
+		if (index === null) {
+			if (typeof name !== "string") return null;
+			const points = [...name].length;
+			if (points < 1 || points > PROGRESS_PHASE_MAX || name.trim() === "") return null;
+		}
 		if (done !== undefined && !(isCount(done) && done <= PROGRESS_COUNT_MAX)) return null;
 		if (total !== undefined && !(isCount(total) && total >= 1 && total <= PROGRESS_COUNT_MAX)) return null;
 		if (done !== undefined && total !== undefined && done > total) return null;
 		if (text !== undefined && !(typeof text === "string" && [...text].length <= PROGRESS_NOTE_MAX)) return null;
-		const safeName = modelText(name, PROGRESS_PHASE_MAX);
+		const safeName = index === null ? modelText(name, PROGRESS_PHASE_MAX) : declared[index].name;
 		if (safeName === null || safeName === "") return null;
 		const safeNote = text === undefined || text === "" ? null : modelText(text, PROGRESS_NOTE_MAX);
 		if (text !== undefined && text !== "" && safeNote === null) return null;
-		return { name: safeName, done: done ?? null, total: total ?? null, note: safeNote };
+		return { name: safeName, index, done: done ?? null, total: total ?? null, note: safeNote };
 	};
 
 	/** Applies one accepted phase report. A new name past the cap leaves the current phase as it was. */
 	const applyPhase = (p, withNote) => {
+		if (p.index !== null) {
+			// The whole list from the first report on, so `phase.index` of `phases.length` is "step 3 of 5" to every reader.
+			// Empty until then: a list with no current phase draws as its first one being worked on.
+			if (phases.length === 0) phases.push(...declared.map((s) => s.name));
+			reached.add(p.index);
+			last = p.index;
+			phase = { index: p.index, done: p.done, total: p.total };
+			if (withNote) note = p.note;
+			if (withNote && p.note !== null) stepNotes.set(p.index, p.note);
+			return;
+		}
 		let index = phases.indexOf(p.name);
 		if (index === -1) {
 			if (phases.length >= PROGRESS_PHASES_MAX) {
@@ -251,7 +337,7 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, reda
 		if (message.role === "assistant") {
 			if (isTurn(message)) prior.turns += 1;
 			prior.seen = true;
-			if (!phasesEnabled || !Array.isArray(message.content) || runsNoTools(message)) return;
+			if (!phasesEnabled || (declared !== null && !carrySteps) || !Array.isArray(message.content) || runsNoTools(message)) return;
 			for (const part of message.content) {
 				if (part?.type !== "toolCall" || part.name !== REPORT_PROGRESS_TOOL || !isCallId(part.id)) continue;
 				const args = phaseArgsOf(part.arguments);
@@ -422,6 +508,8 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, reda
 			if (Object.keys(counted).length > 0) out.tools = counted;
 			return out;
 		},
+		skillSteps: () => (declared === null ? facts : { ...facts, reached: [...reached].sort((a, b) => a - b), ...(last === null ? {} : { last }) }),
+		stepNotes: () => [...stepNotes].sort(([a], [b]) => a - b).map(([step, text]) => ({ step, note: text })),
 		version: () => version,
 		stats: () => ({ open: open.size, recent: recent.length, phases: phases.length, ...counts }),
 	};
@@ -462,8 +550,15 @@ export async function readProgressKey({ redis, jobId, timeoutMs = OP_TIMEOUT_MS 
 	}
 }
 
+/** The steps key's value for one write (issue #1355), or null when the run has none to write. `notes` only where there are any. */
+function serializeSteps(snapshot, declared) {
+	if (declared === null || declared === undefined) return null;
+	const { skillSteps, notes } = declared;
+	return JSON.stringify({ v: STEPS_KEY_VERSION, startedAt: snapshot.startedAt, skillSteps, ...(notes.length > 0 ? { notes } : {}) });
+}
+
 /**
- * `makeProgressWriter({ redis, jobId, now, timeoutMs, intervalMs, log, setTimer, clearTimer, onWrite })` returns
+ * `makeProgressWriter({ redis, jobId, now, timeoutMs, intervalMs, log, setTimer, clearTimer, onWrite, declared })` returns
  * `{ init(), update(snapshotOrFn), setCommentId(id), commentId(), final(snapshot), stats() }`. Writes the key
  * (`SET key json PX ttl`), best effort, bounded and never throwing, at most once per `intervalMs` with a trailing write
  * for the latest state, and one final write with the ended TTL. Once `final` has settled nothing is written again.
@@ -476,12 +571,17 @@ export async function readProgressKey({ redis, jobId, timeoutMs = OP_TIMEOUT_MS 
  *     stops for good, the heartbeat with them (`run_progress_expired`), so no write ever sets a TTL under a second.
  *   - `onWrite(snapshot)` is called with what each write before the final one carried (the commenter's feed), whether
  *     or not Valkey took it.
+ *   - `declared()` (issue #1355), `{ skillSteps, notes }` for a run whose skill declares steps, is written to the steps
+ *     key beside every write of this one and with the same TTL, whole each time. A steps write that fails is counted and
+ *     said as a progress write's is, and neither waits on the other's answer: a reader that finds one alone shows what
+ *     that one holds.
  *   - `updatedAt` is the time of the write that carried it, not of the last change: until `final`, the snapshot is
  *     written again at least every `heartbeatMs` even when nothing moved, so a key whose `updatedAt` is old and whose
  *     `ended` is false belongs to a worker that stopped writing (a crash, a kill), not to a quiet run.
  */
-export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeoutMs = OP_TIMEOUT_MS, intervalMs = WRITE_INTERVAL_MS, heartbeatMs = PROGRESS_HEARTBEAT_MS, maxBytes = PROGRESS_MAX_BYTES, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, onWrite = () => {} } = {}) {
+export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeoutMs = OP_TIMEOUT_MS, intervalMs = WRITE_INTERVAL_MS, heartbeatMs = PROGRESS_HEARTBEAT_MS, maxBytes = PROGRESS_MAX_BYTES, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, onWrite = () => {}, declared = () => null } = {}) {
 	const key = progressKeyFor(jobId);
+	const stepsKey = stepsKeyFor(jobId);
 	const id = sanitizeJobId(jobId);
 	let commentId = null;
 	let initDone = null;
@@ -548,11 +648,14 @@ export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeo
 			} catch {}
 		}
 		if (!redis) return;
+		let stepsWrite = null;
 		try {
 			if (!ready()) throw new Error("run progress client not ready");
 			// Never below the floor: `firstWriteAt` is no earlier than `deadline`'s start, so what is left of the TTL is
 			// at least what is left before the deadline, which the check above held at the floor or more.
 			const ttl = ended ? LIVE_TTL_ENDED_MS : Math.max(LIVE_TTL_FLOOR_MS, (firstWriteAt ?? at) + LIVE_TTL_LIVE_MS - at);
+			const steps = serializeSteps(value, declared());
+			if (steps !== null) stepsWrite = bounded(redis.set(stepsKey, steps, "PX", ttl), timeoutMs).then((r) => (r === "OK" ? null : fail()), () => fail());
 			const reply = await bounded(redis.set(key, serializeProgress(value, maxBytes), "PX", ttl), timeoutMs);
 			if (reply !== "OK") throw new Error("run progress write refused");
 			if (firstWriteAt === null) firstWriteAt = at;
@@ -560,6 +663,7 @@ export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeo
 		} catch {
 			fail();
 		}
+		await stepsWrite;
 	};
 
 	const run = () => {
@@ -639,8 +743,9 @@ export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeo
 
 /**
  * The progress side of one attempt, as the live transcript's opener wires it: the reducer, the key writer and, when
- * given, the forge status commenter. `makeProgressSink({ redis, jobId, phasesEnabled, redact, now, log, makeCommenter,
- * writer })` returns `{ consume, reset, start(), finish(outcome), summary(), snapshot(), stats() }`.
+ * given, the forge status commenter. `makeProgressSink({ redis, jobId, phasesEnabled, skillSteps, carrySteps, redact, now,
+ * log, makeCommenter, writer })` returns `{ consume, reset, start(), finish(outcome), summary(), skillSteps(), snapshot(),
+ * stats() }`.
  *
  *   - `makeCommenter({ jobId, commentId, onId })` returns a status-comment.mjs commenter or null (start.mjs builds it
  *     only for a forge job whose trigger set `run.statusComment`). It is created at `start`, after the writer read the
@@ -659,8 +764,8 @@ export function makeProgressWriter({ redis, jobId, now = () => Date.now(), timeo
  * The id wait exists because the key is closed after the final write: an id that arrived later was lost, and a retry
  * that read no id posted a second comment.
  */
-export function makeProgressSink({ redis, jobId, phasesEnabled = false, redact, now = () => Date.now(), log = () => {}, makeCommenter = null, writer: writerOpts = {}, finishTimeoutMs = SINK_FINISH_TIMEOUT_MS } = {}) {
-	const progress = makeProgress({ jobId, phasesEnabled, redact, now });
+export function makeProgressSink({ redis, jobId, phasesEnabled = false, skillSteps = null, carrySteps = false, redact, now = () => Date.now(), log = () => {}, makeCommenter = null, writer: writerOpts = {}, finishTimeoutMs = SINK_FINISH_TIMEOUT_MS } = {}) {
+	const progress = makeProgress({ jobId, phasesEnabled, skillSteps, carrySteps, redact, now });
 	let commenter = null;
 	const writer = makeProgressWriter({
 		redis,
@@ -668,6 +773,7 @@ export function makeProgressSink({ redis, jobId, phasesEnabled = false, redact, 
 		now,
 		log,
 		...writerOpts,
+		declared: () => (phasesEnabled && progress.skillSteps() !== null ? { skillSteps: progress.skillSteps(), notes: progress.stepNotes() } : null),
 		onWrite: (snapshot) => {
 			try {
 				commenter?.update(snapshot);
@@ -745,6 +851,7 @@ export function makeProgressSink({ redis, jobId, phasesEnabled = false, redact, 
 			return finishing;
 		},
 		summary: () => progress.summary(),
+		skillSteps: () => progress.skillSteps(),
 		snapshot: () => progress.snapshot(),
 		stats: () => ({ ...progress.stats(), writer: writer.stats() }),
 	};

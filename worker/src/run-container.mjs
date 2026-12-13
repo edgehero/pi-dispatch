@@ -275,9 +275,12 @@ export function makeRunContainer({
 	// `mainCredential` (issue #967) is the processor's: the name of the run secret it admitted as the main provider's
 	// credential, so buildContainerEnv writes that value as the credential and reads no host key for the provider. Off the
 	// call bag, never off `job`, for `secrets`' reason. Null (every job that declares none) builds the env as before.
+	// `skillSteps` (issue #1355) is the processor's: the steps the job's skill declares, as it read them before the container
+	// (skill-steps.mjs's shape), for the progress reader to look a reported step up in. Null for a job whose skill declares
+	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -945,7 +948,7 @@ export function makeRunContainer({
 				// `run.recover` before spend). The steer acks ride it as they ride a tailed file (issue #686): the records are
 				// the session's lines, so a delivered message's `custom_message` reaches the ack consumer the same way.
 				const source = stdioArmed ? { source: "stdio", file: null } : { file: join(transcriptDir, LIVE_FILE_NAME) };
-				live = openLiveTranscript({ ...source, jobId, redact, job, ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
+				live = openLiveTranscript({ ...source, jobId, redact, job, ...(skillSteps !== null ? { skillSteps, carrySteps: recovering === true } : {}), ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
 			} catch {
 				live = null;
 			}
@@ -1381,6 +1384,16 @@ export function makeRunContainer({
 					progress = null;
 				}
 				const ranProgress = progress !== null && typeof progress === "object" ? { progress } : {};
+				// Issue #1355: the declared steps with what this run reported of them, from the same reader and under its rule.
+				let ranSteps = {};
+				if (skillSteps !== null) {
+					try {
+						const read = live?.skillSteps?.() ?? null;
+						if (read !== null) ranSteps = { skillSteps: read };
+					} catch {
+						ranSteps = {};
+					}
+				}
 				// Issue #1254: what the job asked with the roadmap tools, read once the final lines were; the processor applies
 				// them on a completed exit alone. Absent for every other job, so its result is the object it always was.
 				let movesAsked = null;
@@ -1553,7 +1566,7 @@ export function makeRunContainer({
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}) };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});
 

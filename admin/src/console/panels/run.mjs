@@ -39,6 +39,8 @@ import { BUNDLE_SKIPPED_TEXT, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_N
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
+import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
+import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsSourceText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workSpentTail } from "../../work-view.mjs";
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
@@ -358,37 +360,95 @@ function stepDuration(ms) {
   return ms < MIN ? `${(ms / SEC).toFixed(1)} s` : ageText(ms);
 }
 
+/**
+ * What the page calls the tool calls a run made. "Steps", as ever; but where the run's skill declares steps (issue #1355),
+ * readable or not, that word is the skill's, and the calls are tool calls, so one panel has one meaning for each.
+ */
+const CALL_WORDS = Object.freeze({
+  steps: Object.freeze({ many: "Steps", failed: "Failed steps", interrupted: "Interrupted steps", sum: "Sum of step durations", longest: "Longest step", longestInterrupted: "Longest interrupted step", by: "Steps by tool", count: "steps", recent: "Recent steps", none: "No step has finished yet.", idle: "No step is running." }),
+  calls: Object.freeze({ many: "Tool calls", failed: "Failed tool calls", interrupted: "Interrupted tool calls", sum: "Sum of tool call durations", longest: "Longest tool call", longestInterrupted: "Longest interrupted tool call", by: "Tool calls by tool", count: "tool calls", recent: "Recent tool calls", none: "No tool call has finished yet.", idle: "No tool is running." }),
+});
+const callWords = (declared) => (declared === null || declared === undefined ? CALL_WORDS.steps : CALL_WORDS.calls);
+
+/**
+ * The declared steps of an ended run, from its record, under their own heading; null for a skill that declares none.
+ * `notes` are its steps key's, while that lives and is this attempt's, for an operator.
+ */
+function recordSteps(r, notes = null) {
+  const steps = declaredSteps(recordedSkillSteps(r?.skillSteps), { completed: r?.outcome === "completed", notes });
+  return steps === null ? null : html`<h3>The skill's steps</h3>${steps}`;
+}
+
+/** Each step's mark (the WorkRunLive card's list): the row's class, its icon, and the word a screen reader gets. */
+const STEP_MARKS = Object.freeze({ done: ["wf-step wf-step--done", "done"], now: ["wf-step wf-step--now", "running"], last: ["wf-step", "flag"], next: ["wf-step wf-step--next", "minus"] });
+
+/**
+ * The steps a run's skill declares (issue #1355), for every role: which one it is on, the list with what is done, now and
+ * not reached, and the file and commit they were read from. The names are the file's, read before the agent ran, so a
+ * viewer reads them where a phase name is the agent's and an operator's alone; the template escapes them like any text.
+ * A run that did not report against its steps says why, and unreadable ones name the line. Null for a skill that
+ * declares none, and the panel is then what it was.
+ *
+ * `notes` is `[{ step, note }]`, the agent's last note on each step, drawn under its name as the WorkRun card draws it:
+ * the agent's words, so a caller passes them for an operator alone, and null for a viewer and where there are none to read.
+ */
+function declaredSteps(s, { running = false, completed = false, phase = null, notes = null } = {}) {
+  if (s === null || s === undefined) return null;
+  if (s.unreadable) return html`<p class="wf-sys__l">${stepsUnreadableText(s)}</p>`;
+  const why = stepsWhyText(s);
+  // Only a run whose reports were read says which steps it reached; any other list is the names alone, none marked unreached.
+  const states = Array.isArray(s.reached) ? stepStates(s, { running, completed }) : null;
+  const noteOf = new Map((why === null ? notes ?? [] : []).map(({ step, note }) => [step, note]));
+  const row = (step, state, note) => {
+    const [cls, icon] = state === null ? ["wf-step", "minus"] : STEP_MARKS[state];
+    return html`<li class="${cls}"${state === "now" ? html` aria-current="step"` : null}>${ui.icon(icon, { size: "sm" })}<span>${step.name}${state === null ? null : html`<span class="sr">, ${STEP_STATE_WORDS[state]}</span>`}${note === undefined ? null : html`<small class="wf-stepnote">${note}</small>`}</span></li>`;
+  };
+  const list = html`<ol class="wf-steps">${s.steps.map((step, i) => row(step, states?.[i] ?? null, noteOf.get(i)))}</ol>`;
+  return html`${why === null ? html`<p class="run-phase">${stepLine(s, { running, done: phase?.done ?? null, total: phase?.total ?? null })}</p>` : null}${list}<p class="wf-sys__l">${stepsSourceText(s)}${why === null ? "" : ` ${why}`}${noteOf.size > 0 ? ` ${STEP_NOTES_TEXT.operator}` : ""}</p>`;
+}
+
 /** The run record's `progress`, rebuilt by the worker's own rule (`recordedProgress`): integers and closed keys only. */
 function recordProgressBody(r) {
   const p = recordedProgress(r?.progress);
   if (p === undefined) return null;
+  const declared = recordedSkillSteps(r?.skillSteps);
   const z = (v) => (Number.isSafeInteger(v) ? count(v) : "0");
   const tools = p.tools ? Object.entries(p.tools) : [];
+  // A run that reported its skill's steps says them as steps, below, and not a second time as phases.
+  const phased = declared?.reported !== true;
+  const words = callWords(declared);
   return html`${facts([
     ["Turns", z(p.turns)],
-    ["Steps", z(p.steps)],
-    ["Failed steps", z(p.failed)],
-    ["Interrupted steps", z(p.interrupted)],
+    [words.many, z(p.steps)],
+    [words.failed, z(p.failed)],
+    [words.interrupted, z(p.interrupted)],
     // A sum, not wall time: steps the model ran in parallel overlap, so this can exceed the run's own duration.
-    ["Sum of step durations", Number.isSafeInteger(p.toolMs) ? stepDuration(p.toolMs) : "-"],
-    ["Longest step", Number.isSafeInteger(p.longestStepMs) ? stepDuration(p.longestStepMs) : "-"],
-    ["Longest interrupted step", Number.isSafeInteger(p.longestInterruptedMs) ? stepDuration(p.longestInterruptedMs) : null],
-    ["Phases declared", z(p.phasesDeclared)],
-    ["Last phase", Number.isSafeInteger(p.lastPhaseIndex) ? `${p.lastPhaseIndex + 1} of ${count(p.phasesDeclared)}` : null],
-  ])}${tools.length > 0 ? table("Steps by tool", ["Tool", { num: "Steps" }], tools.map(([name, n]) => html`<tr><td class="mono">${name}</td><td class="num">${count(n)}</td></tr>`), "") : null}`;
+    [words.sum, Number.isSafeInteger(p.toolMs) ? stepDuration(p.toolMs) : "-"],
+    [words.longest, Number.isSafeInteger(p.longestStepMs) ? stepDuration(p.longestStepMs) : "-"],
+    [words.longestInterrupted, Number.isSafeInteger(p.longestInterruptedMs) ? stepDuration(p.longestInterruptedMs) : null],
+    ["Phases declared", phased ? z(p.phasesDeclared) : null],
+    ["Last phase", phased && Number.isSafeInteger(p.lastPhaseIndex) ? `${p.lastPhaseIndex + 1} of ${count(p.phasesDeclared)}` : null],
+  ])}${tools.length > 0 ? table(words.by, ["Tool", { num: words.many }], tools.map(([name, n]) => html`<tr><td class="mono">${name}</td><td class="num">${count(n)}</td></tr>`), "") : null}`;
 }
 
+/** The run's own note, the agent's words: an operator's alone. */
+const runNote = (g) => (g.note !== null ? html`<p class="run-note">${ui.icon("runs", { size: "sm" })}<span>Note from the run: ${g.note}</span></p>` : null);
+
 /**
- * The live snapshot's phase section. The integers (which phase of how many, done of total) are a list's own facts and
+ * The live snapshot's phase section; a run that reports its skill's declared steps draws those in its place (issue
+ * #1355). The integers (which phase of how many, done of total) are a list's own facts and
  * every role gets them; the NAMES, the bar and the note are the model's words and go to an operator alone, escaped by
  * the template (the worker already escaped the control class; this is the second belt). A `phase.index` past the list
  * (the worker's size cut) shows no name rather than a neighbour's.
  */
-function phaseBody(g, operator) {
+function phaseBody(g, operator, { running = false } = {}) {
   const f = g.phase;
-  if (!f && g.phases.length === 0) return ui.noProgress("The worker reports no phase progress.");
+  const s = g.skillSteps ?? null;
+  if (s?.reported === true) return html`${declaredSteps(s, { running, phase: f, notes: operator ? g.stepNotes : null })}${operator ? null : html`<p class="card__sub">${STEP_NOTES_TEXT.viewer}</p>`}`;
+  // A skill whose steps did not read, or an image that does not take them: the phases as ever, and what was declared under them.
+  if (!f && g.phases.length === 0) return html`${ui.noProgress("The worker reports no phase progress.")}${declaredSteps(s)}`;
   const total = f ? Math.max(g.phases.length, f.index + 1) : g.phases.length;
-  return html`${f ? html`<p class="run-phase">Phase ${f.index + 1} of ${count(total)}${f.done !== null ? `: ${count(f.done)}${f.total !== null ? ` of ${count(f.total)}` : ""} done` : ""}</p>` : null}${ui.phases({ names: Array.from({ length: total }, (_, i) => operator ? g.phases[i] ?? `Phase ${i + 1}` : `Phase ${i + 1}`), index: f?.index ?? 0, done: f?.done, total: f?.total })}${operator ? g.note !== null ? html`<p class="run-note">${ui.icon("runs", { size: "sm" })}<span>Note from the run: ${g.note}</span></p>` : null : html`<p class="card__sub">Phase names and the run's note are shown to operators only.</p>`}`;
+  return html`${f ? html`<p class="run-phase">Phase ${f.index + 1} of ${count(total)}${f.done !== null ? `: ${count(f.done)}${f.total !== null ? ` of ${count(f.total)}` : ""} done` : ""}</p>` : null}${ui.phases({ names: Array.from({ length: total }, (_, i) => operator ? g.phases[i] ?? `Phase ${i + 1}` : `Phase ${i + 1}`), index: f?.index ?? 0, done: f?.done, total: f?.total })}${operator ? runNote(g) : html`<p class="card__sub">Phase names and the run's note are shown to operators only.</p>`}${declaredSteps(s)}`;
 }
 
 /**
@@ -400,8 +460,9 @@ function liveProgressBody(g, view) {
   const now = view.now;
   const operator = view.role === "operator";
   const stale = progressStaleFor(g, now);
+  const words = callWords(g.skillSteps);
   const open = (r) => (stale === null ? `running ${Number.isFinite(now) && now >= r.since ? ageText(now - r.since) : "-"}` : `open ${g.updatedAt >= r.since ? ageText(g.updatedAt - r.since) : "-"} at the last update`);
-  const running = g.running.length === 0 ? html`<p class="note">${g.ended ? `The run has ended (${typeof g.outcome === "string" ? (outcomeWord(recordOf(view)?.outcome ?? g.outcome, recordReason(recordOf(view))).word ?? recordOf(view)?.outcome ?? g.outcome) : "unknown"}).` : "No step is running."}</p>` : html`<ul class="plain">${g.running.map((r) => html`<li><span class="mono">${r.tool}</span> ${open(r)}</li>`)}</ul>`;
+  const running = g.running.length === 0 ? html`<p class="note">${g.ended ? `The run has ended (${typeof g.outcome === "string" ? (outcomeWord(recordOf(view)?.outcome ?? g.outcome, recordReason(recordOf(view))).word ?? recordOf(view)?.outcome ?? g.outcome) : "unknown"}).` : words.idle}</p>` : html`<ul class="plain">${g.running.map((r) => html`<li><span class="mono">${r.tool}</span> ${open(r)}</li>`)}</ul>`;
   const recent = [...g.recent].reverse().slice(0, 3);
   const max = view.data?.activeRun?.maxTurns;
   const stepRow = (r) => ui.rowPill({
@@ -412,12 +473,12 @@ function liveProgressBody(g, view) {
   });
   // The rare rows stay facts: on most runs none of them draws, and the run's own numbers lead (the RunLive card).
   const rare = [
-    ["Interrupted steps", g.interrupted > 0 ? count(g.interrupted) : null],
+    [words.interrupted, g.interrupted > 0 ? count(g.interrupted) : null],
     ["Replayed calls", Number.isSafeInteger(g.replayed) ? count(g.replayed) : null],
     // The resume prior: what the session's earlier runs did before this run resumed it, not this job's retries.
-    ["Earlier runs of this session", g.prior ? `${count(g.prior.turns)} turns, ${count(g.prior.steps)} steps before this run resumed the session` : null],
+    ["Earlier runs of this session", g.prior ? `${count(g.prior.turns)} turns, ${count(g.prior.steps)} ${words.count} before this run resumed the session` : null],
   ].filter(([, value]) => value !== null);
-  return html`${stale !== null ? html`<p class="warn">Stale: ${staleText(stale)}${view.data?.activeRun?.host ? ` on ${view.data.activeRun.host}` : ""}. <a href="/fleet">Open Fleet</a>.</p>` : null}<div class="run-prog"${!g.ended && Number.isSafeInteger(g.updatedAt) ? html` data-progress-at="${String(g.updatedAt)}"` : null}><div class="run-big"><p class="kpi"><b class="run-tc">${Number.isFinite(now) && now >= g.startedAt ? timecode(now - g.startedAt) : "-"}</b><span>elapsed since ${timeHtml(g.startedAt)}</span></p></div><dl class="run-stats"><div><dt>Turn</dt><dd><span><b>${count(g.turn)}</b>${Number.isSafeInteger(max) ? ` of ${max}` : ""}</span></dd></div><div><dt>Steps</dt><dd><span><b>${count(g.steps)}</b>${g.failed > 0 ? `, ${count(g.failed)} failed` : ""}</span></dd></div><div class="tone-running"><dt>Running now</dt><dd>${running}</dd></div></dl></div>${rare.length ? facts(rare) : null}${phaseBody(g, operator)}<h3 class="run-sub">Recent steps</h3>${recent.length ? html`<ul class="rows">${recent.map(stepRow)}</ul>` : html`<p class="note">No step has finished yet.</p>`}<p class="run-at">Updated ${timeHtml(g.updatedAt)}</p>`;
+  return html`${stale !== null ? html`<p class="warn">Stale: ${staleText(stale)}${view.data?.activeRun?.host ? ` on ${view.data.activeRun.host}` : ""}. <a href="/fleet">Open Fleet</a>.</p>` : null}<div class="run-prog"${!g.ended && Number.isSafeInteger(g.updatedAt) ? html` data-progress-at="${String(g.updatedAt)}"` : null}><div class="run-big"><p class="kpi"><b class="run-tc">${Number.isFinite(now) && now >= g.startedAt ? timecode(now - g.startedAt) : "-"}</b><span>elapsed since ${timeHtml(g.startedAt)}</span></p></div><dl class="run-stats"><div><dt>Turn</dt><dd><span><b>${count(g.turn)}</b>${Number.isSafeInteger(max) ? ` of ${max}` : ""}</span></dd></div><div><dt>${words.many}</dt><dd><span><b>${count(g.steps)}</b>${g.failed > 0 ? `, ${count(g.failed)} failed` : ""}</span></dd></div><div class="tone-running"><dt>Running now</dt><dd>${running}</dd></div></dl></div>${rare.length ? facts(rare) : null}${phaseBody(g, operator, { running: !g.ended && stale === null })}<h3 class="run-sub">${words.recent}</h3>${recent.length ? html`<ul class="rows">${recent.map(stepRow)}</ul>` : html`<p class="note">${words.none}</p>`}<p class="run-at">Updated ${timeHtml(g.updatedAt)}</p>`;
 }
 
 /**
@@ -460,7 +521,7 @@ export function runProgress(view) {
     const next = typeof cont.as === "string" && RUN_ID_RE.test(cont.as) ? cont.as : null;
     const line = html`<p class="note">This run continues as ${next !== null ? runLink(next) : "a recovery job"}.</p>`;
     const nextProgress = view.data?.recoveryProgress?.progress;
-    return titled(title, html`${line}${recordProgressBody(record) ?? html`<p class="note">This attempt's record holds no progress.</p>`}${isProgressSnapshot(nextProgress) ? html`<h3>Recovery progress</h3>${liveProgressBody(nextProgress, { ...view, data: { ...view.data, run: null, activeRun: view.data.recoveryLive } })}` : null}`);
+    return titled(title, html`${line}${recordProgressBody(record) ?? html`<p class="note">This attempt's record holds no progress.</p>`}${recordSteps(record)}${isProgressSnapshot(nextProgress) ? html`<h3>Recovery progress</h3>${liveProgressBody(nextProgress, { ...view, data: { ...view.data, run: null, activeRun: view.data.recoveryLive } })}` : null}`);
   }
   const live = isProgressSnapshot(g) ? g : null;
   const recordEnd = typeof record?.endedAt === "string" ? Date.parse(record.endedAt) : Number.NaN;
@@ -475,14 +536,19 @@ export function runProgress(view) {
     // start pairs with nothing, as an unreadable end does.
     const recordStart = typeof record.startedAt === "string" ? Date.parse(record.startedAt) : Number.NaN;
     const same = live && live.ended && Number.isFinite(recordEnd) && Number.isFinite(recordStart) && live.startedAt >= recordStart && live.startedAt <= recordEnd;
-    const names = same && view.role === "operator" && live.phases.length > 0 ? html`<h3>Phases</h3>${phaseBody(live, true)}` : null;
+    // Issue #1355: the record holds the declared steps itself, for every role, so the key adds them no second time: its
+    // phases for a run that reported those, and for one that reported steps pi's notes, which the record never holds.
+    const keyed = same && view.role === "operator";
+    const stepped = live?.skillSteps?.reported === true;
+    const steps = recordSteps(record, keyed && stepped ? live.stepNotes : null);
+    const names = keyed && !stepped && live.phases.length > 0 ? html`<h3>Phases</h3>${phaseBody({ ...live, skillSteps: null }, true)}` : null;
     // Issue #712: a record that names its live skip says it; one on a venue that does not always stream adds that cause.
     if (body === null && names === null) {
       const cause = liveAbsentCause(record);
       const why = cause?.skipped ? `it had no live transcript to read it from: ${cause.skipped}` : cause?.venue ? `an older worker, run progress off on its host, ${VENUE_MAY_NOT_STREAM}` : "an older worker, or run progress off on its host";
-      return titled(title, html`<p class="note">This run's record holds no progress (${why}).</p>`);
+      return titled(title, html`<p class="note">This run's record holds no progress (${why}).</p>${steps}`);
     }
-    return titled(title, html`${body ?? html`<p class="note">This run's record holds no progress.</p>`}${names}`);
+    return titled(title, html`${body ?? html`<p class="note">This run's record holds no progress.</p>`}${steps}${names}`);
   }
   if (live) return ui.card({ title, end: !live.ended && progressStaleFor(live, view.now) === null ? ui.chip("live", { status: "running", icon: "running" }) : null, body: liveProgressBody(live, view) });
   if (g?.unreachable) return titled(title, html`<p class="warn">The run's progress could not be read (is Valkey reachable?).</p>`);

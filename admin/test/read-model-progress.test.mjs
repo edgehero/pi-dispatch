@@ -5,7 +5,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { activeProgressOf, createFleetReader, parseProgress, PROGRESS_BATCH_MAX, PROGRESS_STALE_MS, progressStaleFor, readProgress, readProgressMany } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { pagePanels } from "../src/console/pages.mjs";
-import { makeProgress, PROGRESS_MAX_BYTES, PROGRESS_PHASES_MAX, progressKeyFor, serializeProgress } from "@edgehero/pi-dispatch/run-progress";
+import { makeProgress, PROGRESS_MAX_BYTES, PROGRESS_PHASES_MAX, progressKeyFor, serializeProgress, STEPS_KEY_VERSION, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 
 /**
  * The run progress readers (issue #644, INT-RUN-PROGRESS-KEY): `parseProgress`, `readProgress`, `readProgressMany` and
@@ -350,12 +350,12 @@ test("readRunProgress reads the key by the RUN id and says when the attempt's ru
   // A running recovery (no record yet) reads its RUN's key off the queue job's data.
   gets.length = 0;
   const running = await readRunProgress({ redis, queues, jobId: "gh-9.r1", record: null });
-  assert.deepEqual(gets, [progressKeyFor("gh-9")]);
+  assert.deepEqual(gets, [progressKeyFor("gh-9"), stepsKeyFor("gh-9")]);
   assert.equal(running.progress.v, 1);
   // A recovery with a record names its run by the record's recoveryOf, even once the queue has dropped the job.
   gets.length = 0;
   await readRunProgress({ redis, queues: [], jobId: "gh-9.r1", record: { jobId: "gh-9.r1", recoveryOf: "gh-9", outcome: "completed" } });
-  assert.deepEqual(gets, [progressKeyFor("gh-9")]);
+  assert.deepEqual(gets, [progressKeyFor("gh-9"), stepsKeyFor("gh-9")]);
   // The base attempt handed to a recovery: continues, and names the NEWEST recovery after it, in any state.
   const base = await readRunProgress({ redis, queues, jobId: "gh-9", record: { jobId: "gh-9", outcome: "failed", reason: "recovery-enqueued" } });
   assert.deepEqual([base.continues, base.continuesAs], [true, "gh-9.r2"]);
@@ -417,11 +417,11 @@ test("createFleetReader's progressOfRun hands the record on: its recoveryOf pick
   );
   try {
     const got = await reader.progressOfRun("gh-9.r1", { jobId: "gh-9.r1", recoveryOf: "gh-9", reason: "recovery-enqueued" });
-    assert.deepEqual(gets, [progressKeyFor("gh-9")], "the record's recoveryOf, not the page id");
+    assert.deepEqual(gets, [progressKeyFor("gh-9"), stepsKeyFor("gh-9")], "the record's recoveryOf, not the page id");
     assert.equal(got.continues, true, "the record's reason");
     gets.length = 0;
     const bare = await reader.progressOfRun("gh-9.r1");
-    assert.deepEqual(gets, [progressKeyFor("gh-9.r1")]);
+    assert.deepEqual(gets, [progressKeyFor("gh-9.r1"), stepsKeyFor("gh-9.r1")]);
     assert.equal(bare.continues, false);
   } finally {
     await reader.dispose();

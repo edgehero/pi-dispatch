@@ -435,3 +435,22 @@ test("issue #1104: a child whose spawn fails after the abort is never signalled,
 	await new Promise((resolve) => setTimeout(resolve, 80));
 	assert.deepEqual(recorder.killed, [], "the bound was cleared with the child's error");
 });
+
+test("issue #1355: the declared steps reach the progress reader, a recovery's with the word that its prior lines are this run's, and what it read comes back", { skip }, async () => {
+	const skillSteps = { skill: "fix", source: "repository", steps: [{ id: "read", name: "Read" }], reported: true };
+	const run = async (over) => {
+		let opened;
+		const jobDir = tempDir("steps-run-");
+		const recorder = {};
+		const done = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: heldSpawn(recorder), openLiveTranscript: (options) => ((opened = options), { start() {}, finish: async () => {}, progressSummary: () => ({ turns: 1 }), skillSteps: () => (options.skillSteps ? { ...options.skillSteps, reached: [0], last: 0 } : null) }) })({ job: JOB, prepared: { workspace: jobDir, jobDir, live: { hostDir: jobDir } }, name: "pi-job-s-1", jobId: "s-1", ...over });
+		await new Promise((resolve) => setImmediate(resolve));
+		recorder.close(0);
+		return { opened, result: await done };
+	};
+	const plain = await run({ skillSteps });
+	assert.deepEqual([plain.opened.skillSteps, plain.opened.carrySteps], [skillSteps, false]);
+	assert.deepEqual(plain.result.skillSteps, { ...skillSteps, reached: [0], last: 0 });
+	assert.equal((await run({ skillSteps, recovering: true })).opened.carrySteps, true);
+	const none = await run({});
+	assert.deepEqual([Object.hasOwn(none.opened, "skillSteps"), Object.hasOwn(none.opened, "carrySteps"), Object.hasOwn(none.result, "skillSteps")], [false, false, false]);
+});

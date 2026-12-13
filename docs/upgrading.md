@@ -663,6 +663,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the steps a skill declares (#1355)
+
+A skill may declare its [steps](workflows.md#say-what-a-skills-steps-are) in its `SKILL.md`, and a run whose trigger sets
+`run.progress` then reports against them. A skill that declares none, and every run of it, is byte for byte what it was.
+Nothing is refused and nothing needs moving. Check the frontmatter of your skills for a `steps:` key of your own before
+you upgrade: earlier releases ignored it, and from this one it is read as this list. One in another form costs the run its
+steps and nothing else; the log and the run page name the line. When you add steps, keep the frontmatter valid YAML: pi
+skips the whole skill otherwise, in this release as in every earlier one.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | NEW `skillSteps` on a run whose skill declares steps: the skill, where the job loaded it from (with the file's short path where it is not in the folder of the skill's name), a repository's commit, and either the steps with the ones the run reported or the line and fault that kept them from reading. At most 12 names of 64 characters, from the file and never from the agent. Every other record is byte for byte what it was. A console of an earlier release ignores it on its pages; its `dispatch_runs` tool hands the record to the model with it, until that console is upgraded. |
+| Valkey keys | NEW `run:steps:<job id>`, beside `run:progress:<job id>` and with its lifetime (24 hours after the run ends, at most 7 days). It also holds the agent's last note on each step, redacted as the progress key's note is and shown to operators only; no run record holds one. `run:progress:` keeps its shape: for a run that reports steps, its phases are the steps' names. |
+| Triggers file, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
+| Mixed versions | Safe in every order. A console of an earlier release reads a run's steps as phases, "Phase 3 of 5", their names to operators only. A job image of an earlier release has no `progressSteps`, so its runs report phases as before and say so; rebuild the image, and derived images on the new base, to see steps. A worker of an earlier release reads no steps. |
+| Rolling back | Safe: an earlier release never reads the key or the field. |
+
 ### Unreleased: a waiting job whose item closed is dropped (#1309)
 
 A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,

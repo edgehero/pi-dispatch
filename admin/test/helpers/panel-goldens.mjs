@@ -1153,7 +1153,26 @@ const WORK_RECORD = () => ({
   checks: { state: "passed", unit: "check", passed: 9, failed: 0, pending: 0 }, review: "approved", mergeable: "clean", measured: true,
   gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 60 * MIN, updatedAt: NOW - 4 * MIN, lookedAt: NOW - 4 * MIN, closedAt: null,
 });
+/**
+ * Issue #1355: the steps a run's skill declares, as the worker's steps key and its record hold them: the WorkRunLive
+ * card's own run, frontend-fix on its third step of five.
+ */
+const DECLARED_STEPS = Object.freeze({
+  skill: "frontend-fix", source: "repository", commit: "9c1e2f4".padEnd(40, "0"), reported: true,
+  steps: [{ id: "read", name: "Read the issue and the code" }, { id: "reproduce", name: "Reproduce it in a browser" }, { id: "fix", name: "Change the code" }, { id: "check", name: "Run the browser tests", uses: "playwright-check" }, { id: "open-pr", name: "Open the pull request", uses: "screenshot-diff" }],
+});
+const STEPS_LIVE = () => ({
+  rec: null, id: "gh-8d14", chat: { state: "active", mode: "live", jobState: "active" }, inbox: { found: true, steer: false, state: "active", open: false, entries: [] },
+  activeRun: { target: "acme/web#520", kind: "github", host: "mini2", project: "web", backend: "local", flow: "frontend-fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs@mini2", startedAt: new Date(NOW - 14 * MIN).toISOString() },
+  progress: { ...LIVE_ARMED.progress, startedAt: NOW - 14 * MIN, phase: { index: 2, done: 2, total: 3 }, phases: DECLARED_STEPS.steps.map((s) => s.name), note: "two of three files changed", skillSteps: { ...DECLARED_STEPS, reached: [0, 1, 2], last: 2 }, stepNotes: [{ step: 0, note: "the exports table and its query" }, { step: 1, note: "exports came back in insertion order" }, { step: 2, note: "two of three files changed" }] },
+});
+const stepsRun = (extra) => runCard({ role: "viewer", rec: record({ jobId: "gh-8d14", target: "acme/web#520", flow: "frontend-fix", turns: 31, maxTurns: 40, progress: { turns: 31, steps: 58, failed: 2, toolMs: 412_000, longestStepMs: 96_000, phasesDeclared: 5, lastPhaseIndex: 4, tools: { read: 21, bash: 18, edit: 14, report_progress: 5 } }, ...extra }) });
 const RUN_CARD_STATES = {
+  // Issue #1355: the steps the skill declares, on a running job for each role, on a run that has ended, and unreadable.
+  "run-steps.operator": () => runCard(STEPS_LIVE()),
+  "run-steps.viewer": () => runCard({ ...STEPS_LIVE(), role: "viewer" }),
+  "run-steps-ended.viewer": () => stepsRun({ skillSteps: { ...DECLARED_STEPS, reached: [0, 1, 2, 4], last: 4 } }),
+  "run-steps-unreadable.viewer": () => stepsRun({ flow: "triage", skillSteps: { skill: "triage", source: "repository", commit: DECLARED_STEPS.commit, unreadable: { line: 9, fault: "no-id" } } }),
   // Issue #1309: This work, as the WorkRun card draws it; on a forge whose reads were not measured, past the bounds, as a
   // viewer reads it; and a work record Valkey did not answer for.
   "run-work.operator": () => runCard({ rec: WORK_RUN(), work: { record: WORK_RECORD() } }),

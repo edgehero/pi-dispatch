@@ -1100,6 +1100,29 @@ test("transcripts off and progress on: the file is tailed, the progress key writ
 	assert.equal(pub.stats().pending, 0, "nothing queued for a stream");
 });
 
+test("a run with declared steps on a real Valkey: the step it reported is in its own key with the progress key's lifetime, and the progress key holds the file's names (#1355)", { skip: live }, async () => {
+	const { parseStepsKey, stepsKeyFor } = await import("../src/run-progress.mjs");
+	const r = await client();
+	const file = join(tempDir("pi-live-steps-"), "current.jsonl");
+	// A resumed session's earlier run, which reported its own last step: not this run's.
+	writeFileSync(file, header() + msg({ role: "assistant", content: [pcall("old", "report_progress", { step: "check" })] }) + msg(presult("old", "report_progress")));
+	const open = makeLiveTranscriptOpener({ redis: r, transcripts: false, progress: true, pollMs: 3_600_000, now: () => Date.parse(AT) });
+	const skillSteps = { skill: "fix", source: "repository", commit: "a".repeat(40), steps: [{ id: "read", name: "Read" }, { id: "change", name: "Change the code" }, { id: "check", name: "Check" }], reported: true };
+	const pub = open({ file, jobId: "prog:steps-1", redact: (t) => String(t).replaceAll("hunter2", "[redacted]"), job: { progress: true }, skillSteps });
+	pub.start();
+	await pub.poll();
+	appendFileSync(file, msg({ role: "assistant", content: [pcall("a", "report_progress", { step: "change", done: 1, total: 4, note: "the key is hunter2" })] }) + msg(presult("a", "report_progress", 2)));
+	await pub.poll();
+	await pub.finish("completed");
+	const snap = JSON.parse(await r.get(progressKeyFor("prog:steps-1")));
+	assert.deepEqual([snap.phase, snap.phases], [{ index: 1, done: 1, total: 4 }, ["Read", "Change the code", "Check"]]);
+	const want = { ...skillSteps, reached: [1], last: 1 };
+	assert.deepEqual(parseStepsKey(await r.get(stepsKeyFor("prog:steps-1"))), { startedAt: snap.startedAt, skillSteps: want, notes: [{ step: 1, note: "the key is [redacted]" }] });
+	assert.deepEqual(pub.skillSteps(), want);
+	const [a, b] = await Promise.all([r.pttl(progressKeyFor("prog:steps-1")), r.pttl(stepsKeyFor("prog:steps-1"))]);
+	assert.ok(a > 0 && b > 0 && Math.abs(a - b) < 5_000);
+});
+
 test("both on: the stream is as before and the progress key beside it; a job without run.progress reads no phases (#644)", { skip: live }, async () => {
 	const r = await client();
 	const dir = tempDir("pi-live-prog-");
