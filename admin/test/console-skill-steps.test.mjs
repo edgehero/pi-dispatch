@@ -4,8 +4,9 @@ import { STEP_FAULTS } from "@edgehero/pi-dispatch/flow-gate";
 import { makeProgress, progressKeyFor, serializeProgress, STEPS_KEY_VERSION, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 import { SKILL_STEPS_SOURCES, SKILL_STEPS_WHY } from "@edgehero/pi-dispatch/skill-steps";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { activeProgressOf, modelRunRecord, parseProgress, readProgress } from "../src/read-model.mjs";
+import { activeProgressOf, createFleetReader, modelRunRecord, parseProgress, readProgress } from "../src/read-model.mjs";
 import { runProgress } from "../src/console/panels/run.mjs";
+import { taskPanel } from "../src/console/panels/tasks.mjs";
 import { progressFactsOf } from "../src/console/run-api.mjs";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepsFileText, stepStates, stepsUnreadableText, stepsWhyText } from "../src/skill-steps-words.mjs";
 
@@ -218,4 +219,33 @@ test("every source, reason and state has its words, in plain English with no das
   for (const text of all) assert.doesNotMatch(text, /undefined|null| - |\u2014|\u2013/, text);
   assert.equal(stepsWhyText(FACTS), null);
   assert.deepEqual(stepStates({ ...FACTS, reached: [0, 1], last: 1 }, { running: true }), ["done", "now", "next", "next", "next"]);
+});
+
+test("issue #1357: the Tasks board's read gives each running job's progress with its declared steps, a recovery's from the run it continues, and the side panel says them in the card's words", async () => {
+  const w = worker(FACTS, THREE);
+  const gets = [];
+  const keys = { [progressKeyFor("gh-1")]: w.progress, [stepsKeyFor("gh-1")]: w.steps, [progressKeyFor("gh-2")]: "not a snapshot" };
+  const redis = { status: "ready", get: async (k) => (gets.push(k), keys[k] ?? null), on() {}, quit: async () => {}, disconnect() {} };
+  const reader = createFleetReader(
+    { valkeyUrl: "redis://unused:1", logsDir: "/nonexistent-logs", triggersPath: "/nonexistent-logs/none.json" },
+    { makeQueueFn: (_c, opts) => ({ name: opts?.name ?? "pi-jobs", getJob: async () => null, close: async () => {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT },
+  );
+  try {
+    const got = await reader.progressOfRuns(["gh-1.r2", "gh-2", "gh-3", "../x", null]);
+    assert.deepEqual(Object.keys(got), ["gh-1.r2"], "only a job whose key holds a snapshot, by the id the board knows it by");
+    assert.ok(gets.includes(stepsKeyFor("gh-1")) && !gets.some((k) => k.includes("gh-1.r2")), gets.join());
+    const card = { item: "github:acme/web#520", lane: "work", since: AT, project: "web", type: "issue", pr: null, checks: null, review: null, gate: null, last: null, spentMicros: null, jobs: ["gh-1.r2"], waits: [], asks: [] };
+    for (const role of ["operator", "viewer"]) {
+      const panel = String(taskPanel({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: got }, role), query: { open: card.item } }));
+      assert.match(panel, /<b>Change the code<\/b> · step 3 of 5/, role);
+      assert.deepEqual(steps(panel).map(([state, words]) => [state, words]), [["done", "Read the issue and the code, done"], ["done", "Reproduce it in a browser, done"], ["now", "Change the code, now"], ["next", "Run the browser tests, not reached"], ["next", "Open the pull request, not reached"]], role);
+      assert.match(panel, /The steps web&#39;s frontend-fix skill declares in its SKILL\.md, at 9c1e2f4\. pi says which one it is on\./);
+    }
+    // A skill the host keeps is not the project's: the panel says where it was read, as the run page does.
+    const host = { "gh-1.r2": { ...got["gh-1.r2"], skillSteps: { ...got["gh-1.r2"].skillSteps, source: "overlay", commit: undefined } } };
+    const panel = String(taskPanel({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: host }, "viewer"), query: { open: card.item } }));
+    assert.match(panel, /The steps frontend-fix declares, read from frontend-fix\/SKILL\.md in the host&#39;s overlay\. pi says which one it is on\./);
+  } finally {
+    await reader.dispose();
+  }
 });

@@ -424,6 +424,7 @@ main:focus{outline:none}
 .wf-menu [data-theme-toggle][hidden]{display:none}
 .wf-menu__nav{display:none}
 .wf{min-height:100vh}
+.wf-panel>section[data-panel]{display:contents}
 .wf-search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .live>.ic{display:none}
 .live--out>.dot{display:none}

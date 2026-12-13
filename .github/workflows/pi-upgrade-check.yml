@@ -58,6 +58,8 @@ on:
       # Issue #1294: the roadmap board's bundle and its drag check, which the width check's step runs.
       - ".github/scripts/board-assets.mjs"
       - ".github/scripts/console-roadmap-drag-browser.mjs"
+      # Issue #1357: the Tasks board's browser check, which the same step runs.
+      - ".github/scripts/console-tasks-browser.mjs"
       - ".github/scripts/sandbox-gateway-browser.mjs"
       - ".github/scripts/sandbox-gateway-tls-fixture.mjs"
       - ".github/scripts/sandbox-gateway-runtime-smoke.mjs"

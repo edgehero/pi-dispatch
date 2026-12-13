@@ -79,6 +79,10 @@ export const SHOTS = Object.freeze([
   ["run", "run", "id=gh-2f6a"],
   // Issue #644: a running job's detail (no record yet), with a progress snapshot that declared phases and left a note.
   ["run-live", "run", "id=gh-b3d7"],
+  // Issue #1357: the Tasks board over the fixture's work records and its own waiting, running and parked jobs, and as a list
+  // with the parked question's task open beside it.
+  ["tasks", "tasks", ""],
+  ["tasks-open", "tasks", "view=list&open=github%3Aacme%2Fapi%23131"],
   ["parked", "parked", ""],
   ["answer-rules", "answer-rules", ""],
   ["insights", "insights", "range=7d"],
@@ -214,7 +218,7 @@ async function seedRoadmap(redis, logsDir, NOW_MS) {
  * chained job's issue (queued behind gh-b3d7), and the parked question's issue (it asks). Each on its forge's due set.
  */
 async function seedWork(redis, NOW_MS) {
-  const { WORK_RECORD_VERSION, workDueKey, workDueMember, workFactsKey } = await import("../../../worker/src/work-record.mjs");
+  const { WORK_RECORD_VERSION, makeWorkStore, workDueKey, workDueMember, workFactsKey } = await import("../../../worker/src/work-record.mjs");
   const at = (minutes) => NOW_MS - minutes * 60_000;
   const facts = (item, project, over = {}) => ({ v: WORK_RECORD_VERSION, item, type: "issue", project, pr: null, checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", closedAt: null, look: null, runs: 1, lastRunAt: at(90), spentMicros: 0, since: at(120), lookedAt: at(4), ...over });
   const pr = (number, state, over = {}) => ({ number, state, draft: false, ours: true, closedAt: null, movedAt: at(50), ...over });
@@ -230,6 +234,9 @@ async function seedWork(redis, NOW_MS) {
     await redis.set(workFactsKey(f.item), JSON.stringify(f));
     await redis.zadd(workDueKey("github"), String(NOW_MS + 30 * 60_000), workDueMember(f.item, f.project));
   }
+  // Issue #1357: their titles, through the worker's own writer; web#512 has none, so its card is its reference.
+  const store = makeWorkStore({ redis, now: () => NOW_MS });
+  for (const [item, title] of Object.entries({ "github:acme/web#521": "Empty state when an export is empty", "github:acme/web#516": "Sort exports by date", "github:acme/api#157": "Page the export list", "github:acme/web#455": "Save a filter on the exports page", "github:acme/api#131": "Export limit: per API key or per account?" })) await store.noteTitle(item, title);
 }
 
 /**
@@ -741,11 +748,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

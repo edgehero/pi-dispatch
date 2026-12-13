@@ -13,16 +13,16 @@ import { hrefOf } from "../addresses.mjs";
 import { PROJECT_TABS, sectionOf } from "../sections.mjs";
 
 /** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
-const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters" });
+const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters", "answer-rules": "parked" });
 
 
 /** Section `id`'s tab row for `view`, with `current` (a tab's page, or null for none) the tab shown current. */
 export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.page ?? null) {
   const section = sectionOf(id);
   if (section === null || section.tabs.length === 0) return null;
-  const items = section.tabs.filter(([, , only]) => only !== "operator" || view?.role === "operator").map(([page, label]) => {
+  const items = section.tabs.filter(([, , only]) => only !== "operator" || view?.role === "operator").map(([page, label, , icon]) => {
     const [name, anchor] = page.split("#");
-    return { href: `${hrefOf(name)}${anchor ? `#${anchor}` : ""}`, label, current: page === current };
+    return { href: `${hrefOf(name)}${anchor ? `#${anchor}` : ""}`, label, icon: icon ?? null, current: page === current };
   });
   return ui.tabs(items, { label: `${section.label} views` });
 }

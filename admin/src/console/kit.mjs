@@ -1105,9 +1105,10 @@ export function approvalForms({ jobId, id, choices = [] }) {
  * (`parkedChoiceForms`, `approvalForms`). The suggestion is solid only where `solid` says this item holds its card's one
  * solid button (on Home, the first item's). `approve` draws Approve and Decline before an approval's named choices; a
  * decline's reason and a question back are the Parked page's. `choices` are `[{ key, label? }]`, labels model text
- * escaped as every value here is; `suggested` is a key, `"approve"` or `"decline"`.
+ * escaped as every value here is; `suggested` is a key, `"approve"` or `"decline"`. `max` draws the first that many, the
+ * suggested one among them (a lane card's two, #1357), and the caller says where the rest are.
  */
-export function needAnswerForms({ jobId, choices = [], approve = false, suggested = null, solid = false }) {
+export function needAnswerForms({ jobId, choices = [], approve = false, suggested = null, solid = false, max = null }) {
   const hidden = hiddenOf(["jobId", plainOf(jobId, "a job id", "needAnswerForms")]);
   const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
   const named = listed.map((c) => ({ fields: hiddenOf(["choice", c.key]), key: c.key, label: typeof c.label === "string" && c.label !== "" ? c.label : c.key }));
@@ -1115,7 +1116,7 @@ export function needAnswerForms({ jobId, choices = [], approve = false, suggeste
   if (all.length === 0) throw new TypeError("kit.needAnswerForms: an approval or a choice question's choices");
   const first = all.findIndex((c) => c.key === suggested);
   const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
-  return html`${ordered.map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], label: c.label })}</form>`)}`;
+  return html`${(max === null ? ordered : ordered.slice(0, max)).map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], label: c.label })}</form>`)}`;
 }
 
 /** A choice question's key, as the contract holds one (issue #1165). */

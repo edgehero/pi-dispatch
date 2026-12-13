@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+/**
+ * The Tasks board in a real browser (issue #1357), under the console's real security headers and its CSP: what only a
+ * browser can say of it, since the script's own tests have no layout. Run by the width check after its golden runs
+ * (`console-width-check.mjs`), as the Roadmap tab's drag check is, so it adds no check name of its own.
+ *
+ *   node .github/scripts/console-tasks-browser.mjs [--require]
+ *
+ * A server on 127.0.0.1 plays the console: the page's goldens, its real stylesheet and script (`answerStatic`), the page's
+ * event stream, which this check writes to as the live hub does, and the preview of an answer. It fails unless:
+ *   - a task opened by its address has its lane in view, sideways alone (the page itself stays where its address puts it), and
+ *     the board starts at a whole lane, none cut through its words;
+ *   - a live update of the board leaves the reader where they were: the lanes' own scroll, the page's, and the focus on the
+ *     lanes, which the arrow keys scroll; and one of the open task leaves its folds as the reader left them;
+ *   - the console's REAL previews of a choice and of an approval (`answer-previews.json`, which a test of the console writes)
+ *     open above the lanes, the card that asked ringed, and in the open task's panel right under what asked; at each size in
+ *     `SIZES` their Confirm is inside the window with nothing over it, and all of the answer shows, none cut off;
+ *   - a preview taller than the window still has its Confirm in it;
+ *   - the board's next update waits while one is open, and on Cancel lands, the focus back on the button;
+ *   - no CSP violation, no page error, and no request the server does not serve.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
+import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
+import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
+
+const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
+/** The address each golden is served at, whose `open` is the one its golden was drawn for. */
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval" });
+/** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
+const PREVIEWS = JSON.parse(readFileSync(new URL("../../admin/test/fixtures/console/answer-previews.json", import.meta.url), "utf8"));
+const ASKS = Object.freeze([
+	{ what: "a choice", path: "/tasks?open=github:acme/api%23131", button: "Per API key", card: "api#131", html: PREVIEWS.choice },
+	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Approve", card: "web#415", html: PREVIEWS.approval },
+]);
+/** A desktop's window, a laptop's and a phone's. */
+const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
+
+/** The console's side: the pages, the stream the check writes panels to, and an answer's preview. */
+async function listen() {
+	const requests = [];
+	const streams = new Set();
+	const serving = { preview: PREVIEWS.choice };
+	const server = createServer((req, res) => {
+		applySecurityHeaders(res);
+		const url = new URL(req.url, "http://127.0.0.1");
+		const entry = { method: req.method, path: url.pathname };
+		requests.push(entry);
+		const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
+		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
+		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
+		if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
+		if (req.method === "GET" && url.pathname === "/api/whoami") return json(200, {});
+		if (req.method === "GET" && url.pathname === "/api/events") {
+			res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }).write("event: fresh\ndata: {}\n\n");
+			streams.add(res);
+			return req.on("close", () => streams.delete(res));
+		}
+		if (req.method === "POST" && url.pathname === "/api/act/parked-answer/preview") {
+			req.resume();
+			return json(200, { ticket: "t-1", html: serving.preview });
+		}
+		entry.stray = true;
+		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	return {
+		origin: `http://127.0.0.1:${server.address().port}`, requests, serving, live: () => streams.size,
+		push: (id, html) => { for (const res of streams) res.write(`event: panel\ndata: ${JSON.stringify({ id, html })}\n\n`); },
+		close: () => { for (const res of streams) res.end(); server.closeAllConnections?.(); return new Promise((resolve) => server.close(resolve)); },
+	};
+}
+
+export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
+	const work = mkdtempSync(join(tmpdir(), "pd-tasks-board-"));
+	const children = new Set();
+	let server;
+	let browser;
+	try {
+		server = await listen();
+		mkdirSync(join(work, "chrome"));
+		browser = await openChrome({ chrome, work: join(work, "chrome"), children, env: { HOME: join(work, "home") }, extraArgs: chromeLaunchArgs({ sandbox }), resolverRules: "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" });
+		const errors = [];
+		const tab = await browser.openTarget();
+		await tab.send("Page.enable");
+		await tab.send("Runtime.enable");
+		await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__csp=[];addEventListener('securitypolicyviolation',e=>__csp.push(e.effectiveDirective+':'+(e.blockedURI||e.sourceFile)));" });
+		browser.event((m) => {
+			if (m.sessionId === tab.sessionId && m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+			return false;
+		}, "tasks board diagnostics", 300_000).catch(() => {});
+		const size = (width, height) => tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+		await size(1280, 800);
+		const evaluate = async (expression) => {
+			const r = await tab.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+			if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+			return r.result.value;
+		};
+		const until = async (expression, what) => {
+			for (let i = 0; i < 100; i++) {
+				if (await evaluate(expression)) return;
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
+		};
+		const open = async (path) => {
+			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
+			await tab.send("Page.navigate", { url: server.origin + path });
+			await loaded;
+			await until("document.querySelector('.lanes') !== null", "the board");
+			for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.ok(server.live() > 0, "the page's stream is open");
+		};
+		const click = async (at) => {
+			for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+		};
+		const place = () => evaluate("(() => { const l = document.querySelector('.lanes'); return { left: Math.round(l.scrollLeft), top: Math.round(scrollY), focus: document.activeElement === l ? 'the lanes' : document.activeElement.outerHTML.slice(0, 80) }; })()");
+
+		// A task in the fifth of six lanes, opened by its address: its lane is in view, and the page has not moved.
+		await open("/tasks?open=github:acme/web%23516");
+		const shown = await evaluate("(() => { const l = document.querySelector('.lanes').getBoundingClientRect(); const c = document.querySelector('.tk--open').closest('.ln').getBoundingClientRect(); return { lane: document.querySelector('.tk--open').closest('.ln').id, left: c.left - l.left, right: l.right - c.right, left0: document.querySelector('.lanes').scrollLeft, top: scrollY }; })()");
+		assert.equal(shown.lane, "lane-merge");
+		assert.ok(shown.left >= -1 && shown.right >= -1, `the open task's lane is whole in view: ${JSON.stringify(shown)}`);
+		assert.ok(shown.left0 > 0 && shown.top === 0, `by the board's own scroll alone: ${JSON.stringify(shown)}`);
+
+		// A live update, with the reader somewhere else on the board and down the page, the board scrolled with the keyboard.
+		const reader = await evaluate("(() => { const l = document.querySelector('.lanes'); l.scrollLeft = 260; scrollTo(0, 320); l.focus({ preventScroll: true }); return { left: Math.round(l.scrollLeft), top: Math.round(scrollY) }; })()");
+		assert.ok(reader.left > 0 && reader.top > 0, "there is something to lose");
+		const markup = await evaluate("document.getElementById('p-wb-board').innerHTML");
+		server.push("p-wb-board", markup.replace("52m", "53m"));
+		await until("document.getElementById('p-wb-board').textContent.includes('53m')", "the board's update");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.deepEqual(await place(), { ...reader, focus: "the lanes" }, "the update leaves the reader where they were");
+
+		// Every preview where a person opens it: above the lanes for a card's button, under what asked for the open task's, and
+		// its Confirm in the window, whole and with nothing over it, at each size.
+		const press = (scope, button) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)} + ' form[data-action="parked-answer"] button')].find((x) => x.textContent === ${JSON.stringify(button)}); b.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		const previewed = async (what) => until("document.querySelector('#confirm-slot .confirm__list') !== null && document.querySelector('#confirm-slot [data-confirm]')?.disabled === false && document.querySelector('#confirm-slot [data-expires]') !== null", what);
+		const BAR = `(() => {
+			const s = document.getElementById('confirm-slot'), c = s.querySelector('[data-confirm]'), a = s.querySelector('.diff');
+			const b = s.getBoundingClientRect(), r = c.getBoundingClientRect(), over = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+			return {
+				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref')].map((x) => x.textContent),
+				wide: Math.round(b.width), high: Math.round(b.height), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && c.contains(over),
+				answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
+			};
+		})()`;
+		const previews = [];
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			for (const ask of ASKS) {
+				server.serving.preview = ask.html;
+				for (const scope of ["#lane-you", "#p-wb-panel"]) {
+					await open(ask.path);
+					if (scope === "#lane-you") {
+						const edge = await evaluate("(() => { const l = document.querySelector('.lanes').getBoundingClientRect(); return Math.min(...[...document.querySelectorAll('.ln')].map((x) => Math.abs(x.getBoundingClientRect().left - l.left))); })()");
+						assert.ok(edge <= 1, `at ${width}x${height} the board opens on a whole lane, ${edge} px off`);
+					}
+					await click(await press(scope, ask.button));
+					await previewed(`${ask.what}'s preview`);
+					const bar = await evaluate(BAR);
+					const said = `${ask.what} at ${width}x${height}, from ${scope}: ${JSON.stringify(bar)}`;
+					if (scope === "#lane-you") assert.ok(bar.before === "lanes" && bar.ringed.length === 1 && bar.ringed[0] === ask.card, `above the lanes, its card ringed: ${said}`);
+					else assert.ok(bar.after === "ny ny--full" && bar.ringed.length === 0, `right under what asks: ${said}`);
+					assert.ok(bar.shows, `its Confirm is in the window, with nothing over it: ${said}`);
+					assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+					previews.push([ask.what, `${width}x${height}`, scope, bar.wide, bar.high, ...bar.confirm].join(" "));
+				}
+			}
+		}
+		// With a long answer too, which wraps: a decline says why, in a person's own words.
+		const reason = "/decline Keep the five dollars: the fourteen tests that fail are flaky on Mondays only, so run them again tomorrow, and ask once more if they still fail then.";
+		server.serving.preview = ASKS[1].html.replace(">/approve<", `>${reason}<`);
+		await size(1280, 560);
+		await open(ASKS[1].path);
+		await click(await press("#p-wb-panel", ASKS[1].button));
+		await previewed("an approval's preview in a low window");
+		const low = await evaluate(BAR);
+		assert.ok(low.high > 560 && low.shows, `a preview taller than the window keeps its Confirm in it: ${JSON.stringify(low)}`);
+		assert.ok(low.answer === reason && low.cut <= 0, `and a person reads all of what they send: ${JSON.stringify(low)}`);
+
+		// The board's next update waits for an open preview, and Cancel lets it land.
+		await size(1280, 800);
+		server.serving.preview = ASKS[0].html;
+		await open(ASKS[0].path);
+		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("26m ago", "27m ago");
+		await click(await press("#lane-you", ASKS[0].button));
+		await previewed("the answer's preview");
+		server.push("p-wb-board", next);
+		await until("document.querySelector('#p-wb-board .held') !== null", "the kept-still note");
+		assert.equal(await evaluate("document.getElementById('p-wb-board').textContent.includes('27m ago')"), false, "the board holds still under the preview");
+		assert.ok((await evaluate(BAR)).shows, "and the note over it does not push its Confirm out of the window");
+		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+		await until("document.getElementById('p-wb-board').textContent.includes('27m ago')", "the held update, once the preview is closed");
+		const after = await evaluate("(() => { const s = document.getElementById('confirm-slot'); return { kept: s !== null && s.hidden, inBoard: document.getElementById('p-wb-board').contains(s), focus: document.activeElement.textContent, slots: document.querySelectorAll('#confirm-slot').length, ringed: document.querySelectorAll('.tk--asked').length }; })()");
+		assert.deepEqual(after, { kept: true, inBoard: false, focus: "Per API key", slots: 1, ringed: 0 }, "the page's one slot outlives the board's update, and the focus is back on the button");
+
+		// The open task's own update: what the reader opened in it stays open.
+		await evaluate("[...document.querySelectorAll('#p-wb-panel details')].find((d) => d.textContent.includes('Under the hood')).open = true");
+		server.push("p-wb-panel", (await evaluate("document.getElementById('p-wb-panel').innerHTML")).replaceAll(" open=\"\"", "").replace("26m", "28m"));
+		await until("document.getElementById('p-wb-panel').textContent.includes('28m')", "the panel's update");
+		assert.equal(await evaluate("[...document.querySelectorAll('#p-wb-panel details')].find((d) => d.textContent.includes('Under the hood')).open"), true, "a fold the reader opened");
+
+		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
+		assert.deepEqual(errors, [], "no page error");
+		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
+		return { ok: true, open: shown, reader, previews, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
+	} finally {
+		try {
+			await browser?.close();
+		} finally {
+			browser?.removeSingleton?.();
+			for (const child of children) child.kill?.("SIGKILL");
+			await server?.close();
+			rmSync(work, { recursive: true, force: true });
+		}
+	}
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	const chrome = findChrome()?.path;
+	if (!chrome) {
+		if (process.argv.includes("--require")) {
+			console.error("::error::console-tasks-browser: no Chrome (set CHROME)");
+			process.exit(1);
+		}
+		console.log("console-tasks-browser: no Chrome, skipped");
+		process.exit(0);
+	}
+	try {
+		console.log(JSON.stringify(await checkTasksBrowser({ chrome })));
+	} catch (error) {
+		console.error(`::error::console-tasks-browser: ${error?.stack ?? error}`);
+		process.exit(1);
+	}
+}

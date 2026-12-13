@@ -29,6 +29,8 @@ export const PAGE_PATHS = Object.freeze({
   "zero-touch": "/runs/zero-touch",
   run: "/run",
   artifact: "/runs/kept",
+  // Issue #1357: every task as a board of the six lanes or a list, one open beside it. Parked keeps its own address.
+  tasks: "/tasks",
   parked: "/parked",
   "answer-rules": "/parked/rules",
   insights: "/spend",

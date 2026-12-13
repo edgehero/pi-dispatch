@@ -60,7 +60,7 @@ const count = (text, needle) => text.split(needle).length - 1;
 const sideOf = (page) => /<nav class="wf-side" aria-label="Console">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
 
 test("the sidebar is the eight sections, Work then System, and every page is in one section (issues #1259, #1356)", () => {
-  assert.deepEqual(NAV, ["home", "parked", "projects", "automation", "runs", "fleet", "spend", "settings"]);
+  assert.deepEqual(NAV, ["home", "tasks", "projects", "automation", "runs", "fleet", "spend", "settings"]);
   assert.deepEqual([...SIDEBAR.work, ...SIDEBAR.system].map(([, label]) => label), ["Home", "Tasks", "Projects", "Automations", "Runs", "Fleet", "Spend", "Settings"]);
   // Issue #1356: the System heading opens the System page, its section's, so every section has its way in.
   assert.deepEqual([...NAV, "system"].sort(), SECTIONS.map((s) => s.id).sort(), "an item for every section, the System heading for System's, and none that is not one");
@@ -108,10 +108,10 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       // for the System page and each System section.
       const tabs = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<\/nav>/.exec(html)?.[1] ?? null;
       assert.ok(tabs !== null, `${name}.${role}: the tab bar`);
-      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/parked", "Tasks"], ["/system", "System"]]);
+      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/tasks", "Tasks"], ["/system", "System"]]);
       const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
-      const want = section === "home" ? ["Home"] : section === "parked" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
+      const want = section === "home" ? ["Home"] : section === "tasks" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
       assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
     }
   }
@@ -188,7 +188,9 @@ test("the head and the crumbs: the page's title, its section and System above it
   const sep = ' <span aria-hidden="true">/</span> ';
   assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
-  assert.equal(crumbs((await draw("parked")).html), `<span aria-current="page">Parked inbox</span>`, "a Work section's first page: the page alone");
+  assert.equal(crumbs((await draw("parked")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Needs you</span>`, "a section's view: its section, then its own name");
+  assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");
+  assert.equal(crumbs((await draw("tasks")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Board</span>`, "the board, which has a name beside its section's (the WorkBoard card)");
   // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test. Issue
   // #1356: Home's heading is its greeting, by the page's clock in UTC and the signed-in name; its crumb keeps Home.
   const home = (await draw("overview")).html;
@@ -360,7 +362,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
   assert.equal(String(navParkedHtml({ parkedCount: 0 })), "", "nobody waiting: no badge");
   assert.equal(String(navParkedHtml({})), "", "unknown: no badge, never a 0");
 
-  const item = (page) => /<a href="\/parked"[^>]*>([^]*?)<\/a>/.exec(sideOf(page))?.[1];
+  const item = (page) => /<a href="\/tasks"[^>]*>([^]*?)<\/a>/.exec(sideOf(page))?.[1];
   const icon = '<svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg><span>Tasks</span>';
   // A live page always holds the panel, so the stream can fill it; it is empty while the count is unknown.
   assert.equal(item((await draw("overview", { data: { snapshot: { parked: parked(2), parkedUnreachable: null } } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("2", "2 need you")}</span>`);

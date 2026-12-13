@@ -79,7 +79,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkUpgrade: "Planned by #1361, part of #1352: upgrading the fleet in order; its ledger arrives when it is built.",
   WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
   WorkRequests: "Planned by #1357, part of #1352: Needs you, the council's lists and every request state; its ledger arrives when it is built.",
-  WorkBoard: "Planned by #1357, part of #1352: Tasks as a board with a side panel; its ledger arrives when it is built.",
   WorkTask: "Planned by #1357, part of #1352: a task's page while it needs you; its ledger arrives when it is built.",
   WorkNewTask: "Planned by #1358, part of #1352: the New task dialog; its ledger arrives when it is built.",
   WorkAssistant: "Planned by #1364, part of #1352: the assistant beside the board; its ledger arrives when it is built.",

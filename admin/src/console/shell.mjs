@@ -24,7 +24,7 @@
  * (`.github/scripts/console-width-check.mjs`) reads the shell in every combination of them, at every width it sweeps.
  *
  * THE PARKED COUNT IS A PANEL. It moves while a page is open, so it is `<span id="p-nav-parked" data-panel>` inside the
- * sidebar's Tasks item, which opens the Parked inbox until #1357 builds the task board, and the live stream swaps its
+ * sidebar's Tasks item, which opens the board (#1357), and the live stream swaps its
  * inner HTML like any panel's (`pages.mjs` `pagePanels` sends it on a live page). It is drawn only from a count that is
  * known: an unreadable or partial parked list draws no badge, never a 0 that reads as "nobody is waiting".
  *
@@ -304,7 +304,7 @@ function sideItem([id, label, glyph], here, extra = null) {
  */
 function sidebarHtml({ here, role, parked, person, ask }) {
   const item = (entry, extra = null) => (mayOpen(sectionOf(entry[0]).page, role) ? sideItem(entry, here, extra) : null);
-  const work = SIDEBAR.work.map((e) => item(e, e[0] === "parked" ? parked : null));
+  const work = SIDEBAR.work.map((e) => item(e, e[0] === "tasks" ? parked : null));
   const system = SIDEBAR.system.map((e) => item(e));
   return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
 }
@@ -378,13 +378,16 @@ function crumbsHtml(name, here, heading, query = null) {
   const entry = [...SIDEBAR.work, ...SIDEBAR.system].find(([id]) => id === here) ?? null;
   const parts = [];
   if (SIDEBAR.system.some(([id]) => id === here)) parts.push(html`<span>System</span>`);
-  if (section !== null && entry !== null && section.page !== name) parts.push(html`<a href="${PAGES[section.page].path}">${entry[1]}</a>`);
+  // A section's first page whose view has a name of its own (the board, `crumb`) keeps the section's link before it, as the
+  // WorkBoard card draws it: "Tasks / Board".
+  const crumb = Object.hasOwn(PAGES, name) && typeof PAGES[name].crumb === "string" ? PAGES[name].crumb : null;
+  if (section !== null && entry !== null && (section.page !== name || crumb !== null)) parts.push(html`<a href="${PAGES[section.page].path}">${entry[1]}</a>`);
   // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
   // section's own and the crumbs would say "Spend / Spend"; a page about one subject names the subject.
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
   // Issue #1355: a project's skills are a page of the project, which its title names.
   if (name === "project-skills") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
-  else parts.push(html`<span aria-current="page">${view ?? heading}</span>`);
+  else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
   const sep = html` <span aria-hidden="true">/</span> `;
   return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;
 }
@@ -415,7 +418,7 @@ function toplineHtml({ crumbs, live, readOnly, ask }) {
 function tabbarHtml({ here, role, chat }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
   const system = here === "system" || SIDEBAR.system.some(([id]) => id === here);
-  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("parked", role) ? tab(PAGES.parked.path, "issue", "Tasks", here === "parked") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("tasks", role) ? tab(PAGES.tasks.path, "issue", "Tasks", here === "tasks") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
 }
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */
@@ -460,6 +463,8 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  *
  * `beside` (issue #882) is a fragment on the title's own line, after the `<h1>` and outside it, so the heading stays the
  * title alone: the run page's short link (`run-path.mjs`). Drawn once, with the page: a run's target never changes.
+ * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkBoard card's `wf-panel`):
+ * `{ label, section }`, its name and its one panel section, which the stream swaps like any other.
  * `greeting` (issue #1356) is the heading's words in place of the title, Home's greeting, while the crumbs and the
  * document's title keep the page's name.
  * Null, the default, draws the `<h1>` as every other page has it.
@@ -474,7 +479,7 @@ function artifactBack(q) {
   return null;
 }
 
-export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null } = {}) {
+export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
@@ -515,14 +520,15 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const crumbs = crumbsHtml(name, here, heading, ctx?.query);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
-<div class="${dock === null ? "wf" : `wf page--chat-${dockMode}`}">
+<div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, parked, person, ask: askSide })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
 <div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${greeting ?? heading}</h1>` : html`<div class="wf-head__title"><h1>${greeting ?? heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>
 ${ro}${restart}${flash}${offer}${notes}${inner}${writes}${held}
 </main>
-${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
+${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>
+`}${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
 }
 
 /**

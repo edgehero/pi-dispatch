@@ -124,7 +124,7 @@ function heldToCopyRules(name, res) {
     return;
   }
   seen.previewed.add(name);
-  const bar = typeof j.html === "string" ? j.html.replace(/<div class="diff">[^]*?<\/div><\/div>/g, "") : "";
+  const bar = typeof j.html === "string" ? j.html.replace(/<div class="diff(?: diff--text)?">[^]*?<\/div><\/div>/g, "") : "";
   const said = [...(Array.isArray(j.summary) ? j.summary : []), String(j.error ?? ""), bar].map(String);
   if (Object.hasOwn(ARROW_PENDING, name) && res.status === 200) assert.ok(said.some((t) => ARROW_RE.test(t)), `${name} draws no arrow any more: take it out of ARROW_PENDING`);
   else for (const text of said) assert.doesNotMatch(text, ARROW_RE, `${name}: words, never an arrow: ${text}`);
@@ -913,7 +913,7 @@ test("the diff is escaped, hides secret references, and cuts unchanged runs", ()
   const named = String(diffHtmlOf(before, after, { file: "/Users/someone/deploy/triggers.json" }));
   assert.match(named, /^<div class="diff"><div class="diff__h"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"><\/use><\/svg>triggers\.json<\/div><div class="diff__b">/);
   assert.ok(!named.includes("/Users/"), "no host path");
-  assert.equal(String(textHtml("one\n<two>")), '<div class="diff"><div class="diff__b"><span class="d-ctx">one</span><span class="d-ctx">&lt;two&gt;</span></div></div>');
+  assert.equal(String(textHtml("one\n<two>")), '<div class="diff diff--text"><div class="diff__b"><span class="d-ctx">one</span><span class="d-ctx">&lt;two&gt;</span></div></div>');
   assert.ok(lineDiff(["x", "1", "2", "3", "4", "5", "6", "y"], ["x", "1", "2", "3", "4", "5", "6", "z"]).some((o) => o.t === "gap"), "a long unchanged run is cut");
 });
 
@@ -3820,6 +3820,24 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw"], "the actions that answer or withdraw a question");
 });
 
+test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and the hub's kept loads before the redraw, also one nobody answered in time", async () => {
+  const { paths } = deployment();
+  const seen = [];
+  let ack = { ack: "build3" };
+  const fleet = { snapshot: async () => ({}), cancelActive: async () => ack, forgetLanes: () => seen.push("forget"), forgetQuestions: () => seen.push("questions") };
+  const rm = { ...RM, planStartNow: async () => startPlan("gh-s1"), startNowJob: async () => ({ ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" }) };
+  const c = await start({ paths, a: { rm, fleet, readJobsData: async () => new Map() }, hub: { tick: () => seen.push("tick"), forget: () => seen.push("hub-forget"), endSession() {} } });
+  const both = async (name, body) => { const p = (await c.act(name, body)).json(); return (await c.confirm(name, p.ticket)).status; };
+  assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 200);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"]);
+  assert.equal(await both("start-now", { jobId: "gh-s1" }), 200);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"]);
+  ack = { timeout: true };
+  assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 409);
+  assert.deepEqual(seen, ["forget", "hub-forget"], "the cancel may still land");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now"], "every action that cancels or starts a job in line");
+});
+
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
   assert.equal(previewPaid({ paid: true }, { free: true }), true, "no opt-in: still paid");
   assert.equal(previewPaid({ paid: true, mayBeFree: true }, { free: true }), false);
@@ -3877,6 +3895,25 @@ test("rerun and parked-answer previews show the forge run fields the plan takes 
   runFields.model = null;
   runFields.maxCostUsd = null;
   assert.match((await c.act("rerun", { jobId: "gh-r" })).json().html, /model the deployment&#39;s default; allowed models a\/b, c\/d; fallbacks anthropic\/first, openai\/second&lt;; per-job cap the deployment&#39;s;/);
+});
+
+// Issue #1357: the bars the Tasks board opens for its story's own question and approval, as the console draws them over plans
+// of the planner's shape, kept as a fixture so the board's browser check (`.github/scripts/console-tasks-browser.mjs`)
+// measures the real words, never a shorter stand-in. UPDATE_CONSOLE_FIXTURES=1 writes it again.
+test("the Tasks board's browser check opens the real previews of a choice and of an approval", async () => {
+  const { paths } = deployment();
+  const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "5.00", secretsProfile: "web-prod", image: "ghcr.io/acme/job-web:2026-10-01", backend: "docker" };
+  const plan = (jobId, body, over) => ({ plan: { kind: "parked-answer", forge: "github", jobId, deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 5_000_000, capMicros: 5_000_000, zeroRated: false }, ...over } });
+  const plans = {
+    "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)"),
+    "gh-7b21": plan("gh-7b21", "/approve", { approval: { requestId: "7b".repeat(32), action: "budget-raise", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
+  };
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId] } } });
+  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" })).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" })).json().html };
+  assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.approval.includes("Approval permits an absolute resumed-job cap of $8"), JSON.stringify(drawn));
+  const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
+  if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(drawn, null, 2)}\n`);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), drawn, "run with UPDATE_CONSOLE_FIXTURES=1, then the browser check");
 });
 
 // ---- the large diff ------------------------------------------------------------------------------------------------
@@ -5323,7 +5360,7 @@ test("steer on Valkey: the preview shows the text escaped, no new reserve and th
     assert.match(pj.html, /<p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"><\/use><\/svg>Send a follow-up to running job gh-st1, as alice/, "the summary's first line is the bar's title, with the paid icon");
     assert.match(pj.html, /<li>The agent reads it once it would otherwise stop, and the run goes on from it\.<\/li>/);
     assert.match(pj.html, /<li>The audit log keeps the message&#39;s sha256, never its text\.<\/li>/);
-    assert.match(pj.html, /<div class="diff"><div class="diff__b"><span class="d-ctx">stop and run the migrations first, steer-canary-2d9a<\/span><span class="d-ctx">&lt;b&gt;bold&lt;\/b&gt;<\/span><\/div><\/div>/, "the text, one line per element, escaped");
+    assert.match(pj.html, /<div class="diff diff--text"><div class="diff__b"><span class="d-ctx">stop and run the migrations first, steer-canary-2d9a<\/span><span class="d-ctx">&lt;b&gt;bold&lt;\/b&gt;<\/span><\/div><\/div>/, "the text, one line per element, escaped");
     const res = await c.confirm("steer", pj.ticket);
     assert.equal(res.status, 200, res.text);
     const rj = res.json();

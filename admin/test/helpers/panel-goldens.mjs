@@ -23,6 +23,7 @@ import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
+import { TASKS_DRAW } from "./task-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1376,6 +1377,8 @@ const DRAW = {
   ...SKILLS_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
+  // Issue #1357: the Tasks board's states.
+  ...TASKS_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

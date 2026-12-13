@@ -148,6 +148,7 @@ import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
 import { checkRoadmapDragBrowser } from "./console-roadmap-drag-browser.mjs";
+import { checkTasksBrowser } from "./console-tasks-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
 import { BOARD_SCRIPT } from "../../admin/src/console/board-assets.generated.mjs";
@@ -2653,6 +2654,10 @@ async function main(opts) {
 			const dragFrom = Date.now();
 			console.log("Roadmap drag check: " + JSON.stringify(await checkRoadmapDragBrowser({ chrome, sandbox: !ci })));
 			console.log(`timing: roadmap drag check ${((Date.now() - dragFrom) / 1000).toFixed(1)} s`);
+			// Issue #1357: the Tasks board keeps the reader's place over a live update, and a preview opens under its card.
+			const tasksFrom = Date.now();
+			console.log("Tasks board check: " + JSON.stringify(await checkTasksBrowser({ chrome, sandbox: !ci })));
+			console.log(`timing: tasks board check ${((Date.now() - tasksFrom) / 1000).toFixed(1)} s`);
 		}
 		// Only a run that reached the browser has a time worth holding against the deadline (a skip has none).
 		if (work) for (const line of budgetLines(Date.now() - started)) console.log(line);

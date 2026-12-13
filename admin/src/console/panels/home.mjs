@@ -52,6 +52,8 @@ export const HOME_WORDS = Object.freeze({
   clearText: "No questions, failures or refusals in the last 24 hours.",
   workTitle: "pi is working on",
   workEmpty: "Nothing is running.",
+  workBoard: "On the board",
+  flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
   newTitle: "What should pi do next?",
   newWaits: "Waits for #1358",
@@ -83,8 +85,6 @@ export const HOME_WORDS = Object.freeze({
   pinsEmpty: "Nothing is pinned. A kept page or file is pinned from its run's page or its always-on automation's page.",
 });
 
-/** Where a lane opens until the board (#1357) does: the page that lists its kind. */
-const LANE_PAGE = Object.freeze({ line: ["system", "p-waiting"], work: ["system", "p-active"], you: ["parked", null], review: ["runs", null], merge: ["runs", null], done: ["runs", null] });
 /** The Needs you kinds that are the machines' problems, which the health line names (a request or a failed job is not). */
 const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
 /** The most running jobs "pi is working on" lists, the most activity rows, and the most rows Coming up lists. */
@@ -174,14 +174,15 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const steps = WORK_LANES.map((lane) => {
     const l = block.lanes[lane] ?? { count: 0, refs: [] };
     const w = HOME_LANES[lane];
-    const [page, anchor] = LANE_PAGE[lane];
-    const href = `${hrefTo(view, page) ?? "/"}${anchor ? `#${anchor}` : ""}`;
+    // A lane opens on the board (#1357); Done is folded there, so its link opens it.
+    const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
     return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.
   const sub = total === 0 ? (block.read === "partial" ? null : HOME_WORDS.flowEmpty) : `${plural(total, "task")}${projects}, left to right`;
-  return wfCard({ title: HOME_WORDS.flowTitle, sub, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}${health}` });
+  const end = html`<a class="link" href="${hrefTo(view, "tasks") ?? "/tasks"}">${HOME_WORDS.flowBoard}</a>`;
+  return wfCard({ title: HOME_WORDS.flowTitle, sub, end, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}${health}` });
 });
 
 /** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
@@ -212,8 +213,8 @@ export function homeNew(view) {
 }
 
 /**
- * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (the Parked page
- * until #1357 builds Tasks); All clear where every read was made and nothing needs you.
+ * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (Tasks' Needs you,
+ * the Parked page); All clear where every read was made and nothing needs you.
  */
 export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const need = needsOf(s, { now: view.now });
@@ -268,7 +269,8 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
   const unread = activeUnreadText(s, active.length);
   const sub = unread === null ? count(active.length) : active.length === 0 ? "not known" : `${count(active.length)} or more`;
   const list = rows.length === 0 ? (unread === null ? html`<p class="wf-sys__l">${HOME_WORDS.workEmpty}</p>` : null) : html`<ul class="wf-rows">${rows}</ul>${more}`;
-  return wfCard({ title: HOME_WORDS.workTitle, sub, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
+  const end = html`<a class="link" href="${hrefTo(view, "tasks") ?? "/tasks"}">${HOME_WORDS.workBoard}</a>`;
+  return wfCard({ title: HOME_WORDS.workTitle, sub, end, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
 });
 
 /** pi suggests: #1314, #1268 and #1313 fill it; until then its tile, to an operator (pi suggests is an operator's). */

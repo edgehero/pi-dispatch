@@ -36,7 +36,7 @@ export const SKILLS_WORDS = Object.freeze({
   unkept: "The last read of these repositories could not be opened (is Valkey reachable?).",
   busy: "the machine was too busy to read every file there. It is read again after a minute.",
   viewer: "The file's own text is shown to operators only.",
-  taskWaits: "waits for #1357: the task's own page and the board",
+  task: "\"step 3 of 5: Change the code\" on the Tasks board, to viewers too, and the whole list in the task open beside it; the task's own page waits for #1357",
   shut: "It did not open, is larger than 1 MiB, or holds more frontmatter than is read here, so what pi does with it is not said.",
   skippedWhy: "its frontmatter is not valid YAML, or it has no description",
   skippedCost: "A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.",
@@ -280,7 +280,7 @@ export function skillsWhere() {
   const item = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   return card({ title: "Where declared steps show", body: html`<ul class="wf-next">${[
     item("bolt", "An automation's page", "the steps its skill declares, before any run"),
-    item("issue", "A task", SKILLS_WORDS.taskWaits),
+    item("issue", "A task", SKILLS_WORDS.task),
     item("runs", "A run", "done, now and not reached, against the list it pinned"),
     item("chain", "The Flows map", "a step's uses is a declared edge, not a guess from the text"),
   ]}</ul>` });

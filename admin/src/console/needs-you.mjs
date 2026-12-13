@@ -1,6 +1,6 @@
 /**
  * The Needs you item (issue #1356, the WorkNeedsYou card): one thing that needs a person, drawn the same way wherever it
- * is shown, in three sizes: a row of a card (Home's Needs you, `row`), a card in a lane (the board, `card`, #1357) and
+ * is shown, in three sizes: a row of a card (Home's Needs you, `row`), a card in a lane (the Tasks board, `card`, #1357) and
  * in full (its task, `full`, #1357). The panel that lists them builds each item's facts (`panels/overview.mjs`, where
  * the snapshot's helpers live); this module only orders them, draws them and holds their words, so Home, the board and a
  * task cannot drift apart.
@@ -12,7 +12,11 @@
  * text is the agent's own (drawn quoted, with `by` under it); `unread` a sentence where the agent's words could not be
  * read; `more` the request's own fields an operator reads folded (`{ summary?, details?, links?, effects?, change? }`),
  * `checked` pi-dispatch's own facts beside them (`[[term, value]]`); `answer` the answer row (`kit.needAnswerForms`'
- * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer.
+ * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer. A card in a lane
+ * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
+ * `unsuggested` that pi was asked for a suggestion and gave none, `answerHref` where its one Answer leads, `titleHref`
+ * the task its title opens and `meta` the numbers under it. `detail` is a smaller line under what it says first, in a lane
+ * and in full.
  *
  * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l), the design README's viewer rule). An operator reads a request's words, each
  * escaped as every value here is. A viewer, an agent's page and a log get an item's kind, project, reference, priority
@@ -41,6 +45,12 @@ export const NEED_KINDS = Object.freeze({
   "subscription-used": Object.freeze({ mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
   "wait-unclear": Object.freeze({ mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
   resident: Object.freeze({ mark: "fix", word: "Always on", request: false, since: "Stopped" }),
+  // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
+  "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
+  "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
+  conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
+  // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
+  setup: Object.freeze({ mark: "fix", word: "Setup problem", request: false, since: "Refused" }),
 });
 
 /** Why each kind came to a person: the item's Why you, pi-dispatch's words. The council's count joins it with #1240. */
@@ -54,6 +64,11 @@ export const NEED_WHY = Object.freeze({
   "subscription-used": "the jobs wait until the subscription resets or a person changes what they run on",
   "wait-unclear": "a wait check nobody can read keeps its jobs waiting until a person looks",
   resident: "an always-on automation that needs a person stays as it is until one acts",
+  "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
+  "checks-failed": "its pull request has a failed check, and nothing runs on it",
+  conflict: "its pull request no longer merges into its base, and nothing runs on it",
+  setup: "the next run on it meets the same refusal until a person changes the setup",
+  "setup-rerun": "nothing runs on it until a person acts",
 });
 
 /** What a viewer reads of a request in place of its words. */
@@ -65,6 +80,9 @@ export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are m
 /** Beside Answer where the planner's check of whether this console can take the answer could not be read. */
 export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be read; the next refresh checks again.";
 
+/** A request whose run could suggest a choice and did not (the WorkNeedsYou card's lane card). */
+export const NEED_UNSUGGESTED = "pi has no suggestion";
+
 /** Under More from pi: who wrote it and what was done to it. */
 export const NEED_MORE_SOURCE = "From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.";
 
@@ -74,7 +92,7 @@ const MARK_WORDS = Object.freeze({ ask: "Asks you", decide: "Yours to decide", f
 const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
 
 /** An instant as the card's hover says it, "8 Oct, 15:13 UTC". */
-function shortUtc(at) {
+export function shortUtc(at) {
   const d = new Date(at);
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
@@ -222,41 +240,60 @@ function moreHtml(item) {
   return html`<div class="ny__more">${foldHtml("More from pi", html`${parts.short}${parts.acc}<p class="ny__src">${NEED_MORE_SOURCE}</p>`, { sub: parts.count })}</div>`;
 }
 
+/** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
+export const NEED_CARD_CHOICES = 2;
+
 /**
  * One item, drawn at `size`: `row` (a card's rows, Home), `card` (a lane, the board) or `full` (its task). `viewer` draws
  * a request's item without its words or controls (`NEED_VIEWER_TEXT`), whatever the item holds. `solid` lets its
- * suggested answer be the one solid button the card it is in may have (the WorkNeedsYou card: on Home, the first item's).
+ * suggested answer be the one solid button the card it is in may have (the WorkNeedsYou card: on Home, the first item's;
+ * on the board each lane card is a card of its own). `open` marks the card whose task is open beside the board. `top`
+ * false leaves out an item's top line in full, where its page has said its project, reference, kind and wait already.
  */
-export function needItemHtml(item, { size = "row", now = null, viewer = false, solid = false } = {}) {
+export function needItemHtml(item, { size = "row", now = null, viewer = false, solid = false, open = false, top: head = true } = {}) {
   const request = NEED_KINDS[item.kind]?.request === true;
+  const cardCls = `tk ny ny--card${open ? " tk--open" : ""}`;
   if (viewer && request) {
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
-    const top = topHtml(item, now, { kind: size !== "card" });
-    return size === "card" ? html`<article class="tk ny ny--card">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></li>`;
+    const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card" }) : null;
+    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></div>`;
+    return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></li>`;
   }
-  const title = item.title ? html`<b class="ny__t">${item.title}</b>` : null;
+  const title = item.title ? html`<b class="ny__t">${size === "card" && typeof item.titleHref === "string" ? html`<a href="${item.titleHref}">${item.title}</a>` : item.title}</b>` : null;
   let answer = null;
   if (item.answer && !item.readOnly) {
     try {
-      answer = ui.needAnswerForms({ ...item.answer, solid });
+      answer = ui.needAnswerForms({ ...item.answer, solid, ...(size === "card" ? { max: NEED_CARD_CHOICES } : {}) });
     } catch {
       answer = null;
     }
   }
   const after = item.readOnly ? null : item.after;
-  const acts = answer || item.acts || after ? html`<div class="ny__acts">${answer}${item.acts ?? null}${after ? html`<span class="ny__after">${after}</span>` : null}</div>` : null;
+  // In full, an Answer that leads elsewhere is the one thing to press there, so it may be the solid one.
+  const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : item.acts ?? null;
+  const acts = answer || own || after ? html`<div class="ny__acts">${answer}${own}${after ? html`<span class="ny__after">${after}</span>` : null}</div>` : null;
   const ro = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
+  const detail = item.detail ? html`<p class="ny__s">${item.detail}</p>` : null;
   if (size === "card") {
-    const suggest = item.todo ? null : item.suggest ? html`<p class="ny__s">pi suggests ${item.suggest}</p>` : null;
-    const blocks = item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocks}</p>` : null;
+    const suggest = item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
+    const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
-    const more = parts ? html`<p class="ny__s">${ui.icon("layers", { size: "sm" })}More on its task: ${parts.count}</p>` : null;
-    return html`<article class="tk ny ny--card">${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${suggest}${blocks}${more}${ro}${acts}</article>`;
+    const choices = answer ? (item.answer.approve ? 2 : 0) + (Array.isArray(item.answer.choices) ? item.answer.choices.length : 0) : 0;
+    const left = choices - NEED_CARD_CHOICES;
+    const more = parts?.count || left > 0 ? html`<p class="ny__s">${ui.icon("layers", { size: "sm" })}More on its task: ${[...(left > 0 ? [`${left} more ${left === 1 ? "choice" : "choices"}`] : []), ...(parts?.count ? [parts.count] : [])].join(", ")}</p>` : null;
+    // What follows the buttons on Home is the row's: a lane card says only what stops its answer.
+    const said = after === NEED_CHECK_UNREAD ? html`<span class="ny__after">${after}</span>` : null;
+    const answerLink = !answer && !item.readOnly && typeof item.answerHref === "string" ? html`${ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" })}${typeof item.pageHref === "string" ? ui.btn({ href: item.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null}` : null;
+    const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
+    const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
+    // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked);
-    return html`<div class="ny ny--full">${topHtml(item, now)}${title}${leadHtml(item)}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${parts?.acc ?? null}</div>`;
+    // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${parts?.acc ?? null}</div>`;
   }
   return html`<li class="ny">${topHtml(item, now)}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

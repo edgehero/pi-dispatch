@@ -343,6 +343,13 @@ const KEPT = { sandboxPicked: { id: "gh-1", host: null }, sandboxes: { hosts: [{
 const LOADED_RECORD = { jobId: "gh-1", outcome: "completed", loaded: { runner: "reported", at: "end", sources: [] } };
 const PARKED_ROW = { jobId: "gh-3", kind: "github", target: "acme/web#14" };
 const MARKS = Object.freeze({
+  // Issue #1357: the board's lanes where they were not read whole, the titles, and the record of the task open beside it.
+  tasks: [
+    ["the lanes, read in part", { snapshot: { ...SNAP, work: { read: "partial", lanes: {}, items: [], cards: {} } } }],
+    ["the lanes", { snapshot: { ...SNAP, work: { read: "unreadable", lanes: null, items: [] } } }],
+    ["the titles", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, workTitles: { unreachable: true } }],
+    ["the open task's record", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, task: { work: { unread: true } } }],
+  ],
   overview: [
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the failed jobs", { snapshot: { ...SNAP, failed: { unreachable: "Command timed out" } } }],
@@ -530,7 +537,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "tasks", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

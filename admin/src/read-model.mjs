@@ -6338,20 +6338,28 @@ export function createFleetReader(
   // Issue #1357: `waitingNow` answers the waiting jobs (`waitingOf`, its own five seconds kept), asked only where the lanes
   // are read again, so a call that draws no waiting job pays for one read of them every fifteen seconds.
   const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}) => {
-    // For a while after an answer the questions are read every second (`questionsQuickUntil`), and the lanes with them: the
-    // worker takes the answer a few seconds later, and its task moves then.
-    const keepMs = nowMs < questionsQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
+    // For a while after a change this console made the lanes are read every second (`lanesQuickUntil`), as the questions are
+    // after an answer: the worker takes the answer or the cancel a few seconds later, and the task moves then.
+    const keepMs = nowMs < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
     if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + keepMs) return workLanesCache.got;
-    // An answer written while this read is on its way (`forgetQuestions`) makes it what was asked before it: handed to
-    // its caller, never kept.
-    const epoch = questionsEpoch;
+    // A change made while this read is on its way (`forgetLanes`) makes it what was asked before it: handed to its caller,
+    // never kept.
+    const epoch = lanesEpoch;
     const waiting = await Promise.resolve().then(waitingNow).catch(() => ({ unreachable: true }));
     const got = await readWorkLanes({
       redis, active, parked, waiting, now: nowMs, ...unread,
       pending: (targets) => readPendingOnTargets({ queues, targets: targets.map((t) => ({ kind: t.kind, target: t.target, runId: null })), timeoutMs: FLEET_READ_TIMEOUT_MS }).catch(() => ({ byKey: new Map(), complete: false })),
     });
-    if (epoch === questionsEpoch) workLanesCache = { at: nowMs, got };
+    if (epoch === lanesEpoch) workLanesCache = { at: nowMs, got };
     return got;
+  };
+  let lanesEpoch = 0;
+  let lanesQuickUntil = 0;
+  const forgetLanes = () => {
+    lanesEpoch += 1;
+    workLanesCache = null;
+    waitingCache = null;
+    lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
   };
   const waitingOf = async (queues, projects, triggers, fresh = false, registryUnread = fleetDegraded !== null) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
@@ -6398,10 +6406,13 @@ export function createFleetReader(
       questionsEpoch += 1;
       questionsCache = null;
       parkedPending = null;
-      // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
-      workLanesCache = null;
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
+      // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
+      forgetLanes();
     },
+    // Issue #1357: a job this console cancelled or started, whose task moves now: a cancelled one stood In line for the
+    // lanes' fifteen seconds, and its row in the waiting list for that read's five.
+    forgetLanes,
     // `waiting` (issue #737): true reads the waiting jobs into the snapshot's `waiting` (see the header); anything else
     // reads none, so a caller that draws no waiting job pays nothing for one.
     // `freshWaiting` bypasses the display cache for a setup preview/confirm that must observe the current IDs and

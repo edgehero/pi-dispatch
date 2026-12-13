@@ -19,6 +19,7 @@ import { GETS_ENTRY, triggerGetsPage } from "./helpers/trigger-gets-goldens.mjs"
 import { Event, fakeTimers, parseDocument, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 import { planTriggerAdd } from "../src/write-plans.mjs";
 import { DEVICES_DRAW } from "./helpers/devices-goldens.mjs";
+import { drawTasks } from "./helpers/task-goldens.mjs";
 import { SAYS_NOTHING_CHANGED, refusalLine } from "../src/words.mjs";
 
 // Issue #737, PR 2: the browser script in every state a card names, run over the server's OWN markup (the shell, the
@@ -662,6 +663,87 @@ test("a swap never drops the focus: a focused button goes to the same form's but
   elsewhere.focus();
   tick(html`<h2>p-hosts</h2>${pause("pi-jobs@build3", "Pause build3")}`);
   assert.ok(g.document.activeElement === elsewhere, "the focus stays where the reader put it");
+}));
+
+test("issue #1357: a swap keeps where the reader scrolled a panel's regions, and the focus on one, each found again by its name", () => trapGlobalFetch(async () => {
+  const board = await drawTasks({});
+  const g = boot(board);
+  const panel = g.document.getElementById("p-wb-board");
+  const region = () => panel.querySelector("[role=region][aria-label]");
+  const markup = panel.innerHTML;
+  Object.assign(region(), { scrollLeft: 520, scrollTop: 0 });
+  region().focus();
+  const before = region();
+  g.streams[0].emit("panel", { id: "p-wb-board", html: markup });
+  assert.notEqual(region(), before, "drawn anew");
+  assert.deepEqual([region().scrollLeft, region().scrollTop], [520, 0]);
+  assert.ok(g.document.activeElement === region(), "the arrow keys still scroll the board");
+  // A region the update no longer draws, or one drawn under another name, is left at its start.
+  g.streams[0].emit("panel", { id: "p-wb-board", html: markup.replace('aria-label="The board, by lane"', 'aria-label="Another"') });
+  assert.equal(region().scrollLeft ?? 0, 0);
+  assert.ok(g.document.activeElement === panel, "and the focus falls to the panel, as before");
+}));
+
+test("issue #1357: the open task's panel keeps each fold as the reader left it over an update, and no other panel does", () => trapGlobalFetch(async () => {
+  const g = boot(await drawTasks({ query: `open=${encodeURIComponent("github:acme/api#131")}` }));
+  const panel = g.document.getElementById("p-wb-panel");
+  const fold = (name) => panel.querySelectorAll("details.wf-fold").find((d) => d.querySelector("summary b").textContent === name);
+  const markup = panel.innerHTML;
+  assert.deepEqual([fold("Now").hasAttribute("open"), fold("Links").hasAttribute("open"), fold("Under the hood").hasAttribute("open")], [true, false, false], "as it is drawn");
+  fold("Now").removeAttribute("open");
+  fold("Links").setAttribute("open", "");
+  fold("Under the hood").setAttribute("open", "");
+  g.streams[0].emit("panel", { id: "p-wb-panel", html: markup.replace("26m", "27m") });
+  assert.ok(panel.innerHTML.includes("27m"), "the update landed");
+  assert.deepEqual([fold("Now").hasAttribute("open"), fold("Links").hasAttribute("open"), fold("Under the hood").hasAttribute("open"), fold("Before").hasAttribute("open")], [false, true, true, false]);
+  const other = g.document.getElementById("p-wb-board");
+  g.streams[0].emit("panel", { id: "p-wb-board", html: '<details class="wf-fold" open><summary><b>X</b></summary></details>' });
+  g.streams[0].emit("panel", { id: "p-wb-board", html: '<details class="wf-fold"><summary><b>X</b></summary></details>' });
+  assert.equal(other.querySelector("details").hasAttribute("open"), false, "elsewhere the server's word stands");
+}));
+
+test("issue #1357: on the board the slot opens above the lanes, the card that asked ringed, and the panel holds still; its next update takes the slot out first", () => trapGlobalFetch(async () => {
+  const g = boot(await drawTasks({}));
+  const gslot = slotOf(g);
+  const panel = g.document.getElementById("p-wb-board");
+  const form = panel.querySelector('#lane-you form[data-action="parked-answer"]');
+  const card = form.closest("[data-slot-here]");
+  const opener = form.querySelector("button[type=submit]");
+  const drawn = panel.innerHTML;
+  opener.focus();
+  g.submit(form, opener);
+  const lanes = panel.querySelector(".lanes");
+  const next = drawn.replace("26m ago", "27m ago");
+  const ringed = () => g.document.querySelectorAll(".tk--asked");
+  assert.ok(lanes.previousElementSibling === gslot && panel.contains(gslot), "above the lanes, as wide as the board");
+  assert.ok(ringed().length === 1 && ringed()[0] === card, "the card that asked");
+  // Start now on another card: the one slot, for that card now.
+  const start = panel.querySelector('#lane-line form[data-action="start-now"]');
+  g.submit(start, start.querySelector("button[type=submit]"));
+  assert.ok(ringed().length === 1 && ringed()[0] === start.closest("article") && lanes.previousElementSibling === gslot, "one ring, on the card that asked last");
+  gslot.querySelector("[data-cancel]").click();
+  assert.equal(ringed().length, 0, "none once it is closed");
+  opener.focus();
+  g.submit(form, opener);
+  await g.fetch.open("/api/act/parked-answer/preview").answer(200, { ok: true, ticket: "tk-1", action: "parked-answer", html: bar({ title: "Send this answer" }) });
+  g.streams[0].emit("panel", { id: "p-wb-board", html: next });
+  assert.equal(panel.firstElementChild.className, "held", "its update waits");
+  gslot.querySelector("[data-cancel]").click();
+  assert.ok(!panel.contains(gslot) && panel.nextElementSibling === gslot && gslot.hidden, "out of the panel, hidden, and still the page's");
+  assert.ok(panel.innerHTML.includes("27m ago"), "then the update lands");
+  assert.equal(g.document.querySelectorAll(`#${CONFIRM_SLOT_ID}`).length, 1);
+  assert.ok(g.document.activeElement === panel.querySelector('#lane-you form[data-action="parked-answer"] button[type=submit]'), "and the focus is back on the same button");
+  assert.equal(ringed().length, 0, "and no card is ringed");
+}));
+
+test("issue #1357: beside the board the slot opens right under what asked: the Needs you item, or the task's own buttons", () => trapGlobalFetch(async () => {
+  for (const [query, action, under] of [["open=github%3Aacme%2Fapi%23131", "parked-answer", "ny ny--full"], ["open=github%3Aacme%2Fweb%23520", "cancel-active", "wf-panel__acts"]]) {
+    const g = boot(await drawTasks({ query }));
+    const form = g.document.getElementById("p-wb-panel").querySelector(`form[data-action="${action}"]`);
+    g.submit(form, form.querySelector("button[type=submit]"));
+    assert.equal(slotOf(g).previousElementSibling.className, under, action);
+    assert.equal(g.document.querySelectorAll(".tk--asked").length, 0, "nothing to point at: it stands under its button");
+  }
 }));
 
 test("every change the script makes while the slot shows brings it into view again, never a slot scrolled away or closed", () => trapGlobalFetch(async () => {

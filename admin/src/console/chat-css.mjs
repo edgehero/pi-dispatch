@@ -137,6 +137,11 @@ export const CHAT_DOCK_CSS = `
 .page--chat-closed > .fc-dockbar { position: fixed; z-index: 30; right: 12px; bottom: 12px; overflow: visible; }
 .page--chat-closed > .fc-dockbar .fc-dockbar__in { display: none; }
 .page--chat-closed > .fc-dockbar .fc-dockbar__rail { display: block; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+/* Issue #1357: a task's side panel goes under the board while the dock holds the page's right and leaves no third column. */
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: 1456px) {
+  .wf--aside.page--chat-open { grid-template-columns: 248px minmax(0, 1fr); }
+  .wf--aside.page--chat-open > .wf-panel { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); }
+}
 @media (max-width: ${DOCK_NARROW_MAX}px) {
   .page--chat-open { padding-right: 0; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar { top: auto; left: auto; right: 12px; bottom: 12px; width: auto; overflow: visible; }
