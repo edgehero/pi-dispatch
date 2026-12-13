@@ -297,7 +297,7 @@ No report found a gap on WorkNewTask.
 ### #1309: work items
 
 - [x] **This work panel.** WorkRun, WorkTask: every run on the item with its cause (start, answer, comment, follow-up, review, drive), the pull request's review and mergeability (clean, conflict, unknown), and the item's total spend. Source: #1309.
-- [ ] **Follow-up settings.** WorkAutomation, WorkAutomationEdit: only Turn on and a switch. Draw causes (checks, conflict), maxTries, maxCostUsd, maxItemUsd, the preview, and the stop reasons (cap, repeat, item spend, head taken). Source: #1309.
+- [x] **Follow-up settings.** WorkAutomation, WorkAutomationEdit: only Turn on and a switch. Draw causes (checks, conflict), maxTries, maxCostUsd, maxItemUsd, the preview, and the stop reasons (cap, repeat, item spend, head taken). Source: #1309.
 
 ### #1310: delivery chain
 

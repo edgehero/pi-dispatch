@@ -7,7 +7,7 @@ A new automation: the sentence, the fields pi fills from it, its chain, what its
 - **Starts when**: on the forge, on a schedule, always on, or watching something; each forge's own words (merge request on GitLab).
 - **Runs**: the skill and its declared steps, models, machine labels, limit.
 - **Its chain** (#1310): plan, build, checks, review, repair, land, each on or off.
-- **Follow-ups** (#1309): on, or in shadow, which records what it would send and sends nothing; for failed checks, merge conflicts or both; tries a pull request, what each may cost, what one task may cost in all; the four reasons they stop and come to you; and the preview when only this changes on an automation you have, yellow because it spends. On GitLab and Azure DevOps they stay in shadow.
+- **Follow-ups** (#1309): on, in shadow, which records what it would send and sends nothing, or off; for failed checks, merge conflicts or both; tries a pull request, what each may cost, what one task may cost in all; the four reasons they stop and come to you; and the preview when only this changes on an automation you have, yellow because it spends. On GitLab and Azure DevOps they stay in shadow.
 - **When it asks** (#1242): whether the project's council looks at this automation's requests first. Off sends every one straight to the person.
 - **What its jobs get**: secret bundles by name, hosts it may reach (its own list on top of its project's and everyone's, as Fleet > Network draws them, #1416), tools. What the host's files decide is refused here with who can change it.
 - **The change**: the lines added to triggers.json, what was refused, then Save.
