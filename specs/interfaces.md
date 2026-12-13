@@ -10476,7 +10476,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   two: `steps`, as the file declares them (1 to 12; `STEP_ID_RE`, a name of 1 to 64 code points, `SKILL_NAME_RE`), with
   `reported`, whether the run was asked to report against them, `why` when it was not (`SKILL_STEPS_WHY`), and, when the
   worker read its reports, `reached`, the indexes reported, ascending, and `last`, the newest of them; or `unreadable`,
-  the file's line and a word of `STEP_FAULTS`, the line absent when the file itself could not be read, with `why` beside
+  the file's line and a word of `STEP_FAULTS`, the line absent when the file itself could not be read (`file`) or the
+  machine was too busy to read it (`busy`), with `why` beside
   it only when that is `progress-off`. Present for a run
   whose trigger sets no `run.progress` too, since the list says what the job was. `recordedSkillSteps`
   (`worker/src/skill-steps.mjs`) rebuilds it: a list that is not the parser's drops the whole key. **`steps[].name` and `file` are

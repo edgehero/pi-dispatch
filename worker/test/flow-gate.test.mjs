@@ -297,7 +297,7 @@ test("steps: every other form is unreadable with its line and its word, never re
 	}
 	// `file` is the reader's word (skill-steps-read.mjs), `first-line` has a test of its own below, and the bounds test
 	// above holds the other three.
-	assert.deepEqual(Object.keys(STEP_FAULTS).filter((f) => !seen.has(f)).sort(), ["file", "first-line", "name-length", "no-steps", "too-many-steps"], "every fault has a case");
+	assert.deepEqual(Object.keys(STEP_FAULTS).filter((f) => !seen.has(f)).sort(), ["busy", "file", "first-line", "name-length", "no-steps", "too-many-steps"], "every fault has a case");
 });
 
 test("steps: a hostile name keeps its markup and its words as text, and a character that does not show is refused", () => {

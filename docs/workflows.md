@@ -168,7 +168,9 @@ such text. So when a run page says "steps unreadable", mend the line before the 
 that name is the one read, whether or not it declares steps: a `SKILL.md` that pi skips, for its frontmatter or for a
 missing `description`, gives way to the next. It is read before the agent starts, so an agent cannot change the steps of its
 own run. Where pi-dispatch cannot tell which file pi will load (an ignore file that may name it, a package that lists its
-skills by pattern), it shows no steps and logs `skill_steps_not_known`. A step's name is shown to viewers as well as operators, so keep to words anyone who may open the console may read.
+skills by pattern, frontmatter longer than 64 KiB), it shows no steps and logs `skill_steps_not_known`. The same on a machine
+too busy to read the skills, a second for all of them: the log, the run page and the record then say `busy`, "the machine was too busy to read them",
+and nothing is wrong with the file. A step's name is shown to viewers as well as operators, so keep to words anyone who may open the console may read.
 
 **To see a run move through them**, its trigger sets [`"progress": true`](triggers.md#optional-run-fields) and its job
 image declares `progressSteps`, as the shipped one does ([job image](job-image.md#a-skills-steps)). The prompt then lists

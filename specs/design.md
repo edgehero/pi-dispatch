@@ -21131,7 +21131,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   the strict parser's. The job sees each tier at another path, so a relative link inside a tier is followed and an
   absolute one, or one that leads out, is a file the job does not have. Where pi's answer cannot be told from here (an
   ignore file with a pattern that may name the skill, a package that lists its skills by pattern, a file that does not
-  open) there are no steps, and the log says `skill_steps_not_known`: never another file's. When pi loads the flow from
+  open, and since 2026-12-13 a frontmatter past its bounds or a machine with no time for it) there are no steps, and the log says `skill_steps_not_known`: never another file's. When pi loads the flow from
   no tier and the flow's own file is one it dropped, that file's fault is said, since it is the likeliest mistake. A file
   that is not `<flow>/SKILL.md` is said by its path under its tier (`file`), a short one in plain characters or else only
   "another file", so a page never names a file that was not read. HELD
@@ -21139,6 +21139,27 @@ file is the last problem, after every one the card orders. No golden draws it: t
   REJECTED: importing pi's loader into the worker, which has no pi dependency and loads no skill.
   REJECTED: a git read of its own, as the flow gate's: the gate asks before a job exists, while here the same bytes are
   in the job directory, under the materialiser's caps; and a read in each preparer, which is one per forge to forget.
+- **Reading a file has a time, and a walk lets go between files (AMENDED 2026-12-13, #1355).** What a `SKILL.md` costs its
+  reader is the text's to choose. pi's YAML reader compares each key with every key before it: 90,000, which fit in one file
+  a job may carry, held the worker's process for 109 seconds; a mistake on every character took 1.4 seconds a file, 128 of
+  them 213 seconds, past BullMQ's lock; and 300 `? - ` on one line, with no mistake in it, 4.6 (measured at the pinned
+  version). This project's own parser was no better with 62,000 spaces in the middle of a step's name: a regular expression
+  that looked for the spaces at the end tried from each of them, 1.5 seconds a file. So no count of what stands in a text bounds it, and not YAML alone
+  needs a bound. `readingTime` (`worker/src/skill-file.mjs`) gives one file 250 ms and one walk a second, for its name, its
+  steps and whatever a list or the Flows map makes of its text, and `node:vm`'s `timeout` ends what is past that, in the
+  middle of a loop or a regular expression too. 64 KiB and 1000 places an entry could start are a cheap no before it, on
+  the very text pi's own cut gives its reader. A walk and the list made of it give the process back after each file, so the
+  longest the event loop stands still is one file's time; the console's map, which reads its folders in one go, stands still
+  for one walk's, whatever their number. HELD by tests over the texts above, and over long runs of each of some forty
+  characters and words in each place a reader looks at.
+  REJECTED: counting marks and brackets, which the `? - ` text passes; another process or thread for a read every job makes;
+  and reading a name by a parser of this project's, which could name another file than pi loads.
+- **Out of time is the machine's word, and past a bound the file's (AMENDED 2026-12-13, #1355).** It is the clock's time, so a
+  host with far more to do than it has processors loses steps with nothing wrong in any file (seen with 112 busy processes
+  on 14 processors). That reads `busy`, "the machine was too busy to read them": on the log (`skill_steps_unreadable` with
+  the fault `busy` where the flow's own file is there, else `skill_steps_not_known` with the reason), in the record's
+  `unreadable`, on the run page and in a list, which is read again a minute later though the commit is the one it read.
+  `frontmatter` stays the reason for a text past the length or the entries. No steps are guessed in either case.
 - **An agent cannot change its own run's steps**: they are read before it starts, from places no job can write.
 - **The runner lists the steps, from the input that arms the tool.** `/job/progress-steps.json` gives both the prompt and
   the tool the one list, so a prompt can never name an id the tool does not know. The list goes ABOVE the job's prompt,
@@ -21188,6 +21209,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-OPERATOR-CONSOLE`, `CONST-ISSUE-TEXT-IS-DATA`.
 - **Code evidence**: worker/src/flow-gate.mjs (`parseSkillSteps`, `stepNameAllowed`, `STEP_FAULTS`),
   worker/src/skill-steps.mjs (`recordedSkillSteps`), worker/src/skill-steps-read.mjs (`makeSkillSteps`),
+  worker/src/skill-file.mjs (`loadedSkillName`, `skillFileOf`, `readingTime`),
   worker/src/packages.mjs (`stagedSkillSources`), worker/src/processor.mjs (`skillStepsOf`, `withSkillSteps`),
   worker/src/run-container.mjs, worker/src/live-transcript.mjs (the opener), worker/src/run-progress.mjs,
   worker/src/image-preflight.mjs (`PROGRESS_STEPS_CAPABILITY`), worker/src/start.mjs, image/runner/src/progress-steps.mjs,

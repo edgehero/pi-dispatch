@@ -128,14 +128,58 @@ export const STEP_FAULTS = Object.freeze({
 	"name-characters": "a name holds a tab, a character that does not show or a space at an end, type it again",
 	uses: "write the name of one skill after uses, as its folder is named",
 	file: "the file did not open here, or is larger than 1 MiB",
+	busy: "the machine was too busy to read them",
 });
+
+/**
+ * A SKILL.md's frontmatter as pi ends it (dist/utils/frontmatter.js `extractFrontmatter`): a carriage return alone ends a
+ * line as a newline does, the file starts with `---`, and the first later line that does too is the end, whatever follows on
+ * either. `{ lines, exact }`, the lines between the two and whether the first is exactly `---`, or null for a file with none.
+ * So an empty one is empty, and no line of the body is ever among them.
+ */
+export function frontmatterOf(buf) {
+	const head = frontmatterHead(buf)?.replace(/\r\n?/g, "\n") ?? null;
+	if (head === null) return null;
+	const first = head.indexOf("\n");
+	return { lines: (first === -1 ? "" : head.slice(first + 1)).split("\n"), exact: head === "---" || head[3] === "\n" };
+}
+
+/** A file's text from its first character to its frontmatter's end, as the file has it, or null for one with none. Cut first, so the body's own lines, of which a megabyte holds a million, cost nothing. */
+export function frontmatterHead(buf) {
+	const text = buf.toString("utf8").replace(/^\uFEFF/, "");
+	if (!text.startsWith("---")) return null;
+	const closing = /[\r\n]---/g;
+	closing.lastIndex = 3;
+	const at = closing.exec(text)?.index;
+	if (at === undefined) return null;
+	return text.slice(0, text[at] === "\n" && text[at - 1] === "\r" ? at - 1 : at);
+}
+
+/** The lines that give the `steps` key. A quoted key or one with a space before its colon IS the key to YAML, so it is said to be unreadable, never absent. */
+const stepsKeys = (lines) => lines.flatMap((line, i) => (/^(["']?)steps\1[ \t]*:/.test(line) ? [i] : []));
+/** The next key of the frontmatter ends the list. A `- ` at the left edge does not: YAML reads it as this list's. */
+const NEXT_KEY_RE = /^[^ \t#-]/;
+
+/**
+ * Which of a frontmatter's lines are its first `steps:` and what stands under it, `[from, to)`, or null where it has none:
+ * the range `parseSkillSteps` reads, for a page that marks it. It says nothing of whether they read.
+ */
+export function stepsLines(lines) {
+	const [from] = stepsKeys(lines);
+	if (from === undefined) return null;
+	const rest = lines.slice(from + 1).findIndex((line) => NEXT_KEY_RE.test(line));
+	let to = rest === -1 ? lines.length : from + 1 + rest;
+	while (to > from + 1 && /^ *$/.test(lines[to - 1])) to--;
+	return [from, to];
+}
 
 /**
  * The steps a skill declares in its frontmatter (issue #1355), beside `ai-trigger`. One of:
  *
  *   { steps: [{ id, name, uses? }] }       1 to 12, in the file's order
  *   { none: true }                          no frontmatter, or no `steps` key in it
- *   { unreadable: { line, fault } }         the file's line, counted from 1, and a word of `STEP_FAULTS`
+ *   { unreadable: { line, fault } }         the file's line, counted from 1, and a word of `STEP_FAULTS` (`file` and `busy`
+ *                                           are a reader's words, for a file this was not given)
  *
  * STRICT, AND IT NEVER GUESSES. The one form it takes is the one docs/workflows.md shows: `steps:` alone on its line at
  * the left edge, each step as `  - ` and a field, its other fields under it at four spaces, and `id`, `name` and `uses` as
@@ -152,19 +196,14 @@ export const STEP_FAULTS = Object.freeze({
  * twice), pi drops the whole skill, which skill-steps-read.mjs looks out for and this does not say.
  */
 export function parseSkillSteps(buf) {
-	// pi's frontmatter (dist/utils/frontmatter.js `extractFrontmatter`): a carriage return alone ends a line as a newline
-	// does, the file starts with `---`, and the first later line that does too is the end, whatever follows on either. So an
-	// empty one is empty, and no line of the body is ever read as a declaration.
-	const text = buf.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-	const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1;
-	if (end === -1) return { none: true };
-	const lines = text.slice(text.indexOf("\n") + 1, end).split("\n");
+	const front = frontmatterOf(buf);
+	if (front === null) return { none: true };
+	const { lines } = front;
 	const bad = (index, fault) => ({ unreadable: { line: index + 2, fault } });
-	// A quoted key or one with a space before its colon IS the key to YAML, so it is said to be unreadable, never absent.
-	const keys = lines.flatMap((line, i) => (/^(["']?)steps\1[ \t]*:/.test(line) ? [i] : []));
+	const keys = stepsKeys(lines);
 	if (keys.length === 0) return { none: true };
 	// `--- ` or `----` opens it for pi, which loads the skill, and for the gate above it opens nothing: one form for both.
-	if (text[3] !== "\n") return bad(-1, "first-line");
+	if (!front.exact) return bad(-1, "first-line");
 	if (keys.length > 1) return bad(keys[1], "repeated-steps");
 	const at = keys[0];
 	if (!/^steps: *$/.test(lines[at])) return bad(at, "steps-line");
@@ -186,8 +225,7 @@ export function parseSkillSteps(buf) {
 	for (let i = at + 1; i < lines.length; i++) {
 		const line = lines[i];
 		if (/^ *$/.test(line)) continue;
-		// The next key of the frontmatter ends the list. A `- ` at the left edge does not: YAML reads it as this list's.
-		if (/^[^ \t#-]/.test(line)) break;
+		if (NEXT_KEY_RE.test(line)) break;
 		if (/^[ \t]*#/.test(line)) return bad(i, "comment");
 		const shape = /^(  - |    )(?=\S)(.*)$/s.exec(line);
 		// A step's dash anywhere but at two spaces: the list at the left edge, or indented by four.
@@ -203,7 +241,8 @@ export function parseSkillSteps(buf) {
 		const [, key, raw = ""] = field;
 		if (key !== "id" && key !== "name" && key !== "uses") return bad(i, "unknown-field");
 		if (step.fields[key] !== undefined) return bad(i, "repeated-field");
-		const text = scalarOf(raw.replace(/ +$/, ""));
+		// Only where a run of spaces starts: from each place in it, a long run in the middle of a line costs its length squared.
+		const text = scalarOf(raw.replace(/(?<! ) +$/, ""));
 		if (text === "") return bad(i, "no-value");
 		if (text === null) return bad(i, "value");
 		if (key === "id" && !STEP_ID_RE.test(text)) return bad(i, "id");

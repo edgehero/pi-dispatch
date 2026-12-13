@@ -1727,7 +1727,7 @@ test("the declared steps reader is wired into the processor with the boot's over
 	mkdirSync(join(overlay, "skills", "fix"), { recursive: true });
 	writeFileSync(join(overlay, "skills", "fix", "SKILL.md"), "---\nname: fix\ndescription: Fix a bug.\nsteps:\n  - id: read\n    name: Read\n---\n");
 	let facts;
-	const { logs } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, whileRunning: async ({ deps }) => { facts = deps.skillStepsOf({ flow: "fix", progress: true }, { jobDir: tempDir("pi-steps-job-") }, { image: "pi-job:old", capabilities: [] }); } });
+	const { logs } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, whileRunning: async ({ deps }) => { facts = await deps.skillStepsOf({ flow: "fix", progress: true }, { jobDir: tempDir("pi-steps-job-") }, { image: "pi-job:old", capabilities: [] }); } });
 	assert.deepEqual(facts, { skill: "fix", source: "overlay", steps: [{ id: "read", name: "Read" }], reported: false, why: "image" });
 	assert.ok(logs.some((l) => l.event === "skill_steps_not_reported" && l.reason === "image" && l.image === "pi-job:old"));
 });
