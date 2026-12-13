@@ -755,13 +755,15 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .ny__short { margin: 0; font-size: 14px; line-height: 20px; }
 .ny__short b { margin-right: 6px; }
 .ny__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ny__figs { display: flex; flex-wrap: wrap; gap: 12px; }
+.ny__figs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .ny__fig { display: grid; gap: 6px; width: min(100%, 320px); margin: 0; }
-.ny__img { display: block; border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+/* A picture at its own size in the middle of the frame, never above it: a wide one shrinks to it, a tall one shows its top. */
+.ny__img { display: grid; justify-items: center; align-items: center; min-height: 56px; max-height: 240px; border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
 .ny__img:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ny__fig figcaption { display: grid; gap: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__fig figcaption span { font-family: var(--font-mono); }
 .ny-img { display: block; width: 100%; height: auto; }
+.ny__img img { width: auto; max-width: 100%; background: var(--line-strong); }  /* the ground of a see-through one: mid grey in both themes, so its dark lines and its light ones read */
 .ny-img .bg { fill: var(--surface); }
 .ny-img .ln { fill: var(--surface-3); }
 .ny-img .hl { fill: var(--attention-tint); }
