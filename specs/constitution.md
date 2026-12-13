@@ -902,6 +902,11 @@ passing, on the record — issue #80.)
   A continuation carries the answer as the comment its data region quotes and the question in its own fenced section
   below that region ("The question this run continues"), placed by each of the four prompt builders (`withQuestion`),
   and in event.json under `question`; neither reaches the system prompt.
+  **Failed checks (#1309):** a follow-up job is told which checks of its pull request failed. A check's name, its link and its
+  own note are data whoever wrote them, the job's own agent included: each of the four prompt builders puts them in their
+  own fenced section below the data region ("The checks that failed", `withFollowUp`) and in event.json under `followUp`.
+  What the worker says about them stands above the data, in fixed words, integers, commits and the branch it named itself,
+  and only a conclusion in its closed shape stands outside a fence.
 - **Why**: Enforced by **placement**, not by filtering. Content-filtering natural language is not a
   boundary and this project does not pretend otherwise: rules live in the cached prefix, payload lives
   below it, and the separation is structural. Every downstream gate — the label allowlist, the author

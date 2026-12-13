@@ -78,7 +78,7 @@ test("an unknown value refuses the file naming the key and the list, never the v
 
 test("the level rides every job a trigger queues, stamped job data version 20; a job without it keeps its data and its stamp", async () => {
 	assert.equal(JOB_DATA_FIELD_VERSIONS.thinkingLevel, 20);
-	assert.equal(JOB_DATA_VERSION, 20);
+	assert.ok(JOB_DATA_VERSION >= 20);
 	// A cron schedule's template, through its builder and as the scheduler installs it.
 	const cron = withJobDataVersion({ ...localRunData(load(CRON).run), trigger: { id: "bench" } });
 	assert.equal(cron.thinkingLevel, "xhigh");

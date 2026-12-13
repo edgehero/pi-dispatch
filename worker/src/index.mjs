@@ -106,6 +106,8 @@ export const REJECTED_SEEN_MAX = 1000;
 // it gets the folder's delay, as they do). No jitter: one worker per docker daemon bounds any herd by
 // its own concurrency, and a contended wake just re-defers.
 export const SCOPE_BUSY_RECHECK_MS = 5_000;
+/** How often a follow-up held for another job of its item asks again (issue #1309 part 3): nobody is waiting for it. */
+export const FOLLOW_UP_HOLD_RECHECK_MS = 60_000;
 // Where that re-check settles while a scope stays busy (issue #1023). Fixed at 5s it was 360 wakes across a 30-minute
 // hold for every job waiting, each one a defer record's write, a move in Valkey and a log line: the issue's host
 // counted 17,455 of them in 90 minutes, from local runs behind one held folder. The delay now follows how long the
@@ -2558,6 +2560,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
+				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
 				// Issue #502: the skew check must see `models` as the job ARRIVED, not as `effectiveJobOf` filled it from
 				// PI_ALLOWED_MODELS, or a trigger list a stale receiver dropped would read as present and the job would run on
 				// the deployment's list. Only when the wiring supplies the check, so a bare processor keeps the default.
@@ -2955,6 +2960,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: a recovery whose own start failed (`recoveryRetry`) is no wait for a running attempt.
 				if (error.recoveryRetry === true) await deferTo(job, token, now() + error.recoveryWaitMs, "recovery-retry", { project, holder: job.data?.recoveryOf });
 				await deferTo(job, token, now() + error.recoveryWaitMs, "recovery-wait", { project, holder: job.data?.recoveryOf });
+			}
+			// Issue #1309 part 3: a follow-up waits while another job of its issue or its pull request waits or runs
+			// (`FollowUpHold`), and is asked everything again after it, with no attempt spent and nothing recorded or posted.
+			if (error?.followUpHold === true) {
+				deps?.log?.("follow_up_hold", { jobId: job.id, delayMs: FOLLOW_UP_HOLD_RECHECK_MS });
+				await deferTo(job, token, now() + FOLLOW_UP_HOLD_RECHECK_MS, "item-busy", { project });
 			}
 			// Issue #761: a free gate of the processor read something a newer pi-dispatch wrote (`NewerReleaseHold`: the live
 			// triggers file, for the one-shot, skew and approval checks, or a recovery's checkpoint), before the mint and every

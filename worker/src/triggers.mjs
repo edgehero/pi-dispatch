@@ -241,7 +241,7 @@ export function forgeActions(table, kind, at, type, path) {
 export const REVIEW_STATES = new Set(["approved", "changes_requested", "commented"]);
 
 /** The one action `on.reviewState` can narrow. Spelled once, read by the validator and named in its error. */
-const REVIEW_ACTION = "review_submitted";
+export const REVIEW_ACTION = "review_submitted";
 
 /**
  * The pi tool names a trigger may exclude (issue #291) -- the built-in set of the PINNED pi (the version

@@ -10224,7 +10224,8 @@ decision model is still refused under a cap as `unboundable`.
       one host deferred and another ran first among them.
     - *Not episodes*: `private_endpoint_hold` (the processor's deferral of a job whose private endpoint this host
       does not declare, on a fleet's shared queue, once a minute, or of a grant the pickup's own read did not
-      confirm, a rare race) logs as before. The host slot's own deferral (`host_busy_deferred`, a fixed 5s) runs only where a worker is built
+      confirm, a rare race) logs as before, and so does `follow_up_hold` (2026-12-13, #1309: a follow-up behind another job of
+      its item, once a minute). The host slot's own deferral (`host_busy_deferred`, a fixed 5s) runs only where a worker is built
       without a host budget, which the shipped worker never is, and the canary's deferral (a fixed 5s) logs no line.
     - **Rejected**: backing the 7s and 9s re-checks off as the scope's does, which the issue offered. The flood is
       cured by the episode alone, and each fixed delay is fixed for its own reason. Nothing wakes a delayed job when a
@@ -13874,7 +13875,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   ends of a dated request (issue #1126, `DES-DEFERRED-START`) that its requester withdrew or another job carries:
   `deferred-start-duplicate`, `deferred-start-replaced`, `deferred-start-pending`, `deferred-start-label-removed`,
   `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`; and `item-closed` (issue
-  #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started).
+  #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started); and the six
+  ends of a follow-up (issue #1309 part 3, `DES-FOLLOW-UPS`), which nobody on the item asked for: `follow-up-cap`,
+  `follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off` and `follow-up-stale`.
   Outside the net by job shape: local jobs (`REQ-LOCAL-JOB-VISIBILITY`, and every cron package canary is one), answer
   drafts, watches, question groupings, and a lost-lock replay (the first attempt already ran the net). No phrase
   guard: no refusal comment has carried one, and the receiver's bot-loop guard drops the worker's own comments first.

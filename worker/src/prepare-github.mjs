@@ -43,6 +43,7 @@ import { managedForkPrompt } from "./fork-job.mjs";
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { followUpOfJob } from "./follow-up.mjs";
 import { buildGithubPrompt } from "./github-prompt.mjs";
 import { materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -186,6 +187,9 @@ export async function prepareGithubWorkspace(
 		// parse, never interpolated into prompt prose at all. The envelope's never-merge discipline is
 		// not lost either -- that discipline addresses MODEL prose, and a command handler is
 		// operator-staged code, the same trust tier extensions hold generally.
+		// Issue #1309 part 3: what a follow-up is for, rebuilt from its closed fields once more and bounded (`followUpOfJob`): the
+		// failed checks' names, links and notes came from the forge through the queue, and the prompt fences them as data.
+		const followUp = job.followUp === undefined ? null : followUpOfJob(job.followUp);
 		writeFile(
 			join(jobDir, "prompt.md"),
 			// `replica`/`replicas` (REQ-REPLICA-RUNS) are host-assigned integers off job.data, so they are safe
@@ -198,7 +202,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}) })),
+				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -238,6 +242,10 @@ export async function prepareGithubWorkspace(
 			// conditional, so every other job's event.json is byte-identical. The answer is `comment.body` above; on a choice
 			// question (issue #1165) `choice` is the one taken, `{ key, label }`, the label model text like `text`.
 			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
+			// Issue #1309 part 3: `{ cause, try, of, pullRequest, head, base?, checks: [{ name, conclusion, url?, summary? }] }`, the
+			// worker's own record of why this run goes back to its pull request. The second addition that is no webhook field,
+			// after `matched`.
+			...(followUp !== null ? { followUp } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

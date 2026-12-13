@@ -87,6 +87,8 @@ export const DEFER_WHYS = Object.freeze({
 	// for it. No placeholder: the record's `lock`, `holder`, `place` and `giveUpAt` are each there only where known (a
 	// lock store that could not be asked knows no holder), and a page draws what the record holds.
 	"lock-busy": Object.freeze({ bucket: "run", sentence: "Waits for a named lock another job holds" }),
+	// Issue #1309 part 3: a follow-up met another job of its issue, or of the pull request it goes back to.
+	"item-busy": Object.freeze({ bucket: "run", sentence: "Waits for another job of its issue or pull request to end" }),
 	"recovery-wait": Object.freeze({ bucket: "run", sentence: "Recovers run {holder}, whose attempt is still running" }),
 	// Issue #1298: a recovery whose own start failed before anything ran (a pointer read, a ledger write, a restore that
 	// met a lock). It asks again without spending its one attempt.

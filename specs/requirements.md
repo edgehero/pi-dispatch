@@ -847,7 +847,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   refusal" below, and a label job's requester waited for a job that would never come. A reason the catalog cannot
   explain posts `REFUSED_UNEXPLAINED_COMMENT`, never nothing. Silent by decision, each with its why in
   `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`: `not-parked`, `recovery-superseded`, the two answer-draft provenance
-  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed. Answer drafts, watches, question groupings and local jobs are outside it
+  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed, and the six ends of a
+  follow-up, which nobody asked for on the item. Answer drafts, watches, question groupings and local jobs are outside it
   (`REQ-LOCAL-JOB-VISIBILITY` UNCHANGED, checked). The sentence is the catalog's word for word, so the trigger label is
   not mentioned and is not removed.
 

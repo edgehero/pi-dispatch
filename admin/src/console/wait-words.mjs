@@ -391,6 +391,8 @@ export const WAIT_REASONS = Object.freeze({
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
 	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), page("See the locks", "locks", null, nameOf(row.lock) !== null ? `lock-${row.lock}` : null), ...editTrigger(row)] },
+	// Issue #1309 part 3: a follow-up behind a person's own run, or any other job, of its issue or its pull request.
+	"item-busy": { short: "behind another job of their issue", selfClears: true, levers: () => [] },
 	"recovery-wait": { short: "recovering a run still running", selfClears: true, levers: holderRun },
 	"recovery-retry": { short: "recovering a run, asking again", selfClears: true, levers: holderRun },
 	"wait-after": { short: "held until a time", selfClears: true, levers: editTrigger },

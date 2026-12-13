@@ -97,6 +97,11 @@
   "parentJobId": "gh-1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
   "chainDepth": 1,
   "chainRefused": 1,
+  "followUp": {
+    "try": 2,
+    "of": 3,
+    "cause": "checks"
+  },
   "replica": 2,
   "replicas": 2,
   "triggerIndex": 3,

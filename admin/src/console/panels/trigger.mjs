@@ -225,6 +225,8 @@ export const HAND_FIELDS = Object.freeze([
   "mayMerge",
   // Issue #834: a merge grant, by hand in the reviewed file only, like the merge permission.
   "mergeGrant",
+  // Issue #1309 part 3: the follow-ups its runs' pull requests get, by hand in the reviewed file until its own card is drawn.
+  "followUp",
   "task",
   "kind",
   "folder",
@@ -306,7 +308,7 @@ export function triggerRun(v) {
         ).map((k) => fieldRow(v, t, k)),
       )}
       <h3>Set by a person here</h3>
-      ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "locks" || Array.isArray(t.locks)) && (k !== "thinkingLevel" || typeof t.thinkingLevel === "string") && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
+      ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && k !== "followUp" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "locks" || Array.isArray(t.locks)) && (k !== "thinkingLevel" || typeof t.thinkingLevel === "string") && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
       ${personForms(v, t)}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}

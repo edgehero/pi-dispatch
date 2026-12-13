@@ -140,7 +140,7 @@ import { parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./
 import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
-import { jobDataVersionFor } from "./job-data-version.mjs";
+import { triggerJobDataVersion } from "./job-data-version.mjs";
 import { secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
 import { doctorModelProposalChecks } from "./doctor-model-proposals.mjs";
 import { poolKeyReadChecks } from "./doctor-pool-checks.mjs";
@@ -7008,7 +7008,7 @@ export function fleetProjectsChecks(mine, peers) {
 		checks.push({
 			ok: false,
 			warn: true,
-			label: `Hosts disagree about the projects: ${differing.map((h) => h.name).join(", ")} ${differing.length === 1 ? "reads" : "read"} a projects.json with other ids or members than this host's, so a run is recorded under, and counted against, a different project depending on which host ran it`,
+			label: `Hosts disagree about the projects: ${differing.map((h) => h.name).join(", ")} ${differing.length === 1 ? "reads" : "read"} a projects.json with other ids, members or opt-outs of follow-ups than this host's, so a run is recorded under, and counted against, a different project, or followed up where another host's file says not to, depending on which host ran it`,
 			fix: "copy the same projects.json to every host (PI_PROJECTS_FILE): the project rows' counters are shared, and each host decides a job's project from its own copy. An edit shows within one beat",
 		});
 	}
@@ -7979,7 +7979,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		const cronScheduledHere = (t) => env.PI_TRIGGERS_FILE !== undefined && cronPlacement(t.run, { existsSync: fileExists, fleet, workerName: declaredWorkerName }) !== "elsewhere";
 		return {
 			// Issue #761: the version this file needs (the higher of what it declares and what its keys need), and the version
-			// the jobs its triggers queue need (`jobDataVersionFor`): for the fleet line that names a peer that cannot read
+			// the jobs its triggers queue need (`triggerJobDataVersion`): for the fleet line that names a peer that cannot read
 			// either. The loader just accepted this text, so a declared version is an integer. The FILE's need is the raw
 			// keys', since an older loader reads the raw file; the JOBS' need is what the loader KEPT, each parsed entry's
 			// `run`, which is what the builders copy into job data (schedules.mjs, the receiver). A raw run key the loader
@@ -7988,7 +7988,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #1136: the residents block, for the resident lines (one per resident this host's worker serves).
 			residents: residents ?? {},
 			triggersVersionNeed: Math.max(Number.isSafeInteger(rawDocument?.version) ? rawDocument.version : 1, triggersFileVersionFor(rawDocument, versionTables.triggers)),
-			jobDataVersionNeed: triggers.reduce((need, t) => Math.max(need, jobDataVersionFor({ ...t?.run, ...(t?.run?.kind === "local" && sourceForgeOf(t) ? { localEvent: {} } : {}) }, versionTables.jobData)), 1),
+			jobDataVersionNeed: triggers.reduce((need, t) => Math.max(need, triggerJobDataVersion({ ...t?.run, ...(t?.run?.kind === "local" && sourceForgeOf(t) ? { localEvent: {} } : {}) }, versionTables.jobData)), 1),
 			watchSources,
 			watchRules: triggers.filter(t => t.on.type === "watch").length,
 			// Issue #1097: the dispatchers block, for one line per dispatcher.

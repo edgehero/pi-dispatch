@@ -27,7 +27,7 @@ export const WORK_RUNS_KEPT = 50;
 /** The attempts one run's spend is counted for: a run is retried at most a few times, so this only bounds a bad writer. */
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
-/** Why a run on the item started. `follow-up` is written by part 3's follow-ups only. */
+/** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
 export const WORK_CAUSES = Object.freeze(["start", "answer", "comment", "follow-up", "review", "drive"]);
 /** The internal purposes that run on no one's work: a run of one is never listed on an item. */
 export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft"]);
@@ -73,9 +73,23 @@ export function causeOf(data) {
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
 	if (data.purpose === "merge-review" || data.kind === "merge-review") return "review";
 	if (data.startedBy === "roadmap-drive") return "drive";
+	if (data.followUp !== undefined) return "follow-up";
 	if (data.trigger?.matched?.type === "comment") return "comment";
 	return "start";
 }
+
+/** Whether `data` is a follow-up about to start (issue #1309 part 3), and not what continues one: an answer, an approval's decision, a recovery. */
+export const isFollowUpStart = (data) => data?.followUp !== undefined && causeOf(data) === "follow-up" && data.recoveryOf === undefined;
+
+/**
+ * The pull request a run of a review trigger was on, or null: such a run counts as one of its three tries (issue #1309
+ * part 3), so the run says so beside its cause, which stays `start`. A comment or a label on the pull request does not.
+ */
+function reviewOf(data) {
+	return data.target?.type === "pull_request" && data.trigger?.matched?.type === "pull_request" && data.trigger.matched.action === WORK_REVIEW_ACTION && Number.isSafeInteger(data.target.number) ? data.target.number : null;
+}
+/** GitHub's review word in the triggers file, triggers.mjs' `REVIEW_ACTION` (held equal by a test): this module stays light. */
+export const WORK_REVIEW_ACTION = "review_submitted";
 
 /**
  * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, final }`.
@@ -118,6 +132,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
 			cause: causeOf(data),
+			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			endedAt: Number.isSafeInteger(record.endedAt) ? record.endedAt : typeof record.endedAt === "string" && Number.isFinite(Date.parse(record.endedAt)) ? Date.parse(record.endedAt) : null,
 		},
 	};

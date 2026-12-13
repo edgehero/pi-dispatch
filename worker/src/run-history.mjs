@@ -1,3 +1,4 @@
+import { followUpOfJob } from "./follow-up.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
@@ -1423,6 +1424,12 @@ export function recordedThinking(requested, effective, skipped = null) {
 	return null;
 }
 
+/** Issue #1309 part 3: a follow-up's `{ try, of, cause }` off its job data, or null for any other job. */
+export function recordedFollowUp(value) {
+	const got = followUpOfJob(value);
+	return got === null ? null : { try: got.try, of: got.of, cause: got.cause };
+}
+
 export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {
 	const data = job.data ?? {};
 	const fork = recordedFork(data.fork, sourceModel(result, error));
@@ -1509,6 +1516,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1254: a run drive's real starts queued says so, with its project and the roadmap it started from. Absent on
 		// every other run, so their records are what they were.
 		...(data.startedBy === "roadmap-drive" && typeof data.roadmapDrive?.project === "string" && { startedBy: "roadmap-drive", roadmapDrive: { project: data.roadmapDrive.project, roadmap: typeof data.roadmapDrive.roadmap === "string" ? data.roadmapDrive.roadmap : null } }),
+		// Issue #1309 part 3: a run the worker sent back to its own pull request: which try of how many, and for what. Two
+		// integers and a closed word; no check, no commit, no branch. Absent on every other run.
+		...(recordedFollowUp(data.followUp) ? { followUp: recordedFollowUp(data.followUp) } : {}),
 		// Issue #1336: a person started this held job now, skipping its date or its wait check, and who. Absent on every
 		// other run, so their records are what they were.
 		...(recordedStartedNow(startedNow) ? { startedNow: recordedStartedNow(startedNow) } : {}),

@@ -43,7 +43,9 @@ import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedger
 import { billedModelRows, callableModelRefs, notionalSnapshotProviders, reserveVerdict } from "./reserve-estimate.mjs";
 import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
+import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
+import { isFollowUpStart } from "./work-record.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
@@ -961,6 +963,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// { ok: true } | { closed }` (item-closed.mjs `makeItemClosedCheck`, the queue's own facts bound by index.mjs).
 		// Unwired, every job starts, as before it existed: this check only ever saves a run.
 		checkItemClosed = async () => ({ ok: true }),
+		// Issue #1309 part 3: whether a follow-up the worker queued may still start, everything read again, as `(job) => { ok: true }
+		// | { refused }` (follow-up-start.mjs `checkPickup`, the queue's own facts bound by index.mjs); a throw is a read that did
+		// not answer. Unwired, no follow-up starts: nobody asked for one by itself.
+		checkFollowUp = async () => ({ refused: FOLLOW_UP_STALE_REASON }),
+		// Issue #1309 part 3: `noteFollowUpStart(job)` writes that a follow-up's container is about to start, on its claim.
+		noteFollowUpStart = async () => {},
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
 		// folder from the same projects snapshot. A local job whose RESOLVED folder belongs to another project is refused
 		// after prepare, before any reserve. Absent on a bare wiring, which checks nothing.
@@ -1579,6 +1587,28 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// No comment (`SILENT_REFUSALS`): the item is closed, and its close is what says why. The state is a fixed word.
 			log("refused_item_closed", { state: item.closed });
 			return { outcome: "policy", reason: ITEM_CLOSED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
+		// Issue #1309 part 3 (`CONST-TRIGGER-AUTHOR-GATE` "Follow-up"): a follow-up waited in line like any job, and nobody asked for
+		// this run by itself, so all it stands on is asked again: the trigger and the project still send it, the pull request is
+		// still the job's own, open and red the same way at the same head, nobody else pushed, the issue's author may still
+		// write, and the tries and the item's limit still leave room. FREE (reads with the worker's own credential) and before
+		// every reserve. A no RETURNS; a read that did not answer is infrastructure and THROWS, never a guess that starts a
+		// paid run. Not for what continues one (an answer, an approval's decision, a recovery): that run was let in already.
+		if (isFollowUpStart(job)) {
+			let follow;
+			try {
+				follow = await checkFollowUp(job);
+			} catch {
+				throw new InfraRetry("whether this follow-up may still start could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			// Another job of the item waits or runs: a wait, not a refusal, so index.mjs defers it and no attempt is spent.
+			if (follow?.held !== undefined) throw new FollowUpHold();
+			if (follow?.ok !== true) {
+				const reason = typeof follow?.refused === "string" ? follow.refused : FOLLOW_UP_STALE_REASON;
+				// No comment (`SILENT_REFUSALS`): nobody asked on the item, and the item's own record says where it stands.
+				log("refused_follow_up", { reason });
+				return { outcome: "policy", reason, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+			}
 		}
 		if (job.answerDraft?.project && job.answerDraft.project !== pickupProject) return { outcome: "policy", reason: "answer-draft-config-changed", budgetReserved: false };
 
@@ -3172,6 +3202,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("skill_steps_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 			}
 		}
+		// Issue #1309 part 3: a follow-up's container starts here, the last thing before it, and its claim says so first: what a
+		// later attempt is asked and whether this was a try both hang on it. Not written, not started.
+		if (isFollowUpStart(job)) {
+			try {
+				await noteFollowUpStart(job);
+			} catch {
+				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
+			}
+		}
 		containerAsked = true;
 		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
@@ -4093,6 +4132,18 @@ export class NewerReleaseHold extends InfraRetry {
 		this.name = "NewerReleaseHold";
 		this.newerRelease = true;
 		this.what = what;
+	}
+}
+
+/**
+ * A follow-up whose item has another job waiting or running (issue #1309 part 3): index.mjs puts it back (`item-busy`)
+ * without spending an attempt, with nothing reserved, settled, recorded or posted.
+ */
+export class FollowUpHold extends InfraRetry {
+	constructor() {
+		super("another job of this follow-up's item waits or runs", { reason: "container-never-started", budgetReserved: false });
+		this.name = "FollowUpHold";
+		this.followUpHold = true;
 	}
 }
 
