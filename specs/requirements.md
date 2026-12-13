@@ -1933,6 +1933,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-13 (#1355), what a Skills page asks for.** An operator's load of a project's Skills page, of a trigger's or
+  of an ended run's may write one thing: the names of the project's repositories whose last read is old, into
+  `skills:asks` (`INT-SKILLS-KEYS`), for a worker to read again. It is display only, the same in
+  read-only mode, bounded whoever asks (one read of a repository in 5 minutes, only of one the worker's own projects file
+  names), and needs no ticket and has no audit row, as no person's data or permission changes. A viewer's load, an agent's, the fleet
+  chat's and a live tick of a run's page write none of it, so nobody who may only look starts a read with a credential. The console still holds no forge credential.
 - **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App without a change to this policy.** The console's own CSP,
   `form-action 'self'` and side-effect-free GETs are UNCHANGED, checked: GitHub's manifest form is served by the setup
   child's loopback listener, never by the console, behind a 32-byte door only the confirming person's answer carries,

@@ -54,6 +54,7 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
 |---|---|---|
 | Issue/comment text | **None** | Anyone can write it |
 | A serviced repo's `.pi/` on the **default branch** | **Maintainer-level** | It is read into the system prompt, from a pinned SHA, on purpose — same trust as `.github/workflows/`. Only someone who can merge can change it. |
+| The same `.pi/skills`, read for a project's Skills page (issue #1355) | **Maintainer-level for what it says; None for what it can do to the host that reads it** | A worker fetches the default branch's skills with the read credential its jobs clone with, with no job and no model. Nothing of it is run or checked out; every file git writes, every allocation, the file count and the time are bounded by the host and not by the server, the fetch is ended with its whole process group, and what the YAML reader makes of a file has a time; no redirect is followed, so the token goes to the forge alone. The text is drawn escaped: names and steps to every role, the rest to operators, and no agent's copy holds any of it but the skills' names |
 | A serviced repo's contents on **any other branch** | **None** | A fork PR can contain anything. Never read for instructions. |
 | A local folder's `.pi/` | **Whatever can write that folder** | No merge gate, no reviewer, no history |
 | A local folder's `.git/` (config, attributes, index, exclude list) | **Whatever can write that folder**, which includes the local job's own agent | The host reads the folder's dirty state before a local run (`pi-dispatch run`, the console, `/dispatch run`). That read never uses the folder's own git config, `info/attributes` or `info/exclude`, and clears the index's assume-unchanged and skip-worktree bits in a copy, so nothing in that directory runs on the host or hides uncommitted work from the guard. The operator's own global git config still applies |
@@ -576,8 +577,11 @@ The threat model, and what answers each part:
   run id outside the shapes the worker mints is
   refused before any file path or Valkey key is built from it. No page read writes: the console's reader is built
   read-only, so it reads the run mirror without pruning it and leaves the held-jobs set as it finds it (the panel's
-  own reader still tidies both, as it always did), and a test records every Valkey command a snapshot sends. The one
-  write left is BullMQ's own: opening a queue client sets that queue's metadata (its library version and event cap)
+  own reader still tidies both, as it always did), and a test records every Valkey command a snapshot sends. Two
+  writes are left. A project's Skills page (issue #1355), a trigger's page and an ended run's ask a worker to read the
+  project's repositories again: the repository's name goes into `skills:asks`, and a worker reads it only where its own
+  projects file names it and its last read is 5 minutes old, with the credential its jobs clone with. Only an operator's
+  page asks: a viewer's, an agent's and the fleet chat's read what is kept. The other is BullMQ's own: opening a queue client sets that queue's metadata (its library version and event cap)
   to the values every worker already writes, so it changes nothing a reader sees.
 - **Who sees what.** Run records hold no attacker-chosen text by construction, with one narrow residual: code in a job's runner
   process can forge an extension tool's name, `pi`, each count and an append-source hash on `loaded`, each within a closed shape

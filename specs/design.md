@@ -21217,6 +21217,78 @@ file is the last problem, after every one the card orders. No golden draws it: t
   image/runner/test/fixtures/progress-steps-smoke.mjs, admin/src/read-model.mjs (`withDeclaredSteps`, `modelRunRecord`), admin/src/skill-steps-words.mjs,
   admin/src/console/panels/run.mjs (`declaredSteps`).
 
+## DES-SKILLS-PAGE
+
+- **Status**: issue #1355 (2026-12-13), built. The task page's and the board's steps wait for #1357, and an automation's
+  chain for #1359: until then the trigger's page opens the steps.
+- **Decision**: a project's Skills page (`/projects/<id>/skills`, the WorkSkills card) lists every skill pi can run in the
+  project, what it declares, what it calls, what starts it and where it lives, before any run. Its repositories are read by
+  a worker that holds their read credential, asked for by the page and kept some minutes (`INT-SKILLS-KEYS`); its folders by
+  the console, at `HEAD`; the overlay, the staged packages and the triggers' skills folders by each worker, for its host.
+- **Why a worker reads the repositories**: the console holds no clone and no forge credential, and giving it one would put a
+  credential where pages are served. A worker already clones these repositories. REJECTED: each forge's file API, four
+  clients with four sets of limits to defend; and reading at every page load, which is a fetch for each tab.
+- **The fetch is the risk, so it is bounded before anything in it is believed** (`worker/src/repository-skills.mjs`). A
+  hostile repository meets: a bare scratch repository with no checkout, hook, filter or submodule and an environment made
+  from nothing, as the merge gate's change set read has; a kernel limit on every file git writes (64 MiB for the commit's
+  folders, 16 MiB for its skills) and on one allocation (128 MiB), held to what arrives and not to what the server says; a
+  request for no file at all and then for `.pi/skills`' alone, whose later lazy fetches are switched off, so git asks the
+  forge for nothing this did not name; at most 1024 entries; and 20 seconds a command, 45 for all of it. A command is ended with its process group: git's own
+  `git-remote-https` outlives a git that is killed, with the token in its environment (measured), and one that outlives the worker
+  gives up by itself on a forge that sends less than 1000 bytes a second for 20 seconds. The materialiser's
+  caps decide the rest, and a repository past them is said to be, since its jobs are refused for the same reason.
+  MEASURED: a lazy fetch left on asked for each file by itself, with no credential, for 46 seconds. Windows has no such
+  kernel limit, so there the time alone holds.
+- **The credential** is the read token a job's clone takes, minted for this repository alone where the forge can. It goes to
+  git in the askpass helper's environment, in no argument, URL, file, log line or answer. Redirects are not followed: the
+  helper answers whoever asks, so one would hand the token to the host it names. A repository that has moved is said to
+  redirect, and that its new name belongs in the projects file. No core file is written where the kernel ends git.
+- **Who may be read**: a repository in the answering host's OWN projects.json, so an ask, which anyone who writes Valkey can
+  make, gains one read of a repository this deployment already names. The answer is read again only once it is 5 minutes old
+  by Valkey's own count, a minute after a failure, at most 4 in one look and one at a time, whoever asks. A read that
+  failed keeps the last one that did not, and the page says both.
+- **Only an operator's page asks** (decided 2026-12-13). A viewer's, an agent's and the fleet chat's read what is kept, so
+  nobody who may only look sets a fetch with a credential going, and no model does; a viewer's page says that a machine
+  reads when an operator opens it. An operator's on a read-only console asks: it changes nothing. A run's page asks on an
+  operator's own load and never on a live tick; a Skills page that an operator has open asks as it goes on.
+- **One set of rules for a skill's file.** `skillsIn` walks a place as a run's own read does, `loadedSkillName` names a file
+  as pi does, `parseSkillSteps` reads its steps (`DES-SKILL-STEPS`), and `listSkills` is the one shape a repository's, a
+  host's and a folder's answer has. So the page cannot say of a file what a run would not. A folder's answer is held to the
+  materialiser's caps as a job is (`checkLimits`), and the Flows map takes a folder's steps from the files pi loads there and looks a `uses`
+  up by the name pi has for it. Whether a job or an agent may start a skill is what the gate reads: the file in the folder of the
+  skill's name, and no other.
+- **What a name means is the loader's order** (`DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`), followed from each place a trigger
+  can run in and each place a step's skill is loaded in (`projectSkillsView`). A place on the way that was not read, was cut
+  or may hold more leaves the answer unknown, and "nothing starts it" is said only of what was read whole. A merge grant's
+  review loads no package and no skills folder, so it starts none of theirs.
+- **What each reader sees.** A step's name and a skill's are the file's and everyone's, as on the run page. The
+  frontmatter's text and the author of the commit are an operator's. An agent's copy (`skillsForAgent`) holds which skills
+  there are and how many steps each declares, no step's name and no text. Every value a key holds is rebuilt field by field
+  as it is read, and drawn as text: a link out is built only from a repository, a commit and a path that pass their charset.
+- **Why there is nothing comes first.** With no skill to list, what stands in the way is said above where it was looked for and
+  in the line under the title: marked, with what to do, where no other try mends it (a refused credential, a name that
+  moved, a `.pi/` past a job's caps), and with when it is tried again where one may.
+- **Three answers for a file, never one** (the card's words, corrected with it): its steps do not read and pi still loads it;
+  pi skips it, whole, so a run works without it; it did not open, or the machine was too busy to
+  read it, and nothing is said of what pi does, nor that a skill of another name is not there.
+- **On a trigger's page** (`p-trigger-steps`): the steps of its skill in the first 5 places its jobs run, with the file and
+  the commit, or the reason there are none. A repository in no project is read by nobody, and the card says so.
+- **Residuals**: a page that nobody opens reads nothing, so its first look says "Reading" for some seconds. A host that
+  resolves a package or a skills folder its answer left out (a list past 1 MiB) is said to hold more. A proxy named in the
+  worker's own environment is not used, as for the merge gate's read. Azure DevOps was not measured: whether it knows the
+  blob filter is not known, and a server that does not sends every file, which the kernel's limit holds. What a killed worker
+  leaves in the temporary folder is removed by the first read an hour later. What the page says is of the default branch's tip; a
+  job may pin another commit.
+- **Traces to**: `INT-SKILLS-KEYS`, `DES-SKILL-STEPS`, `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`,
+  `DES-GRAPH-EDGE-DERIVATION`, `DES-OPERATOR-CONSOLE`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-CONSOLE-SECURITY`,
+  `CONST-ISSUE-TEXT-IS-DATA`.
+- **Code evidence**: worker/src/repository-skills.mjs (`readRepositorySkills`), worker/src/skill-asks.mjs (`makeSkillReads`),
+  worker/src/skill-ask-taker.mjs (`makeSkillAskTaker`, `readHostSkills`), worker/src/skill-listing.mjs (`listSkills`),
+  worker/src/skill-file.mjs, worker/src/start.mjs, admin/src/skills-view.mjs (`projectSkillsView`, `skillsForAgent`),
+  admin/src/read-model.mjs (`readFolderSkills`, `makeFolderSkills`, `forgeFileLinkOf`),
+  admin/src/console/panels/skills.mjs. Tests: worker/test/repository-skills.test.mjs, worker/test/skill-listing.test.mjs,
+  worker/test/skill-asks.integration.test.mjs, admin/test/console-skills.test.mjs, admin/test/read-model.test.mjs.
+
 ## DES-RUN-TOOL-LOG
 
 - **Status**: issue #1201 (2026-12-03).
@@ -26326,3 +26398,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1427, where a skill's frontmatter ends) | **`DES-AI-TRIGGER-FLOW-GATE` CORRECTED**: the frontmatter ends at the first line that starts with `---`, as for pi, and the gate reads nothing past it. A lone carriage return ends a line, as for pi. An empty one, and one closed by anything but exactly `---` between newlines, are a no. The scan passed over both and read the body up to the next `---` as the declaration, so a sentence or an example there opened the gate, where the entry says it fails closed. Every other answer is the one it was. `DES-SKILL-STEPS` UNCHANGED, checked: its parser already ended where pi does, and takes the steps of a file closed by such a line, which pi loads. `CONST-TRIGGER-AUTHOR-GATE` and `INT-OUTBOX-CONTRACT` UNCHANGED, checked: who may start a job and the order of the collector's checks do not move. |
 | 2026-12-13 (#1309 part 3, follow-ups) | **`DES-FOLLOW-UPS` NEW**: the worker's look starts a follow-up (REJECTED: routes for check events), everything read again at the claim and at pickup, the claim on the item's record before the job (REJECTED: the queue's ids alone), who pushed asked of the forge beside the pinned head, three tries no new pull request renews, a stop that holds until someone asks for a run, shadow by the same rules. CHOSEN, the narrower reading each time, and decided so on 2026-12-13: only checks that say the change is broken, no merge permission on a follow-up, Try once more not past `maxItemUsd` nor past someone else's push, the receiver's Forgejo permission token not taken by the worker, the issue's author asked and never who labelled it, one comment a conflict. A departure from #1309: no follow-ups on an issue trigger, whose field is refused. An attempt is let through once its container starts (REJECTED: once it passed the check), a job of the item holds a pickup (REJECTED: ends it), and one that ran nothing gives its try back within 20 an item. **`DES-WORK-LANES` AMENDED**: failed checks and a conflict are in In line while a follow-up waits for them. **`DES-WORK-RECORD-LOOK` AMENDED**: Forgejo measured, a refusal settled over two looks (REJECTED: a second read in one look, the merge route), and what a look read handed to the follow-ups. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a follow-up's six ends are silent. **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` AMENDED**: one more processor deferral that logs each time. `DES-DELEGATED-MERGE` UNCHANGED, checked: the gate keeps its own look, and its tally's state and names are what they were. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: `followUp` in job data and `followUps` in projects.json take its rule. `DES-ITEM-CLOSED-AT-PICKUP` UNCHANGED, checked: a follow-up meets it first. `DES-QUEUE-BULLMQ-OVER-CUSTOM` UNCHANGED, checked: no window, and the id is the guard. |
 | 2026-12-13 (#1431, commit statuses past the first page) | **`DES-DELEGATED-MERGE` CORRECTED**: a head with more than 100 commit statuses on GitHub reads `unreadable` and is left for a person, as one with more than 100 check runs was; it read as passed when the failed one came after the first page, and a grant in merge mode could merge it where the branch names no required checks. REJECTED: reading more pages, which the check runs' bound does not do either. |
+| 2026-12-13 (#1355, a project's Skills page) | **`DES-SKILLS-PAGE` NEW**: every skill pi can run in a project before any run, its repositories read by a worker that holds their read credential, asked for by an operator's page and kept some minutes, in one shallow fetch bounded in bytes by the kernel, in entries and in time, that is ended with its process group, follows no redirect and asks for no file it did not name; folders at `HEAD` by the console; overlays, packages and skills folders by each host. REJECTED: a credential for the console, four file APIs, a fetch a page load, the map's folder read for the page. **`DES-SKILL-STEPS` AMENDED**: reading a file has 250 ms and a walk 1 second, whatever is made of the text, and the process is given back after each file (one repository could hold the worker for minutes); out of time is said to be a busy machine's and never the file's,  what a step calls stands under it on the run page, and the possible calls of a skill with no steps on an ended run's. **`DES-GRAPH-EDGE-DERIVATION` AMENDED**: NEW edge kind `declared` from a step's `uses`; a mention draws an edge only where no steps are declared, and is drawn as "possible". **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-HOST-REGISTRY` and `DES-DELEGATED-MERGE` UNCHANGED, checked: the page follows the one order, the gate reads what it read, no registry field is added, and the merge gate takes its credential and clone address from the functions it took them from, now shared. |

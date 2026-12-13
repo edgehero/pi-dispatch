@@ -261,6 +261,8 @@ const KEY_FAMILIES = new Map([
 	["merge-gate:*", [["worker/src/merge-gate-store.mjs", 'MERGE_GATE_PREFIX = "merge-gate"']]],
 	// Issue #1309: each item's work record and a pull request's join to its issue.
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
+	// Issue #1355: what the workers read of a project's skills, and the asks for it.
+	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],
 	["touch:*", [["worker/src/touch-state.mjs", '"touch:index"']]],
 	["zero-touch:*", [["worker/src/question-groups.mjs", '"zero-touch:questions:'], ["worker/src/zero-touch-fixes.mjs", '"zero-touch:fixes:']]],

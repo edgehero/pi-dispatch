@@ -706,6 +706,20 @@ skips the whole skill otherwise, in this release as in every earlier one.
 | Triggers file, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
 | Mixed versions | Safe in every order. A console of an earlier release reads a run's steps as phases, "Phase 3 of 5", their names to operators only. A job image of an earlier release has no `progressSteps`, so its runs report phases as before and say so; rebuild the image, and derived images on the new base, to see steps. A worker of an earlier release reads no steps. |
 | Rolling back | Safe: an earlier release never reads the key or the field. |
+
+### Unreleased: a project's Skills page (#1355)
+
+Each project has a [Skills page](console.md#a-projects-skills) in the console. A worker reads a project's repositories for it,
+with the credential its jobs clone them with, and each worker says what its own overlay and packages hold. Nothing is refused
+and nothing needs moving.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `skills:asks`, `skills:repo:<hash>` and `skills:host:<name>`: what a page asked for and what the workers answered, kept 30 minutes. No job, gate or bound reads them, and any of them may be deleted while the fleet runs. `skills:repo:` holds text of your repositories' `SKILL.md` frontmatter, for the operators of the console. |
+| Run records, triggers file, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
+| Mixed versions | Safe in every order. A worker of an earlier release takes no read, so until one worker that holds a repository's credential is upgraded its page says that no machine took the read. A console of an earlier release has no such page. |
+| Rolling back | Safe: an earlier release never reads the keys, and they are gone in half an hour. |
+
 ### Unreleased: a waiting job whose item closed is dropped (#1309)
 
 A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,

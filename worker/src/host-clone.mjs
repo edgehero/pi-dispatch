@@ -10,8 +10,8 @@ const exec = promisify(execFile);
 export const HOST_CLONE_FLAGS = Object.freeze([...GIT_SAFE_CONFIG, "-c", "protocol.ext.allow=never", "-c", "credential.helper=", "--no-pager"]);
 export const hardenedCloneArgs = (args) => [...HOST_CLONE_FLAGS, ...args];
 
-export function createAskpassHelper() {
-	const dir = mkdtempSync(join(tmpdir(), "pi-askpass-"));
+export function createAskpassHelper(root = tmpdir()) {
+	const dir = mkdtempSync(join(root, "pi-askpass-"));
 	const path = join(dir, "askpass.sh");
 	try {
 		writeFileSync(path, "#!/bin/sh\nprintf '%s' \"$GIT_ASKPASS_TOKEN\"\n", { mode: 0o700 });

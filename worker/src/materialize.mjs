@@ -47,6 +47,8 @@ const PI_DIR = ".pi";
 const APPEND_SYSTEM = `${PI_DIR}/APPEND_SYSTEM.md`;
 const SKILLS_PREFIX = `${PI_DIR}/skills/`;
 const SKILL_FILE = "SKILL.md";
+/** The only paths under `.pi/` `classifyPiPath` takes: the persona's file and the skills. */
+export const PI_ALLOWED_PATHS = Object.freeze([APPEND_SYSTEM, SKILLS_PREFIX]);
 
 /**
  * The bounds on what one repo may put into one job's `/job/pi`. Frozen and exported so the tests
@@ -301,15 +303,18 @@ function safeJoin(root, ...segments) {
  *
  * NOTHING IS WRITTEN before every cap has passed, so a refused job leaves no partial /job/pi behind.
  *
- * `git` is injected for tests; defaults to a thin wrapper over the real binary.
+ * `git` is injected for tests; defaults to a thin wrapper over the real binary. `paths` is what is listed: a job's whole
+ * `.pi/`, or `PI_ALLOWED_PATHS` for a clone that holds no other file's bytes (repository-skills.mjs), since a listing with
+ * sizes asks for every blob it names. The two keep the same files under the same caps, since `classifyPiPath` takes no
+ * path outside `PI_ALLOWED_PATHS`; only the listing's own bound counts fewer names there.
  */
-export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit }) {
+export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit, paths = [`${PI_DIR}/`] }) {
 	let lsTreeZ;
 	try {
 		// `-l` adds the blob size, which is what lets every cap be decided here rather than after N
 		// reads. maxBuffer is scoped down from the default 16 MiB: this is a LISTING, and a `.pi/`
 		// whose listing alone overruns a megabyte is already past maxFiles by two orders of magnitude.
-		lsTreeZ = await git(gitDir, ["ls-tree", "-r", "-l", "-z", sha, `${PI_DIR}/`], { maxBuffer: LS_TREE_MAX_BYTES });
+		lsTreeZ = await git(gitDir, ["ls-tree", "-r", "-l", "-z", sha, ...paths], { maxBuffer: LS_TREE_MAX_BYTES });
 	} catch (error) {
 		// A listing too large for the buffer is DETERMINATE -- the same tree overruns it every time --
 		// so it becomes the same policy refusal a counted breach gets, rather than an opaque RangeError

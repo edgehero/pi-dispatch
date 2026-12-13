@@ -492,7 +492,7 @@ const FILE_READERS = {
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
-	parseTriggersDocument: { count: 4, not: "a watch issue's close and the question capture switch, both after a run, a resident's folder check before it starts, and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
+	parseTriggersDocument: { count: 5, not: "a watch issue's close and the question capture switch, both after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },

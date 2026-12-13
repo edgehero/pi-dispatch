@@ -2830,7 +2830,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
+		assert.equal(captured.extraClosers.length, 16 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3284,7 +3284,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 10 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 11 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3311,7 +3311,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 11 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 12 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3495,7 +3495,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 10 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
+	assert.equal(second.captured.extraClosers.length, 11 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -8474,6 +8474,38 @@ test("the worker serves its artifacts store on its own channel from boot, under 
 	} finally {
 		redis.disconnect();
 	}
+});
+
+test("the worker answers a console's ask for a repository of its own projects.json with a token that only reads it, and for its own overlay (#1355)", { skip }, async () => {
+	const { makeSkillReads } = await import("../src/skill-asks.mjs");
+	const dir = tempDir("pi-skill-asks-wiring-");
+	const member = "github:acme/skill-asks-wiring";
+	writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 1, projects: [{ id: "web", members: [member] }] }));
+	mkdirSync(join(dir, "overlay/skills/lint-fix"), { recursive: true });
+	writeFileSync(join(dir, "overlay/skills/lint-fix/SKILL.md"), "---\ndescription: d\n---\n");
+	const minted = [];
+	const asked = [];
+	let got = null;
+	await runStart({
+		env: { PI_PROJECTS_FILE: join(dir, "projects.json"), PI_GLOBAL_PI_DIR: join(dir, "overlay"), PI_WORKER_NAME: "skill-asks-1355" },
+		makeAuth: async () => ({ mintToken: async (ask) => { minted.push(ask); return "read-tok"; }, selfId: 1, source: "app" }),
+		durable: { readRepositorySkills: async ({ signal, env, ...ask }) => { asked.push(ask); return { state: "read", commit: "c".repeat(40), branch: "main", skills: [], more: 0, unnamed: 0 }; } },
+		whileRunning: async ({ captured }) => {
+			const page = makeSkillReads({ redis: captured.redis });
+			const keys = async () => captured.redis.del(...(await captured.redis.keys("skills:*")), "skills:none");
+			await keys();
+			const until = Date.now() + 10_000;
+			do {
+				await new Promise((resolve) => setTimeout(resolve, 200));
+				got = await page.read({ members: [member], hosts: ["skill-asks-1355"], ask: true });
+			} while (Date.now() < until && (got.repositories.get(member) === null || got.hosts.get("skill-asks-1355") === null));
+			await keys();
+		},
+	});
+	assert.deepEqual(asked, [{ remoteUrl: "https://github.com/acme/skill-asks-wiring.git", token: "read-tok", known: null }]);
+	assert.deepEqual(minted, [{ kind: "github", repo: "acme/skill-asks-wiring", permissions: { contents: "read", metadata: "read" } }]);
+	assert.equal(got.repositories.get(member)?.host, "skill-asks-1355");
+	assert.deepEqual(got.hosts.get("skill-asks-1355")?.places.map((p) => [p.source, p.skills.map((s) => s.name)]), [["overlay", ["lint-fix"]]]);
 });
 
 test("a final forge record with artifacts posts one harness comment with the kept names and the run page's link (#920)", { skip }, async () => {
