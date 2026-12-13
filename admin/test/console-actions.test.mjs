@@ -432,7 +432,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -3800,7 +3800,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it

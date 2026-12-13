@@ -14,8 +14,8 @@
 import { OPT_OUT_END_REASON } from "../action-policy.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
-import { followUpCostText, followUpTriesText } from "../follow-up-words.mjs";
+import { deploymentCapOf, eachRose, followUpSettingsOf, followUpsStart } from "../follow-up-view.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_GOES_ON_TEXT, followUpCostText, followUpTriesText } from "../follow-up-words.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { eachCostLabel } from "./file-form-actions.mjs";
 
@@ -29,7 +29,7 @@ export function followUpTriggersOf(view, members, deployment) {
   if (!Array.isArray(view?.triggers) || view.doesNotLoad) return null;
   const forges = new Set((Array.isArray(members) ? members : []).map((m) => String(m).split(":")[0]).filter(isForgeKind));
   const cost = (s) => s.each.micros ?? Number.POSITIVE_INFINITY;
-  return view.triggers.filter((t) => forges.has(t.forge)).map((t) => ({ index: t.index, settings: followUpSettingsOf(t, { deployment }) })).filter(({ settings }) => settings?.mode === "on").sort((a, b) => cost(b.settings) - cost(a.settings) || a.index - b.index);
+  return view.triggers.filter((t) => forges.has(t.forge)).map((t) => ({ index: t.index, settings: followUpSettingsOf(t, { deployment }) })).filter(({ settings }) => followUpsStart(settings)).sort((a, b) => cost(b.settings) - cost(a.settings) || a.index - b.index);
 }
 
 const SHOWN = 5;
@@ -56,6 +56,10 @@ function startsFor(members, ctx) {
   };
 }
 
+/** Whether the cost a preview of `members` named still holds at its Confirm, judged again over this deployment's limit (`eachRose`). */
+const costHolds = (kept, ctx) => kept === undefined || !eachRose(kept.each, startsFor(kept.members, ctx).each);
+const keeping = (base, kept) => ({ ...base, cost: kept });
+
 const MEMBERS_SHOWN = 6;
 /**
  * `project-edit` or `project-delete` as the table has it, and where it ends an opt-out (the plan's `optOutEnds`) also what that
@@ -81,9 +85,11 @@ export function optOutEndAction(base, { danger = false } = {}) {
         danger: free && danger,
         costNote,
         plan: { ...out.plan, each },
+        payload: keeping(out.payload, { members: ends, each }),
         summary: [...out.summary, `Follow-ups are on again for ${named}${ends.length > MEMBERS_SHOWN ? ` and ${ends.length - MEMBERS_SHOWN} more` : ""}: the project opted out of them`, ...lines],
       };
     },
+    apply: async (entry, ctx) => (costHolds(entry?.payload?.cost, ctx) ? base.apply(entry, ctx) : { invalid: FOLLOW_UP_COST_MOVED }),
   };
 }
 /** The Confirm of such a change: `word` where it starts nothing, else with what each may cost. */
@@ -113,7 +119,13 @@ export function projectFollowUpsAction({ fileAction, write, text, BadRequest }) 
       const reach = "It applies from the next read of the file, on each host whose worker reads this projects file; a fleet whose hosts keep their own copies needs it on each";
       if (!on) return { ...out, free: true, extra: { atOnce: true }, summary: [...out.summary, reach] };
       const { free, costNote, each, lines } = startsFor(members, ctx);
-      return { ...out, free, extra: { atOnce: false }, costNote, plan: { ...out.plan, each }, summary: [...out.summary, ...lines, reach] };
+      return { ...out, free, extra: { atOnce: false }, costNote, plan: { ...out.plan, each }, payload: keeping(out.payload, { members, each }), summary: [...out.summary, ...lines, reach] };
+    },
+    async apply(entry, ctx) {
+      if (!costHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+      const res = await base.apply(entry, ctx);
+      // Off applied at once showed no preview, so what it leaves running is said once it is made.
+      return res?.ok && entry.payload.cost === undefined ? { ...res, note: FOLLOW_UP_GOES_ON_TEXT } : res;
     },
   };
 }

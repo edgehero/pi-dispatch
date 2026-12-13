@@ -35,13 +35,14 @@ import * as nodeFs from "node:fs";
 import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
+import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
-import { FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpTriesText } from "./follow-up-words.mjs";
-import { followUpSettingsOf } from "./follow-up-view.mjs";
+import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
+import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
 import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
 import { rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
 
@@ -160,11 +161,23 @@ function followUpNext(before, body) {
     for (const [key, what] of [["maxCostUsd", "what each may cost"], ["maxItemUsd", "what one task may cost in all"]]) {
       const amount = amountIn(body[key]);
       if (amount === undefined) delete said[key];
-      else if (!/^[0-9]{1,9}(?:\.[0-9]{1,6})?$/.test(amount)) return refuse(`${what} must be an amount in dollars, such as 2.00, or empty`);
+      else if (!/^[0-9]{1,9}(?:\.[0-9]{1,6})?$/.test(amount) || Number(amount) === 0) return refuse(`${what} must be an amount in dollars above 0, such as $2.00, or empty`);
       else if (String(said[key]) !== amount) said[key] = amount;
     }
   }
   return { after: Object.keys(said).length === 0 ? undefined : said };
+}
+
+/**
+ * Why the loader would refuse these two limits beside the automation's own, in the form's words, or null: what it would answer names
+ * fields of a file nobody on this page has open.
+ */
+function amountsRefusal(run, after) {
+  const micros = (value) => { try { return value === undefined ? null : parseUsdMicros(value, "amount"); } catch { return null; } };
+  const [each, own] = [micros(after?.maxCostUsd), micros(run.maxCostUsd)];
+  if (each !== null && own !== null && each > own) return `What each may cost is at most $${formatMicros(own)}, this automation's own limit for a run. Lower it, or raise that limit first, under What its jobs get`;
+  if (micros(after?.maxItemUsd) !== null && each === null && own === null) return "A limit for one task needs to know what one run may cost. Set what each may cost, or a limit for this automation's runs first, under What its jobs get";
+  return null;
 }
 
 /** What a change of follow-ups moves, a line each: the mode first, with what they go back for, else each setting moved. */
@@ -173,7 +186,7 @@ function followUpLines(before, after) {
     const from = `From ${before.said.mode} to ${after.said.mode}`;
     if (after.said.mode === "on") return [`${from}, for ${followUpCausesText(after.on)}, at most ${followUpTriesText(after.maxTries)}`];
     const then = after.said.mode === "off" ? "a pull request that goes red waits for a person" : "what it would send is recorded, and nothing is sent";
-    return [`${from}: ${then}`, ...(before.mode === "on" ? ["A follow-up that runs now goes on; one that waits in line ends when it is picked up, free"] : [])];
+    return [`${from}: ${then}`, ...(before.mode === "on" ? [FOLLOW_UP_GOES_ON_TEXT.charAt(0).toUpperCase() + FOLLOW_UP_GOES_ON_TEXT.slice(1)] : [])];
   }
   const lines = [];
   if (followUpCausesText(before.on) !== followUpCausesText(after.on)) lines.push(`For ${followUpCausesText(after.on)}, where it was ${followUpCausesText(before.on)}`);
@@ -224,7 +237,8 @@ const PLANNERS = {
     // Issue #1309: follow-ups are on wherever a trigger can have them, so a key that makes it one that can (a session kept, one
     // run an event) starts paid runs nobody asks for one by one, and says so.
     const [had, has] = [followUpsOfEntry(entry), followUpsOfEntry({ ...entry, run: runWith(run, key, after) })];
-    const starts = has?.mode === "on" && had?.mode !== "on" ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
+    const follows = followUpsStart(has) && !followUpsStart(had);
+    const starts = follows ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
     // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
     const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
     return {
@@ -233,6 +247,8 @@ const PLANNERS = {
       edit,
       lines: [changeLine(key, before, after)],
       widenings: [widening, starts].filter((line) => line !== null),
+      // What each of those may cost, the action adds, behind a paid Confirm (`file-form-actions.mjs`).
+      ...(follows && { follows: has }),
       inverseOf: back === null ? null : (afterDoc) => back(afterDoc.triggers[index]),
       noUndo: back === null ? `Put run.${key} back with this form: the console keeps no copy of a secret reference, so this change has no Undo` : null,
       undoWords: `Put run.${key} of ${row} back as it was`,
@@ -257,6 +273,8 @@ const PLANNERS = {
     const next = Object.hasOwn(body, "followUp") ? { after: body.followUp === null ? undefined : body.followUp } : followUpNext(before, body);
     if (next.refusal) return next;
     const { after } = next;
+    const tooMuch = amountsRefusal(run, after);
+    if (tooMuch !== null) return refuse(`${tooMuch}; nothing was changed`);
     if (same(before, after) && keyOrder === undefined) return { unchanged: `${row}'s follow-ups already say this; nothing was changed` };
     const order = keyOrder === undefined ? null : keyOrder;
     if (order !== null) {
@@ -267,7 +285,7 @@ const PLANNERS = {
     const [was, is] = [now.said.mode, then?.said?.mode ?? now.said.mode];
     const title = was === is ? `Change the follow-ups of ${row}` : is === "on" ? `Turn follow-ups on for ${row}` : is === "off" ? `Turn follow-ups off for ${row}` : `Put follow-ups in shadow for ${row}`;
     // What starts or may start a paid run that none did before: on from anything else, or a limit raised while they are on.
-    const raises = then?.mode === "on" && (now.mode !== "on" || then.on.some((cause) => !now.on.includes(cause)) || then.maxTries > now.maxTries || above(then.each.micros, now.each.micros) || above(then.itemMicros, now.itemMicros));
+    const raises = followUpsStart(then) && (!followUpsStart(now) || then.on.some((cause) => !now.on.includes(cause)) || then.maxTries > now.maxTries || above(then.each.micros, now.each.micros) || above(then.itemMicros, now.itemMicros));
     return {
       row,
       title,
@@ -278,9 +296,9 @@ const PLANNERS = {
         return withTriggers(d, list);
       },
       // A value the loader refuses (an Undo's, say) has no settings: the funnel's own words say why below.
-      lines: then === null || then.none ? [] : followUpLines(now, then),
+      lines: then === null || then.none ? [] : [...followUpLines(now, then), ...(then.mode === "on" && !then.fits ? [followUpNoneFitsText(then).replace(/\.$/, "")] : [])],
       widenings: [],
-      followUp: { before: now, after: then, raises, atOnce: MODE_RANK[is] < MODE_RANK[was] && same(runWith(plain(before) ? before : {}, "mode", undefined), runWith(plain(after) ? after : {}, "mode", undefined)), forge: run.kind ?? null },
+      followUp: { before: now, after: then, raises, atOnce: MODE_RANK[is] < MODE_RANK[was] && same(runWith(plain(before) ? before : {}, "mode", undefined), runWith(plain(after) ? after : {}, "mode", undefined)), forge: run.kind ?? null, stops: now.mode === "on" && then?.mode !== "on" },
       inverseOf: (afterDoc) => ({ index, pageDigest: triggerEntryDigest(afterDoc.triggers[index]), followUp: before === undefined ? null : before, ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) }),
       undoWords: was === is ? `Put the follow-ups of ${row} back as they were` : was === "on" ? `Turn follow-ups on again for ${row}` : was === "shadow" ? "Back to shadow" : "Turn them off again",
       done: was === is ? `Changed the follow-ups of ${row}; no run was started` : `Follow-ups are ${MODE_SAID[is]} for ${row}`,
@@ -557,7 +575,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

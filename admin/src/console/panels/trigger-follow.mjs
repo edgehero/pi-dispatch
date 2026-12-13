@@ -7,12 +7,11 @@
  * shadow and Turn off only stop paid runs, so they apply at once with an Undo (`atOnce`); the server says which a change is,
  * never this page. The settings, their defaults and the stop reasons' words are the worker's (`follow-up.mjs`).
  *
- * Every role reads the same facts. A viewer gets no button and no form, and "you" is a person; an agent's copy of a trigger
- * leaves out fields its read cannot vouch for, the follow-up settings among them, so its page draws no card rather than the
- * defaults.
+ * Every role reads the same facts. A viewer gets no button and no form, and "you" is a person. An agent reads the settings off its
+ * copy of the trigger (`agentReadProjection`, `dispatch_triggers`), whole; its page draws no card of them.
  */
-import { FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
-import { FOLLOW_UP_NONE_WORDS, followUpAtMostText, followUpCameText, followUpCausesText, followUpEachText, followUpItemText, followUpLastText, followUpStopsList } from "../../follow-up-words.mjs";
+import { FOLLOW_UP_ACTS, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_NONE_WORDS, followUpAtMostText, followUpCameText, followUpCausesText, followUpEachText, followUpItemText, followUpLastText, followUpMostText, followUpNoneFitsText, followUpStopsList } from "../../follow-up-words.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
 import { FORGE_LABELS } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -24,6 +23,7 @@ import { canAct, changesOffered } from "./common.mjs";
 /** The cards' own words, exported for the ledgers and the tests. */
 export const FOLLOW_WORDS = Object.freeze({
   title: "Follow-ups",
+  titleEdit: "Change follow-ups",
   what: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session.",
   whatEdit: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.",
   on: ", as in every project that has not opted out.",
@@ -38,11 +38,25 @@ export const FOLLOW_WORDS = Object.freeze({
   toShadow: "Put in shadow",
   turnOff: "Turn off",
   turnOn: "Turn on",
-  noLimit: "No dollar amount bounds one. Set what each may cost, or a limit on the automation.",
+  noLimit: "Nothing limits what one may cost. Set what each may cost, or a limit on the automation.",
+  cost: "Change shows what it may cost first.",
+  costOn: "Change and Turn on show what they may cost first.",
 });
+/** Which of the card's presses apply at once, in its own words: the ones that only stop starts. Null where none is drawn. */
+const atOnceText = (labels) => (labels.length === 0 ? null : `${labels.join(" and ")} ${labels.length === 1 ? "applies" : "apply"} at once, with an Undo: ${labels.length === 1 ? "it only stops" : "they only stop"} starts.`);
 const MODE_WORD = Object.freeze({ on: "On", shadow: "In shadow", off: "Off" });
 
 const rowOf = (v) => v.data?.triggerDetail?.trigger ?? v.data?.triggerGets?.trigger ?? null;
+/**
+ * The labels of the presses that apply at once for settings `s`, the more it stops the later. On a forge that records and sends
+ * nothing (GitLab, Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
+ */
+const atOnceLabels = (s) => [s.said.mode === "on" && s.why !== "forge-not-measured" ? FOLLOW_WORDS.toShadow : null, s.said.mode === "off" ? null : FOLLOW_WORDS.turnOff].filter((label) => label !== null);
+/** What How a change applies says of them, or null for a trigger, a role or a page with no such press. */
+export function followAtOnce(v) {
+  const s = settingsOf(v);
+  return s === null || s.none || !mayChange(v) ? null : atOnceText(atOnceLabels(s));
+}
 /** The settings of the page's trigger, or null for one that can have no follow-ups, and for an agent's page. */
 const settingsOf = (v) => {
   const t = rowOf(v);
@@ -70,7 +84,9 @@ function optedOutHtml(v) {
 function sayHtml(s, t) {
   const word = MODE_WORD[s.mode];
   const rest = s.why === "forge-not-measured" ? ` on ${FORGE_LABELS[t.forge] ?? t.forge}, whatever this automation says: what it would send is recorded, and nothing is sent.` : FOLLOW_WORDS[s.mode];
-  return html`<p class="wf-say"><span>${FOLLOW_WORDS.what} <b>${word}</b>${rest}</span></p>`;
+  // What on means for a person who never opened the form: paid runs nobody starts, how many and for how much at most.
+  const most = followUpMostText(s);
+  return html`<p class="wf-say"><span>${FOLLOW_WORDS.what} <b>${word}</b>${rest}${most === null ? null : ` ${most}`}</span></p>`;
 }
 
 /** `p-trigger-follow`: the WorkAutomation card's Follow-ups. */
@@ -83,10 +99,14 @@ export function triggerFollowUps(v) {
   const totals = v.data?.followUps?.totals;
   const button = (mode, label, kind, atOnce) => ui.actForm({ action: "trigger-follow-up", hidden: hiddenOf(v, [["mode", mode]]), label, kind, atOnce });
   const said = s.said.mode;
+  // On a forge that only records, turning them on starts nothing until its checks are measured.
+  const starts = s.why !== "forge-not-measured" && FOLLOW_UP_ACTS[t.forge] === true;
   const acts = mayChange(v)
-    ? html`<div class="tk__acts">${ui.btn({ href: "#p-trigger-follow-edit", kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said === "on" ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : button("on", FOLLOW_WORDS.turnOn, ["sm", "paid"], false)}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
+    ? html`<div class="tk__acts">${ui.btn({ href: "#p-trigger-follow-edit", kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
     : null;
-  const unbound = s.mode === "on" && s.each.unread !== true && s.each.micros === null;
+  const quick = acts === null ? null : atOnceText(atOnceLabels(s));
+  const unbound = s.mode === "on" && s.fits && s.each.unread !== true && s.each.micros === null;
+  const warning = s.mode === "on" && !s.fits ? followUpNoneFitsText(s) : unbound ? FOLLOW_WORDS.noLimit : null;
   return ui.card({
     title: FOLLOW_WORDS.title,
     body: html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
@@ -96,7 +116,7 @@ export function triggerFollowUps(v) {
       ["One task in all", followUpItemText(s.itemMicros)],
       ["Last 30 days", followUpLastText(totals)],
       [viewer ? "Came to a person" : "Came to you", followUpCameText(totals)],
-    ])}${unbound ? html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${FOLLOW_WORDS.noLimit}</span></p>` : null}${stopsHtml(s, viewer, true)}${acts}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`,
+    ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`,
   });
 }
 
@@ -106,17 +126,17 @@ export function triggerFollowUpEdit(v) {
   if (s === null || s.none || !mayChange(v)) return null;
   const choice = (mode, label) => html`<label><input type="radio" name="mode" data-key="mode" value="${mode}"${s.said.mode === mode ? html` checked` : null}>${label}</label>`;
   const cause = (name, label) => html`<label class="wf-check"><input type="checkbox" name="${name}"${s.on.includes(name) ? html` checked` : null}> ${label}</label>`;
-  const amount = (name, label, value, held) => html`<input class="wf-box wf-box--sm" type="text" name="${name}" inputmode="decimal" maxlength="16" autocomplete="off" aria-label="${label}, in dollars" placeholder="${held}" value="${value ?? ""}">`;
+  const amount = (name, label, value, held) => html`<input class="wf-box wf-box--sm" type="text" name="${name}" inputmode="decimal" maxlength="16" autocomplete="off" aria-label="${label}, in dollars" placeholder="${held}" value="${value === null ? "" : `$${value}`}">`;
   // What holds while a box is empty: the automation's own limit, or this deployment's, or that there is none.
   const eachHeld = followUpEachText(followUpSettingsOf({ ...rowOf(v), followUp: { ...rowOf(v).followUp, mode: "on", on: s.on, maxTries: s.maxTries, maxCostUsd: undefined, maxItemUsd: undefined } }, { deployment: v.data?.followUps?.deployment }).each);
   return ui.card({
-    title: FOLLOW_WORDS.title,
+    title: FOLLOW_WORDS.titleEdit,
     body: html`<div class="wf-set"><p class="wf-say"><span>${FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
       action: "trigger-follow-up", hidden: hiddenOf(v, [["form", true, "json"]]), label: "Preview the change", kind: ["sm", "primary"],
       fields: html`<div class="wf-set"><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups">${choice("on", "On")}${choice("shadow", "Shadow")}${choice("off", "Off")}</div>${cause("checks", "Failed checks")}${cause("conflict", "Merge conflicts")}</div>${props([
         ["Tries a pull request", html`<input class="wf-box wf-box--sm" type="number" name="maxTries" data-type="int" min="1" max="${FOLLOW_UP_TRIES_MAX}" aria-label="Tries a pull request" value="${s.maxTries}">`],
         ["Each may cost", amount("maxCostUsd", "What each may cost", s.said.maxCostUsd, eachHeld)],
-        ["One task in all", amount("maxItemUsd", "What one task may cost in all", s.said.maxItemUsd, "no limit")],
+        ["One task in all", amount("maxItemUsd", "What one task may cost in all", s.said.maxItemUsd, followUpItemText(null))],
         ["Its session", FOLLOW_WORDS.session],
       ])}${stopsHtml(s, false, false)}</div>`,
     })}<p class="wf-sys__l">${FOLLOW_WORDS.forgesEdit}</p></div>`,

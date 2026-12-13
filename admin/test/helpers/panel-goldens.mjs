@@ -1009,7 +1009,7 @@ const FOLLOW_CONFIRM = Object.freeze({
     return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-trigger-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
   },
   "project-follow-ups-preview.operator": async () => {
-    const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "web", members: ["github:acme/web"], followUps: false }]).preview("project-follow-ups", { project: "web", on: true });
+    const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
     return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-proj-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
 });

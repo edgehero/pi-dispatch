@@ -210,6 +210,7 @@ test("followUpsBackOn: the members no project opts out any more, read without ca
 	const web = { id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false };
 	assert.deepEqual(followUpsBackOn([web], [web]), []);
 	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:Acme/Web"] }]), ["github:acme/api"]);
+	assert.deepEqual(followUpsBackOn([{ ...web, members: ["github:Acme/Web"] }], [{ ...web, members: ["github:acme/web"] }]), []);
 	assert.deepEqual(followUpsBackOn([web], [{ id: "web", members: web.members }]), web.members, "the switch itself");
 	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/api"] }]), ["github:acme/api"], "moved to one that has them");
 	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/api"], followUps: false }]), [], "moved to one that opted out too");

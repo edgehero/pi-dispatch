@@ -98,9 +98,10 @@ export function projectWaiting(view) {
   if (!Array.isArray(s.parked) || s.parkedUnreachable) return ui.card({ title: "What waits for you", body: html`<p class="note">Not known: the parked runs could not be read.</p>` });
   const mine = s.parked.filter((p) => projectOfRow(p) === id);
   const body = mine.length === 0
-    ? html`<p class="muted">Nothing of ${id} waits for a person.</p>`
+    // Only what is asked: the board beside it counts failed checks and the rest of Needs you too (issue #1309).
+    ? html`<p class="muted">No question or approval of ${id} waits.</p>`
     : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : "asks a question"}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
-  return ui.card({ title: "What waits for you", sub: `${mine.length} parked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
+  return ui.card({ title: "What waits for you", sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
 }
 
 /** `p-project-settings-sum`: its members and limits in short, and the way to its settings. */

@@ -16,8 +16,8 @@
  * own `cli.mjs` alone builds, so a tool's context lacks it and `needs` refuses there too, behind the policy's refusal.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { deploymentCapOf, eachUnder } from "../follow-up-view.mjs";
-import { followUpCostText, followUpShadowText } from "../follow-up-words.mjs";
+import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_GOES_ON_TEXT, followUpCostText, followUpShadowText } from "../follow-up-words.mjs";
 import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
 
@@ -37,7 +37,35 @@ const FIELDS = Object.freeze({
 const who = (ctx) => ({ surface: "console", role: ctx.session?.role });
 const pick = (name, body) => Object.fromEntries(FIELDS[name].map((key) => [key, body?.[key]]).filter(([, value]) => value !== undefined));
 
-const fileActions = Object.keys(FIELDS).filter((name) => name !== "trigger-follow-up").map((name) => ({
+/** What each follow-up may cost under this deployment's limit as it is now: asked at the preview, and again at its Confirm. */
+const eachNow = (each, ctx) => eachUnder(each, deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }));
+/**
+ * Whether the cost a preview named still holds (`eachRose`): its payload keeps the trigger's own limit (`own`) and the amount it
+ * said (`each`). The file is held to the preview's bytes by the funnel; this deployment's limit is in another place.
+ */
+const costHolds = (kept, ctx) => kept === undefined || !eachRose(kept.each, eachNow(kept.own, ctx));
+
+/**
+ * A key of a trigger's run, a person's. One that makes the trigger a kind that can have follow-ups (a session kept, one run an
+ * event) starts paid runs nobody asks for one by one, since they are on: then it is paid, and says what each may cost.
+ */
+const runSetAction = {
+  name: "trigger-run-set", kind: "trigger-run-set", paid: true, mayBeFree: true, bulk: false, needs: ["fileForms"],
+  async preview(body, ctx) {
+    const out = await ctx.a.fileForms.preview(this.name, pick(this.name, body), who(ctx));
+    if (out.afterText === undefined) return out;
+    const diff = diffHtmlOf(out.beforeText, out.afterText, { file: out.target });
+    const { follows } = out.plan;
+    if (follows === undefined) return { ...out, free: true, diff };
+    const each = eachNow(follows.each, ctx);
+    return { ...out, free: false, diff, costNote: followUpCostText({ each, maxTries: follows.maxTries, itemMicros: follows.itemMicros }), plan: { ...out.plan, each }, payload: { ...out.payload, cost: { own: follows.each, each } } };
+  },
+  apply(entry, ctx) {
+    return costHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: FOLLOW_UP_COST_MOVED };
+  },
+};
+
+const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set"].includes(name)).map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
@@ -48,13 +76,14 @@ const fileActions = Object.keys(FIELDS).filter((name) => name !== "trigger-follo
   },
 }));
 
-/** The projects whose Settings turned follow-ups off, or none where the projects file could not be read: the page says that. */
+/** The projects whose Settings turned follow-ups off, or null where the projects file could not be read or does not load. */
 function optedOutOf(ctx) {
   try {
     const got = ctx.a.rm.readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
+    if (got?.invalid !== undefined || got?.unreadable !== undefined) return null;
     return (Array.isArray(got?.projects) ? got.projects : []).filter((p) => p.followUps === false).map((p) => p.id);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -88,8 +117,9 @@ const followUpAction = {
       more.push("For pull requests looked at from now on, one look every 5 to 30 minutes");
     } else if (after?.why === "forge-not-measured" && after.said.mode === "on") more.push(`On ${FORGE_LABELS[change.forge] ?? change.forge} they are recorded and not sent until its checks are measured, so this starts nothing`);
     const optedOut = after?.said?.mode === "on" ? optedOutOf(ctx) : [];
-    if (optedOut.length > 0) more.push(`Not for ${optedOut.slice(0, 6).join(", ")}${optedOut.length > 6 ? ` and ${optedOut.length - 6} more` : ""}: ${optedOut.length === 1 ? "it" : "they"} opted out in ${optedOut.length === 1 ? "its" : "their"} Settings`);
-    const each = after?.each ? eachUnder(after.each, deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs })) : null;
+    if (optedOut === null) more.push("Which projects opted out is not known: the projects file could not be read, or does not load");
+    else if (optedOut.length > 0) more.push(`Not for ${optedOut.slice(0, 6).join(", ")}${optedOut.length > 6 ? ` and ${optedOut.length - 6} more` : ""}: ${optedOut.length === 1 ? "it" : "they"} opted out in ${optedOut.length === 1 ? "its" : "their"} Settings`);
+    const each = after?.each ? eachNow(after.each, ctx) : null;
     const [title, ...lines] = out.summary;
     const at = lines.findIndex((line) => line.startsWith("It applies from"));
     return {
@@ -98,12 +128,16 @@ const followUpAction = {
       extra: { atOnce: change.atOnce },
       costNote: raises ? followUpCostText({ each, maxTries: after.maxTries, itemMicros: after.itemMicros }) : null,
       plan: { ...out.plan, each },
+      payload: { ...out.payload, ...(raises && { cost: { own: after.each, each } }), ...(change.stops && { stops: true }) },
       summary: [title, ...lines.slice(0, at), ...more, ...lines.slice(at)],
       diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }),
     };
   },
-  apply(entry, ctx) {
-    return ctx.a.fileForms.apply(this.name, entry, who(ctx));
+  async apply(entry, ctx) {
+    if (!costHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+    const res = await ctx.a.fileForms.apply(this.name, entry, who(ctx));
+    // A press that applied at once showed no preview, so what it leaves running is said once it is made.
+    return res?.invalid === undefined && entry.payload.stops === true ? { ...res, note: FOLLOW_UP_GOES_ON_TEXT } : res;
   },
 };
 
@@ -167,7 +201,7 @@ const rebaseAction = {
   },
 };
 
-export const FILE_FORM_ACTIONS = [...fileActions, followUpAction, rebaseAction];
+export const FILE_FORM_ACTIONS = [runSetAction, ...fileActions, followUpAction, rebaseAction];
 
 /** What each may cost, on a Confirm: `for up to $2.00 each`. */
 export const eachCostLabel = (each) => (each === null || each.unread ? "at a cost not known" : each.micros === null ? "with no dollar limit" : `for up to $${formatMicros(each.micros)} each`);
@@ -183,6 +217,10 @@ const fileRule = (name) => ({
 
 export const FILE_FORM_WRITE_RULES = {
   ...Object.fromEntries(Object.keys(FIELDS).map((name) => [name, fileRule(name)])),
+  "trigger-run-set": {
+    ...fileRule("trigger-run-set"),
+    confirmLabel: (out) => (out.plan.follows === undefined ? fileRule("trigger-run-set").confirmLabel(out) : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
+  },
   "trigger-follow-up": {
     ...fileRule("trigger-follow-up"),
     // The card's words: what it may cost is on the button where it turns them on or raises a limit.

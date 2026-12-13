@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "f8e7319e1b8c853016fd76c0f815b32a0b6f4c8f43aecac76ae4b802a39d470e";
+export const PULSE_CSS_SHA256 = "6573ec1d073134c0cc3714d81f5aedc22b2fc62b1f684172f5c98e22bed238a8";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1076,6 +1076,8 @@ button.wf-sw[disabled] { cursor: default; }
 .mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
 .mini a { color: inherit; text-decoration: none; }
 .mini a:hover { text-decoration: underline; }
+.mini > span a { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wf-sys__l + .minis { margin-top: 10px; }
 .mini > small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `;

@@ -938,7 +938,7 @@ opens the page it pointed at.
 | `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
 | `/projects/timeline` | Every project's roadmap on one timeline (#1254): each project's items of Now, Next and Later as bars in its row (the flow's forecast, or an estimate in the roadmap's order), what each depends on as an arrow, across projects too, and what holds it (parked, held, being worked, waiting for a person), with a Done (14 days) group of what was closed, over a table of the same. Each [central list](roadmaps.md#central-lists) is a header row of its own under the projects, its items of Now, Next and Later drawn as their projects' bars in the list's order, with the arrows between them, and a table of the same that says which item has no bar. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists): every declared list (its name, its projects, its Now limit, a note where a project left it or where its projects' jobs and residents may not move its items), and the one the address names (`?id=`, else the first) drawn whole: its lanes as a project's Roadmap tab draws them (each item by its project and its short reference, its pin, blocked on the forge), Not on the list, what it says (its goals, an operator's to read) and what changed. An operator adds, changes and deletes lists, and moves and pins their items, on a console that takes changes; a viewer sees the same lanes and no control. |
-| `/projects/<id>` | One project's Overview: its board in short (the five lanes and Done, each with how many of its tasks stand in it and the first two, which open on [Tasks](#tasks); an operator reads titles, anyone else references), what of it waits for a person (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
+| `/projects/<id>` | One project's Overview: its board in short (the five lanes and Done, each with how many of its tasks stand in it and the first two, which open on [Tasks](#tasks); an operator reads titles, anyone else references; the page is drawn once, so the board says when; where the projects file does not load it says so, and no number), the questions and approvals of it that wait (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
@@ -2852,8 +2852,10 @@ an issue on the forge, so it previews and confirms as every action does.
 
 So do the presses that only stop [follow-ups](follow-ups.md) (#1309): **Put in shadow** and **Turn off** on an automation's
 page, and a project's switch turned off in its Settings. They apply at once with an Undo, because all they do is stop paid
-runs; the server says which change is one, never the page. Turning follow-ups on, or raising a limit of theirs, always shows
-its preview with what it may cost.
+runs; the server says which change is one, never the page. The page is read again after one, with the banner that says what was
+done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
+press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
+preview with what it may cost.
 
 | Where | Action | What it does |
 |---|---|---|
@@ -3810,18 +3812,24 @@ task to a person. **Last 30 days** says how many were sent and how many left the
 have gone and for what, and **Came to you** how many tasks stopped and why. Both are summed from the
 [work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
 not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
-limit anywhere says that nothing bounds one. One that keeps no session, runs a command or starts several runs says why it has
-none, and another event's trigger has no such card.
+limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
+opened the form: each is a paid run that starts by itself, how many a pull request gets and what they come to at most, and that a
+start lost to a crash may cost that again. Where one task may cost less than one try is counted at, it says that none will start.
+One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
+starts; any other event's trigger has no such card.
 
-**Change** goes to one form with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
+**Change** goes to the form under it, Change follow-ups, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
 the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
 one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
-days, and which projects it does not reach. **Put in shadow** and **Turn off** apply at once ([Actions](#actions)), and their Undo
-is previewed as paid, since it starts them again. A viewer reads the same facts and gets no button; an agent's page has no such
-card, because its copy of a trigger leaves these settings out.
+days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
+taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
+they only stop starts ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
+DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
+button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
 
-Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them,
-so that field's own preview says so on a line of its own.
+Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
+so does taking `replicas` away. That field's own preview says so on a line of its own, names what each may cost and is a paid
+Confirm.
 
 A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
 workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,

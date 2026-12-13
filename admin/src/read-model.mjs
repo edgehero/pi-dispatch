@@ -4202,10 +4202,10 @@ function mergeGrantShown(grant) {
   };
 }
 
-/** A trigger's own follow-up settings (issue #1309 part 3), every field a closed word, a number or an amount; null for none or one the loader refuses. */
+/** A trigger's own follow-up settings (issue #1309 part 3), every field a closed word, a number or an amount; null for none, and `{ invalid: true }` for one the loader refuses, which is never the default. */
 function followUpShown(run, type) {
   if (run.followUp === undefined) return null;
-  try { return validateFollowUp(run, type) ?? null; } catch { return null; }
+  try { return validateFollowUp(run, type) ?? null; } catch { return { invalid: true }; }
 }
 
 export function normalizeTriggerForDisplay(entry) {

@@ -421,7 +421,7 @@ const PAGE_LAYOUT = Object.freeze({
   triggers: [{ cls: "stack", items: ["p-tr-tabs", "p-tr-viewer"] }, { cls: "cards-3 triggers-kpis", items: ["p-tr-count", "p-tr-next", "p-tr-spend"] }, { cls: "cols triggers-layout", items: [{ cls: "stack triggers-rules", items: ["p-tr-filters", "p-tr-week", "p-tr-schedule", "p-tr-github", "p-tr-gitlab", "p-tr-forgejo", "p-tr-azure", "p-tr-unknown"] }, { cls: "stack triggers-check-side", items: ["p-tr-check"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
-  trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit", "p-trigger-follow-edit"] }, { cls: "stack", items: ["p-trigger-follow", "p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-kinds", "p-trigger-change"] }] }],
+  trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow", "p-trigger-follow-edit", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-kinds", "p-trigger-change"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1193: the StarterGallery card, applied first; the StarterApply card, the README beside its parts and form.
@@ -1764,8 +1764,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
       // Issue #1228: the stop every worker reads, for the grant's card: unreadable is said, never read as running.
       if (gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" });
-      // Issue #1309: this deployment's limit, which caps a follow-up too, and what the trigger's follow-ups did. Not for an agent, whose copy
-      // of the trigger leaves out what they are set to; nor where this trigger can have none, so no other page asks Valkey for it.
+      // Issue #1309: this deployment's limit, which caps a follow-up too, and what the trigger's follow-ups did. Not for an agent, whose page
+      // draws no such card and whose copy of the trigger holds the settings; nor where this trigger can have none, so no other page asks Valkey for it.
       const follows = who?.role === "agent" ? null : followUpSettingsOf(granted ?? data.triggerGets?.trigger);
       if (follows !== null) {
         data.followUps = {

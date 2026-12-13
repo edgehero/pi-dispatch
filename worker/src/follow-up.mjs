@@ -283,6 +283,13 @@ export function pastItemLimit(record, policy, jobCapMicros = undefined) {
 	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) > policy.maxItemMicros;
 }
 
+/**
+ * Whether a first follow-up of a task that cost nothing yet could start under the trigger's own two limits: false where
+ * `maxItemUsd` is under the cap of one job, so that every look hands the task to a person and none ever goes. What a page says of
+ * a setting before anyone saves it, by the rule every look judges with.
+ */
+export const followUpFits = (policy) => !pastItemLimit({}, policy);
+
 /** How long a person's Try once more waits for what holds it (a question, a running job) before it is dropped. */
 export const FOLLOW_UP_AGAIN_MS = 60 * 60_000;
 const againHolds = (f, pr) => f.again !== null && f.again.pr === pr.number && f.again.head === pr.head;

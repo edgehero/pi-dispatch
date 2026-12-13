@@ -6,7 +6,7 @@
  * Nothing of one item leaves here: the sums are numbers, the causes and the stop reasons, so every role may read them. A
  * check's name, a commit and an item's reference stay in the records.
  */
-import { FOLLOW_UP_RUN_TYPES, FOLLOW_UP_STOPS, followUpPolicyOf, followUpsOf } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_RUN_TYPES, FOLLOW_UP_STOPS, followUpFits, followUpPolicyOf, followUpsOf } from "@edgehero/pi-dispatch/follow-up";
 import { DOLLAR_ENV_NAMES, effectiveCostCapMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_RECORDS_READ, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { workItemOfRun } from "./work-view.mjs";
@@ -42,7 +42,11 @@ export function eachUnder(each, deployment) {
 
 /**
  * What a trigger's follow-ups are now, or null for one that can have none by what starts it: `{ mode, why, on, maxTries,
- * each: { micros, from }, itemMicros, said }`, `none` in place of the rest for one whose run leaves nothing to go back to.
+ * each: { micros, from }, itemMicros, fits, counted, said }`, `none` in place of the rest for one whose run leaves nothing to go back
+ * to, that an issue's close starts, or whose own field does not load (`invalid`: then the file does not, and the worker goes on with
+ * the last one that did, so a mode it says is never read as the default, on).
+ * `fits` is false where a task's limit is under the limit of one try, which the worker judges by `counted`, the trigger's own cap
+ * and never this deployment's: none of them starts (`followUpFits`).
  * `mode` is what happens (`shadow` with `why` `forge-not-measured` on a forge that records only), `said` what its own field
  * says. `each` is the smallest of the follow-up's cap, the trigger's and the deployment's, and `from` whose it is.
  * `deployment` is this deployment's cap in micros, null for none, undefined where it could not be read.
@@ -50,13 +54,30 @@ export function eachUnder(each, deployment) {
 export function followUpSettingsOf(t, limits = {}) {
   // A default value would take an unread limit for none, and say that nothing bounds what nobody could read.
   const deployment = Object.hasOwn(limits, "deployment") ? limits.deployment : null;
+  if (t?.type === "issue" && t.runKind !== "local") return { none: "issue" };
   if (!FOLLOW_UP_RUN_TYPES.includes(t?.type) || t.runKind === "local") return null;
+  if (t.followUp?.invalid === true) return { none: "invalid" };
   let policy;
   try { policy = followUpPolicyOf(entryOf(t)); } catch { return null; }
   if (policy === null) return { none: typeof t.command === "string" ? "command" : typeof t.flow !== "string" ? "flow" : t.resume !== true ? "session" : "replicas" };
   const own = policy.capMicros;
   const each = eachUnder({ micros: own, from: own === null ? null : t.followUp?.maxCostUsd !== undefined ? "own" : "automation" }, deployment);
-  return { mode: policy.mode, why: policy.why, on: policy.on, maxTries: policy.maxTries, each, itemMicros: policy.maxItemMicros, said: { mode: t.followUp?.mode ?? "on", maxCostUsd: t.followUp?.maxCostUsd ?? null, maxItemUsd: t.followUp?.maxItemUsd ?? null } };
+  const counted = { micros: own, from: own === null ? null : t.followUp?.maxCostUsd !== undefined ? "own" : "automation" };
+  return { mode: policy.mode, why: policy.why, on: policy.on, maxTries: policy.maxTries, each, itemMicros: policy.maxItemMicros, fits: followUpFits(policy), counted, said: { mode: t.followUp?.mode ?? "on", maxCostUsd: t.followUp?.maxCostUsd ?? null, maxItemUsd: t.followUp?.maxItemUsd ?? null } };
+}
+
+/** Whether a trigger with these settings starts follow-ups: they are on, its forge is measured, and one fits a task's limit. */
+export const followUpsStart = (settings) => settings !== null && settings !== undefined && settings.none === undefined && settings.mode === "on" && settings.fits;
+
+/**
+ * Whether what each may cost rose between a preview and its Confirm: a limit of this deployment taken away or raised by then, or not
+ * readable any more. The preview named an amount a person agreed to, so it is asked for again (`FOLLOW_UP_COST_MOVED`).
+ */
+export function eachRose(before, now) {
+  if (before === null || before === undefined) return now !== null && now !== undefined;
+  if (now === null || now === undefined || before.unread) return false;
+  if (now.unread) return true;
+  return before.micros !== null && (now.micros === null || now.micros > before.micros);
 }
 
 /** Whether following the pull request's last one left it green: its checks passed, or it merged. */

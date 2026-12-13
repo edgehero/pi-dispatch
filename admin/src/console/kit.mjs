@@ -778,6 +778,15 @@ export function withCode(text) {
   return html`${parts.map((p, i) => (i % 2 === 1 ? html`<span class="code">${p}</span>` : p))}`;
 }
 
+/**
+ * When a page that is drawn once was drawn, and that it is not live: its head says it, and so does a card on it whose facts move
+ * by themselves (a project's board). The script shows the `<time>` in the reader's own.
+ */
+export function drawnAt(now) {
+  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
+  return html`${at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`} \u00b7 not live`;
+}
+
 /** An empty state: a status tile, the one-line verdict in bold, and the sentence under it. */
 export function empty({ status, icon: glyph = null, title, body = null }) {
   return html`<div class="empty">${tile(status, { icon: glyph })}<b>${title}</b>${given(body) ? html`<span>${body}</span>` : null}</div>`;
