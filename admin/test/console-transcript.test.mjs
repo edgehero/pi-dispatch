@@ -17,7 +17,8 @@ import { compareTranscriptIds, readTranscriptMeta, readTranscriptSince } from ".
 // The console's live transcript (issue #643, DES-OPERATOR-CONSOLE "Live transcript"): the entry html, the run page's
 // section, the hub's second subscription type on a fake reader with ticks driven by hand, and `/api/transcript` over a
 // real node:http server, end to end against a real Valkey stream written by the worker's own producer
-// (`makeLiveTranscript` on a temp file; VALKEY_TEST_URL, database 13, flushed before and after). Every clock is injected.
+// (`makeLiveTranscript` on a temp file; VALKEY_TEST_URL, database 2, its own runs' streams deleted before and after). Every
+// clock is injected.
 
 const T0 = Date.UTC(2026, 9, 14, 12, 0, 0);
 const MIN = 60_000;
@@ -634,27 +635,32 @@ test("over HTTP: a session that ends mid-stream (logout, revoke) gets event: end
 // ---- end to end: the worker's producer, a real Valkey stream, the real readers -----------------------------------------
 
 const BASE = process.env.VALKEY_TEST_URL;
-const URL13 = BASE
+// Every file of `npm test` runs beside every other, and Valkey has sixteen databases, each of them some file's: a file that
+// FLUSHES has its number to itself, or it empties another file's keys mid-test (this one and console-actions both flushed 13).
+// console-actions keeps 13, since BullMQ's queue names are fixed and only a flush empties them. The two streams written here
+// are named, so this file deletes those and never flushes, in database 2, where updates.test and connection.test do the same.
+const URL2 = BASE
   ? (() => {
       const u = new URL(BASE);
-      u.pathname = "/13";
+      u.pathname = "/2";
       return u.toString();
     })()
   : null;
-const live = { skip: URL13 ? false : "needs VALKEY_TEST_URL", timeout: 30_000 };
+const live = { skip: URL2 ? false : "needs VALKEY_TEST_URL", timeout: 30_000 };
+const OWN_KEYS = ["job-live", "gone-1", "big-1"].map(liveKeyFor);
 
 let client = null;
 async function fresh() {
   if (!client) {
     const { Redis } = await import("ioredis");
-    client = new Redis(URL13, { maxRetriesPerRequest: 1 });
+    client = new Redis(URL2, { maxRetriesPerRequest: 1 });
   }
-  await client.flushdb();
+  await client.del(...OWN_KEYS);
   return client;
 }
 after(async () => {
   if (client) {
-    await client.flushdb().catch(() => {});
+    await client.del(...OWN_KEYS).catch(() => {});
     await client.quit().catch(() => {});
   }
 });
