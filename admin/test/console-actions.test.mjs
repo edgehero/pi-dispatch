@@ -389,6 +389,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-answer": "question-answer",
     "question-withdraw": "question-withdraw",
     "approval-end": "approval-end",
+    "answer-withdraw": "answer-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
     "fleet-pause": "fleet-pause",
@@ -456,7 +457,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -481,8 +482,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
-  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request.
-  assert.equal(ACTIONS.length, 150 + SETUP_ACTION_NAMES.length);
+  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back.
+  assert.equal(ACTIONS.length, 151 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -496,7 +497,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   }
   assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
-  for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
+  for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
 
 // Issue #737: every action's rules over the preview's own shapes, each sentence and label as a
@@ -519,7 +520,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
     cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
-    answer: "The answer is queued, and the worker posts it once the job passes its checks.",
+    answer: "pi has your answer and goes on with it.",
+    answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
@@ -537,7 +539,6 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.ok(!/^Cannot be undone/.test(v), `${k}: the bar says "No undo:" before it`);
   const U = UNDO_SENTENCES;
   const twice = (s) => [s, s];
-  const approvalPlan = (body, over = {}) => ({ jobId: "gh-p", target: "acme/web#415", approval: { action: "budget-raise", ...over }, job: { trigger: { comment: { body } } } });
   const DEL = [U.delete, U.deleteAfter];
   const id = "a".repeat(32);
   const json = (v) => JSON.stringify(v);
@@ -701,14 +702,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every host to go back to pi-lint@1.4.2"],
     ["rerun", { target: "gh-r", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Re-run for up to $2.00", "Queued a re-run of gh-r"],
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
-    // Issue #1357: every banner after an answer names its task, as its preview did.
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered web#415 (gh-p)"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: { jobId: "gh-p" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered gh-p"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/approve") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your approval of web#415 (gh-p)"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/decline too much") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your decline of web#415 (gh-p)"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("What is it for?") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your question about web#415 (gh-p)"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/choose later", { choice: { key: "later", label: "Wait a day" } }) } }, twice(U.answer), null, "Answer for up to $2.00", 'Sent your choice "Wait a day" for web#415 (gh-p)'],
-    ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered the question on web#1360 (gh-ask)"],
+    // Issue #1357: an answer's Undo is Withdraw until its run starts; the banner names the job its confirm queued.
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { says: { run: "gh-p", confirm: "Approve and resume", done: "Approved web#415's raise to $2.00" } } }, twice("Withdraw, until gh-p starts again: your answer is taken back, and the request waits for you again"), null, "Approve and resume for up to $2.00", "Approved web#415's raise to $2.00"],
+    ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask", said: { decision: null, label: "Fix it", words: null } } } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again"), null, "Answer for up to $2.00", "Answered web#1360: Fix it"],
+    ["answer-withdraw", { target: "gh-console-1", payload: { item: "web#415" } }, twice(U.answerWithdrawn), null, "Take it back", "Took back the answer on web#415"],
     // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
@@ -800,7 +797,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -850,7 +847,9 @@ function goldenForms() {
   for (const f of files) {
     const text = readFileSync(join(root, String(f)), "utf8");
     for (const m of text.matchAll(/<form\b[^>]*\sdata-action="([^"]+)"[^>]*>([^]*?)<\/form>/g)) {
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|entry-field)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"/g)].map((n) => n[1]) });
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|entry-field)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      // or nothing for the row whose words are the answer.
+      names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
   }
   return forms;
@@ -3740,7 +3739,7 @@ test("issue #917: question-answer previews the asking trigger's cap and the answ
   };
   const c = await start({ paths, a: { rm } });
   const answered = (await c.act("question-answer", { questionId: qid, generation: 2, decision: "decline", text: "answer-canary" })).json();
-  assert.ok(answered.html.includes("Decide the question on web#1360 (gh-ask), as alice</p>") && answered.html.includes("<li>That is acme/web#1360 on GitHub.</li>"), answered.html);
+  assert.ok(answered.html.includes("Decline web#1360") && answered.html.includes("<li>That is acme/web#1360 on GitHub.</li>"), answered.html);
   assert.ok(answered.html.includes("$1.50"), "the asking trigger's cap is the preview's reserve");
   assert.deepEqual(calls[0], ["plan-answer", qid, 2, "decline", "answer-canary", "alice"]);
   assert.equal((await c.confirm("question-answer", answered.ticket)).status, 200);
@@ -3783,7 +3782,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.equal(free.afterDigest, sha256("/decline not <now>"));
   // The Undo sentence of each: a skill's answer is queued for the worker to post; a resident's queues nothing.
   const undoOf = (preview) => /<p class="confirm__undo"><svg[^>]*><use href="#i-rerun"><\/use><\/svg><span>([^]*?)<\/span><\/p>/.exec(preview.html)?.[1] ?? "";
-  assert.deepEqual([undoOf(paid), undoOf(free)], [`No undo: ${esc(UNDO_SENTENCES.answer)}`, `No undo: ${esc(UNDO_SENTENCES.residentAnswer)}`]);
+  assert.deepEqual([undoOf(paid), undoOf(free)], ["Undo: <b>Withdraw, until its run starts again: your answer is taken back, and the request waits for you again</b>", `No undo: ${esc(UNDO_SENTENCES.residentAnswer)}`]);
   const sent = await c.confirm("question-answer", free.ticket);
   assert.equal(sent.status, 200);
   assert.deepEqual(calls.at(-1), ["apply", rid, "triage"]);
@@ -3872,7 +3871,88 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw", "approval-end"], "the actions that answer or end what a run asked");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw"], "the actions that answer or end what a run asked, or take an answer back");
+});
+
+// Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
+const answerPlan = (over = {}) => ({ kind: "parked-answer", jobId: "gh-7b21", forge: "github", target: "acme/web#415", queue: "pi-jobs", deliveryId: "console-1", job: { parkedReply: true, console: { by: "alice" }, trigger: { comment: { body: "/approve" } } }, runFields: { flow: "fix", model: "anthropic/m", maxCostUsd: "5.00" }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false }, ...over });
+
+test("issue #1357: each answer's preview says what it does in its own words: posted or not, the limit the run gets, and nothing approved but by an approval", async () => {
+  const { paths } = deployment();
+  let plan = null;
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async () => ({ plan }) } } });
+  const summary = async (p, body = { jobId: "gh-7b21", text: "x" }) => { plan = p; return (await c.act("parked-answer", body)).json(); };
+  const usual = { slots: 1, dollarsMicros: 5_000_000, capMicros: 5_000_000, zeroRated: false };
+  const gate = (over) => ({ requestId: "7".repeat(64), action: "budget-raise", cap: "8", decision: "approved", ...over });
+  const approved = await summary(answerPlan({ approval: gate() }));
+  assert.deepEqual([approved.summary[0], approved.confirmLabel], ["Approve web#415's raise to $8.00", "Approve and resume for up to $8.00"]);
+  assert.ok(approved.summary.includes("gh-7b21 goes on in a new container, with a limit of $8.00 for this one run.") && approved.summary.includes("What it spent before stays spent."), approved.summary.join("\n"));
+  assert.ok(approved.summary.includes("Posts your answer on web#415 as a reply, with your name, alice, once the run passes its checks.") && approved.summary.at(-1).includes("per-job cap $8"), approved.summary.join("\n"));
+  // The limit said is the one the run gets: a raise past the deployment's own cap is held to it.
+  assert.equal((await summary(answerPlan({ approval: gate({ cap: "20" }) }))).summary[0], "Approve web#415's raise to $8.00");
+  const declined = await summary(answerPlan({ approval: gate({ decision: "declined" }), reserve: usual }));
+  assert.deepEqual([declined.summary[0], declined.confirmLabel, declined.summary.includes("Nothing is approved.")], ["Decline web#415's raise", "Decline and resume for up to $5.00", true]);
+  const back = await summary(answerPlan({ approval: gate({ decision: "question" }), reserve: usual }));
+  assert.deepEqual([back.summary[0], back.confirmLabel, back.summary.includes("Nothing is approved: pi can ask for it again.")], ["Ask a question back on web#415", "Ask and resume for up to $5.00", true]);
+  const choice = await summary(answerPlan({ approval: gate({ decision: "question", choice: { key: "ship", label: "Ship <what> works" } }), reserve: usual }));
+  assert.equal(choice.summary[0], "Choose Ship <what> works on web#415");
+  assert.ok(choice.html.includes("Ship &lt;what&gt; works") && !choice.html.includes("<what>"), "a label is the agent's text");
+  const advisory = await summary(answerPlan({ approval: gate({ action: "deploy:staging", cap: null }), reserve: usual }));
+  assert.ok(advisory.summary.some((l) => l.startsWith("This gate is advisory")) && !advisory.summary.some((l) => /raise/.test(l)), advisory.summary.join("\n"));
+  // A pull request's approval posts no comment (the worker comments for a parked reply alone), so none is promised.
+  const onPull = await summary(answerPlan({ approval: gate(), job: { parkedReply: false, console: { by: "alice" }, trigger: { comment: { body: "/approve" } } } }));
+  assert.ok(onPull.summary.some((l) => l.startsWith("Nothing is posted on web#415")) && !onPull.summary.some((l) => l.startsWith("Posts your answer")), onPull.summary.join("\n"));
+  const words = await summary(answerPlan({ job: { parkedReply: true, console: { by: "alice", draftRunId: "gh-a41c", draftDigest: "a".repeat(64), draftSourceRunId: "gh-7b21" }, trigger: { comment: { body: "Run npm test" } } }, reserve: usual }));
+  assert.deepEqual([words.summary[0], words.confirmLabel], ["Answer web#415", "Post and resume for up to $5.00"]);
+  assert.ok(words.summary.includes("It names the draft it came from, gh-a41c."));
+});
+
+test("issue #1357: after Confirm the banner offers Withdraw of the job it queued; Withdraw previews, says what it undoes, and takes the draft's count back with it", async () => {
+  const { paths } = deployment();
+  const calls = [];
+  const source = { draftRunId: "gh-a41c", draftDigest: "a".repeat(64), draftSourceRunId: "gh-7b21" };
+  let back = { kind: "answer-withdraw", jobId: "gh-console-1", queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0, what: "approval", said: { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 8 }, target: "acme/web#415", by: "alice", waits: true, drafted: source };
+  let outcome = { ok: true, jobId: "gh-console-1" };
+  const rm = {
+    ...RM,
+    planParkedAnswer: async () => ({ plan: answerPlan({ approval: { requestId: "7".repeat(64), action: "budget-raise", cap: "8", decision: "approved" } }) }),
+    enqueueParkedAnswer: async () => ({ ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" }),
+    planAnswerWithdraw: async (o) => (calls.push(["plan", o.jobId, o.queue]), back.refusal ? back : { plan: back }),
+    withdrawAnswer: async (plan) => (calls.push(["withdraw", plan.jobId]), outcome),
+  };
+  let tracked = true;
+  const c = await start({ paths, a: { rm, answerer: { takenBack: async (o) => (calls.push(["draft", o]), tracked) } } });
+  const asked = (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" })).json();
+  assert.ok(asked.html.includes("Undo: <b>Withdraw, until gh-7b21 starts again: your answer is taken back, and the request waits for you again</b>"), asked.html);
+  const { change } = (await c.confirm("parked-answer", asked.ticket)).json();
+  assert.deepEqual(change.inverse, { action: "answer-withdraw", body: { jobId: "gh-console-1", queue: "pi-jobs" } });
+  assert.match(String(doneBannerHtml(change)), /data-action="answer-withdraw"[^]*>Withdraw<\/button>/, "the button says the act");
+  const p = (await c.act("answer-withdraw", change.inverse.body)).json();
+  assert.deepEqual([p.summary[0], p.paid, p.confirmLabel], ["Take back your approval on web#415", false, "Take it back"]);
+  assert.ok(p.summary.includes("Its run has not started, so nothing was posted, decided or spent: gh-console-1 leaves the line."));
+  assert.ok(p.summary.includes("The request waits for a person again, with its choices and the day it expires as they were."));
+  assert.equal((await c.confirm("answer-withdraw", p.ticket)).status, 200);
+  assert.deepEqual(calls, [["plan", "gh-console-1", "pi-jobs"], ["withdraw", "gh-console-1"], ["draft", { runId: "gh-7b21", draftRunId: "gh-a41c", digest: "a".repeat(64) }]]);
+  // Another person's answer, on a question that closed since, whose draft's count could not be put back: each is said.
+  back = { ...back, by: "sam", said: { decision: null, label: "Per API key", words: null }, what: "answer", waits: false };
+  tracked = false;
+  const other = (await c.act("answer-withdraw", { jobId: "gh-console-1", queue: "pi-jobs" })).json();
+  assert.deepEqual(other.summary.slice(0, 2), ["Take back sam's choice on web#415", "It says: Per API key"]);
+  assert.ok(other.summary.some((l) => l.startsWith("No open question of it is on record")));
+  // What the banner says is true of either: a question that may not ask again, and a request nobody could read.
+  const said = (await c.confirm("answer-withdraw", other.ticket)).json().change;
+  assert.deepEqual([said.summary, said.undo], ["Took back the answer on web#415, but its draft still counts as sent", "If its request still asks, it is in Needs you, where you can answer it again."]);
+  tracked = true;
+  outcome = { ok: true, jobId: "gh-console-1", approval: "unread" };
+  const unread = (await c.act("answer-withdraw", { jobId: "gh-console-1", queue: "pi-jobs" })).json();
+  assert.equal((await c.confirm("answer-withdraw", unread.ticket)).json().change.summary, "Took back the answer on web#415, but whether its request still asks could not be read");
+  // The worker took it between the two: refused, in its own words, and the page is read again.
+  const late = (await c.act("answer-withdraw", { jobId: "gh-console-1", queue: "pi-jobs" })).json();
+  outcome = { invalid: "the worker has taken this answer" };
+  const refused = await c.confirm("answer-withdraw", late.ticket);
+  assert.deepEqual([refused.status, refused.json().error], [409, "the worker has taken this answer"]);
+  back = { refusal: "the worker has taken this answer", status: 409 };
+  assert.deepEqual([(await c.act("answer-withdraw", { jobId: "gh-console-1", queue: "pi-jobs" })).status], [409]);
 });
 
 test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and the hub's kept loads before the redraw, also one nobody answered in time", async () => {
@@ -3895,7 +3975,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end"].sort(), "every action that cancels, starts, retries or removes a job of a task, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
@@ -3922,7 +4002,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   };
   const c = await start({ paths, a: { rm } });
   const previewed = (await c.act("question-answer", { questionId: qid, generation: 3, decision: "choice", choice: "fix" })).json();
-  assert.ok(previewed.html.includes("Choose &quot;Fix &lt;it&gt; now&quot; (fix) for the question on web#1360 (gh-ask), as alice"), previewed.html);
+  assert.ok(previewed.html.includes("Answer web#1360: Fix &lt;it&gt; now"), previewed.html);
   assert.deepEqual(calls[0], ["plan-answer", "choice", "fix", ""]);
   assert.equal(previewed.afterDigest, sha256("/choose fix"));
   assert.equal((await c.confirm("question-answer", previewed.ticket)).status, 200);
@@ -3962,18 +4042,20 @@ test("rerun and parked-answer previews show the forge run fields the plan takes 
 // measures the real words, never a shorter stand-in. UPDATE_CONSOLE_FIXTURES=1 writes it again.
 test("the Tasks board's browser check opens the real previews of a choice and of an approval", async () => {
   const { paths } = deployment();
-  const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "5.00", secretsProfile: "web-prod", image: "ghcr.io/acme/job-web:2026-10-01", backend: "docker" };
-  const plan = (jobId, target, body, over) => ({ plan: { kind: "parked-answer", forge: "github", jobId, target, deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 5_000_000, capMicros: 5_000_000, zeroRated: false }, ...over } });
+  const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "1.00", secretsProfile: "api-prod", image: "ghcr.io/acme/job:2026-10-01", backend: "docker" };
+  const plan = (jobId, body, { ask, ...over }) => ({ ask, plan: { kind: "parked-answer", forge: "github", jobId, target: jobId === "gh-2f6a" ? "acme/api#131" : "acme/web#415", deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", parkedReply: true, console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false }, ...over } });
   const plans = {
-    "gh-2f6a": plan("gh-2f6a", "acme/api#131", "Chosen: per-key (Per API key)"),
-    "gh-7b21": plan("gh-7b21", "acme/web#415", "/approve", { approval: { requestId: "7b".repeat(32), action: "budget-raise", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
+    "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)", { ask: "Per API key, or per account? The issue mentions both.", said: { decision: null, label: "Per API key", words: null } }),
+    "gh-7b21": plan("gh-7b21", "/approve", { ask: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?", said: { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 8 }, runFields: { ...runFields, secretsProfile: "web-prod", maxCostUsd: "5.00" }, approval: { requestId: "7b".repeat(32), action: "budget-raise", decision: "approved", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
   };
   const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId] } } });
-  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" })).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" })).json().html };
-  // Issue #1357: several requests can carry the same words, so each preview names its task first.
-  assert.ok(drawn.approval.includes("Decide approval for web#415 (gh-7b21), as alice</p>") && drawn.approval.includes("<li>That is acme/web#415 on GitHub.</li>"), drawn.approval);
-  assert.ok(drawn.choice.includes("Answer api#131 (gh-2f6a), as alice</p>") && drawn.choice.includes("<li>That is acme/api#131 on GitHub.</li>"), drawn.choice);
-  assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.approval.includes("Approval permits an absolute resumed-job cap of $8"), JSON.stringify(drawn));
+  // Signed in as the goldens' own operator, so the page and the bar on it name one person.
+  const token = `pdc_${"p".repeat(43)}`;
+  c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
+  const ops = await c.cookieFor(token);
+  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html };
+  assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
+  assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
   if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(drawn, null, 2)}\n`);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), drawn, "run with UPDATE_CONSOLE_FIXTURES=1, then the browser check");
@@ -5295,7 +5377,7 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
 
 // Issue #1165: a resume-mode choice question is answered through its parked run with one of the keys its record lists
 // now; the reply the resumed conversation reads is the key and its label. Text, or a key it does not list, is refused.
-test("issue #1165: parked-answer on a resume-mode choice question queues `Chosen: <key> (<label>)`, and refuses text or an unlisted key", live, async () => {
+test("issue #1165: parked-answer on a resume-mode choice question queues `Chosen: <key> (<label>)`, or the person's own words as they are, and refuses an unlisted key", live, async () => {
   const v = await freshValkey();
   try {
     const { paths } = deployment(URL13);
@@ -5309,7 +5391,10 @@ test("issue #1165: parked-answer on a resume-mode choice question queues `Chosen
     assert.equal(published.ok, true, JSON.stringify(published));
     writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-input", endedAt: new Date(T0 - 3_600_000).toISOString(), question: { id: published.record.id, generation: 1, role: "ask", mode: "resume", cue: "decision" } });
     const c = await start({ paths });
-    assert.match((await c.act("parked-answer", { jobId, text: "fix it" })).json().error, /question takes one of its choices/);
+    // Issue #1357: Something else, the task page's own: a reply on the issue that names no choice resumes the run just so.
+    const own = (await c.act("parked-answer", { jobId, text: "fix it, <and> test it" })).json();
+    assert.deepEqual([own.summary[0], own.html.includes("fix it, &lt;and&gt; test it"), own.afterDigest], ["Answer repo#7", true, sha256("fix it, <and> test it")]);
+    assert.match((await c.act("parked-answer", { jobId, text: " " })).json().error, /the answer is empty/);
     assert.match((await c.act("parked-answer", { jobId, choice: "later" })).json().error, /question does not offer that choice/);
     assert.match((await c.act("parked-answer", { jobId, choice: "fix", text: "and more" })).json().error, /a choice is answered alone/);
     const p = await c.act("parked-answer", { jobId, choice: "fix" });

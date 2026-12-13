@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { DRAFT_DROP_UNCONFIRMED, makeAnswererService, answererStats } from "../src/answerer-data.mjs";
 import { planStandingAnswerAdd, applyStandingAnswerAdd, planAnswerDraftDrop } from "../src/answerer-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { answererRules } from "../src/console/panels/answerer.mjs";
+import { answerRules } from "../src/console/panels/rules.mjs";
 import { answererFixture } from "./helpers/answerer-goldens.mjs";
 
 const AT = Date.parse("2026-10-31T12:00:00Z");
@@ -59,7 +59,7 @@ test("an operator's rule view names a rule's declared provider keys, apart the o
   assert.deepEqual(got.rules[0].secretsNotPassed, ["ANTHROPIC_API_KEY"], "neither model runs on anthropic");
   assert.equal(got.rules[0].secretsProfile, "vault");
   assert.equal(JSON.stringify(got).includes(reference), false);
-  const page = String(answererRules({ role: "operator", page: "answer-rules", data: { answerer: got } }));
+  const page = String(answerRules({ role: "operator", now: 0, env: {}, data: { answerer: got } }));
   assert.equal(page.includes(reference), false, "the rule's JSON on its page carries the names alone");
   assert.match(page, /<dt>Keys<\/dt><dd>OPENAI_API_KEY and OPENROUTER_API_KEY, declared in the rule&#39;s own secrets and passed to its draft jobs; references are not shown<\/dd>/);
   assert.match(page, /<dt>Not passed<\/dt><dd>ANTHROPIC_API_KEY: declared, but neither of the rule&#39;s models runs on a provider that reads it, so the draft jobs do not receive it<\/dd>/);
@@ -200,6 +200,9 @@ test("drop is bound to the exact retained draft and never accepts an arbitrary m
   const draft = fixture.privateDraft;
   const params = { runId: draft.meta.runId, draftRunId: draft.meta.draftRunId, digest: draft.digest };
   assert.ok(planAnswerDraftDrop({ params, draft }).plan);
+  // Its preview names the task first (#1357), and says "its item" where its question's was not given.
+  assert.equal(planAnswerDraftDrop({ params, draft, item: "acme/web#512" }).plan.summary[0], "Drop the draft for web#512");
+  assert.equal(planAnswerDraftDrop({ params, draft }).plan.summary[0], "Drop the draft for its item");
   for (const bad of [{ ...params, digest: "f".repeat(64) }, { ...params, draftRunId: "another-draft" }, { ...params, runId: "another-source" }]) assert.ok(planAnswerDraftDrop({ params: bad, draft }).refusal);
   assert.ok(planAnswerDraftDrop({ params, draft, surface: "tool" }).refusal);
   assert.ok(planAnswerDraftDrop({ params, draft: null }).refusal);
@@ -256,6 +259,7 @@ test("a draft's drop that its store gave up on says may or may not once the writ
   });
   const entry = { payload: { params: { runId: fixture.privateDraft.meta.runId, draftRunId: fixture.privateDraft.meta.draftRunId, digest: fixture.privateDraft.digest } } };
   const dropped = (drop) => service(drop).apply("answer-draft-drop", entry);
+  assert.deepEqual((await service(gaveUp).preview("answer-draft-drop", entry.payload.params)).plan.summary.slice(0, 2), ["Drop the draft for web#512", `Its words, from ${entry.payload.params.draftRunId}, are deleted.`], "the task its question was asked on, from the draft's own source (#1357)");
   // The row's compare-and-set was asked for and the store gave up on it: it may land when Valkey answers.
   assert.deepEqual(await dropped(async (redis) => { await redis.get("meta"); await redis.eval("script", 1, "meta"); gaveUp(); }), { invalid: DRAFT_DROP_UNCONFIRMED, partial: true });
   assert.equal(DRAFT_DROP_UNCONFIRMED, "The draft may or may not have been dropped: the drop was asked for and Valkey did not answer. Reload its run page once Valkey answers before trying again.");

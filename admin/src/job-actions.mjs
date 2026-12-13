@@ -31,7 +31,7 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
-import { approvalConfigDigest, makeCheckApprovalPolicy } from "@edgehero/pi-dispatch/approval-policy";
+import { approvalConfigDigest, approvalReply, makeCheckApprovalPolicy } from "@edgehero/pi-dispatch/approval-policy";
 import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
 import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
@@ -47,7 +47,7 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
-import { boundAnswerText, consoleAnswerBy, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
+import { boundAnswerText, consoleAnswerBy, consoleDraftOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
 import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
@@ -1461,9 +1461,10 @@ export function boundedText(text) {
  * `approval` is `removeQueuedJob`'s word of a request the job had taken. Answers
  * within `timeoutMs` for each phase whatever Valkey does: its queues' close is started, never awaited (`releaseOf`).
  * `removeQueuedJobFn` is a seam (the worker's `removeQueuedJob` by default). `lifecycleFeed` (issue #1136) is the
- * caller's job lifecycle feed, where the removed job's lines are written; null writes none.
+ * caller's job lifecycle feed, where the removed job's lines are written; null writes none. `alsoGuard(job, redis)` (issue
+ * #1357) is one more question that last look asks, of the job as it is then: null to go on, else the refusal's sentence.
  */
-export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, removeQueuedJobFn = removeQueuedJob, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", lifecycleFeed = null } = {}) {
+export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, removeQueuedJobFn = removeQueuedJob, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", lifecycleFeed = null, alsoGuard = null } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { invalid: "a job id is letters, digits and . _ : -, at most 200 characters" };
   const problem = cancelExpectProblem(expect);
   if (problem) return { invalid: problem };
@@ -1502,7 +1503,7 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
       try {
         const now = await found.job.getState();
         const fresh = await q.getJob(jobId);
-        return movedSince(jobId, expect, fresh ?? null, now);
+        return movedSince(jobId, expect, fresh ?? null, now) ?? (alsoGuard === null ? null : await alsoGuard(fresh, redis));
       } catch {
         return unreadBeforeRemoval(jobId);
       }
@@ -2290,12 +2291,14 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
  * head branch, so it keeps the phrase, the receiver's rule), and a comment trigger the receiver would not route a reply
  * through (absent, a command, or without `run.resume`).
  *
- * `plan`: `{ kind: "parked-answer", jobId (the parked run), forge, deliveryId, queue, job, runFields, reserve }`, the
+ * `plan`: `{ kind: "parked-answer", jobId (the parked run), forge, target, said, deliveryId, queue, job, runFields,
+ * reserve }`, `said` what the answer says (`answerSaid`), and beside the plan, never in it, `ask`: what pi asked, on one line
+ * for the preview to quote. The
  * reserve over the same inputs as `planRerun`'s (`overlay`, `env`, `modelEndpoints`, `builtinModel`).
  *
  * A run whose question is a `choice` question (issue #1165) is answered with `choice`, one of the keys its record lists
- * now, and nothing else: the reply is `Chosen: <key> (<label>)`, the message the resumed conversation reads. A choice is
- * refused for any other run.
+ * now: the reply is `Chosen: <key> (<label>)`, the message the resumed conversation reads; or, since issue #1357, with
+ * `text`, the person's own words. A choice is refused for any other run.
  *
  * `from` is who answers: `"console"` (a token, `by` its name) or `"panel"` (the panel's `/dispatch chat`, issue #647
  * part 2, which has no token: `by` is then the reserved `PANEL_ANSWER_BY` whatever is passed, and the worker's trail says
@@ -2361,6 +2364,8 @@ export async function planParkedAnswer({
     // the one to answer), and a store that cannot be read refuses, never the later-run rule below.
     const asked = record.reason === "awaiting-input" ? questionRecordOf(record.question) : null;
     let choices = null;
+    // What it answers, in pi's own words, for the preview to quote (issue #1357): the question's, or the approval's ask.
+    let ask = null;
     if (asked !== null) {
       const current = await within(makeQuestionStore({ redis, now }).read(asked.id), timeoutMs, () => ({ error: "timeout" }));
       if (!current.ok || current.newer) return { refusal: QUESTION_UNREAD };
@@ -2368,6 +2373,7 @@ export async function planParkedAnswer({
       if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       choices = questionChoicesOf(current.record);
+      ask = oneLine(current.record.text);
     } else if (record.reason !== "awaiting-approval") {
       // An approval follows its own request, read below: a later run on its item does not decide it, and one that was
       // started over it is refused `approval-pending` (issue #1357).
@@ -2381,10 +2387,12 @@ export async function planParkedAnswer({
     }
     // Issue #1165: a choice question takes one of the choices its record lists now, sent as the key and its label, and
     // only a choice question takes one. Issue #1238: an approval's own choices are judged below, against its request.
-    if (record.reason !== "awaiting-approval" && (choices !== null || choice !== null)) {
+    // Issue #1357: or, in place of a choice, the person's own words (the task page's Something else): the conversation goes
+    // on with them, as it does with any reply on the issue that names no choice.
+    if (record.reason !== "awaiting-approval" && choice !== null) {
       if (choices === null) return { refusal: `${jobId}'s question takes a written answer, not a choice` };
       const chosen = choices.find((c) => c.key === choice) ?? null;
-      if (chosen === null) return { refusal: choice === null ? `${jobId}'s question takes one of its choices` : `${jobId}'s question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again` };
+      if (chosen === null) return { refusal: `${jobId}'s question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again` };
       bounded = boundAnswerText(`Chosen: ${chosen.key} (${chosen.label})`);
       if (bounded.refusal) return { refusal: bounded.refusal };
     }
@@ -2398,10 +2406,14 @@ export async function planParkedAnswer({
     const { kind, delivery, rule } = judged;
     let approvalQueue = null;
     let approvalChoice = null;
+    let approvalDecision = null;
+    let approvalKept = null;
     if (approval) {
       const current = await within(makeApprovalStore({ redis, now }).read(record.approval.requestId), timeoutMs, () => ({ error: "timeout" }));
       if (!current.ok) return { refusal: APPROVAL_UNREAD };
       if (!current.request || current.request.state !== "pending" || current.request.runId !== jobId) return { refusal: APPROVAL_NOT_PENDING };
+      approvalKept = current.request;
+      ask = oneLine(current.request.summary);
       // Issue #1238: a named choice is one the request itself offers, read now from its private state, and it is sent as
       // `/choose <key>`, which the worker turns into a question decision with the choice's words: no approval, no raise.
       if (choice !== null) {
@@ -2413,6 +2425,9 @@ export async function planParkedAnswer({
       // Only the worker's private request knows where its canonical session lives. A host name in a public record
       // is display data, not a routing declaration; inferring a queue from it could resume on the wrong filesystem.
       approvalQueue = current.request.hostQueue ?? null;
+      // What the worker will take these words for, by its own reading of a reply (issue #1357): the preview and the reserve
+      // say the decision, not the box it was typed in.
+      approvalDecision = approvalReply(bounded.text, { phrase: data.trigger?.matched?.phrase, choices: current.request.request?.choices ?? null }).decision;
     }
     // Issue #647: an answer already queued or running has no record yet, so the later-run check above cannot see it.
     const pending = await readPendingAnswer({ queues: fleet.names.map((n) => fleet.queueOf(n)), kind: record.kind, target: record.target, runId: jobId, budget: pendingBudget, timeoutMs });
@@ -2449,7 +2464,7 @@ export async function planParkedAnswer({
         comment: { body: bounded.text, ...(delivery.association ? { author_association: CONSOLE_ASSOCIATION } : {}) },
       },
     };
-    return { plan: { kind: "parked-answer", jobId, target: record.target, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask, plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2548,7 +2563,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: oneLine(record.text), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2736,6 +2751,188 @@ export async function endApproval(plan, { url, by, triggersPath, fs = nodeFs, re
       // already closed
     }
   }
+}
+
+// ---- taking an answer back (issue #1357, REQ-ANSWER-WITHDRAW) ----------------------------------------------------------------
+
+/**
+ * Why an answer is not taken back, the worker's side of it first. `taken` is said of one whose run started, or whose decision
+ * the worker wrote down at a pickup that then had to wait: from there pi has it, and no removal of a job undoes that. Only of
+ * the job that decided: where the deadline passed first (`late`), or another answer was first (`first`), pi never had this one.
+ * The two `torn` sentences say what a pickup in the moment of the removal left behind: an approval ends with the job that took
+ * it (`removeQueuedJob`), and a question's answer stands, with its new run queued by that pickup.
+ */
+export const ANSWER_WITHDRAW_REFUSALS = Object.freeze({
+  taken: "the worker has taken this answer, so it cannot be taken back: pi has it and goes on with it. Nothing was changed",
+  late: "the request's deadline passed while this answer waited, so it counts as declined and this answer decides nothing. Nothing was changed",
+  first: "another answer to it was taken first, so this one decides nothing. Nothing was changed",
+  gone: "this answer is no longer in line: its run started, or it was taken back already. Nothing was changed",
+  notAnswer: "this job carries no answer given at a console, so there is none to take back: a reply on the forge is its own comment there. Nothing was changed",
+  tornApproval: "the worker took this answer in the moment its job was removed, so its request ended with the job and pi does not go on: start the task again from its run's page",
+  tornQuestion: "the worker took this answer in the moment its job was removed, so the answer stands and its new run is in line",
+  unread: "whether the worker has taken this answer could not be read, so it was left as it is. Nothing was changed; try again",
+  closed: "what it answers closed while the answer waited, so taking it back would leave nothing to answer. Cancel the queued job on its run's page to stop it. Nothing was changed",
+});
+
+/** The answer a queued job carries, `{ what, ... }`, by the fields its planner gave it, or null: a console's or the panel's alone. */
+function answerOfJob(data) {
+  if (data === null || typeof data !== "object" || consoleAnswerBy(data.console) === null) return null;
+  if (typeof data.approvalRequestId === "string") return { what: "approval", requestId: data.approvalRequestId, data };
+  if (data.questionAnswer !== undefined && data.questionAnswer !== null) return { what: "question", id: data.questionAnswer.id, generation: data.questionAnswer.generation, data };
+  if (data.parkedReply === true && data.trigger?.comment !== undefined) return { what: "answer", data };
+  return null;
+}
+
+/** How much of a question, or of an answer's own words, a preview and a page quote back, on one line. */
+const ANSWER_SAID_MAX = 140;
+
+/** A text on one line, at most `ANSWER_SAID_MAX` characters of it, or null where it holds none. */
+function oneLine(text) {
+  const line = typeof text === "string" ? [...text.replace(/\s+/gu, " ").trim()] : [];
+  return line.length === 0 ? null : line.length > ANSWER_SAID_MAX ? `${line.slice(0, ANSWER_SAID_MAX - 1).join("")}…` : line.join("");
+}
+
+/**
+ * What `answer` said, for the operator's page it is drawn on (issue #1357): the chosen label, or the first words, and for an
+ * approval its gate and the amount a raise asks for. `kept` is what its own store holds, which names a `/choose` key's label.
+ */
+function answerSaid(answer, kept) {
+  const body = typeof answer.data.trigger?.comment?.body === "string" ? answer.data.trigger.comment.body : "";
+  const chosen = /^Chosen: [a-z][a-z0-9-]{0,23} \((.+)\)$/su;
+  if (answer.what === "answer") return { decision: null, label: chosen.exec(body)?.[1] ?? null, words: chosen.test(body) ? null : oneLine(body) };
+  const choices = answer.what === "approval" ? approvalChoicesOf(kept) : questionChoicesOf(kept);
+  const reply = approvalReply(body, { phrase: answer.data.trigger?.matched?.phrase, choices });
+  const decides = answer.what === "approval" || kept?.options === "approve-decline";
+  const said = { decision: decides ? reply.decision : null, label: chosen.exec(reply.text)?.[1] ?? null, words: reply.choice !== undefined ? null : oneLine(decides ? reply.text : body) };
+  if (answer.what !== "approval") return said;
+  const action = typeof kept?.action === "string" ? kept.action : null;
+  return { ...said, action, ...(action === "budget-raise" && reply.decision === "approved" && Number.isFinite(answer.data.gateBudgetRaiseUsd) ? { raiseUsd: answer.data.gateBudgetRaiseUsd } : {}) };
+}
+
+/**
+ * Whether what `answer`, job `jobId`'s, answers still waits, as its own store says it now: `{ kept, waits }`, or `{ kept, why }`
+ * with the key of the sentence that refuses the withdraw (`ANSWER_WITHDRAW_REFUSALS`); `kept` is the request or the question
+ * read. `waits` is false only where nothing open is on record to wait again (see the end). A job can have been picked up and
+ * put back in line (a machine with no slot for it, a newer triggers file) with no attempt counted, and a pickup writes an
+ * approval's decision, and a question's answer, before such a wait: the queue cannot tell, so the store is asked. An approval
+ * is decided once for good (`approval-state.mjs`, no way back on purpose), so only one still pending waits again once its
+ * answer's job is gone. A decision names the job that made it: another's, or the deadline's, is not this answer taken.
+ */
+async function answerTaken(answer, jobId, { redis, now, timeoutMs }) {
+  const late = () => ({ error: "timeout" });
+  if (answer.what === "approval") {
+    const got = await within(makeApprovalStore({ redis, now }).read(answer.requestId), timeoutMs, late);
+    if (!got.ok) return { kept: null, why: "unread" };
+    const kept = got.request;
+    if (kept?.state === "pending") return { kept, waits: true };
+    if (kept?.decision?.decisionId === jobId) return { kept, why: "taken" };
+    if (kept?.decision?.actor?.kind === "system") return { kept, why: kept.decision.actor.id === "expiry" ? "late" : "closed" };
+    return { kept, why: kept?.decision ? "first" : "closed" };
+  }
+  const store = makeQuestionStore({ redis, now });
+  if (answer.what === "question") {
+    const got = await within(store.read(answer.id), timeoutMs, late);
+    if (!got.ok || got.newer) return { kept: null, why: "unread" };
+    const kept = got.record;
+    if (kept?.state === "answered" || kept?.state === "claimed") return { kept, why: kept.answer?.decisionId === jobId ? "taken" : "first" };
+    return kept?.state === "open" && kept.generation === answer.generation ? { kept, waits: true } : { kept, why: "closed" };
+  }
+  // A saved conversation's question: nothing of it changes before its run starts, so taking the answer back is always clean.
+  // Whether it then asks again is its record's to say; a run parked with none (an older release's, or a store that did not
+  // answer at the park) waits by the later-run rule instead, so "none open" is said as not known, never as a refusal.
+  const got = await within(store.openOnItem(answer.data), timeoutMs, late);
+  if (!got.ok) return { kept: null, why: "unread" };
+  return { kept: null, waits: got.records.some((record) => record.mode === "resume") };
+}
+
+/**
+ * Plan taking back an answer that waits in line (issue #1357, the `answer-withdraw` action, a person's alone): the queued job
+ * `jobId` that a console's answer, decline, question back or approval became. Free and writes nothing. It is a cancel of that
+ * job by `planCancelQueued`'s own rules (no attempt made, never handed back, still waiting), plus one of its own: what it
+ * answers must still wait, so the request asks again once the job is gone (`answerTaken`). Nothing of an answer is on the
+ * forge, in the question's record or in the approval's before its pickup, so there is nothing else to put back.
+ *
+ * `{ plan: { kind, jobId, queue, attemptsMade, stalledCounter, what, requestId, questionId, generation, target, by, at, said,
+ * drafted, waits } }`, `{ refusal, status?, why?, answer? }` or `{ unreachable }`. `said` is what the answer said
+ * (`answerSaid`: `{ decision, label, words, action?, raiseUsd? }`, the person's own words among them, so an operator's read
+ * alone), `decision` its reading by the worker's rule, `drafted` the draft an answer came from, `waits` false where no open
+ * question is on record to ask again. A refusal of a job that does carry a console's answer names it in `answer` (`{ what, by,
+ * target, at, said }`, `at` when it was sent) and its reason in `why` (a key of `ANSWER_WITHDRAW_REFUSALS`), so a page can say whose answer pi has, or
+ * that it decided nothing.
+ */
+export async function planAnswerWithdraw({ url, jobId, queue = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
+  if (queue !== null && (typeof queue !== "string" || queue === "")) return { refusal: "queue must be a queue name", status: 400 };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
+    const found = await fleet.find(jobId, queue);
+    if (!found) return { refusal: ANSWER_WITHDRAW_REFUSALS.gone, status: 409 };
+    const answer = answerOfJob(found.job.data ?? null);
+    if (answer === null) return { refusal: ANSWER_WITHDRAW_REFUSALS.notAnswer, status: 409 };
+    redis = boundedClient(redisFn, url);
+    const taken = await answerTaken(answer, jobId, { redis, now, timeoutMs });
+    const named = { what: answer.what, by: consoleAnswerBy(answer.data.console), target: targetOf(answer.data), at: Number.isSafeInteger(found.job.timestamp) ? found.job.timestamp : null, said: answerSaid(answer, taken.kept) };
+    const refused = (why) => ({ refusal: ANSWER_WITHDRAW_REFUSALS[why], status: 409, why, answer: named });
+    const planned = await planCancelQueued({ url, jobId, queue: found.queue, redisFn, queueFn, parseConnectionFn, timeoutMs });
+    // Running, ended or waiting to try again: a worker took it, unless what it answers says it decided nothing. One that ended
+    // while its request still waits was refused at its pickup. Gone between the two reads: that, or a withdraw before this.
+    if (planned.status === 409) return refused(taken.why !== undefined && taken.why !== "unread" ? taken.why : answer.what !== "answer" && taken.waits === true && ["completed", "failed"].includes(await found.job.getState().catch(() => "unknown")) ? "gone" : "taken");
+    if (planned.status === 404) return refused("gone");
+    if (!planned.plan) return planned;
+    if (taken.why !== undefined) return refused(taken.why);
+    const draft = consoleDraftOf(answer.data.console);
+    const { queue: at, attemptsMade, stalledCounter } = planned.plan;
+    return { plan: { kind: "answer-withdraw", jobId, queue: at, attemptsMade, stalledCounter, ...named, requestId: answer.requestId ?? null, questionId: answer.id ?? null, generation: answer.generation ?? null, drafted: draft?.draftSourceRunId ? draft : null, waits: taken.waits } };
+  })();
+  try {
+    return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+/**
+ * Take back the answer a `planAnswerWithdraw` plan names: `cancelQueuedJob` on its job, whose last look before the removal is
+ * sent also asks the request's store (`alsoGuard`), so an answer a worker took since the preview is refused as taken and a
+ * removal BullMQ refuses because a worker holds the job reads the same. It is no stop of a run in Zero touch's account: the
+ * run it would have started never was one. `{ ok: true, jobId }`, `{ invalid }`, `{ invalid, partial }` or `{ unreachable }`.
+ */
+export async function withdrawAnswer(plan, { url, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500, lifecycleFeed = null, removeQueuedJobFn = removeQueuedJob } = {}) {
+  if (plan?.kind !== "answer-withdraw" || typeof plan.jobId !== "string" || !["answer", "approval", "question"].includes(plan.what)) return { refusal: "not an answer-withdraw plan" };
+  const taken = async (job, redis) => {
+    const answer = answerOfJob(job?.data ?? null);
+    if (answer === null) return ANSWER_WITHDRAW_REFUSALS.notAnswer;
+    const { why } = await answerTaken(answer, plan.jobId, { redis, now, timeoutMs });
+    return why === undefined ? null : ANSWER_WITHDRAW_REFUSALS[why];
+  };
+  let redis = null;
+  const out = await cancelQueuedJob({ url, jobId: plan.jobId, expect: { queue: plan.queue, attemptsMade: plan.attemptsMade, stalledCounter: plan.stalledCounter }, redisFn, queueFn, parseConnectionFn, removeQueuedJobFn, timeoutMs, lifecycleFeed, now, interventionOrigin: "agent", alsoGuard: taken });
+  // A job that moved since the preview: one a worker took, or one no longer there (its run ended, or another person took the
+  // answer back first). Which of them a started one is, its request says: a planner asked again answers it in the same words.
+  if (out.invalid === cancelQueuedRefusal("changed", { jobId: plan.jobId })) return { invalid: ANSWER_WITHDRAW_REFUSALS.gone };
+  if (out.invalid === cancelQueuedRefusal("started", { jobId: plan.jobId })) return { invalid: (await planAnswerWithdraw({ url, jobId: plan.jobId, queue: plan.queue, redisFn, queueFn, parseConnectionFn, now, timeoutMs })).refusal ?? ANSWER_WITHDRAW_REFUSALS.taken };
+  // The removal ended the request the job had taken: a pickup came between the guard's read and the removal.
+  if (out.ok === true && out.approval === "ended") return { invalid: ANSWER_WITHDRAW_REFUSALS.tornApproval, partial: true };
+  if (out.ok !== true || plan.what !== "question") return out;
+  // The removal is BullMQ's script and the answer is the question store's, so no one step covers both: between the guard's read
+  // and the removal a pickup could still have bound the answer, whose new run it queued. Asked once more, so that is never said
+  // to have been taken back. A question that asks again reads `open` here, as the guard read it.
+  try {
+    redis = boundedClient(redisFn, url);
+    const after = await within(makeQuestionStore({ redis, now }).read(plan.questionId), timeoutMs, () => ({}));
+    if (["answered", "claimed"].includes(after.record?.state)) return { invalid: ANSWER_WITHDRAW_REFUSALS.tornQuestion, partial: true };
+  } catch {
+    // The job is gone and its question was open when last read: what is known.
+  } finally {
+    redis?.disconnect?.();
+  }
+  return out;
 }
 
 /** The newest runs of this host and the fleet mirror, merged (the fleet reader's wide window), never pruning. */

@@ -73,7 +73,7 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
-import { erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
+import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
 import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
@@ -566,7 +566,7 @@ function planned(result) {
   if (result?.refusal) return { refusal: String(result.refusal), ...(Number.isInteger(result.status) ? { status: result.status } : {}) };
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
-  return { plan: result.plan };
+  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask } : {}) };
 }
 
 /**
@@ -1306,6 +1306,59 @@ function fieldText(v) {
   return String(v);
 }
 
+
+/**
+ * What an answer's preview says it answers, beside its title: pi's own ask on one line, with the whole reference and its
+ * forge, since two repositories, or two forges, can share the short name; null where none was read (`answeredWhere` says it).
+ */
+const askLine = (ask, plan) => (typeof ask === "string" && ask !== "" ? `pi asked${typeof plan?.target === "string" && plan.target !== "" ? ` on ${plan.target} (${FORGE_LABELS[plan.forge] ?? plan.forge})` : ""}: “${ask}”` : null);
+
+/** The label of the choice a resumed question's reply carries (`Chosen: <key> (<label>)`, #1165), or null for any other. */
+const choiceLabelOf = (answer) => /^Chosen: [a-z][a-z0-9-]{0,23} \((.+)\)$/s.exec(answer)?.[1] ?? null;
+
+/**
+ * What an answer to a parked run does, in the WorkTask card's words (issue #1357): `{ title, about, lines, confirm, done, run,
+ * item }`.
+ * `confirm` is the confirm button's verb and `done` what the banner says happened. Each line is true of this answer: only an
+ * approval that raises the limit says a raise, and a pull request's approval posts nothing (its reply is no `parkedReply`,
+ * the worker's own test before it comments). What an approval's answer decides is the planner's reading of its text, the
+ * worker's own (`approvalReply`): "/approve" typed as a question back is an approval, and is said as one. `about` is what it
+ * answers, pi's own ask, so two requests on one task are told apart.
+ */
+export function answerPreviewWords(p, { label = null, by, ask = null } = {}) {
+  const item = shortItem(p.target);
+  const run = String(p.jobId);
+  const posts = p.job?.parkedReply === true
+    ? `Posts your answer on ${item} as a reply, with your name, ${by}, once the run passes its checks.`
+    : `Nothing is posted on ${item}: its pull request keeps no copy of an answer given here, and the audit log has it.`;
+  const draft = typeof p.job?.console?.draftRunId === "string" ? [`It names the draft it came from, ${p.job.console.draftRunId}.`] : [];
+  const audited = "Audited as parked-answer, with your name.";
+  // The limit the run gets is the raise within the deployment's own cap, which the reserve was judged at.
+  const cap = !p.approval ? null : `$${Number.isSafeInteger(p.reserve?.capMicros) ? formatMicros(p.reserve.capMicros) : p.approval.cap}`;
+  const about = askLine(ask, p);
+  const done = answeredWords({ item: p.target, said: p.said ?? { decision: p.approval && !p.approval.choice ? p.approval.decision : null, label: label ?? p.approval?.choice?.label ?? null, words: null, action: p.approval?.action ?? null }, amount: cap });
+  const common = { about, done, run, item };
+  if (!p.approval) {
+    const title = label === null ? `Answer ${item}` : `Answer ${item}: ${label}`;
+    return { title, confirm: "Post and resume", ...common, lines: [posts, ...draft, `${run} goes on in the same session, on the next free slot.`, audited] };
+  }
+  const raise = p.approval.action === "budget-raise";
+  const usual = Number.isSafeInteger(p.reserve?.capMicros) ? ` of $${formatMicros(p.reserve.capMicros)}` : "";
+  const on = (line) => `${run} goes on in a new container, ${line}.`;
+  if (p.approval.choice) {
+    return { title: `Choose ${p.approval.choice.label} on ${item}`, confirm: "Send and resume", ...common, lines: [on(`with your choice and its usual limit${usual}`), "Nothing is approved: a named choice grants no permission and no raise.", posts, audited] };
+  }
+  if (p.approval.decision === "approved") {
+    return raise
+      ? { title: `Approve ${item}'s raise to ${cap}`, confirm: "Approve and resume", ...common, lines: [on(`with a limit of ${cap} for this one run`), "What it spent before stays spent.", "The raise stays inside the deployment's, the project's and every scoped limit.", posts, audited] }
+      : { title: `Approve ${p.approval.action} on ${item}`, confirm: "Approve and resume", ...common, lines: [on(`with its usual limit${usual}`), "This gate is advisory: pi reads your answer, and the worker enforces nothing and grants no permission.", posts, audited] };
+  }
+  if (p.approval.decision === "declined") {
+    return { title: `Decline ${raise ? `${item}'s raise` : `${p.approval.action} on ${item}`}`, confirm: "Decline and resume", ...common, lines: [on(`with your answer and its usual limit${usual}`), "Nothing is approved.", posts, audited] };
+  }
+  return { title: `Ask a question back on ${item}`, confirm: "Ask and resume", ...common, lines: [on(`with your question and its usual limit${usual}`), "Nothing is approved: pi can ask for it again.", posts, audited] };
+}
+
 /**
  * A forge plan's run fields (`plan.runFields`, job-actions' `runFieldsSummary`: what the job will run with, taken from
  * the trigger as the file says NOW) as the preview's lines, so the operator sees what a re-run or an answer starts before
@@ -1377,17 +1430,8 @@ export function answeredItem(target, runId) {
 /** The whole reference and its forge, a line of its own: two repositories, or two forges, can share the short name. */
 const answeredWhere = (plan) => (typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
 
-/** The banner after a question's answer. */
-const answeredQuestion = (plan) => (typeof plan.resident === "string" ? `Answered the question resident ${plan.resident} asked` : `Answered the question on ${answeredItem(plan.target, plan.askedRunId)}`);
-
-/** The banner after a parked run's answer: what was sent, never that the worker took it. */
-function answeredRun(plan) {
-  const item = answeredItem(plan.target, plan.jobId);
-  if (!plan.approval) return `Answered ${item}`;
-  if (plan.approval.choice) return `Sent your choice "${plan.approval.choice.label}" for ${item}`;
-  const said = String(plan.job?.trigger?.comment?.body ?? "");
-  return /^\/approve\s*$/.test(said) ? `Sent your approval of ${item}` : /^\/decline(?:\s|$)/.test(said) ? `Sent your decline of ${item}` : `Sent your question about ${item}`;
-}
+/** The banner after a question's answer: what was sent, or, for an always-on automation's, whose question it was. */
+const answeredQuestion = (plan) => (typeof plan.resident === "string" ? `Answered the question resident ${plan.resident} asked` : answeredWords({ item: plan.target, said: plan.said }));
 
 function failedOne({ name, kind, verb, fn }) {
   return {
@@ -1940,6 +1984,7 @@ const jobActions = [
     bulk: false,
     // Issue #1175: its write changes what a question count reads, so the fleet reader drops its question reads.
     forgetsQuestions: true,
+    answers: true,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       if (body.decision !== undefined && !["approve", "decline"].includes(body.decision)) return { refusal: "approval decision must be approve or decline; nothing was queued" };
@@ -1955,13 +2000,15 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
+      const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
       return {
         target: jobId,
-        payload: { plan: p },
+        payload: { plan: p, says: said },
+        about: said.about,
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [`${p.approval?.choice ? `Choose "${p.approval.choice.label}" (${p.approval.choice.key}) for approval of` : p.approval ? "Decide approval for" : "Answer"} ${answeredItem(p.target, jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), ...(p.approval?.choice ? ["A named choice resumes the run with that choice and approves nothing: no permission is granted and no raise is reserved."] : []), ...(p.approval ? [`Gate ${p.approval.action}, request ${p.approval.requestId}`, p.approval.action === "budget-raise" ? `Approval permits an absolute resumed-job cap of $${p.approval.cap}, within deployment and scoped budgets; decline or a question grants no increase.` : "This external action is advisory; approval does not grant a new worker permission."] : []), `It resumes the parked transcript on queue ${p.queue}; once the job passes every check and reserve, the worker posts one comment on the issue saying the operator console answered, quoting the answer.`, ...runFieldsLines(p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...said.lines, ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2005,6 +2052,7 @@ const jobActions = [
     bulk: false,
     // Issue #1175: its write changes what a question count reads, so the fleet reader drops its question reads.
     forgetsQuestions: true,
+    answers: true,
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
@@ -2033,9 +2081,10 @@ const jobActions = [
       return {
         target: p.id,
         payload: { plan: p },
+        about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: [`${p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for` : p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${answeredItem(p.target, p.askedRunId)}, as ${ctx.session.name}`, ...answeredWhere(p), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
+        summary: [p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."],
         diff: textHtml(answer),
       };
     },
@@ -2087,6 +2136,53 @@ const jobActions = [
     },
     async apply(entry, ctx) {
       return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, now: ctx.now }), {});
+    },
+  },
+  {
+    // Issue #1357 (REQ-ANSWER-WITHDRAW): an answer, a decline, a question back or an approval given at a console, taken back
+    // while its run has not started: the cancel of its queued job (`planAnswerWithdraw`), after which the request waits as
+    // before. A person's alone, free, and once a worker took the answer it is refused, at the preview and at the confirm.
+    name: "answer-withdraw",
+    kind: "answer-withdraw",
+    paid: false,
+    bulk: false,
+    forgetsQuestions: true,
+    movesTask: true,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const jobId = jobIdOf(body);
+      const queue = str(body, "queue", { max: 200 });
+      const got = await ctx.a.rm.planAnswerWithdraw({ url: ctx.a.paths.valkeyUrl, jobId, queue: queue ?? null, now: ctx.now });
+      if (got?.unreachable !== undefined) return { refusal: "the queued answer could not be read (is Valkey reachable?); nothing was changed", status: 503 };
+      if (typeof got?.refusal === "string") return { refusal: got.refusal, ...(Number.isSafeInteger(got.status) ? { status: got.status } : {}) };
+      const p = got?.plan;
+      if (!p) return { refusal: "the change could not be planned" };
+      const item = shortItem(p.target);
+      const what = p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
+      const said = p.said?.label ?? p.said?.words ?? null;
+      return {
+        target: jobId,
+        payload: { plan: p, item },
+        summary: [
+          `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
+          ...(said === null ? [] : [`It says: ${said}`]),
+          `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
+          p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
+          "Audited as answer-withdraw, with your name.",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { plan } = entry.payload;
+      const res = await ctx.a.rm.withdrawAnswer(plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
+      const out = funnelResult(res, { jobId: plan.jobId, ...(res?.approval === "unread" ? { note: "whether its request still asks could not be read" } : {}) });
+      if (out.ok && plan.drafted) {
+        // The answer counted its draft as sent when it was confirmed; nothing was sent after all.
+        const undone = await Promise.resolve().then(() => ctx.a.answerer?.takenBack?.({ runId: plan.drafted.draftSourceRunId, draftRunId: plan.drafted.draftRunId, digest: plan.drafted.draftDigest })).catch(() => false);
+        if (undone !== true) out.note = "its draft still counts as sent";
+      }
+      return out;
     },
   },
   {
@@ -2638,7 +2734,8 @@ export const UNDO_SENTENCES = Object.freeze({
   startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
   cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
-  answer: "The answer is queued, and the worker posts it once the job passes its checks.",
+  answer: "pi has your answer and goes on with it.",
+  answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
@@ -2666,6 +2763,13 @@ export const resumeManyUndo = (n) => {
   const lead = `Pause the ${n} queues that were paused again, each with its own Pause: no single write pauses only those`;
   return twice(`${lead}, and this preview names only the first ${SWITCH_QUEUES_NAMED}.`, `${lead}, and the console kept no list of them.`);
 };
+
+/** The write that takes an answer back: Withdraw of the one job its confirm queued (issue #1357), or null where none is named. */
+const answerBack = (result) => (typeof result?.jobIds?.[0] === "string" && typeof result?.queue === "string" && result.queue !== "" ? { action: "answer-withdraw", body: { jobId: result.jobIds[0], queue: result.queue } } : null);
+/** Whether an answer goes to an always-on automation's own file: no job is queued, so there is none to take back. */
+const toResident = (out) => out.free === true || typeof out.payload?.plan?.resident === "string";
+/** Its Undo, in the bar and after: both end when the run starts, since then pi has the answer. */
+const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
 
 /** A file's JSON as it was before the change (`beforeText`), or null when it was missing or does not parse. */
 function jsonOf(text) {
@@ -3090,10 +3194,12 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: (out) => (out.free === true ? UNDO_SENTENCES.residentAnswer : UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => answeredRun(out.payload.plan) },
+  // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
+  "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the answer on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
     danger: false,
@@ -3749,7 +3855,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || action.atConfirm === true, danger: Boolean(action.danger) || (out.danger === true && !action.paid), done: action.bulk ? null : String(action.done(out, body)) };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !action.paid), done: action.bulk ? null : String(action.done(out, body)) };
 }
 
 /**
@@ -3896,7 +4002,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
   });
 }
 
@@ -4140,6 +4246,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   if (action.forgetsQuestions === true) forgetKept(deps, "forgetQuestions");
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
+  // Issue #1357: which audit row an answer's job has, for the page that says the answer while it waits.
+  if (action.answers === true && typeof result.jobIds?.[0] === "string") deps.actionDeps?.fleet?.answerRecorded?.(result.jobIds[0], audit.first());
   tickHub(deps);
   return ctx.json(200, { ...(session.role === "agent" ? agentReadProjection(result) : result), ...(result.warning ? { warning: "tracking-incomplete" } : {}), ok: true, action: action.name, kind: action.kind, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, change });
 }

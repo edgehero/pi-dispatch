@@ -484,6 +484,7 @@ test("every cancel answer driven names its job once and last, after what happene
 					close: async () => {},
 				}),
 				removeQueuedJobFn: o.remove ?? (async () => ({ ok: true, held: false })),
+				...(o.alsoGuard === undefined ? {} : { alsoGuard: o.alsoGuard }),
 			});
 		};
 		// The seam answering one of the answers `removeQueuedJob` documents.
@@ -522,6 +523,8 @@ test("every cancel answer driven names its job once and last, after what happene
 			guardSawCountsGone: { remove: removeQueuedJob, fresh: { attemptsMade: null, stalledCounter: null } },
 			guardReadThrew: { remove: removeQueuedJob, getState: states("delayed", () => Promise.reject(new Error("ECONNRESET"))) },
 			guardThrew: { remove: answer({ refused: null, error: new Error("ECONNRESET") }) },
+			// Issue #1357: a caller's own last look before the removal (taking an answer back asks the request's store).
+			guardAlso: { remove: removeQueuedJob, alsoGuard: async () => "the worker has taken this answer" },
 			clearedStarted: { remove: answer({ invalid: `Job ${id} could not be removed because it is locked by another worker`, cleared: true }), getState: states("delayed", "active") },
 			clearedStayed: { remove: answer({ invalid: "locked", cleared: true }), getState: states("delayed", "delayed") },
 			clearedUnanswered: { remove: answer({ invalid: "locked", cleared: true }), getState: states("delayed", never) },
@@ -606,6 +609,7 @@ test("every cancel answer driven names its job once and last, after what happene
 	// The never-started rules refuse in their own words at the confirm as at the preview.
 	assert.deepEqual(said["cancelQueuedJob scheduled"], { invalid: cancelQueuedRefusal("scheduled", { jobId: SCHEDULED, scheduler: SCHEDULER }) });
 	assert.deepEqual(said["cancelQueuedJob retried"], { invalid: cancelQueuedRefusal("retried", { jobId: id, attempts: 2 }) });
+	assert.deepEqual(said["cancelQueuedJob guardAlso"], { invalid: "the worker has taken this answer" });
 	assert.deepEqual(said["cancelQueuedJob stalled"], { invalid: cancelQueuedRefusal("stalled", { jobId: id }) });
 	// The answers the two build in helpers are walked as theirs are: every helper of the module that builds one.
 	const builders = answerBuildersOf(coverage, jobActionsUrl, "cancelQueuedJob");

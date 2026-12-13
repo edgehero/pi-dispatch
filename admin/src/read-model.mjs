@@ -1399,14 +1399,14 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -1976,7 +1976,8 @@ export function envelopeJobCap({ settingsFile, env = {}, overlay = undefined, fs
 /**
  * What the run an answer starts may hold (issue #1357), for Needs you to name a cost before anyone presses:
  * `{ limitMicros }`, the rule's own limit under the deployment's, null where neither sets one; and for an approval
- * `raiseMicros`, the limit its trigger lets an approval raise the one run to, where it declares one. `{}` where the
+ * `raiseMicros`, the limit an approval raises the one run to, where one was declared. `run` is the comment trigger's entry,
+ * or for an approval the job that asked, whose terms its decision is held to (`APPROVAL_POLICY_MOVED`). `{}` where the
  * settings could not be read or hold a value nobody can parse: nothing is named then, and the preview says it.
  */
 export function answerLimitsOf(run, approval, { settingsFile, env = {}, fs = nodeFs }) {
@@ -5609,6 +5610,10 @@ export function createFleetReader(
   const watchStore = makeWatchStore(redis, { now: nowFn });
   // Issue #1356: what `requestTexts` read, by request id, `{ at, value }`, kept REQUEST_TEXTS_KEEP_MS.
   const requestTextsKept = new Map();
+  // Issue #1357: what `answerBackCheck` read, by job id.
+  const answerBackKept = new Map();
+  // The audit row of each answer this console queued, by its job, for the page that says the answer (`answerRecorded`).
+  const answerRows = new Map();
   const watch = { ...watchStore,
     async listSources() {
       let config;
@@ -6474,12 +6479,12 @@ export function createFleetReader(
     work: makeWorkService({ redis }),
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),
-    // Issue #1357: the titles of `items`, `{ titles: { [item]: title } }`, or `{ unreachable: true }`: text a stranger chose,
+    // Issue #1357: the titles of `items` and who opened them, `{ titles: { [item]: title }, openedBy: { [item]: login } }`, or `{ unreachable: true }`: text a stranger chose,
     // for an operator's Tasks page and nothing else. A reader of its own, off the `work` service above, which the run page,
     // `/api/state` and `dispatch_work` read for every role, so a title is never in an answer nobody asked it of.
     async workTitles(items) {
       const got = await withTimeout(makeWorkStore({ redis }).titlesOf(items), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
-      return got?.titles !== undefined ? { titles: got.titles } : { unreachable: true };
+      return got?.titles !== undefined ? { titles: got.titles, openedBy: got.openedBy ?? {} } : { unreachable: true };
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
@@ -6493,6 +6498,7 @@ export function createFleetReader(
       questionsCache = null;
       approvalsCache = null;
       parkedPending = null;
+      answerBackKept.clear();
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
       // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
       forgetLanes();
@@ -7192,6 +7198,9 @@ export function createFleetReader(
     async transcriptMeta(jobId) {
       return readTranscriptMeta(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
+    async transcriptTail(jobId, { count = 3 } = {}) {
+      return readTranscriptTail(redis, jobId, { count, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
     // Run progress (issue #644), off the same held client: one job's whole snapshot (`readProgress`, phase names and
     // note included, for an operator's surface alone), and many jobs' in one MGET (`readProgressMany`). Never throw.
     async progress(jobId) {
@@ -7452,7 +7461,8 @@ export function createFleetReader(
     /**
      * Issue #1356: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say in
      * words, for the Needs you item: `{ texts }`, id to `{ text?, summary?, request? }` (a question's text and its request
-     * fields, #1238 and its summary, #1356; an approval's summary and its request fields), each scrubbed by the worker,
+     * fields, #1238 and its summary, #1356; an approval's summary, its request fields and `expiresAt`, when it counts as
+     * declined, null where it has no deadline, #1357), each scrubbed by the worker,
      * with `partial` (`["questions"]` or `["approvals"]`) where one store could not be read, or `{ unreachable: true }`. Model text, private like a question's words: an operator's read only, drawn escaped, never a
      * viewer's, an agent's or a log's (REQ-CONSOLE-SECURITY (l)). At most `REQUEST_TEXTS_MAX` of each kind, the ones a
      * page draws, each kept `REQUEST_TEXTS_KEEP_MS`, so a live page asks Valkey for them at most that often. Never throws.
@@ -7494,7 +7504,7 @@ export function createFleetReader(
           if (!Array.isArray(got) || got.some((read) => typeof read?.error === "string")) throw new Error("unread");
           got.forEach((read, i) => {
             const r = read?.ok ? read.request : null;
-            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}) } : null;
+            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}), expiresAt: Number.isSafeInteger(r.expiresAt) ? r.expiresAt : null } : null;
             requestTextsKept.set(wantA[i], { at: t, value });
             if (value !== null) texts[wantA[i]] = value;
           });
@@ -7588,6 +7598,31 @@ export function createFleetReader(
       } catch {
         return { unreachable: true };
       }
+    },
+    // Issue #1357: the withdraw planner's answer for job `jobId` (`planAnswerWithdraw`), which says whether the answer it
+    // carries can still be taken back and whose it is: for the page of the task it answers, and kept 3 s a job, since a
+    // live page asks while the answer waits in line. A job that carries no console's answer is `{ forge: true }`.
+    // Issue #1357: audit row `seq` holds the answer job `jobId` carries. Kept in this process for the newest 500 answers: a
+    // page after a restart, or another console's, says only that the log holds it.
+    answerRecorded(jobId, seq) {
+      if (typeof jobId !== "string" || !Number.isSafeInteger(seq)) return;
+      answerRows.set(jobId, seq);
+      answerBackKept.delete(jobId);
+      if (answerRows.size > 500) answerRows.delete(answerRows.keys().next().value);
+    },
+    async answerBackCheck(jobId, queue = null) {
+      const hit = answerBackKept.get(jobId);
+      if (hit && nowFn() - hit.at < ANSWER_BACK_KEEP_MS) return hit.got;
+      const epoch = questionsEpoch;
+      const out = await planAnswerWithdraw({ url: paths.valkeyUrl, jobId, queue, now: nowFn });
+      // A raise is named within the deployment's own cap, as its preview named it.
+      const said = out.plan?.said ?? out.answer?.said ?? null;
+      const raised = Number.isFinite(said?.raiseUsd) ? answerLimitsOf({ gateBudgetRaiseUsd: said.raiseUsd }, true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }).raiseMicros ?? null : null;
+      const about = { auditSeq: answerRows.get(jobId) ?? null, ...(raised === null ? {} : { raiseMicros: raised }) };
+      const got = out.plan ? { plan: out.plan, ...about } : out.why === undefined && out.refusal === ANSWER_WITHDRAW_REFUSALS.notAnswer ? { forge: true } : out.refusal !== undefined ? { refusal: out.refusal, ...(out.answer ? { answer: out.answer, why: out.why, ...about } : {}) } : { unreachable: true };
+      for (const [id, kept] of answerBackKept) if (nowFn() - kept.at >= ANSWER_BACK_KEEP_MS) answerBackKept.delete(id);
+      if (epoch === questionsEpoch) answerBackKept.set(jobId, { at: nowFn(), got });
+      return got;
     },
     // Whether a parked run's retained job can take a console answer (issue #647): the planner's own predicate
     // (`parkedAnswerRefusalOf`) over the job's data and the triggers file, so the Chat panel offers the reply form
@@ -9404,6 +9439,26 @@ export async function readTranscriptMeta(redis, jobId, { timeoutMs = TRANSCRIPT_
   }, timeoutMs);
 }
 
+/**
+ * The last things a run's transcript holds (issue #1357, a task whose question cannot be answered here): at most `count`
+ * entries of what pi said and called, oldest first, as `{ entries: [{ kind, at, text }], length }`, each one line cut to 200
+ * characters, or `{ invalid }` / `{ unreachable }`. Model text, redacted by the worker as it wrote it: an operator's page
+ * alone, escaped again there. Read from the stream's end, so its length costs nothing. Never throws.
+ */
+export async function readTranscriptTail(redis, jobId, { count = 3, timeoutMs = TRANSCRIPT_TIMEOUT_MS } = {}) {
+  const refused = transcriptRefusal(jobId, null);
+  if (refused) return refused;
+  if (!redis) return { unreachable: "no Valkey client" };
+  const key = liveKeyFor(jobId);
+  return boundedTranscriptRead(async () => {
+    const [len, rows] = await Promise.all([redis.xlen(key), redis.xrevrange(key, "+", "-", "COUNT", 20)]);
+    const line = (text) => { const one = [...String(text ?? "").replace(/\s+/g, " ").trim()]; return one.length > 200 ? `${one.slice(0, 199).join("")}\u2026` : one.join(""); };
+    const said = (e) => (e.kind === "assistant" ? line(`pi: ${e.text ?? ""}`) : e.kind === "tool-call" ? line(`${e.tool} ${e.line ?? ""}`) : "");
+    const entries = (Array.isArray(rows) ? rows : []).map(transcriptEntryOf).filter((e) => e !== null).map((e) => ({ kind: e.kind, at: e.ts, text: said(e) })).filter((e) => e.text !== "").slice(0, count).reverse();
+    return { entries, length: Number.isSafeInteger(Number(len)) && Number(len) > 0 ? Number(len) : 0 };
+  }, timeoutMs);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Run progress (issue #644, INT-RUN-PROGRESS-KEY): the worker keeps a running job's progress summary in
 // `run:progress:<sanitized id>`, one JSON string. These read it, for the console and the `/dispatch` panel.
@@ -9812,6 +9867,9 @@ export const OPEN_QUESTIONS_MAX = 200;
  * Tasks board (issue #1357) for the ones on the cards it draws, at most a lane drawn whole (`TASK_LANE_ALL`).
  */
 export const REQUEST_TEXTS_MAX = 40;
+
+/** Issue #1357: how long `answerBackCheck` keeps what it read of one answer's job. */
+export const ANSWER_BACK_KEEP_MS = 3_000;
 
 /** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
 export const REQUEST_TEXTS_KEEP_MS = 10_000;

@@ -406,6 +406,26 @@ export function shortRef(ref) {
   return m === null ? text : `${m[1]}${m[2]}`;
 }
 
+/** The same of a target a plan or a record holds, and "its item" where it names none. */
+export const shortItem = (target) => (typeof target === "string" && target !== "" ? shortRef(target) : "its item");
+
+/**
+ * An answer as it was given, in the past tense (issue #1357): "Answered api#131: Per API key", "Approved web#415's raise to
+ * $8.00", "Asked a question back on web#415: Which tests?". `said` is the planner's own reading of it (`{ decision, label,
+ * words, action }`), `amount` a raise's, as the page writes money. Its words are a person's and its label pi's: an operator's.
+ */
+export function answeredWords({ item, said = null, amount = null }) {
+  const name = shortItem(item);
+  const decision = said?.decision ?? null;
+  const tail = (text) => (typeof text === "string" && text !== "" ? `: ${text}` : "");
+  if (said?.label) return `Answered ${name}${tail(said.label)}`;
+  if (decision === "question") return `Asked a question back on ${name}${tail(said.words)}`;
+  if (decision === null) return `Answered ${name}${tail(said?.words)}`;
+  const verb = decision === "approved" ? "Approved" : "Declined";
+  const what = said.action === "budget-raise" ? `${name}'s raise${amount === null || decision !== "approved" ? "" : ` to ${amount}`}` : said.action ? `${said.action} on ${name}` : name;
+  return `${verb} ${what}${tail(decision === "declined" ? said.words : null)}`;
+}
+
 /** Names in a sentence: "a", "a and b", "a, b and c". The order is the caller's. */
 export function listed(names) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

@@ -178,5 +178,19 @@ export function makeAnswerDraftStore({ redis, now = Date.now, retentionDays = 30
 			if (changed) await command("del", key("private", runId));
 			return changed;
 		},
+		/**
+		 * The answer a draft was sent as was taken back before its run started (issue #1357): nothing was sent, so the row stops
+		 * counting as sent and says the draft was dropped, its text having gone when it was sent. Only from `sent`, of this very
+		 * draft, by the same compare-and-set as every other change.
+		 */
+		async takeBack(runId, { draftRunId, draftDigest } = {}) {
+			const script = `if redis.call("GET",KEYS[1])~=ARGV[1] then return 0 end; redis.call("SET",KEYS[1],ARGV[2],"KEEPTTL"); return 1`;
+			if (!ANSWER_RUN_RE.test(runId ?? "")) return false;
+			const raw = await command("get", key("meta", runId)), m = typeof raw === "string" && Buffer.byteLength(raw) <= META_MAX_BYTES ? json(raw) : null;
+			if (!validMeta(m) || m.status !== "sent" || m.draftRunId !== draftRunId || m.draftDigest !== draftDigest) return false;
+			const { by: _by, sentAt: _sentAt, disposition: _disposition, ...kept } = m;
+			const next = { ...kept, status: "dropped", draftExists: false };
+			return validMeta(next) && await command("eval", script, 1, key("meta", runId), raw, JSON.stringify(next)) === 1;
+		},
 	};
 }
