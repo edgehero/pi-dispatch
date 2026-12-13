@@ -37,6 +37,11 @@ and the worker logs `projects_reload_invalid`.
 - `members`: one or more scopes. Write a repo with its forge (`github:owner/name`), or a folder as an absolute path.
   A bare `owner/name` is refused, because it would name that repo on every forge.
 
+- `followUps`: optional, `false` to turn follow-ups off for every repository of the project, whatever its triggers say. A
+  follow-up is a paid job pi-dispatch starts by itself when a job's own pull request goes red, and they are on for every
+  project that does not say so. The file then needs `"version": 3`, so that an older console refuses it rather than drop
+  the line; the console writes the version itself. A near miss of the name (`followups`) refuses the file.
+
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.
 
@@ -155,14 +160,15 @@ renamed in both files, applies in either save order. Doctor names such a row, an
 
 Every host of one fleet must carry the same `projects.json`. Each host resolves its own jobs from its own copy,
 while the project rows' counters are shared, so two different files put the same repo in two projects, depending on
-which host ran it.
+which host ran it. A `followUps: false` that one host's file lacks would let that host start the paid jobs the other
+host's file stops.
 
 A folder mounted at different paths on different hosts (`/srv/shop` here, `/mnt/data/shop` there) belongs in the
 one shared file under both paths: `"members": ["/srv/shop", "/mnt/data/shop"]`. Each host then matches its own
 path, and the fingerprints agree.
 
-Each host publishes a fingerprint of its projects in the host registry (`fpProjects`): the ids and a hash of each
-member, never a name or a member in clear. `pi-dispatch doctor` warns and names a host whose fingerprint differs
+Each host publishes a fingerprint of its projects in the host registry (`fpProjects`): the ids, a hash of each
+member and whether the project opts out of follow-ups, never a name or a member in clear. `pi-dispatch doctor` warns and names a host whose fingerprint differs
 from this host's, and a host that publishes none (an older worker) while projects are in use. A live edit shows in
 the fingerprint within one heartbeat. When this host's own `projects.json` does not load, doctor fails on that and
 skips the comparison.

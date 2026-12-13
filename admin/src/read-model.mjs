@@ -1837,7 +1837,8 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   if (taken !== undefined) return { invalid: `${taken} is ${RESERVED_PROJECT_IDS[taken]}; give the project another id` };
   // The stored shape: `name` only when there is one, the committed example's shape.
   // Issue #1254: a project's roadmap settings ride along, so no write here drops them (`storedRoadmap`).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}) }));
+  // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1849,7 +1850,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));

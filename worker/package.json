@@ -99,6 +99,7 @@
     "./merge-gate-store": "./src/merge-gate-store.mjs",
     "./work-record": "./src/work-record.mjs",
     "./work-lanes": "./src/work-lanes.mjs",
+    "./follow-up": "./src/follow-up.mjs",
     "./merge-grant": "./src/merge-grant.mjs",
     "./merge-gate": "./src/merge-gate.mjs",
     "./dispatcher-workflow-store": "./src/dispatcher-workflow-store.mjs",

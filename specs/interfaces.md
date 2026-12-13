@@ -6368,6 +6368,19 @@ alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines`
 refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+**Follow-ups (AMENDED 2026-12-13, #1309 part 3, LANDED).** A label entry on a forge may hold `run.followUp`
+(`validateFollowUp`, worker/src/follow-up.mjs): `mode` (`off`, `shadow` or `on`, the default), `on` (`checks`, `conflict`
+or both, both when absent), `maxTries` (1 to 3, 3 when absent), `maxCostUsd` (a dollar amount, at most `run.maxCostUsd`) and
+`maxItemUsd` (a dollar amount, which needs `run.followUp.maxCostUsd` or `run.maxCostUsd`, since the next job's cap is what it
+is judged with), and any other key is refused by name. It needs `run.resume: true` and is refused beside `run.command` and
+`run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
+comment, pull_request, cron, watch and a local command. ABSENT MEANS
+ON for an entry that could hold it, so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
+the file on every entry, as `run.waitFor`'s does. GitHub and Forgejo act, whose labs measured every field a start
+stands on (`FOLLOW_UP_ACTS`); on another forge `on` is accepted and only recorded, with `forge-not-measured` as its why. No
+version row: an older loader drops the key and has no follow-ups to send, every writer carries an entry's raw `run` keys
+whole, and what an older worker must not touch is the job a follow-up queues, which is stamped (`followUp`, job data
+version 21). Read from the live file as the merge grant is, never carried on a job. The console's tools may not write it.
 - **Starters (AMENDED 2026-12-05, #1193)**: version 17 also for a resident entry with `starter`. A trigger's own
   `starter` tag needs no version: every loader ignores a trigger's keys but `on` and `run`, so it changes nothing that runs.
 
@@ -13029,11 +13042,19 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   apply) refuses a write that adds one with `<id> is <the words>; give the project another id`, and keeps one the file
   names already, so an edit or a delete of it applies; a starter named so is refused at its preview; doctor warns per such project (`projectIdChecks`), and the console
   links its Overview at `/projects/<id>/overview`.
+- **AMENDED 2026-12-13 (#1309 part 3)**: a project may hold `followUps: false`, its opt-out of follow-ups
+  (`REQ-FOLLOW-UPS`): no trigger sends one for a repository that is its member, whatever the trigger says, compared without
+  case (`followUpsOptedOut`). They are on for every project that does not say so, so `true` is the same as absent and is
+  not kept, and any other value refuses the file, as does a near miss of the key (`followups`, `follow_up`), which the
+  operator-file policy would drop while the file reads as though nothing is paid for. `PROJECTS_VERSION` is 3 and
+  `PROJECTS_FIELD_VERSIONS.followUps` is 3: the admin's writers stamp and carry it through every write, and a file that holds
+  it under a lower `version` is refused, since an older admin would read such a file and drop the field. It joins the
+  host's `fpProjects` input where it is set, so two hosts that disagree on it are told apart.
 - **AMENDED 2026-12-06 (#1254)**: a project may hold `roadmap`: `{ mode, goals?, hour?, nowLimit?, movesPerUpdate?,
   alone? }` (`parseRoadmapSettings`): `mode` one of `off`, `advise`, `keep`, `drive`; `goals` 1 to 600 characters, new
   lines allowed and no other control character, never echoed in a refusal; `hour` 0 to 23; `nowLimit` 1 to 10 (2);
   `movesPerUpdate` 0 to 20 (3); `alone` each of `reorder`, `next-later`, `add-later` at most once (all three). Any other
-  key refuses the file. `PROJECTS_VERSION` is 2 and `PROJECTS_FIELD_VERSIONS` is `{ roadmap: 2 }`: a file that holds a
+  key refuses the file. `PROJECTS_FIELD_VERSIONS.roadmap` is 2: a file that holds a
   roadmap block is written at version 2, every other file stays at 1. The admin's project writers carry the block whole.
   The console's `roadmap-settings` (a person's, the Roadmap tab, AMENDED 2026-12-06) writes the block through the same
   writer: it starts one from the defaults where a project has none, refuses `drive` until drive's own part, and is
@@ -14875,7 +14896,7 @@ abstains.
     fpCron          this host's schedule-set fingerprint, or "" when cron is disabled (= ABSTAIN)
     cronCount       how many cron entries that fingerprint covers -- for the MESSAGE, never the rule
     fpUsd           a fingerprint of the dollar caps this host judges the shared dollar counters against
-    fpProjects      a fingerprint of this host's live projects: ids and member hashes, never a name
+    fpProjects      a fingerprint of this host's live projects: ids, member hashes and opt-outs, never a name
     fpEnvelope      the digest of this host's live allocation envelope, or "none" without one
     limitsVersion   the highest scoped-limits file version this build reads (an integer; 3 since job sizes)
     settingsVersion the highest settings overlay version this build reads (an integer; issue #761)
@@ -15068,7 +15089,9 @@ empty one, or else a dollar counter found on the Valkey (best effort, asked only
 current day, week and month keys, then a bounded `SCAN` for `budget:usd:*`, within two seconds; a capped host from
 before `fpUsd` leaves its counters, but a host with only a per-job cap leaves no counter). Nothing refuses on it.
 
-**`fpProjects` is ids and member hashes only** (issue #499 part C). Each host resolves a job's project from its own
+**`fpProjects` is ids, member hashes and an opt-out only** (issue #499 part C; AMENDED 2026-12-13, #1309 part 3: a
+project with `followUps: false` adds `followUps: false` to its entry, and only there, so a fleet that opts out of nothing
+keeps the digest it had; a host whose file lacks another's opt-out would start the paid jobs it stops). Each host resolves a job's project from its own
 `projects.json` while the project rows' counters are shared, so two copies put one repo in two projects, or in a
 project on one host and in none on another. `fpProjects` is `fingerprint.mjs`'s 16-hex digest of the projects sorted
 by id, each as its id and the sorted 16-hex hash (`hash16`) of each member: never a `name` (free text that decides

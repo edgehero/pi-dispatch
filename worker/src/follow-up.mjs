@@ -1,0 +1,350 @@
+/**
+ * Follow-ups (issue #1309 part 3, `REQ-FOLLOW-UPS`, `DES-FOLLOW-UPS`): when a job's own pull request goes red or stops
+ * merging cleanly, the work goes back to the job that made the change, a few times at most, and then to a person. This
+ * file holds the rules and nothing that acts: what a trigger says (`run.followUp`), what counts as the same failure, how
+ * many tries are used, and what one look at an item decides. Reading the forge, the claim and the queue are
+ * follow-up-start.mjs's.
+ *
+ * NOBODY ASKS FOR ONE OF THESE JOBS BY ITSELF, so every rule here is written to refuse: what cannot be read starts
+ * nothing, and a stop holds until a person does something about the item.
+ *
+ * On by default (the owner's decision of 2026-12-09) for a label trigger with `run.resume: true`: a trigger says
+ * `mode: "off"` or `"shadow"`, and a project opts out in projects.json (`followUps: false`), which beats the trigger.
+ *
+ * Pure and fs-free: the loader imports it, so the receiver and the console judge the field by the same rule.
+ */
+import { createHash } from "node:crypto";
+import { parseUsdMicros } from "./money.mjs";
+
+export const FOLLOW_UP_MODES = Object.freeze(["off", "shadow", "on"]);
+/** What a follow-up may be about, in the order they are looked for: checks seldom run on a branch that does not merge. */
+export const FOLLOW_UP_CAUSES = Object.freeze(["conflict", "checks"]);
+export const FOLLOW_UP_TRIES_MAX = 3;
+/**
+ * The trigger type whose runs get follow-ups. #1309 names issue triggers too, whose runs push to `pi/issue-<n>` as a
+ * label's do, but an issue trigger fires when an issue closes and a closed issue gets no follow-up, so one there could
+ * never go out: its field is refused by name rather than accepted and silent.
+ */
+export const FOLLOW_UP_RUN_TYPES = Object.freeze(["label"]);
+/** The four reasons following stops and a person takes over. `person` beside them is Stop following, a person's own act. */
+export const FOLLOW_UP_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat", "follow-up-item-spend", "follow-up-head-taken"]);
+/** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
+export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "checks-pending", "asked", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
+export const FOLLOW_UP_UNABLE = Object.freeze(["draft", "push-unread", "author-not-writer", "author-unread", "labels-changed", "too-many-checks"]);
+/** The reasons a queued follow-up ends with at pickup, beside the four: its mode is off now, or nothing is left to fix. */
+export const FOLLOW_UP_OFF_REASON = "follow-up-off";
+export const FOLLOW_UP_STALE_REASON = "follow-up-stale";
+/**
+ * The forges a follow-up may start a job on: those whose lab measured EVERY field a start stands on (who pushed the
+ * head, each failed check's conclusion and note, whether it merges). On any other it is recorded and not sent, with
+ * `forge-not-measured` as its why. A test holds each `true` to that forge's own lab file, so a forge is switched on by
+ * recording its answers and never by this line alone.
+ *
+ * GitLab and Azure DevOps wait for their labs (#1250, #1253). GitLab has a second reason: its pipelines' names change
+ * with every run, so "never the same failures twice" cannot hold there as it is written.
+ */
+export const FOLLOW_UP_ACTS = Object.freeze({ github: true, forgejo: true, gitlab: false, azure: false });
+/**
+ * How many sent and shadow entries an item's record keeps, so that it stays well within the record's bytes beside 50 runs;
+ * an item that reached it gets no follow-up again, ever.
+ */
+export const FOLLOW_UPS_KEPT = 20;
+/** How long checks still running beside a failed one are waited for, from when the head last moved: the merge gate's own. */
+export const FOLLOW_UP_CHECKS_WAIT_MS = 120 * 60_000;
+/** A failed check's own note that reaches the job, and how many checks: the rest are counted in the job's own tools. */
+export const FOLLOW_UP_SUMMARY_BYTES = 2_048;
+export const FOLLOW_UP_CHECKS_KEPT = 20;
+const CHECK_NAME_MAX = 200;
+const LINK_MAX = 500;
+
+const KEYS = Object.freeze(["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"]);
+
+/**
+ * The normalized `run.followUp`, or undefined when the trigger says nothing. Throws a plain Error naming the first
+ * problem, which the loader wraps with the entry and the file (`validateMergeGrant`'s arrangement, merge-grant.mjs).
+ *
+ * A NEAR MISS IS REFUSED BY NAME, `run.waitFor`'s rule and for its reason turned round: follow-ups are on when the field is
+ * absent, so a `run.followup` with `mode: "off"` the loader dropped would go on starting paid jobs under a file that
+ * reads as though it stopped them.
+ */
+export function validateFollowUp(run, onType) {
+	for (const key of Object.keys(run ?? {})) {
+		if (key !== "followUp" && ["followup", "followups"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw new Error(`run.${key} is not a field: did you mean run.followUp? Follow-ups are on when that field is absent, so a near miss is refused rather than dropped`);
+	}
+	const raw = run?.followUp;
+	if (raw === undefined) return undefined;
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Error("run.followUp must be an object");
+	for (const key of Object.keys(raw)) if (!KEYS.includes(key)) throw new Error(`run.followUp.${key} is not a field (known: ${KEYS.join(", ")})`);
+	if (onType === "issue") throw new Error("run.followUp is not accepted on an issue trigger: it fires when an issue closes, and a closed issue gets no follow-up, so the field could never act");
+	if (!FOLLOW_UP_RUN_TYPES.includes(onType)) throw new Error(`run.followUp is accepted only on a ${FOLLOW_UP_RUN_TYPES.join(" or ")} trigger: only its runs push to the branch of their own open issue`);
+	if (run.command !== undefined) throw new Error("run.followUp needs a flow, not run.command");
+	if (run.replicas !== undefined) throw new Error("run.followUp is not accepted beside run.replicas: each replica opens a pull request of its own");
+	if (run.resume !== true) throw new Error("run.followUp needs run.resume: true: a follow-up continues the session that made the change");
+	const mode = raw.mode ?? "on";
+	if (!FOLLOW_UP_MODES.includes(mode)) throw new Error(`run.followUp.mode must be ${FOLLOW_UP_MODES.join(", ")}`);
+	const on = raw.on ?? FOLLOW_UP_CAUSES;
+	if (!Array.isArray(on) || on.length === 0 || on.some((c) => !FOLLOW_UP_CAUSES.includes(c)) || new Set(on).size !== on.length) throw new Error("run.followUp.on must list checks, conflict or both, each once");
+	const maxTries = raw.maxTries ?? FOLLOW_UP_TRIES_MAX;
+	if (!Number.isSafeInteger(maxTries) || maxTries < 1 || maxTries > FOLLOW_UP_TRIES_MAX) throw new Error(`run.followUp.maxTries must be an integer from 1 to ${FOLLOW_UP_TRIES_MAX}`);
+	if (raw.maxCostUsd !== undefined) {
+		const cap = parseUsdMicros(raw.maxCostUsd, "run.followUp.maxCostUsd");
+		if (run.maxCostUsd !== undefined && cap > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.followUp.maxCostUsd must be at most run.maxCostUsd");
+	}
+	if (raw.maxItemUsd !== undefined) {
+		parseUsdMicros(raw.maxItemUsd, "run.followUp.maxItemUsd");
+		// Without a cap on the next job nothing says whether it would pass the item's limit, and a limit that can never be
+		// judged would either stop every follow-up or none.
+		if (raw.maxCostUsd === undefined && run.maxCostUsd === undefined) throw new Error("run.followUp.maxItemUsd needs run.followUp.maxCostUsd or run.maxCostUsd: the next job's cap is what is added to the spend so far");
+	}
+	return { mode, on: FOLLOW_UP_CAUSES.filter((c) => on.includes(c)), maxTries, ...(raw.maxCostUsd !== undefined && { maxCostUsd: String(raw.maxCostUsd) }), ...(raw.maxItemUsd !== undefined && { maxItemUsd: String(raw.maxItemUsd) }) };
+}
+
+/**
+ * What follow-ups a loaded trigger entry gives its runs now, or null for an entry that can have none (another type, no
+ * `resume`, a command, replicas, a disarmed one-shot): `{ mode, why, on, maxTries, capMicros, cap, maxItemMicros }`.
+ * `optedOut` whether the repository's project turned follow-ups off, which beats whatever the trigger says. `why` is set
+ * where the mode is not the trigger's own word: `project`, or `forge-not-measured` for a forge that records and never
+ * sends. `cap` is the follow-up job's own cap as written, absent where neither field names one.
+ */
+export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS } = {}) {
+	const run = entry?.run;
+	if (!FOLLOW_UP_RUN_TYPES.includes(entry?.on?.type) || run?.resume !== true || run.command !== undefined || typeof run.flow !== "string" || (run.replicas !== undefined && run.replicas !== 1)) return null;
+	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
+	const cap = said.maxCostUsd ?? run.maxCostUsd;
+	const policy = { mode: said.mode, why: null, on: said.on, maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
+	if (optedOut) return { ...policy, mode: "off", why: "project" };
+	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };
+	return policy;
+}
+
+const sha256 = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/**
+ * The conclusions a job can do something about: the check itself failed, ran out of time, or could not start from a
+ * workflow the branch may have broken. A check that was cancelled, that waits for someone's approval, that was replaced
+ * or that only warns says nothing is wrong with the change, so a set of only those starts nothing and stays a person's.
+ */
+const FIXABLE = new Set(["failure", "error", "timed_out", "startup_failure"]);
+export const isFixable = (failing) => Array.isArray(failing) && failing.some((c) => FIXABLE.has(c?.conclusion));
+
+/**
+ * A failed set's signature: the cause and the sorted, distinct (name, conclusion) pairs of the checks a job can do
+ * something about, whole, before any cut. The same tests failing again is the same signature whatever the head is. The
+ * others are left out: a matrix that stops at its first failure cancels whichever of the rest had not ended yet, another
+ * few each time, and the one failure would read as a new one at every look.
+ */
+export function checksSignature(failing) {
+	const pairs = [...new Set((Array.isArray(failing) ? failing : []).filter((c) => FIXABLE.has(c?.conclusion)).map((c) => JSON.stringify([String(c?.name ?? ""), String(c.conclusion)])))].sort();
+	return sha256(["checks", pairs]);
+}
+/** A conflict's: the default branch's tip it does not merge into, so main moving on is a new conflict. */
+export const conflictSignature = (tip) => sha256(["conflict", tip]);
+/** On a forge whose checks have no names that last (GitLab's pipelines), one per head: it is only ever recorded there. */
+export const unnamedSignature = (head) => sha256(["checks", "head", head]);
+
+/** A record's follow-up state, every field present, whatever the stored record holds (a record from before has none). */
+export function followUpsOf(record) {
+	const f = record?.followUps !== null && typeof record?.followUps === "object" ? record.followUps : {};
+	const list = (v) => (Array.isArray(v) ? v : []);
+	return { made: f.made ?? null, pushed: f.pushed ?? null, sent: list(f.sent), shadow: list(f.shadow), commented: list(f.commented), stopped: f.stopped ?? null, again: f.again ?? null, off: f.off ?? null, state: f.state ?? null };
+}
+
+/**
+ * When a run a person (or the roadmap's say-so) asked for last ended on the item: what a stop and the tries look back to.
+ * One that a limit or a gate refused did no work, so it hands nothing back.
+ */
+const ASKED = new Set(["start", "answer", "comment", "drive"]);
+function lastAskedAt(record, { reviews }) {
+	return Math.max(0, ...(record.runs ?? []).filter((r) => ASKED.has(r.cause) && r.outcome !== "policy" && (reviews || !Number.isSafeInteger(r.reviewOf))).map((r) => r.endedAt ?? 0));
+}
+
+/**
+ * Whether a follow-up sent counts as a try and as its failure's one job. One whose pickup found nothing left to do ended
+ * without a run (`unrun`): it cost nothing, so it uses neither. A container of it that started did, whatever came after.
+ */
+const counts = (sent) => sent.unrun !== true || sent.passed === true;
+
+/**
+ * How many of the pull request's tries are used: every follow-up sent for it, both causes together, and every run a
+ * review trigger made on it. `except` leaves out the entry being judged again.
+ *
+ * A REPLACED PULL REQUEST GIVES NO NEW TRIES. The job owns its branch, so it could close its pull request and open another
+ * from the same branch each time, and "three per pull request" would never end. So a follow-up sent for an earlier pull
+ * request counts too, until a run someone asked for ended after it.
+ */
+export function followUpTries(record, { except = null, shadow = false } = {}) {
+	const f = followUpsOf(record);
+	const number = record.pr?.number;
+	const asked = lastAskedAt(record, { reviews: false });
+	const entries = shadow ? [...f.sent, ...f.shadow] : f.sent;
+	const sent = entries.filter((s) => counts(s) && (except === null || s.jobId !== except) && (s.pr === number || s.at >= asked)).length;
+	const reviews = (record.runs ?? []).filter((r) => Number.isSafeInteger(r.reviewOf) && r.reviewOf === number && r.outcome !== "policy").length;
+	return sent + reviews;
+}
+
+/**
+ * What is wrong with the pull request at its head, as far as `causes` goes: `{ cause, sig }`, `{ cause, pending: true }`
+ * while a check beside a failed one still runs, `{ cause, tooMany: true }` where there are more checks than were read, so
+ * nobody knows whether one failed, or null. A conflict comes first. Checks count only once the set is
+ * whole: a second one failing a minute later is another signature, and would cost a second try for one broken change.
+ */
+export function followUpProblemOf(record, causes, at) {
+	if (causes.includes("conflict") && record.mergeable === "conflict" && typeof record.baseTip === "string") return { cause: "conflict", sig: conflictSignature(record.baseTip) };
+	const checks = record.checks;
+	if (causes.includes("checks") && checks?.tooMany === true) return { cause: "checks", tooMany: true };
+	if (!causes.includes("checks") || checks?.state !== "failed") return null;
+	if (typeof checks.signature !== "string") return record.measured === false && typeof record.pr?.head === "string" ? { cause: "checks", sig: unnamedSignature(record.pr.head) } : null;
+	if (checks.fixable !== true) return null;
+	const moved = Math.max(record.pr?.movedAt ?? 0, followUpsOf(record).pushed?.at ?? 0);
+	if ((checks.pending ?? 0) > 0 && at - moved < FOLLOW_UP_CHECKS_WAIT_MS) return { cause: "checks", pending: true };
+	return { cause: "checks", sig: checks.signature };
+}
+
+/**
+ * What one look decides for an item, from its record alone: null where there is nothing to say (no pull request of the
+ * job's own, nothing wrong, follow-ups off), else `{ word, why, cause, sig, try, of }`, `word` one of:
+ *
+ *   send         a follow-up goes now, once everything is read again (follow-up-start.mjs)
+ *   held         it waits: checks still run (`checks-pending`), or a queued one has not ended (`in-flight`)
+ *   would        shadow: it would go now
+ *   would-stop   shadow: a person would get it, `why` one of `FOLLOW_UP_STOPS`
+ *   stopped      a person has it: `why` one of `FOLLOW_UP_STOPS`, or `person` after Stop following
+ *   unable       nothing can be sent: the pull request is a draft (`draft`), or what the last run pushed is not known
+ *                (`push-unread`); the reads before a start find the others (`FOLLOW_UP_UNABLE`)
+ *
+ * `except` is the entry judged again (a claim whose job was not queued yet, or a job at pickup), `inFlight` whether the
+ * last one sent still waits or runs, `jobCapMicros` the cap a queued job carries (null for none), judged where it is the
+ * larger. A person's Try once more (`again`, for this pull request at this head) goes past the
+ * tries and past a failure seen before, and past nothing else: not past another's push, and not past `maxItemUsd`.
+ */
+export function judgeFollowUp(record, policy, { at, except = null, inFlight = false, jobCapMicros = undefined } = {}) {
+	const pr = record?.pr ?? null;
+	if (policy === null || policy === undefined || policy.mode === "off") return null;
+	if (record.type !== "issue" || pr === null || pr.ours !== true || pr.state !== "open" || record.itemState === "closed") return null;
+	const f = followUpsOf(record);
+	// No run of a trigger that follows up made this change: there is no job to send it back to.
+	if (f.made === null) return null;
+	const problem = followUpProblemOf(record, policy.on, at);
+	if (problem === null) return null;
+	const shadow = policy.mode === "shadow";
+	const tries = followUpTries(record, { except, shadow });
+	const say = (word, why = null) => ({ word, why, cause: problem.cause, sig: problem.sig ?? null, try: Math.min(tries + 1, 99), of: policy.maxTries });
+	const stop = (why) => say(shadow ? "would-stop" : "stopped", why);
+	if (f.off !== null) return say("stopped", "person");
+	// What is under way is the one that was sent, whatever its checks say by now.
+	const last = f.sent.at(-1);
+	if (inFlight && last !== undefined) return { word: "held", why: "in-flight", cause: last.cause, sig: last.sig, try: last.try, of: policy.maxTries };
+	if (problem.tooMany) return say("unable", "too-many-checks");
+	if (pr.draft === true) return say("unable", "draft");
+	if (f.pushed === null || typeof f.pushed.head !== "string") return say("unable", "push-unread");
+	// Someone else is at the work. The head must be the very commit the last run on the item left there.
+	if (pr.head !== f.pushed.head) return stop("follow-up-head-taken");
+	if (problem.pending) return say("held", "checks-pending");
+	const judgedAgain = except === null ? null : f.sent.find((s) => s.jobId === except) ?? null;
+	const again = !shadow && (judgedAgain?.again === true || (except === null && againHolds(f, pr)));
+	// A stop holds until a run someone asked for ended on the item after it: a person who was handed the work is not
+	// raced by a job of its own because a check failed in another way an hour later.
+	if (!shadow && !again && f.stopped !== null && f.stopped.pr === pr.number && lastAskedAt(record, { reviews: true }) <= f.stopped.at) return stop(f.stopped.why);
+	const before = (shadow ? [...f.sent, ...f.shadow] : f.sent).filter((s) => except === null || s.jobId !== except);
+	if (pastItemLimit(record, policy, jobCapMicros)) return stop("follow-up-item-spend");
+	// The shadow's own entry for this very failure is what it would send, not a repeat of it.
+	if (shadow) {
+		const held = f.shadow.find((s) => s.sig === problem.sig && s.pr === pr.number && s.head === pr.head);
+		if (held !== undefined) return { ...say("would", policy.why), try: held.try };
+	}
+	if (!again && before.some((s) => counts(s) && s.sig === problem.sig)) return stop("follow-up-repeat");
+	if (!again && tries >= policy.maxTries) return stop("follow-up-cap");
+	// The bounds no one goes past: an item with this many sent, or whose runs no longer all fit its record, is not one to
+	// keep paying for, and forgetting an entry would let its failure be sent again. Every entry counts here, the ones that
+	// ended at pickup too: they give their try back, so this is what ends a failure that is gone by each pickup and back
+	// after it.
+	if (before.length >= FOLLOW_UPS_KEPT || (!again && record.spentEarlierMicros > 0)) return stop("follow-up-cap");
+	return shadow ? say("would", policy.why) : { ...say("send"), ...(again && { again: true }) };
+}
+
+/**
+ * Whether what the item cost and one more job's whole cap pass the trigger's `maxItemUsd`. A queued job carries the cap it
+ * was queued with, which the trigger may have lowered or raised since: the larger of the two is what it may come to cost,
+ * and a job with none has no bound at all.
+ */
+export function pastItemLimit(record, policy, jobCapMicros = undefined) {
+	if (policy.maxItemMicros === null) return false;
+	const bound = (cap) => cap ?? Number.POSITIVE_INFINITY;
+	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) > policy.maxItemMicros;
+}
+
+/** How long a person's Try once more waits for what holds it (a question, a running job) before it is dropped. */
+export const FOLLOW_UP_AGAIN_MS = 60 * 60_000;
+const againHolds = (f, pr) => f.again !== null && f.again.pr === pr.number && f.again.head === pr.head;
+
+/**
+ * Whether a person may ask for one more now, and why not: `{ ok: true }` or `{ ok: false, why }`. Only where following
+ * stopped at the tries or at a repeated failure. Not after someone else pushed (the branch is theirs: a comment or the
+ * label hands it back, through the gate that admits them) and not past the item's spend limit, which is a person's own
+ * number in the triggers file. Nor past the most one item ever gets, where every look would refuse it.
+ */
+export function mayTryAgain(record) {
+	const f = followUpsOf(record);
+	if (f.off !== null) return { ok: false, why: "person" };
+	if (record?.pr?.state !== "open" || record?.pr?.ours !== true) return { ok: false, why: "not-open" };
+	if (f.sent.length >= FOLLOW_UPS_KEPT) return { ok: false, why: "item-limit" };
+	if (f.again !== null) return { ok: false, why: "asked" };
+	if (f.state?.word !== "stopped" || !["follow-up-cap", "follow-up-repeat"].includes(f.state.why)) return { ok: false, why: f.state?.word === "stopped" ? f.state.why : "not-stopped" };
+	return { ok: true };
+}
+
+/** What each of those words says to the person who asked. */
+export const TRY_AGAIN_REFUSALS = Object.freeze({
+	person: "Follow-ups are off for this item: someone pressed Stop following. Take that back first.",
+	"not-open": "The pull request is not open, or is not a job's own.",
+	"item-limit": `This item was sent ${FOLLOW_UPS_KEPT} follow-ups, the most one item ever gets, those that ended without a run included. Ask for a run with a comment or the label.`,
+	asked: "One more was asked for already, and a look at the pull request sends it.",
+	"follow-up-item-spend": "One more would pass run.followUp.maxItemUsd, what its trigger allows to be spent on this item.",
+	"follow-up-head-taken": "Someone else pushed to the branch. A comment or the label hands it back to the job.",
+	"not-stopped": "Follow-ups have not stopped for this item.",
+});
+
+/** A follow-up job's delivery id: the item, its pull request, and how many were sent for that one before it. */
+export function followUpDeliveryId(item, number, ordinal) {
+	return `follow-up-${sha256([item, number, ordinal]).slice(0, 32)}`;
+}
+
+/** Cut text to at most `max` bytes of UTF-8 on a character boundary. */
+export function cutBytes(text, max) {
+	const bytes = Buffer.from(String(text ?? ""), "utf8");
+	if (bytes.length <= max) return String(text ?? "");
+	let end = max;
+	while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+	return bytes.subarray(0, end).toString("utf8");
+}
+
+/**
+ * The failed checks as the job gets them: at most 20, the ones it can do something about first, each its name, its conclusion and, where the forge gave them, its
+ * details link and its own note cut to 2 KiB. Never a CI log. A check's name, link and note are whoever wrote the
+ * workflow's words, and on a job's own branch that may be the agent itself, so they are data everywhere they go.
+ */
+export function followUpChecksOf(failing) {
+	const list = Array.isArray(failing) ? failing : [];
+	return [...list.filter((c) => FIXABLE.has(c?.conclusion)), ...list.filter((c) => !FIXABLE.has(c?.conclusion))].slice(0, FOLLOW_UP_CHECKS_KEPT).map((c) => ({
+		name: String(c?.name ?? "").slice(0, CHECK_NAME_MAX),
+		conclusion: conclusionWord(c?.conclusion),
+		...(typeof c?.url === "string" && c.url !== "" && { url: c.url.slice(0, LINK_MAX) }),
+		...(typeof c?.summary === "string" && c.summary.trim() !== "" && { summary: cutBytes(c.summary, FOLLOW_UP_SUMMARY_BYTES) }),
+	}));
+}
+/** A conclusion as a closed shape: the forges' words are lower-case snake words, and anything else is not one. */
+export const conclusionWord = (value) => (typeof value === "string" && /^[a-z][a-z_]{0,31}$/.test(value) ? value : "unknown");
+
+const SHA = /^[0-9a-f]{40,64}$/;
+/**
+ * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks }`, or null when
+ * it is not one: what the queue builder refuses on and what the job's event.json and prompt are written from.
+ */
+export function followUpOfJob(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+	const { cause, head, base, checks } = value;
+	const n = (v) => Number.isSafeInteger(v) && v >= 1 && v <= 99;
+	if (!FOLLOW_UP_CAUSES.includes(cause) || !n(value.try) || !n(value.of) || value.of > FOLLOW_UP_TRIES_MAX || !Number.isSafeInteger(value.pullRequest) || value.pullRequest < 1 || typeof head !== "string" || !SHA.test(head) || !Array.isArray(checks)) return null;
+	if (cause === "conflict" ? typeof base !== "string" || !SHA.test(base) || checks.length > 0 : base !== undefined || checks.length === 0) return null;
+	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks) };
+}

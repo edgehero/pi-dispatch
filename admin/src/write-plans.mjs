@@ -325,6 +325,9 @@ export function wideningFieldRefusal(params, tool) {
       if (["maymerge", "maymergepolicy"].includes(folded)) return "run.mayMerge";
       // Issue #834: a merge grant, and its near misses, are a person's to write in the file, as merge permission is.
       if (["mergegrant", "mergegrants", "grantmerge", "mergegate"].includes(folded)) return "run.mergeGrant";
+      // Issue #1309 part 3: follow-ups are paid jobs nobody asks for one by one, and on where the field is absent: whether a
+      // trigger sends them, how many and how much is a person's to say, so no tool call may carry it, to turn them off either.
+      if (["followup", "followups"].includes(folded)) return "run.followUp";
       if (["answerrule", "answerrules", "standinganswer", "standinganswers"].includes(folded)) return folded.startsWith("standing") ? "standingAnswers" : "answerRules";
       const nested = operatorAnswerField(entry);
       if (nested) return nested;
@@ -383,6 +386,7 @@ export function wideningFieldRefusal(params, tool) {
   if (reserveAt !== null) return `${tool} cannot set run.quotaReserve (sent as ${reserveAt}): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mayMerge") return `${tool} cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mergeGrant") return `${tool} cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool`;
+  if (answerField === "run.followUp") return `${tool} cannot set run.followUp: the paid follow-ups a trigger's pull requests get are set by a person in the reviewed triggers file, never by a tool`;
   if (answerField) return `${tool} cannot set ${answerField}: answer rules are hand-written and standing answers are adopted only by a person in the console`;
   const seen = new Set();
   const hasRoles = (value) => {
@@ -1173,6 +1177,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     members: params.members ?? cur.members,
     // Issue #1254: the project's roadmap settings are not this edit's to change, and ride along unchanged.
     ...(cur.roadmap ? { roadmap: cur.roadmap } : {}),
+    // Issue #1309 part 3: nor its opt-out of follow-ups, whose loss would start the paid jobs it stops.
+    ...(cur.followUps === false ? { followUps: false } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1211,7 +1217,7 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const next = { ...(before ?? ROADMAP_DEFAULTS) };
   for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
   if (params.goals === null) next.goals = null;
-  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next };
+  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}) };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
