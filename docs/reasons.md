@@ -252,7 +252,7 @@ What to do: nothing to fix. The run page of the question says which run the firs
 ### question-superseded
 
 An answer, or the new run an answer started, belongs to a question that was asked again, replaced by a newer one,
-withdrawn or closed since, so that answer was not used. Nothing was started and nothing was spent.
+withdrawn, ended by a cancel of that run, or closed since, so that answer was not used. Nothing was started and nothing was spent.
 
 What to do: answer the question as it stands now, on the item or from the console's Needs you. See
 [questions.md](questions.md).

@@ -1684,6 +1684,10 @@ test("the cancel OUTCOME and the tail title carry nothing either (#337)", async 
     [{ invalid: dirty }, /rejected: worker-A/],
     // Issue #477: the job's past is read off its counter, so a held retry is not said to have never run.
     [{ ok: true, jobId: "j1" }, /cancelled j1: it never ran; no record written/],
+    // Issue #1436: what became of the question the held job answered.
+    [{ ok: true, jobId: "j1", question: "ended" }, /cancelled j1: its question ended with it; it never ran/],
+    [{ ok: true, jobId: "j1", question: "unread" }, /cancelled j1: whether its question ended is not known; it never ran/],
+    [{ ok: true, jobId: "j1", question: "ended", left: true }, /cancelled j1: its question ended, so it refuses itself at its pickup/],
     [{ ok: true, jobId: "j2", attemptsMade: 1 }, /cancelled j2: it made 1 attempt before and was waiting to retry/],
     [{ ok: true, jobId: "j3", touchWarning: "touch-tracking-incomplete" }, /touch tracking is incomplete/],
   ]) {

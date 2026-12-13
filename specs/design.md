@@ -10822,9 +10822,10 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 - **Decision** (issue #917, `REQ-QUESTION-LIFECYCLE`): one durable record per item, flow and key, in Valkey
   (`INT-QUESTION-STATE-CONTRACT`), is the only truth about a question a skill asked. Every console surface reads its state
   from the record (by the run record's `question.id`, or off the record store's open index for a fresh question, which
-  has no parked run), and only six named writers change it, each one compare-and-set: a bound answer, the run that resumed
+  has no parked run), and only seven named writers change it, each one compare-and-set: a bound answer, the run that resumed
   the asking run's own transcript, `withdraw_question` from a later completed run of the same item and flow, an
-  operator's audited withdraw, the sweep (expiry, the item merged, closed or gone, a trigger change) and the cap.
+  operator's audited withdraw, the sweep (expiry, the item merged, closed or gone, a trigger change), the cap and, since
+  2026-12-13 (#1436), the cancel of a waiting job that carries its answer.
 - **Why**: the signal #917 lost was lost twice. A credential flow could not ask at all (`run.resume` is refused beside a
   secret), and the console derived "answered" from "a later run on the same item", so a label run or a push cleared a
   question nobody had answered. A record keyed by item, flow and key gives a question an identity of its own: asking
@@ -10851,7 +10852,7 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   runtime's `before`: its reads (the record, the decision key and the item's open records, and the live-file policy check)
   and the answer they lead to (`pass`, `bind`, `rebind`, `withdraw`, `claim`, a refusal, `newer` or `error`). `before` makes
   exactly the writes it made, after that answer, so the preview is one more reader of the record, handed the store's three
-  reads alone, and the six writers are unchanged.
+  reads alone, and the writers are unchanged.
 - **Rejected**:
   - *Reading review prose or the forge's labels in the console* (`needs-owner`, a verdict). Project policy belongs in the
     flow; the console reads a validated, closed contract.
@@ -10865,11 +10866,17 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 - **Accepted costs**: a lost Valkey volume drops every open question (the run record keeps its id, and the run page says
   the state is not known); a free-text question takes the next phrase comment on its item as its answer (documented); a
   command comment trigger cannot answer (the console can); an Azure work item's close is not read (`OQ-060`); a
-  continuation an operator removed from its queue is queued again by the sweep, so a cancel does not hold: the operator
-  withdraws the answered question instead (allowed until the continuation claims it), and the queued continuation then
-  refuses at pickup with no spend; a
   console answer is quoted on the item under the operator's token name, the #642 trail a
   resume-mode console answer already leaves, so the thread holds every answer.
+- **A cancel holds (2026-12-13, #1436)**: until then a cancelled continuation was queued again by the sweep, an accepted cost
+  here, and a person who had cancelled a run saw it come back and spend. The cancel now ends the question. Why first the
+  question, then the job: the sweep, the claim and the cancel meet in the record's one script, so whichever comes first wins,
+  where the removal and the record are two stores' steps that no one command covers; a removal that fails, or that Valkey
+  never answers, then leaves a job that refuses itself rather than one that comes back. A claimed record is the exception: its
+  job may be running, so BullMQ's lock decides and the record ends after. *Rejected*: teaching the sweep which jobs were
+  cancelled (a second truth beside the record, kept as long as the record is); ending the question only after the removal (a
+  console whose bound fires in between leaves it answered, and the run comes back); leaving an answer no worker took to ask
+  again (what a cancel does would hang on the moment a worker looked; Withdraw is that act, and says so).
 - **One read after its own write (2026-12-01, #1175)**: the console's fleet reader keeps its read of the record store
   (`readOpenQuestions`) and the parked rows' pending-answer scan for `DOLLAR_RECORDS_TTL_MS`, and the live hub keeps a
   Parked, run or resident page's load for its `pageMinMs`, so a surface that reads the record by id (a resident's page,
@@ -26714,3 +26721,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1357, Needs you) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Needs you": one table of Home's items and the board's own, worked out once for the load and the panels, 20 rows read at a time; a request answered on its task, found by its item; the raise's amount and the policy from the planner's own check, a person's end for a request its trigger left behind, the end from the request; the preview names the task; the columns fold by what fits; the waiting roadmaps in the snapshot for the badge of every page. REJECTED: answer boxes in rows, every request's words on every tick, a page for one request, an order of its own, the badge counting what nobody asked before #1325, council rows before #1240. The bullet "On the board the slot goes above the lanes" AMENDED: the list too. "Parked: a card per question, and no question text" SUPERSEDED. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-FLEET-CHAT` AMENDED**, words only: where a verdict shows, and the page an answer card's item is read through. UNCHANGED, checked: `DES-WORK-LANES` (the page reads the lanes' cards and places none), `DES-TERMINAL-CHAT`, the planner's check, the roadmap store and who writes it. |
 | 2026-12-13 (#1240, the council, its job and count) | **`DES-COUNCIL-COUNT-IS-CODE` NEW**: closed answers and one pure count, every condition and every outcome that applies, every request classed by its question, by all its words and again with its issue (REJECTED: a chairing model; the likeliest class alone; a class of half a text, or of several in one call; an approval by its gate alone; counting the members who did choose). **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` NEW**: one job and one container queued by the park, everything asked three times by one function, the day held last before the reserves, the least thinking each model allows inside a counted cap, the count inside the record's compare-and-set (REJECTED: a job per member; the request's own runtimes asking one; judging a race on what was read before the write). `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` UNCHANGED, checked: a draft still drafts no approval and no choice question, and a person still sends it. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a council's own calls, and no other job's, are bounded at the cap they send where Anthropic's, Google's or OpenAI's own host answers them; the guard of every other job is unchanged, held over pi's whole catalog. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a comment a forge hands back says who wrote it and when it was changed, which a resident's file leaves out. **`DES-MODEL-ROLES` AMENDED**: four more jobs take no role map, three of which a map had broken. `DES-DELEGATED-MERGE` and `DES-DISPATCHER-DECISION-ENGINE` UNCHANGED, checked: their own jobs, holds and collects do not move. |
 | 2026-12-13 (#1357, #1239, #1355, a task's page) | **`DES-ANSWER-WITHDRAW-IS-A-CANCEL` NEW**: taking an answer back is the cancel of its queued job, with the request's own store asked too (REJECTED: a way back from a decided approval, a hold before every answer, a tombstone, withdrawing a forge reply). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A task's page": one request function for the task's page and the run page, one form of rows and boxes over the existing actions (REJECTED: a form per choice, a page keyed by the request, the opener's name in the record every role reads), a box for words shown by its picked row, and what was answered read off the queued job. `DES-SKILL-STEPS` and `DES-SKILLS-PAGE` AMENDED, Status alone: the task's page draws the steps. UNCHANGED, checked: `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`, `DES-WORK-LANES` (no lane changed: an answered fresh question reads as in line on its own page alone). |
+| 2026-12-13 (#1436, a cancel holds) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: NEW "A cancel holds" (the question ends before its job goes, and why), a seventh writer, and the accepted cost "a cancel does not hold" gone. |

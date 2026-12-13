@@ -8226,7 +8226,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `by` is not a token name. `by: "panel"` is RESERVED for the panel's `/dispatch chat` (issue #647 part 2,
   `PANEL_ANSWER_BY`): its trail's head line is "Answered from an operator's /dispatch panel:" instead, and the admin's
   planner refuses an answer from a console token named `panel` (the charset still admits the word, so a tokens file
-  that names one keeps loading). A worker older than this prints such an answer as "by panel". Absent on every job a receiver, the poller, cron, the CLI or an outbox makes, so their
+  that names one keeps loading). A worker older than this prints such an answer as "by panel". AMENDED 2026-12-13
+  (#1436): optional `question`, `{ "id": "<64 hex>", "generation": <n> }`, the question the answer was given to as the
+  parked run's record names it, rebuilt from the two and refused where either is malformed (`console-question-invalid`).
+  Only a cancel of the job and the withdraw of the answer read it (`REQ-QUESTION-LIFECYCLE`); the pickup does not, so a
+  worker that does not know it runs the answer as before. Absent on every job a receiver, the poller, cron, the CLI or an outbox makes, so their
   job data is byte-identical to before. The rest of a console answer's job is the receiver's phrase-free reply for
   that issue, field for field, but four: `trigger.deliveryId` is `console-<16 hex>` (a prefix no forge sends, so its
   job id cannot collide with a delivery's), `trigger.sender` is `{ "id": null }`, on GitHub
@@ -20109,7 +20113,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `[on.type, run.kind, run.flow, mode]`), the PRIVATE `text` (scrubbed) and `commentId`; resume mode `sessionKey` and
   `host`; fresh mode `continueJobJson` (the asking job's data, at most 128 KiB, kept as a string) and `queue`; after an
   answer `answer: { decisionId, actor: { kind, id (sha256) }, decision?, text (at most 8 KiB, scrubbed), at,
-  continuation, claimBy (at plus QUESTION_EXPIRY_MS), claimedAt? }`; after closing `closed: { cause, by?, at }`. A record of a higher version reads as newer:
+  continuation, claimBy (at plus QUESTION_EXPIRY_MS), claimedAt? }`; after closing `closed: { cause, by?, at }` (`by` is `agent` where an agent's cancel ended it, which
+  `publicQuestion` hands out as `agent: true`; #1436). A record of a higher version reads as newer:
   shown, never changed.
   **AMENDED 2026-11-30 (#1165)**: a `choice` record also holds `choices`, 2 to 4 `{ key, label }` held to the leaf's
   rule, each label PRIVATE like `text` (scrubbed with the job's secret redactor and `scrubAnswerText`; a label the
@@ -20133,7 +20138,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   (`entryQuestionDigest`). A record written before reads as before: one of such a trigger is withdrawn at its first check,
   as it always was, and no other record's digest changes.
 - **States**: `open`; `answered` (fresh mode, its continuation queued); terminal `claimed`, `withdrawn` (cause `flow`,
-  `operator` or `policy`), `closed` (`merged`, `closed`, `gone`), `expired` (`expiry`, or `unclaimed`: answered and never
+  `operator`, `policy` or, AMENDED 2026-12-13 (#1436), `cancel`), `closed` (`merged`, `closed`, `gone`), `expired` (`expiry`, or `unclaimed`: answered and never
   claimed by `answer.claimBy`), `superseded` (`cap`). A terminal record expires `QUESTION_FINISHED_TTL_MS` (a forge job's
   retention plus a day) after it ends; an open one never does; an answered one is kept at most `QUESTION_EXPIRY_MS` plus
   `QUESTION_FINISHED_TTL_MS`.
@@ -20147,7 +20152,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   first decision id wins, the same decision id again is the same answer; a `choice` record takes `choice`, a key it lists
   at that generation, and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
   `resumed` (resume mode, the asking run id named), `withdraw` (`flow` an open record; `operator` and `policy` an open
-  or an answered one, never a claimed one), `close`, `expire` (an open record past `expiresAt`, an
+  or an answered one, never a claimed one), `cancel` (AMENDED 2026-12-13, #1436: by the job being cancelled, named by its id;
+  an `answered` record of that answering job or continuation; with `open` an open one of the generation named; with `removed`,
+  the job gone, a `claimed` one of that continuation, else `question-claimed`; another job's is `question-already-answered`,
+  a second cancel `ok` unchanged; never a resident's), `close`, `expire` (an open record past `expiresAt`, an
   answered one past `claimBy`), `checked`, `answeredBy` (a read by the answering job's id), and a fleet claim of due
   item and continuation checks (`claimChecks`, at most 20 a tick, each moved 30 minutes ahead). Methods answer
   `{ ok }`, `{ refused }` or `{ error }` (a code).
@@ -22551,3 +22559,4 @@ is said before a run draws it.
 | 2026-12-13 (#1357, Needs you) | **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers `items` in Needs you's order (blocking, high, then the longest waiting; the ones a run answers now last) and says so in `order`, where it was the newest first; its fields, its bound and `roadmaps`' rows are the same, `roadmaps` now from the snapshot. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the snapshot's new `roadmapsWaiting` (a project, two counts, a mark and a time; absent where no project keeps a roadmap) is not copied into it, and `counts` and `parked` hold what they held, with an approval among them for as long as its request waits. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the page streams its own panels under their ids, and its page of the list is a `part`, never the stream's `page`. `INT-ROADMAP-STATE`, `INT-QUESTION-STATE-CONTRACT` and `INT-WORK-RECORD` UNCHANGED, checked: read, never written. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: a person's end of a request its trigger left behind, under its own job ID; the state, the scripts and the version are what they were, and the console reads a request's `expiresAt` and state. The snapshot's new `approvalsEnded` (a run, its item and a time; absent where there is none) is not copied into `INT-CONSOLE-STATE-API` either. **Code evidence**: worker/src/approval-runtime.mjs -> endChangedApproval; admin/src/chat-reads.mjs -> parkedForChat; admin/src/read-model.mjs -> roadmapsWaitingOf, answerLimitsOf; admin/src/console/panels/needs.mjs -> needsPageOf. |
 | 2026-12-13 (#1240, the council, its job and count) | **`INT-COUNCIL-JOB` NEW**: the queue reference (`dataVersion` 22), the local job it becomes, `/job/council.json`, `/outbox/council.json`, the `councilDigest` on the exit line and the `council` image capability. **`INT-COUNCIL-RECORD` NEW**: the `council:` keys, the record, its private half, the day's money and the earlier decisions. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `council`, at version 4, its words versioned one by one, its digest in `fpProjects`. **`INT-APPROVAL-STATE-CONTRACT` and `INT-QUESTION-STATE-CONTRACT` AMENDED**: readers accept the actor kind `council`, which nothing writes yet. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose: council`, `council: { id }`, the council actor and eleven reasons. **`INT-CONTAINER-JOB-INPUTS` and `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the input file, the digest and two reasons. **`INT-DEFER-REASON-KEY` AMENDED**: `newer` gains `council`. `INT-WORK-RECORD` UNCHANGED in shape, checked: a council is among the purposes it never lists. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: no field, and its standing answers are read as they are. `INT-HOST-REGISTRY-CONTRACT` UNCHANGED, checked: `fpProjects` keeps its field and its reader. |
 | 2026-12-13 (#1357, a task's page) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the action `answer-withdraw`, `target` the answer's job id. **`INT-WORK-RECORD` AMENDED**: the title's second reader, a task's own page, and NEW bullet "Who opened it": a login beside the title, in the same value. UNCHANGED, checked: `INT-APPROVAL-STATE-CONTRACT` and `INT-QUESTION-STATE-CONTRACT` (a withdraw writes neither), `INT-CONSOLE-STATE-API` (its `parkedAnswerCheck` beside an ok gains `limitMicros` and `raiseMicros`, which no API answers), `INT-REQUEST-FIELDS-CONTRACT`. An agent's copy of a parked row keeps `answering`, a run id (`agent-read.mjs`). **`INT-ANSWER-DRAFT-STORE` AMENDED**: a sent row becomes `dropped` when its answer is withdrawn, and the task's page reads the private copy as the run page does. |
+| 2026-12-13 (#1436, a cancel holds) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: NEW transition `cancel` and close cause `cancel` (`by: "agent"` for an agent's). No record version: an earlier build reads the record as withdrawn, and its sweep queues nothing for it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `console.question` on a console's reply to a saved conversation. |

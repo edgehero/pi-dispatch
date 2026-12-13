@@ -47,11 +47,11 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
-import { boundAnswerText, consoleAnswerBy, consoleDraftOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
+import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
 import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
-import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
+import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
@@ -1273,7 +1273,7 @@ export async function dispatchRunAlready({ url, folder, flow, env = {}, queueFn 
  * when it names a scheduler, and its waiting row (`readWaitingRow`, so the preview can say why it waits). The job's
  * `.data` is read inside this function for `recoveryOf` and `targetFor` alone, and never leaves it.
  *
- * Returns `{ plan: { jobId, queue, state, held, attemptsMade, stalledCounter, kind, target, waiting, approval? } }`, where `held`
+ * Returns `{ plan: { jobId, queue, state, held, attemptsMade, stalledCounter, kind, target, waiting, approval?, question? } }`, where `held`
  * is whether the worker holds it on `run.waitFor` (its `wait:job` hash has a clock: the hold's keys go with it),
  * `waiting` its waiting row or null when that could not be read, and `target` the record's spelling (`targetFor`) or
  * null; `{ refusal, status }` (400 an id outside the charset, 404 a job no fleet queue holds, 409 a job the rules do
@@ -1281,7 +1281,9 @@ export async function dispatchRunAlready({ url, folder, flow, env = {}, queueFn 
  * `projects`/`triggers` (the projects list and the triggers view, optional) name the row's project as `readWaiting` does.
  * `approval` (issue #1357) is on the plan of a job that answers an approval: `"ends"` where a worker already wrote its
  * decision, since the removal then ends the request too (`removeQueuedJob`), `"waits"` where the request asks a person again,
- * `"closed"` where it ended, `"unread"` where its store did not say.
+ * `"closed"` where it ended, `"unread"` where its store did not say. `question` (issue #1436) is on that of a job carrying the
+ * answer to a question a skill asked, which the cancel ends: `"ends"` where a worker took the answer, `"endsOpen"` where none
+ * did yet (a person who wants to answer again takes the answer back instead), `"unread"` where its store did not say.
  */
 export async function planCancelQueued({ url, jobId, queue = null, projects = null, triggers = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500 } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
@@ -1315,6 +1317,7 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
         target: targetOf(found.job.data),
         waiting: row?.row ?? null,
         ...(await approvalOfQueued(found.job.data, jobId, { redis, timeoutMs })),
+        ...(await questionOfQueued(found.job, jobId, { redis, timeoutMs })),
       },
     };
   })();
@@ -1337,6 +1340,15 @@ async function approvalOfQueued(data, jobId, { redis, timeoutMs }) {
   if (!got.ok) return { approval: "unread" };
   if (approvalTakenBy(got.request, jobId)) return { approval: "ends" };
   return { approval: got.request?.state === "pending" ? "waits" : "closed" };
+}
+
+/** The same of the question a queued job carries the answer to (issue #1436), by the worker's own rule; `{}` for any other job. */
+async function questionOfQueued(job, jobId, { redis, timeoutMs }) {
+  if (typeof redis?.get !== "function") return {};
+  const got = await within(carriedQuestion(makeQuestionStore({ redis }), job.data ?? null, jobId, { queuedAt: job.timestamp ?? null }), timeoutMs, () => ({ error: "timeout" }));
+  if (!got.ok) return { question: "unread" };
+  const ends = carriedQuestionEnds(got, jobId);
+  return ends === null ? {} : { question: ends, questionAsked: { flow: got.record.flow, runId: got.record.askedRunId } };
 }
 
 /** The `expect` a cancel-queued apply must carry (the plan's queue and counts), or the refusal for one that does not. */
@@ -1395,6 +1407,12 @@ export function heldClearedAnswer(jobId, state) {
  * Shared by `cancel-queued` and `cancelHeldJob`.
  */
 export const heldRefused = (jobId, text) => ({ invalid: jobLast(theirWords(text, jobId), jobId) });
+
+/**
+ * A cancel that removed nothing because the question store gave no answer (issue #1436): whether the question its job answers
+ * ended is not known, so the answer is `partial`. A job whose question did end refuses itself. Shared by both cancels.
+ */
+export const questionEndUnread = (jobId) => ({ invalid: jobLast("the job was not removed: whether the question it answers ended could not be read; cancel it again", jobId), partial: true });
 
 /** The refusal when the job could not be read again right before its removal: nothing was sent, so nothing changed. */
 const unreadBeforeRemoval = (jobId) => jobLast("the job could not be read again right before its removal, so it was not removed; nothing was changed", jobId);
@@ -1457,8 +1475,10 @@ export function boundedText(text) {
  * a job not read back, and a held job whose removal failed after its hold was cleared (`heldClearedAnswer`, from its
  * state read again).
  *
- * Returns `{ ok: true, jobId, queue, held, approval? }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`, where
- * `approval` is `removeQueuedJob`'s word of a request the job had taken. Answers
+ * Returns `{ ok: true, jobId, queue, held, approval?, question?, left? }`, `{ invalid }`, `{ invalid, partial: true }` or
+ * `{ unreachable }`, where `approval` and `question` are `removeQueuedJob`'s words of a request the job had taken and of a
+ * question it carried the answer to (issue #1436), and `left` says its question ended while the job itself could not be
+ * removed, so it refuses itself. Answers
  * within `timeoutMs` for each phase whatever Valkey does: its queues' close is started, never awaited (`releaseOf`).
  * `removeQueuedJobFn` is a seam (the worker's `removeQueuedJob` by default). `lifecycleFeed` (issue #1136) is the
  * caller's job lifecycle feed, where the removed job's lines are written; null writes none. `alsoGuard(job, redis)` (issue
@@ -1517,7 +1537,8 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
     // `partial`: the removal was asked for, so the job may be gone or its hold may be. The console's bar then says it did
     // not finish, never "nothing was changed" (actions.mjs `funnelResult`, the confirm's `partial` state).
     if (res?.timedOut) return removalUnknown(jobId, held, true);
-    if (res?.ok) return { ok: true, jobId, queue: found.queue, held: res.held === true, ...(res.approval ? { approval: res.approval } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
+    if (res?.questionUnread !== undefined) return questionEndUnread(jobId);
+    if (res?.ok) return { ok: true, jobId, queue: found.queue, held: res.held === true, ...(res.approval ? { approval: res.approval } : {}), ...(res.question ? { question: res.question } : {}), ...(res.left !== undefined ? { left: true } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
     // The guard refused: nothing was sent.
     if (res !== null && typeof res === "object" && Object.hasOwn(res, "refused")) return { invalid: typeof res.refused === "string" ? res.refused : unreadBeforeRemoval(jobId) };
     if (typeof res?.invalid === "string" && res.cleared === true) {
@@ -2454,7 +2475,7 @@ export async function planParkedAnswer({
       parkedReply: !(approval && data.target.type !== "issue"),
       ...(rule.run.modelSelection !== undefined ? { replyReceivedAt: now() } : {}),
       ...(approval ? { approvalRequestId: record.approval.requestId } : {}),
-      console: { by: who, ...(draftBinding ?? {}) },
+      console: { by: who, ...(draftBinding ?? {}), ...(asked === null ? {} : { question: { id: asked.id, generation: asked.generation } }) },
       trigger: {
         event: delivery.event,
         action: delivery.action,
@@ -2641,8 +2662,8 @@ export async function planQuestionWithdraw({ url, id, generation, redisFn = make
     if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
     if (!got.record) return { refusal: "this question's record is gone; there is nothing to withdraw" };
     if (got.record.mode === "page") return { refusal: "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed" };
-    // Open, or answered and not yet claimed (issue #917): withdrawing an answered question is how an operator stops its
-    // continuation, which the sweep would queue again after a cancel. A claimed one ran, and stays.
+    // Open, or answered and not yet claimed (issue #917): withdrawing an answered question stops its continuation, as a
+    // cancel of that run does (issue #1436). A claimed one ran, and stays.
     if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };
     if (got.record.state !== "open" && got.record.state !== "answered") return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
     if (got.record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
@@ -2840,6 +2861,12 @@ async function answerTaken(answer, jobId, { redis, now, timeoutMs }) {
   // A saved conversation's question: nothing of it changes before its run starts, so taking the answer back is always clean.
   // Whether it then asks again is its record's to say; a run parked with none (an older release's, or a store that did not
   // answer at the park) waits by the later-run rule instead, so "none open" is said as not known, never as a refusal.
+  const asked = consoleQuestionOf(answer.data.console);
+  if (asked !== null && !asked.invalid) {
+    const got = await within(store.read(asked.id), timeoutMs, late);
+    if (!got.ok) return { kept: null, why: "unread" };
+    return { kept: null, waits: got.record?.state === "open" && got.record.generation === asked.generation };
+  }
   const got = await within(store.openOnItem(answer.data), timeoutMs, late);
   if (!got.ok) return { kept: null, why: "unread" };
   return { kept: null, waits: got.records.some((record) => record.mode === "resume") };
@@ -2912,7 +2939,9 @@ export async function withdrawAnswer(plan, { url, redisFn = makeRedisClient, que
     return why === undefined ? null : ANSWER_WITHDRAW_REFUSALS[why];
   };
   let redis = null;
-  const out = await cancelQueuedJob({ url, jobId: plan.jobId, expect: { queue: plan.queue, attemptsMade: plan.attemptsMade, stalledCounter: plan.stalledCounter }, redisFn, queueFn, parseConnectionFn, removeQueuedJobFn, timeoutMs, lifecycleFeed, now, interventionOrigin: "agent", alsoGuard: taken });
+  // Taking an answer back asks again, where a cancel ends the question (issue #1436).
+  const asksAgain = (args) => removeQueuedJobFn({ ...args, endQuestion: false });
+  const out = await cancelQueuedJob({ url, jobId: plan.jobId, expect: { queue: plan.queue, attemptsMade: plan.attemptsMade, stalledCounter: plan.stalledCounter }, redisFn, queueFn, parseConnectionFn, removeQueuedJobFn: asksAgain, timeoutMs, lifecycleFeed, now, interventionOrigin: "agent", alsoGuard: taken });
   // A job that moved since the preview: one a worker took, or one no longer there (its run ended, or another person took the
   // answer back first). Which of them a started one is, its request says: a planner asked again answers it in the same words.
   if (out.invalid === cancelQueuedRefusal("changed", { jobId: plan.jobId })) return { invalid: ANSWER_WITHDRAW_REFUSALS.gone };

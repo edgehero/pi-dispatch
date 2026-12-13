@@ -124,9 +124,9 @@ generation, one more ask, and no new comment. The fixed comment that says how to
 opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
 
 Only these can change a question: an answer; in resume mode the run that resumed the asking run's own conversation;
-`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; the
-worker's sweep (expiry, the item merged, closed or gone, a changed trigger); and the cap. An unrelated run on the item,
-a label run or a push without an ask, never clears a question.
+`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; a cancel of
+the waiting run that carries its answer; the worker's sweep (expiry, the item merged, closed or gone, a changed trigger);
+and the cap. An unrelated run on the item, a label run or a push without an ask, never clears a question.
 
 ## Answering on the forge
 
@@ -152,10 +152,17 @@ trigger again first: one that changed or is gone withdraws the question (`questi
 
 An answered question waits for its new run at most 30 days. Until the new run takes the answer, the worker queues it
 again every half hour under the same job id, which the queue keeps once; after 30 days the question ends `expired`, and
-the flow may ask again under the same key. So cancelling the queued new run does not hold: the worker queues it again
-until the question is withdrawn or 30 days pass. To stop it, withdraw the question (the Question card of the run page
-offers it to an operator while the new run has not started); a new run still queued is then refused when it is picked
-up, and spends nothing.
+the flow may ask again under the same key.
+
+**A cancel holds.** Cancelling that run while it waits ends the question with it, from the console, the pi panel and
+`pi-dispatch cancel` alike: the run never starts, the worker queues nothing for it, and nobody is asked again. The Question
+card of the run page says that a cancel ended it. Withdrawing the question on that card does the same, and a new run still
+queued is then refused when it is picked up, and spends nothing. Cancelling an answer given on the console that no worker
+has taken yet ends the question it was given to, whichever flow asked it, and no other question of the item; to answer again instead, withdraw the answer, which leaves the question open
+([Answering a parked run](console.md#answering-a-parked-run)). Where a worker takes the run at the same moment, one of the two
+wins: either the run goes on and the cancel says it started, or it starts nothing. A run on the item can start afterwards,
+and its flow can ask again. A reply on the forge that no worker has taken is an ordinary comment until then: cancelling its
+job leaves the question open.
 
 The same holds on every forge: [GitHub](github.md), [GitLab](gitlab.md), [Forgejo](forgejo.md) and
 [Azure DevOps](azure-devops.md). An Azure work item's close is not detected yet, so its question waits for an answer, a
@@ -169,7 +176,8 @@ waited, the most urgent first. Its **Answer** opens [its task's page](console.md
 recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer
 starts. Until a worker takes the answer, **Withdraw** takes it back, and the question is open again as it was
 ([Answering a parked run](console.md#answering-a-parked-run)). A viewer sees the
-questions and cannot answer. No agent tool can answer or withdraw a question.
+questions and cannot answer. No agent tool can answer or withdraw a question; an agent's cancel of a waiting run ends the
+question that run carries the answer of, and leaves one no worker has taken the answer of open.
 
 A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
 on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
@@ -249,7 +257,7 @@ A reply on a trigger with a random pool meets the pool check first, so after a p
 | open | waiting for an answer | purple |
 | answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
 | claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
-| withdrawn | by the flow, an operator, or because the trigger changed; a resident's, by its page or its entry | not purple |
+| withdrawn | by the flow, an operator, a cancel of the run that carried its answer, or because the trigger changed; a resident's, by its page or its entry | not purple |
 | closed | the item merged, closed or is gone; a resident's answered question whose block left its page | not purple |
 | expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |
 | superseded | replaced by a newer question on the same item and flow (the cap) | not purple |

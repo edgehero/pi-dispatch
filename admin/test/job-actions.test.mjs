@@ -2400,8 +2400,56 @@ test("a withdrawn answer leaves the question open with its deadline, and a reply
     assert.ok(record.expiresAt > WITHDRAW_T0, "with the day it would expire");
     const again = await s.send(await s.answer({ text: "Per API key" }));
     assert.equal((await s.queues[again.queue].getJob(again.jobId)).data.trigger.comment.body, "Per API key");
+    // Whether it asks again is its own record's to say, never another question's on the same issue.
+    assert.equal((await q.store.publish({ ...WITHDRAW_ITEM, flow: "review", key: "other", cue: "input", options: "free-text", mode: "resume", runId: "gh-forked", at: withdrawNow(), host: "worker", sessionKey: "another" })).ok, true);
+    assert.equal((await s.plan(again)).plan.waits, true);
+    assert.equal((await q.store.withdraw({ id: q.id, cause: "operator", by: "a".repeat(64), generation: 1 })).ok, true);
+    assert.equal((await s.plan(again)).plan.waits, false);
   } finally {
     await s.done();
+  }
+});
+
+test("issue #1436: cancelling an answer to a question another flow asked names that question and ends it, from the console, the panel and pi-dispatch cancel, and no other on the item", live, async () => {
+  const { runCancel } = await import("../../worker/src/cancel-cli.mjs");
+  const { sessionKeyFor } = await import("@edgehero/pi-dispatch/session-key");
+  const { ACTIONS } = await import("../src/console/actions.mjs");
+  const ctx = { a: { paths: { valkeyUrl: URL12 }, rm: { planCancelQueued }, fleet: null } };
+  const doors = {
+    console: async (sent, plan) => (await cancelQueuedJob({ url: URL12, jobId: sent.jobId, expect: { queue: plan.queue, attemptsMade: 0, stalledCounter: 0 } })).question,
+    panel: async (sent, plan, s) => {
+      await s.redis.hset(`wait:job:${sent.jobId}`, "since", String(withdrawNow()));
+      await s.redis.sadd("wait:held", sent.jobId);
+      return (await cancelHeldJob({ url: URL12, jobId: sent.jobId })).question;
+    },
+    "pi-dispatch cancel": async (sent) => {
+      const out = [];
+      assert.equal(await runCancel(sent.jobId, URL12, { write: (c) => out.push(c), errWrite: (c) => out.push(c), refusalFn: async () => null, readLiveHostsFn: async () => ({ hosts: [] }) }), 0, out.join(""));
+      return out.join("").includes("the question it answers ended with it") ? "ended" : undefined;
+    },
+  };
+  for (const [door, cancel] of Object.entries(doors)) {
+    // Asked by `triage`, answered through a comment trigger that runs `fix`, which asked one of its own on the issue before.
+    const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+    try {
+      const session = sessionKeyFor(WITHDRAW_ITEM);
+      const own = makeQuestionStore({ redis: s.redis, now: () => WITHDRAW_T0 - 60_000 });
+      const other = await own.publish({ ...WITHDRAW_ITEM, flow: "fix", key: "which", cue: "input", options: "free-text", mode: "resume", runId: "gh-older", at: WITHDRAW_T0 - 60_000, host: "worker", sessionKey: session });
+      assert.equal(other.ok, true, JSON.stringify(other));
+      const q = await asked(s, { flow: "triage", sessionKey: session });
+      const state = async (id) => (await q.store.read(id)).record.state;
+      const sent = await s.send(await s.answer({ text: "Per account" }));
+      const job = await s.queues[sent.queue].getJob(sent.jobId);
+      assert.deepEqual([job.data.flow, job.data.console], ["fix", { by: "alice", question: { id: q.id, generation: 1 } }], door);
+      const { plan } = await planCancelQueued({ url: URL12, jobId: sent.jobId, queue: sent.queue });
+      assert.deepEqual([plan.question, plan.questionAsked], ["endsOpen", { flow: "triage", runId: s.jobId }], door);
+      const preview = await ACTIONS.find((a) => a.name === "cancel-queued").preview({ jobId: sent.jobId, queue: sent.queue }, ctx);
+      assert.equal(preview.summary.at(-1), `The question triage asked in ${s.jobId} ends with it, and nobody is asked again. To answer it again instead, withdraw the answer on its task's page.`);
+      assert.equal(await cancel(sent, plan, s), "ended", door);
+      assert.deepEqual([await state(q.id), await state(other.record.id)], ["withdrawn", "open"], door);
+    } finally {
+      await s.done();
+    }
   }
 });
 

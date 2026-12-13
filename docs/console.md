@@ -2972,11 +2972,10 @@ the worker takes the answer from its queue, usually seconds later; for 15 second
 store every second, so it shows then. One made in the pi panel, on another host's console, on the forge or with
 `/choose` shows here within 15 seconds.
 
-**Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. Cancelling that
-queued run does not hold: until the new run takes the answer, the worker queues it again every half hour, for up to 30
-days. To stop it, withdraw the question: the Question card of an answered question offers Withdraw to an operator (Needs
-you lists only open questions). The new run then never starts (a queued one is refused when it is picked up, and
-spends nothing), and it is not queued again. A question whose new run already started cannot be withdrawn.
+**Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. To stop it, cancel
+that run while it waits, or withdraw the question: the Question card of an answered question offers Withdraw to an operator
+(Needs you lists only open questions). Either ends the question: the new run never starts, nothing is queued for it
+again, and nobody is asked again. A question whose new run already started cannot be withdrawn.
 
 ### Answering a parked run
 
@@ -3113,10 +3112,8 @@ After a re-run is queued, the banner's **Undo** offers to cancel the new run bef
 
 The console can take a job out of its queue before it starts: waiting, delayed, waiting by priority or in a paused
 queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the System page's
-[Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. A
-cancelled `question-` job (the new run an answered question started) is queued again by the worker; withdraw the
-question instead ([Answering a question a skill asked](#answering-a-question-a-skill-asked)). It takes only a job that
-has never started, and refuses, with nothing changed:
+[Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. It takes only
+a job that has never started, and refuses, with nothing changed:
 
 - a job that has made an attempt and waits to retry: a retry keeps its run's steer and held replies open for the next
   attempt, so the console leaves it alone; once it runs, Cancel on its run page stops it (`pi-dispatch cancel` at a
@@ -3145,6 +3142,12 @@ recorded reason), writing no run record.
 A job that answers an approval says one thing more. Where a worker had already taken the decision (a later check put the job
 back in line), the approval request ends with the job: pi does not go on, and the item takes a run again. Where it had not,
 the request waits for a person again.
+
+A job that carries the answer to a [question a skill asked](questions.md) ends that question, whether a worker had taken the
+answer or not, and the preview says which question, by the flow and the run that asked: the run does not come back, and nobody is asked again. To answer again instead,
+withdraw the answer on its task's page while no worker has taken it. The question ends first, so a job that then could not be
+taken out of line refuses itself when a worker takes it, and the confirm says that. Where the question could not be read the
+job stays, and the confirm says to cancel it again.
 
 A worker can still take the job in the moment between that last read and the removal. A job that is not held, taken
 and still running, is refused by the queue itself, and the job runs on: the bar says it started since the preview and

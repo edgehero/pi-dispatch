@@ -163,7 +163,7 @@ test("a console field whose name is not a console token's posts nothing and is l
 	assert.equal(notReply.calls.some((c) => c.startsWith("comment:")), false);
 });
 
-test("enqueueForgeJob carries `console` as { by } only, at job level, and refuses a name outside the token charset", async () => {
+test("enqueueForgeJob carries `console` as { by } and the question it answers, at job level, and refuses a name outside the token charset", async () => {
 	const added = [];
 	const queue = { add: async (name, data, opts) => (added.push({ name, data, opts }), { id: opts.jobId }) };
 	const fields = { repo: "org/repo", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "console-ab", comment: { body: "x" } }, parkedReply: true };
@@ -176,6 +176,12 @@ test("enqueueForgeJob carries `console` as { by } only, at job level, and refuse
 		await assert.rejects(enqueueForgeJob(queue, "github", { ...fields, console: { by } }), /console\.by must be a console token name/, JSON.stringify(by));
 	}
 	assert.equal(added.length, 2, "a refused name queues nothing");
+	// Issue #1436: and which question a saved conversation's answer was given to, by its id and its ask, nothing else of it.
+	const question = { id: "a".repeat(64), generation: 2 };
+	await enqueueForgeJob(queue, "github", { ...fields, console: { by: "alice", question: { ...question, text: "dropped" } } });
+	assert.deepEqual(added[2].data.console, { by: "alice", question });
+	for (const bad of [null, {}, { id: "x", generation: 2 }, { id: question.id }, { id: question.id, generation: 0 }, question.id]) await assert.rejects(enqueueForgeJob(queue, "github", { ...fields, console: { by: "alice", question: bad } }), /^TypeError: console-question-invalid$/, JSON.stringify(bad));
+	assert.equal(added.length, 3);
 });
 
 test("the answer bound: scrubbed first, refused when empty or above 8 KiB, never cut", () => {

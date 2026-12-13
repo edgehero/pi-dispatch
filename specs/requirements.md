@@ -5817,7 +5817,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     queue offers its Undo for that queue: the cancel is asked for the job where it is (#987)").
   - (f) **Answer a parked run** (kind `parked-answer`, paid). Given a parked forge issue run, the job queued is the
     receiver's phrase-free reply for that issue field for field, except the delivery id, the sender, the comment
-    text, the GitHub association and `console: {by: <the token's name>}`; the text is scrubbed of control and bidi
+    text, the GitHub association and `console: {by: <the token's name>}` (AMENDED 2026-12-13, #1436: and the question it
+    answers, `question: {id, generation}`, which a cancel of the job ends); the text is scrubbed of control and bidi
     characters and refused (never cut) when empty or above 8 KiB; refused by name when the run is not parked, already
     answered (a later run on the same target, `targetKeyOf`'s comparison: repository case and a number's leading zeros
     do not matter), being answered (a job queued or running on its target, which has no record yet,
@@ -6244,7 +6245,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     rule, the scheduler's next run included, and removes it through the worker's `removeQueuedJob`, the sequence
     `pi-dispatch cancel` runs (a held job's hold keys first, then the job, then its defer record), writing no run
     record; AMENDED 2026-12-13 (#1357): for a job that answers an approval the preview says whether its request ends with it,
-    waits again, or could not be read (`planCancelQueued`'s `approval`, `REQ-APPROVAL-GATES`), and so does `cancel-held`'s;
+    waits again, or could not be read (`planCancelQueued`'s `approval`, `REQ-APPROVAL-GATES`), and so does `cancel-held`'s; AMENDED 2026-12-13 (#1436): for one
+    that carries the answer to a question a skill asked it says the question ends with it, and how to answer again instead
+    (`planCancelQueued`'s `question`, `REQ-QUESTION-LIFECYCLE`), a confirm that could not end it removes nothing and is
+    `partial`, and one whose question ended while the job stayed says that it refuses itself;
     right before the removal is sent it reads the job's state and the job again (`removeQueuedJob`'s `guard`:
     a fresh `getJob`, its attempts, stall count and `finishedOn`) and refuses if anything moved, since BullMQ's remove
     checks only the job's lock and its scheduler. The preview loads the one job by its id on the queue that holds it,
@@ -9485,15 +9489,33 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   and text) and posts no comment. A re-ask of an answered record whose continuation has not started keeps the answer; a
   re-ask of a terminal record opens it again. Caps: three open per item and flow (a fourth key supersedes the oldest)
   and eight per item.
+- **A cancel holds (AMENDED 2026-12-13, issue #1436)**: cancelling a waiting or held job that carries a question's answer ends
+  the question (`withdrawn`, cause `cancel`), through every door (`removeQueuedJob`, `removeHeldJob`: the console, the panel,
+  `pi-dispatch cancel`), so the sweep queues nothing for it, no `answered` or `claimed` record stays behind, and a later run
+  on the item starts and may ask again. Three jobs carry one: the continuation; a console's answer, taken by a worker or not;
+  and a comment a worker bound as the answer, while it waits to retry. An answered record, and an open one a console's answer
+  waits to answer, end BEFORE the job is removed, in the record's own compare-and-set, so there is one winner against a worker
+  taking the job: its claim came first and the cancel takes nothing away, or the pickup is refused (`question-superseded`, no
+  spend) even where the removal then fails or is never answered. A record its continuation had claimed, put back in line by a
+  later gate, and a saved conversation's open question whose console reply waits, end once the job is gone. That reply names
+  the question it was given to (`console.question`, its id and its ask); one an earlier release queued names none, and answers
+  what its conversation asked last before it, by the record's session key. Never by the reply's flow, which is the comment
+  trigger's where any flow may have asked: another conversation's question on the item, and another flow's, stay open. The
+  preview names the question by the flow and the run that asked. A store that gives
+  no answer before the removal refuses the cancel with the job left in line; one that gives none after it, and a newer
+  release's record, is said as not known. Withdrawing an answer (`REQ-ANSWER-WITHDRAW`) is the act for answering again, and
+  ends no question; an agent's cancel ends only an answered one, since no agent takes a question back. A comment whose bound
+  question has ended never runs as an ordinary comment on its retry.
 - **An answered record has a bounded life**: until its continuation claims it, the sweep queues the continuation again
   under the record's own job id on the item-check schedule (a no-op while that job exists, so it still runs at most
   once), and a fixed 30 days (`QUESTION_EXPIRY_MS`) after the answer the record ends `expired` (cause `unclaimed`) with
   the finished TTL; a later ask under its key opens a new question.
 - **Who may change a record, the complete list**: (1) a bound answer; (2) in resume mode, the run that resumed the asking
   run's own transcript; (3) `withdraw_question` from a completed run of the same item and flow that started after the
-  ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (how an operator stops that continuation, since a cancelled one is queued again; its queued continuation then refuses at pickup, `question-superseded`, with no spend); (5) the sweep: expiry a fixed 30 days after the latest ask,
+  ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (its queued continuation then refuses at pickup, `question-superseded`, with no spend); (5) the sweep: expiry a fixed 30 days after the latest ask,
   the item merged, closed or gone (read at most once per 30 minutes per question and 20 reads a tick, claimed across the
-  fleet; Azure work items are not read, `OQ-060`), and a trigger change; (6) the cap. No other run can clear a question.
+  fleet; Azure work items are not read, `OQ-060`), and a trigger change; (6) the cap; (7) the cancel of a waiting job that
+  carries its answer (issue #1436). No other run can clear a question.
 - **One question, one waiting run**: a run waits on its question only while the record is open AND the record's
   current ask is that run's (its generation). A resume chain that asks again under the same key, or a re-ask, leaves the
   older run answered on every surface (the Parked rows, Needs you, the run API, the parked answer planner, the run
@@ -14002,3 +14024,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1240, the council, its job and count) | **`REQ-PROJECT-COUNCIL` NEW**, PARTIAL: a project's council in `advise` and `shadow`, its members, caps, mandate, notes and earlier decisions, its seven conditions, judged on what was read and as if it already decided alone, and thirteen outcome words, every request classed on its question, on all of its words and again with its issue, and the races a person always wins; `decide`, the pages and the settings form are later rows of #1232. **`REQ-PARKED-ANSWERER` AMENDED**: no draft starts for a question a council looks at. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: a request opens, waits, is answered and expires as it did, and nothing of a council's writes to either store. `REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page is added, and what a council reads or says as text is in an operators-only key no console reads yet. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool is added; the project tools carry the block unchanged and show neither its notes nor what its members look for. |
 | 2026-12-13 (#1357, a cancelled answer) | **`REQ-APPROVAL-GATES` AMENDED**: removing a queued job that had taken an approval's decision ends the request, through every door; until now it stayed `claimed` for good and its item took no run and no answer. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview of the cancel says which. `INT-APPROVAL-STATE-CONTRACT` UNCHANGED, checked: the store's own `cancel`. Tests: `worker/test/cancel-queued.integration.test.mjs`, `admin/test/cancel-queued.test.mjs`. |
 | 2026-12-13 (#1357, #1239, #1355, a task's page) | **`REQ-ANSWER-WITHDRAW` NEW**: an answer, a decline, a question back or an approval given at a console is taken back while its run has not started, and the request waits again as before. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullets "a task's page" (`/tasks/<item>`, the WorkTask card: the request whole with every way to answer, its states, steps, story and facts, how requests work) and "the answer rules' page"; the board's card says an issue closed while pi works. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `answer-withdraw`; the previews of an answer say what is posted, held and undone, and the banner's Withdraw. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: what the page shows whom, who opened a task and what was answered among it an operator's. **`REQ-QUESTION-LIFECYCLE` AMENDED**: own words on a resume-mode choice question, the open request on its task and run page. **`REQ-APPROVAL-GATES` AMENDED**: a decision withdrawn before pickup. **`REQ-PARKED-ANSWERER` AMENDED**: its card. **`REQ-WORK-ITEMS` AMENDED**: the closed-while-working state, the title's second reader. **`REQ-RUN-PROGRESS` AMENDED**: pi's note and phase names on a task's page. UNCHANGED, checked: `REQ-FLEET-CHAT` (a withdraw has no card and no tool), `REQ-AWAIT-INPUT`, `REQ-FOLLOW-UPS`, `REQ-ZERO-TOUCH-RATE`'s counting (an answer withdrawn is no touch of a run that never started). |
+| 2026-12-13 (#1436, a cancel holds) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A cancel holds"; cancelling a waiting or held job that carries a question's answer ends the question, through the console, the panel and `pi-dispatch cancel`, where the sweep queued its run again until then; writer (7) added, and writer (4)'s reason ("a cancelled one is queued again") gone with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview and the confirm say what becomes of the question. `REQ-ANSWER-WITHDRAW` UNCHANGED, checked: taking an answer back ends nothing. Tests: `worker/test/cancel-queued.integration.test.mjs` (the sweep after a cancel, a worker taking the job at that moment, held, twice), `worker/test/question-record.test.mjs`, `worker/test/processor-console-answer.test.mjs`, `admin/test/cancel-queued.test.mjs`, `admin/test/job-actions.test.mjs` (a question another flow asked, by the console, the panel and the command), `admin/test/console-questions.test.mjs`. |

@@ -258,7 +258,14 @@ test("the console's day counts for a question come from the record store's const
   }
 });
 
-test("the run page offers an operator Withdraw on an answered question, saying a cancel of its queued run does not hold", async () => {
+test("issue #1436: the run page says a cancel of the run that carried its answer ended a question, and an agent's apart", () => {
+  const card = (closed) => String(runQuestion({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: questionViewOf(record({ state: "withdrawn", closed: { at: T0, ...closed } })) } } }));
+  assert.match(card({ cause: "cancel" }), /: withdrawn by an operator, who cancelled the run that carried its answer\./);
+  assert.match(card({ cause: "cancel", agent: true }), /: withdrawn by an agent, which cancelled the run that carried its answer\./);
+  assert.match(card({ cause: "operator" }), /: withdrawn by an operator\./);
+});
+
+test("the run page offers an operator Withdraw on an answered question, beside what a cancel of its queued run does", async () => {
   const { QUESTION_ANSWERED_STOP } = await import("../src/console/panels/run.mjs");
   const view = (role, state, readOnly = false) => ({ page: "run", role, readOnly, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: { ...questionViewOf(record({ state, answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } } } });
   const operator = String(runQuestion(view("operator", "answered")));

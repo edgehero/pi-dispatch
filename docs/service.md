@@ -106,7 +106,7 @@ From any terminal:
   drained (it stops taking jobs and restarts once its jobs finish, or after 30 minutes), with the same exit 75. A console service on the
   same host is not restarted by it. The commands it stands for are in [upgrading](upgrading.md#the-order).
 - `pi-dispatch cancel <jobId>` stops one job in any state. A queued or held job is removed, and an approval request it had
-  already taken ends with it. A running job is stopped on whichever host runs
+  already taken, or the [question](questions.md) it carries the answer to, ends with it, so it does not come back. A running job is stopped on whichever host runs
   it, and its run record says `operator-cancel`. If no reachable worker owns the job (its host is down, or its worker is older than this
   command), the command says so and changes nothing. Like `pause`, it reads only `VALKEY_URL`, so a broken forge setting cannot stand
   between you and the stop ([held jobs and retries](wait-for.md)).

@@ -18,7 +18,8 @@
  *   - `resumed`: in resume mode, the run that resumed the asking run's transcript closes its record.
  *   - `sweep`: expiry, the item's state (merged, closed, gone) at most once per 30 minutes per question and 20 reads a
  *     tick, claimed across the fleet, and a trigger that changed. An answered record its continuation has not claimed
- *     is on the same schedule: its continuation is queued again under its own id (a no-op while that job exists), and
+ *     is on the same schedule: its continuation is queued again under its own id (a no-op while that job exists; one a
+ *     person cancelled ended its question, issue #1436, so it is never queued again), and
  *     at `answer.claimBy` the record ends `unclaimed`. A resident's question (issue #1166, mode `page`) has no item, no
  *     continuation and no comment: the sweep only expires it and judges its entry (`checkResidentPolicy`), and never
  *     queues anything or reads a forge for it.
@@ -291,6 +292,9 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (mine.error) return { error: mine.error };
 		if (mine.refused === "question-newer") return { newer: true };
 		if (mine.ok && mine.record && (mine.record.state === "answered" || mine.record.state === "claimed")) return { rebind: mine.record };
+		// Issue #1436: the question it answered has ended since (a cancel of this very job, a withdraw): it answers nothing now,
+		// and must not run as the ordinary comment it no longer is.
+		if (mine.ok && mine.record) return { refused: "question-superseded", record: mine.record };
 	}
 	const open = await store.openOnItem(job);
 	if (open.error) return { error: open.error };
@@ -463,8 +467,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		 *
 		 * AN ANSWERED RECORD (issue #917): its continuation is queued again on the same schedule, under the record's own job
 		 * id, which BullMQ keeps once (a no-op while the job waits, runs, or is kept failed; a new job only where it was
-		 * removed or never added), so the continuation still runs at most once: it must claim the record, and only an
-		 * answered record can be claimed. At `answer.claimBy` (QUESTION_EXPIRY_MS after the answer) `expire` ends it
+		 * lost or never added, since a cancel ends the question before its job goes, issue #1436), so the continuation still
+		 * runs at most once: it must claim the record, and only an answered record can be claimed. At `answer.claimBy` (QUESTION_EXPIRY_MS after the answer) `expire` ends it
 		 * `unclaimed` with the finished TTL, and a later ask under its key opens a new question.
 		 */
 		async sweep() {

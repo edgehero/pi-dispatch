@@ -1399,7 +1399,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -3118,8 +3118,8 @@ export async function readHeldJobs({ url, limit = 20, redisFn = makeRedisClient,
  * `lifecycleFeed` (issue #1136) is the caller's job lifecycle feed (the console's, the panel's), where a removed job's
  * `ended` line is written; null writes none.
  *
- * Returns `{ ok: true, jobId, attemptsMade }`, `{ invalid }` (refused, or failed before anything was asked: nothing was
- * changed), or `{ invalid, partial: true }` once the removal was asked for and did not finish (issue #737): the bound
+ * Returns `{ ok: true, jobId, attemptsMade, approval?, question?, left? }` (`removeHeldJob`'s words of what ended with it),
+ * `{ invalid }` (refused, or failed before anything was asked: nothing was changed), or `{ invalid, partial: true }` once the removal was asked for and did not finish (issue #737): the bound
  * fired after that, or the job's removal failed after its hold was cleared (`heldClearedAnswer`, from its state read
  * again). Answers within `timeoutMs` whatever Valkey does: its clients' release is started, never awaited. An error's
  * own words (`removeHeldJob`'s refusal can be a client's error, or a parse of the job's data) reach the answer only
@@ -3176,7 +3176,8 @@ export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, que
       // re-implemented, which is this module's own rule for everything it shares with the worker.
       asked = true;
       const res = await removeHeldJob({ redis, queue, jobId, touchStore, touchOutbox, now, interventionOrigin, feed: lifecycleFeed });
-      if (res?.ok) return res;
+      if (res?.ok) return res.left === undefined ? res : { ...res, left: true };
+      if (res?.questionUnread !== undefined) return questionEndUnread(jobId);
       if (res?.cleared !== true) return heldRefused(jobId, res?.invalid);
       // The hold is gone and the job stayed (issue #737): never "nothing was changed", and never the error's own words.
       // Its state read again says whether a worker took it.

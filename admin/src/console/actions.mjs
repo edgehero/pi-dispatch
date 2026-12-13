@@ -1566,14 +1566,38 @@ const CANCEL_APPROVAL_LINES = Object.freeze({
   waits: "The approval request it answers waits for a person again.",
   unread: "Whether the approval request it answers ends with it could not be read.",
 });
-/** That line for a held job, whose own row says nothing of an approval: the same planner's word, and nothing where it has none. */
-async function takenApprovalLine(ctx, jobId) {
-  if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
-  const approval = (await Promise.resolve().then(() => ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId })).catch(() => null))?.plan?.approval;
-  return approval === "ends" || approval === "unread" ? [CANCEL_APPROVAL_LINES[approval]] : [];
+/**
+ * What a cancel does to the question a skill asked whose answer its job carries (issue #1436, `planCancelQueued`'s `question`).
+ * A cancel ends it, so its run does not come back; an agent's leaves one no worker has taken the answer of to the person.
+ */
+const CANCEL_QUESTION_LINES = Object.freeze({
+  ends: (asked) => `${asked} ends with it: pi does not go on, and nobody is asked again. Run the work again, and it can ask again.`,
+  endsOpen: (asked) => `${asked} ends with it, and nobody is asked again. To answer it again instead, withdraw the answer on its task's page.`,
+  waits: (asked) => `${asked} waits for a person again.`,
+  unread: () => "Whether the question it answers ends with it could not be read.",
+});
+/** Which question that is, by what every role reads of it: its flow and the run that asked. Its words are an operator's. */
+const questionNamed = (asked) => (typeof asked?.flow === "string" && JOB_ID_RE.test(asked?.runId ?? "") ? `The question ${asked.flow} asked in ${asked.runId}` : "The question it answers");
+const agentActs = (ctx) => ctx.interventionOrigin === "agent" || ctx.session?.role === "agent";
+/** The lines a cancel's preview has of what its job answers, from the planner's plan. */
+function cancelEndsLines(plan, ctx) {
+  const question = plan?.question === "endsOpen" && agentActs(ctx) ? "waits" : plan?.question;
+  return [...(Object.hasOwn(CANCEL_APPROVAL_LINES, plan?.approval ?? "") ? [CANCEL_APPROVAL_LINES[plan.approval]] : []), ...(Object.hasOwn(CANCEL_QUESTION_LINES, question ?? "") ? [CANCEL_QUESTION_LINES[question](questionNamed(plan.questionAsked))] : [])];
 }
-/** Said after a cancel whose request was not seen to end. */
-const APPROVAL_END_UNREAD = "whether the approval request it had taken ended could not be read";
+/** Those lines for a held job, whose own row says nothing of what it answers: the same planner's, and none where it has none. */
+async function heldEndsLines(ctx, jobId) {
+  if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
+  return cancelEndsLines((await Promise.resolve().then(() => ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId })).catch(() => null))?.plan, ctx);
+}
+/** Said after a cancel: a request or a question that was not seen to end, and a job whose question ended while it stayed in line. */
+function cancelNote(res) {
+  const said = [
+    ...(res?.approval === "unread" ? ["whether the approval request it had taken ended could not be read"] : []),
+    ...(res?.question === "unread" ? ["whether the question it answers ended could not be read, so its run may come back"] : []),
+    ...(res?.left ? ["it is still in line: its question ended, so it refuses itself when a worker takes it"] : []),
+  ];
+  return said.length === 0 ? {} : { note: said.join(", and ") };
+}
 
 /** Issue #1336: what still applies to a job started now, every time. */
 export const START_NOW_STILL_LINE = "Still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for any job.";
@@ -1685,11 +1709,11 @@ const jobActions = [
       if (!s.snapshot) return s;
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
-      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await takenApprovalLine(ctx, jobId))] };
+      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId))] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
-      return funnelResult(res, { jobId: entry.payload.jobId, ...(res?.approval === "unread" ? { note: APPROVAL_END_UNREAD } : {}) });
+      return funnelResult(res, { jobId: entry.payload.jobId, ...cancelNote(res) });
     },
   },
   {
@@ -1747,7 +1771,7 @@ const jobActions = [
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
-      const ends = Object.hasOwn(CANCEL_APPROVAL_LINES, p.approval ?? "") ? [CANCEL_APPROVAL_LINES[p.approval]] : [];
+      const ends = cancelEndsLines(p, ctx);
       return {
         target: jobId,
         payload: { jobId, queue: p.queue },
@@ -1759,7 +1783,7 @@ const jobActions = [
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId, expect: entry.expect });
-      return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, held: res?.held === true, ...(res?.approval === "unread" ? { note: APPROVAL_END_UNREAD } : {}) });
+      return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, held: res?.held === true, ...cancelNote(res) });
     },
   },
   {

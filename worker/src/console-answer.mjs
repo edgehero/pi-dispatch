@@ -46,6 +46,18 @@ export function consoleDraftOf(meta) {
 }
 
 /**
+ * The question a saved conversation's answer was given to (issue #1436), `{ id, generation }` as the run that asked names it:
+ * null where the job names none, `{ invalid: true }` for one that is no such name. It is what a cancel of the job ends. The
+ * reply's own flow says nothing of it (the comment trigger's, which need not be the flow that asked), and the pickup reads
+ * none of this: the reply goes on in the conversation, and the run that resumes it closes the question.
+ */
+export function consoleQuestionOf(meta) {
+	if (!meta || !Object.hasOwn(meta, "question")) return null;
+	const { id, generation } = meta.question ?? {};
+	return /^[a-f0-9]{64}$/.test(id ?? "") && Number.isSafeInteger(generation) && generation > 0 ? { id, generation } : { invalid: true };
+}
+
+/**
  * The answer text as a job may carry it. Never throws; a non-string is "". Newlines are kept: a reply can be several
  * lines.
  *   - LINE ENDINGS: `\r\n` and a lone `\r` become `\n`, and so do the Unicode line and paragraph separators (U+2028,

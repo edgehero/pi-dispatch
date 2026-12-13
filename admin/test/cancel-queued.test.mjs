@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { cancelQueuedJob, cancelQueuedRefusal, planCancelQueued } from "../src/read-model.mjs";
+import { cancelHeldJob, cancelQueuedJob, cancelQueuedRefusal, planCancelQueued } from "../src/read-model.mjs";
 import { heldClearedAnswer } from "../src/job-actions.mjs";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { deferHsetArgs, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
 import { approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { makeQuestionStore, questionId, questionKeys } from "@edgehero/pi-dispatch/question-record";
+import { sessionKeyFor } from "@edgehero/pi-dispatch/session-key";
 import { ACTIONS } from "../src/console/actions.mjs";
 
 /**
@@ -184,6 +186,83 @@ test("issue #1357: cancelling a job that had taken an approval's decision says t
   } finally {
     await v.redis.del(...keys).catch(() => {});
     await v.done();
+  }
+});
+
+test("issue #1436: cancelling a waiting run that carries an answer says that its question ends, and ends it, from every door of the console", live, async () => {
+  const v = await setup();
+  const store = makeQuestionStore({ redis: v.redis });
+  const keys = questionKeys();
+  const made = [];
+  const rm = { planCancelQueued, cancelQueuedJob, cancelHeldJob };
+  const ctx = { a: { paths: { valkeyUrl: URL_ }, rm } };
+  const cancelQueued = ACTIONS.find((a) => a.name === "cancel-queued");
+  const cancelHeld = ACTIONS.find((a) => a.name === "cancel-held");
+  const asked = async (mode = "fresh") => {
+    const item = { kind: "github", repo: `acme/cq-${tail()}`, target: { type: "issue", number: 7 } };
+    const id = questionId({ ...item, flow: "review", key: "which-way" });
+    made.push([keys.record(id), keys.item(item)]);
+    const ask = { ...item, flow: "review", key: "which-way", cue: "decision", options: "free-text", mode, text: "Which way?", runId: "gh-asked", at: Date.now() - 1000 };
+    assert.equal((await store.publish(mode === "fresh" ? { ...ask, continueJob: { ...item, flow: "review" } } : { ...ask, sessionKey: sessionKeyFor(item), host: "mini1" })).ok, true);
+    return { id, item };
+  };
+  const queued = (jobId, data) => v.queue.add("github", forgeData(7, data), { jobId, delay: 60_000 });
+  const ended = async (id) => { const { record } = await store.read(id); return [record.state, record.closed?.cause]; };
+  const both = async (jobId) => { const out = await cancelQueued.preview({ jobId, queue: v.name }, ctx); return [out.summary.at(-1), cancelQueued.apply(out, ctx)]; };
+  try {
+    // Answered, its new run in line; that run picked up and put back in line by a later gate; and an answer nobody took.
+    const taken = await asked();
+    const run = v.id("run");
+    assert.equal((await store.answer({ id: taken.id, generation: 1, decisionId: "gh-answer", actor: { kind: "operator", id: "x" }, text: "The short one", continuation: run })).ok, true);
+    await queued(run, { ...taken.item, questionContinuation: { id: taken.id, generation: 1 } });
+    assert.equal((await planCancelQueued({ url: URL_, jobId: run, queue: v.name })).plan.question, "ends");
+    assert.equal((await store.claim({ id: taken.id, generation: 1, jobId: run })).ok, true);
+    let [line, done] = await both(run);
+    assert.equal(line, "The question review asked in gh-asked ends with it: pi does not go on, and nobody is asked again. Run the work again, and it can ask again.");
+    assert.deepEqual(await done, { ok: true, jobId: run, queue: v.name, held: false });
+    assert.deepEqual(await ended(taken.id), ["withdrawn", "cancel"]);
+
+    const open = await asked();
+    const answer = v.id("answer");
+    await queued(answer, { ...open.item, questionAnswer: { id: open.id, generation: 1 }, console: { by: "ops" } });
+    assert.equal((await cancelQueued.preview({ jobId: answer, queue: v.name }, { ...ctx, session: { role: "agent" } })).summary.at(-1), "The question review asked in gh-asked waits for a person again.", "an agent takes no question back");
+    [line, done] = await both(answer);
+    assert.equal(line, "The question review asked in gh-asked ends with it, and nobody is asked again. To answer it again instead, withdraw the answer on its task's page.");
+    assert.equal((await done).ok, true);
+    assert.deepEqual(await ended(open.id), ["withdrawn", "cancel"]);
+
+    // Held on its wait check, by Cancel on a held job, whose row says nothing of a question; and a saved conversation's reply.
+    const saved = await asked("resume");
+    const reply = v.id("reply");
+    await queued(reply, { ...saved.item, flow: "review", parkedReply: true, console: { by: "ops" } });
+    await v.redis.hset(`wait:job:${reply}`, { since: String(Date.now() - 5000), target: "acme/web#7", label: "jira" });
+    await v.redis.sadd("wait:held", reply);
+    const held = await cancelHeld.preview({ jobId: reply }, { a: { ...ctx.a, fleet: { snapshot: async () => ({ held: { rows: [{ jobId: reply, label: "jira" }] } }) } } });
+    assert.equal(held.summary?.at(-1), line, JSON.stringify(held));
+    assert.deepEqual(await cancelHeld.apply(held, ctx), { ok: true, jobId: reply });
+    assert.deepEqual(await ended(saved.id), ["withdrawn", "cancel"]);
+
+    // A run on the item that carries no answer says nothing of one.
+    const plain = v.id("plain");
+    await queued(plain, { ...open.item, trigger: { matched: { type: "comment" }, comment: { body: "@pi look" } } });
+    assert.equal((await planCancelQueued({ url: URL_, jobId: plain, queue: v.name })).plan.question, undefined);
+  } finally {
+    for (const [record, item] of made) {
+      await v.redis.del(record, item).catch(() => {});
+      for (const index of [keys.open, keys.due, keys.check]) await v.redis.zrem(index, record.slice(keys.recordPrefix.length)).catch(() => {});
+    }
+    await v.done();
+  }
+});
+
+test("issue #1436: a confirm says what it does not know of the question, and that a job which stayed in line refuses itself, for a queued and a held job", async () => {
+  const entry = { payload: { jobId: "gh-1", queue: "pi-jobs" }, expect: { queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0 } };
+  for (const [name, method] of [["cancel-queued", "cancelQueuedJob"], ["cancel-held", "cancelHeldJob"]]) {
+    const said = async (res) => (await ACTIONS.find((a) => a.name === name).apply(entry, { a: { paths: { valkeyUrl: "redis://x" }, rm: { [method]: async () => res } } })).note;
+    assert.equal(await said({ ok: true, jobId: "gh-1", question: "ended" }), undefined, name);
+    assert.equal(await said({ ok: true, jobId: "gh-1", question: "unread" }), "whether the question it answers ended could not be read, so its run may come back", name);
+    assert.equal(await said({ ok: true, jobId: "gh-1", question: "ended", left: true }), "it is still in line: its question ended, so it refuses itself when a worker takes it", name);
+    assert.equal(await said({ ok: true, jobId: "gh-1", approval: "unread" }), "whether the approval request it had taken ended could not be read", name);
   }
 });
 

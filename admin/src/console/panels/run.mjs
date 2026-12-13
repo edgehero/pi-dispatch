@@ -788,11 +788,14 @@ export const QUESTION_STATE_WORDS = Object.freeze({
   newer: "not known here: a newer release wrote its record",
 });
 
-/** Beside Withdraw on an answered question: cancelling its queued run does not hold; withdrawing the question does. */
-export const QUESTION_ANSWERED_STOP = `To stop the new run this answer queued, withdraw the question: cancelling the queued run does not hold, since the worker queues it again until the question is withdrawn or ${QUESTION_EXPIRY_DAYS} days pass.`;
+/** Beside Withdraw on an answered question: what stops its queued run, and that nobody is asked again after either act. */
+export const QUESTION_ANSWERED_STOP = "To stop the new run this answer queued, withdraw the question, or cancel that run: either ends the question, and nobody is asked again.";
 
 /** Who ended a question, by its record's `closed.cause` (issue #917). */
-const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run", operator: "by an operator", policy: "because the trigger that asked changed", merged: "because its item was merged", closed: "because its item was closed", gone: "because its item is gone", cap: "", expiry: "", unclaimed: "" });
+const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run", operator: "by an operator", cancel: "by an operator, who cancelled the run that carried its answer", policy: "because the trigger that asked changed", merged: "because its item was merged", closed: "because its item was closed", gone: "because its item is gone", cap: "", expiry: "", unclaimed: "" });
+
+/** The same where an agent cancelled that run (`closed.agent`). */
+const QUESTION_AGENT_CANCEL = "by an agent, which cancelled the run that carried its answer";
 
 /** This run's part in its question (the record's `question.role`). */
 const QUESTION_ROLE_WORDS = Object.freeze({ ask: "This run asked it.", answer: "This run took the answer; it started no container and spent nothing.", continue: "This run continued the flow with the answer." });
@@ -819,7 +822,7 @@ export function runQuestion(view) {
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
   const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read;
   const cue = q?.cueWords ?? null;
-  const cause = q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
+  const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
   const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known"}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
   const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
@@ -830,8 +833,7 @@ export function runQuestion(view) {
   // Issue #1165: a choice question's choices, each key with its label (model text, escaped), and the one taken: an
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
-  // Answered and not yet claimed: Withdraw is how an operator stops the new run its answer queued. A cancelled job does
-  // not hold, since the sweep queues it again until the question is withdrawn or ends.
+  // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
   const stop = state === "answered" && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
   return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${asks}${role}${where}${text}${choices}${stop}`);
 }

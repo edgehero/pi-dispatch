@@ -208,6 +208,41 @@ test("withdraw: a flow withdraws only after its ask and only its own flow; an op
 	assert.deepEqual(await store.withdraw({ id: other.id, cause: "operator", by: "h-other" }), { refused: "question-closed" });
 });
 
+test("issue #1436: a cancel ends the question its job carries the answer of: an answered one, an open one only where asked, a claimed one once its job is gone, and no other job's", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	const id = record.id;
+	assert.deepEqual(await store.cancel({ id, jobId: "job-a", generation: 1 }), { refused: "question-not-answered" });
+	assert.deepEqual(await store.cancel({ id, jobId: "job-a", generation: 2, open: true }), { refused: "question-stale" });
+	assert.deepEqual(await store.cancel({ id, jobId: "not a job" }), { refused: "job-invalid" });
+	assert.deepEqual(await store.cancel({ id, jobId: "job-a", by: "somebody" }), { refused: "job-invalid" });
+	assert.deepEqual(await store.withdraw({ id, cause: "cancel" }), { refused: "withdraw-invalid" }, "only a cancel ends a question as one");
+	const answer = { id, generation: 1, decisionId: "job-a", actor: { kind: "operator", id: "h" }, text: "ok", continuation: "cont-a" };
+	assert.equal((await store.answer(answer)).ok, true);
+	assert.deepEqual(await store.cancel({ id, jobId: "job-b", open: true }), { refused: "question-already-answered" }, "another answer's job");
+	clock.set(AT + 5);
+	const ended = await store.cancel({ id, jobId: "cont-a", generation: 1 });
+	assert.deepEqual([ended.record.state, ended.record.closed, ended.record.answer.text], ["withdrawn", { cause: "cancel", at: AT + 5 }, "ok"]);
+	for (const index of [keys.open, keys.due, keys.check]) assert.equal(await redis.zscore(index, id), null, index);
+	assert.ok((await redis.pttl(keys.record(id))) > 0);
+	clock.set(AT + 9);
+	assert.deepEqual(await store.cancel({ id, jobId: "cont-a", generation: 1 }), ended, "cancelled twice is cancelled once");
+	assert.deepEqual(await store.claim({ id, generation: 1, jobId: "cont-a" }), { refused: "question-closed" }, "its run starts nothing");
+	assert.equal(publicQuestion(ended.record).closed.agent, undefined);
+	// Asked again, answered and claimed: only its own run's cancel ends it, and only once that job is gone.
+	assert.equal((await store.publish(ask(repo, { runId: "run-2" }))).role, "reopened");
+	assert.equal((await store.answer({ ...answer, generation: 2, decisionId: "job-c", continuation: "cont-c" })).ok, true);
+	assert.equal((await store.claim({ id, generation: 2, jobId: "cont-c" })).ok, true);
+	assert.deepEqual(await store.cancel({ id, jobId: "cont-c" }), { refused: "question-claimed" }, "its run may be on its way");
+	assert.deepEqual(await store.cancel({ id, jobId: "job-c", removed: true }), { refused: "question-already-answered" }, "the answer's own job ends nothing its run has taken");
+	const gone = await store.cancel({ id, jobId: "cont-c", removed: true, by: "agent" });
+	assert.deepEqual([gone.record.closed.cause, gone.record.closed.by, publicQuestion(gone.record).closed], ["cancel", "agent", { cause: "cancel", at: AT + 9, agent: true }]);
+	await store.publish(ask(repo, { key: "b", runId: "run-b" }));
+	const closed = questionId(ask(repo, { key: "b" }));
+	assert.equal((await store.close({ id: closed, cause: "merged" })).ok, true);
+	assert.deepEqual(await store.cancel({ id: closed, jobId: "job-a", open: true, removed: true }), { refused: "question-closed" });
+});
+
 test("close and expire end an open question, and neither touches an answered one", { skip }, async () => {
 	const { store, clock, repo } = await setup();
 	const { record } = await store.publish(ask(repo));
@@ -428,6 +463,7 @@ test("issue #1166: only an operator answers a resident's question, by its option
 	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-nobody", decision: "approved", actor: { kind: "operator", id: "h" } }), { refused: "question-actor" }, "an answer with no console name is refused");
 	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-text", text: "yes", ...operator() }), { refused: "answer-invalid" }, "approve-decline takes a decision");
 	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-by", decision: "approved", actor: { kind: "operator", id: "h" }, by: "Not A Name" }), { refused: "answer-invalid" });
+	assert.deepEqual(await store.cancel({ id, jobId: "gh-1", open: true, removed: true }), { refused: "question-resident" }, "no job carries a resident's answer");
 	for (const cause of ["operator", "flow"]) assert.deepEqual(await store.withdraw({ id, cause, by: "x", ...(cause === "flow" ? { flow: "f", startedAt: AT + 1 } : {}) }), { refused: "question-resident" }, `${cause}: a resident's question goes when it leaves its page`);
 	assert.deepEqual(await store.close({ id, cause: "page", fence }), { refused: "question-closed" }, "an open one leaving is withdrawn, never closed");
 	assert.deepEqual(await store.deliver({ id, generation: 1, seq: 1, fence }), { refused: "question-not-answered" });

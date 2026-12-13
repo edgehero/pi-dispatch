@@ -51,9 +51,12 @@ function stopTouch(job, queue, jobId, now) {
  */
 
 import { approvalTakenBy, makeApprovalStore } from "./approval-state.mjs";
+import { consoleAnswerBy, consoleQuestionOf } from "./console-answer.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { makeQuestionStore } from "./question-record.mjs";
+import { sessionKeyFor } from "./session-key.mjs";
 import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
 import { lifecycleRemovalLines } from "./lifecycle-feed.mjs";
 
@@ -206,17 +209,23 @@ const noAnswerOf = (err) => (noAnswer(err) ? { noAnswer: err?.message ?? String(
  * key goes too (`dropModelAttempt`, issue #812: bounded by `timeoutMs`, best-effort), since no retry is left to read it.
  * `dropDefer` (removeQueuedJob's) deletes the job's defer record beside it, both sent before either is waited for, so the
  * two cost a caller one bound, as they do for a waiting job, rather than two in a row.
- * An approval the job had taken ends with it (`endTakenApproval`, issue #1357), said as `approval` on the answer.
+ * An approval the job had taken ends with it (`endTakenApproval`, issue #1357), said as `approval` on the answer, and so
+ * does the question whose answer it carries (`endCarriedQuestion`, issue #1436, `question`), unless `endQuestion` is false.
+ * A question store that gave no answer before anything was deleted refuses the cancel (`questionUnread`, its words): a job
+ * removed while its question still reads answered is queued again, and spends. A failure once the question has ended is no
+ * failed cancel: `{ ok: true, left: <its words> }`, since the job that stayed refuses itself at its pickup.
  * `feed` (issue #1136) is the caller's job lifecycle feed: a removal that succeeded writes the job's `ended` line there
  * (`lifecycleRemovalLines`), in the feed of the process that removed it. A held job was picked up once, so it was
  * admitted then.
  */
-export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dropDefer = false, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null }) {
+export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dropDefer = false, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null, endQuestion = true }) {
 	// Set as the first hold key's delete is sent, before it is answered: a delete lost in transit may still have landed.
 	let cleared = false;
 	// The write in flight, for `unanswered`: the hold's first delete, then the job's removal; null between them, where a
 	// failure leaves the hold known gone and the job not asked.
 	let step = null;
+	let held = null;
+	let question = {};
 	try {
 		const hash = await redis.hgetall(jobKey(jobId));
 		// A hold is a hash with a CLOCK, not merely a non-empty hash: the worker's own counters create this
@@ -237,6 +246,11 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		if (state !== "delayed" && state !== "waiting" && state !== "prioritized") {
 			return { invalid: `job ${jobId} is ${state ?? "in an unknown state"}, not waiting -- it has already left the hold` };
 		}
+		held = job;
+		// Issue #1436: the question first, before a key is deleted, so a refusal here changed nothing of the hold.
+		question = endQuestion ? await endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin }) : {};
+		if (question.unanswered !== undefined) return { invalid: questionUnreadRefusal(jobId, question.unanswered), questionUnread: question.unanswered };
+		if (question.claimed && !QUEUED_STATES.includes(await stateOf(job))) return { invalid: `job ${jobId} is no longer waiting -- it has already left the hold` };
 		// The hold goes FIRST. If `remove` throws (an active job is locked) or a caller's timeout fires
 		// mid-sequence, an orphaned hash would keep a row on the panel for a job that no longer exists; an
 		// orphaned JOB is merely a job that still runs, which is the state the operator was already in.
@@ -269,11 +283,12 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		const removal = interventionOrigin === "agent" ? await remove() : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: remove, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 		step = null;
 		lifecycleRemovalLines(feed, job);
-		const [approval] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+		const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
 		// Issue #477: what the job had done, for the caller's sentence (`ranBefore`); read off the job just removed.
-		return { ok: true, jobId, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...approval, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+		return { ok: true, jobId, attemptsMade: attemptsOf(job), ...approval, ...asked, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
 	} catch (err) {
 		const invalid = err?.message ?? String(err);
+		if (question.question === "ended") return { ok: true, jobId, attemptsMade: attemptsOf(held), question: "ended", left: invalid };
 		if (!cleared) return { invalid, ...noAnswerOf(err) };
 		return { invalid, cleared: true, ...(err?.valkeyMayStillRun === true && step !== null ? { unanswered: step } : {}) };
 	}
@@ -331,13 +346,19 @@ export const QUEUED_STATES = Object.freeze(["delayed", "waiting", "prioritized",
  *                                                            so the remove may yet run (issue #867).
  * `attemptsMade` is the job's own count for the caller's sentence (`ranBefore`), 0 when it is not a positive whole number.
  * Either `ok` carries `approval` where the job had taken an approval's decision: `"ended"`, or `"unread"` where the store did
- * not say (`endTakenApproval`, issue #1357).
+ * not say (`endTakenApproval`, issue #1357). It carries `question` the same way where the job carried an answer to a question
+ * (issue #1436, `endCarriedQuestion`), which the caller's `endQuestion: false` leaves as it is (a person taking the answer
+ * back, who wants to be asked again). That question ends right after the guard and before the removal, so an answered one has
+ * one winner: a worker's claim that came first leaves the removal to BullMQ's lock, and one that comes after is refused.
+ * Hence two more answers: `{ invalid, questionUnread }`, the question store gave no answer and the job was left in line (its
+ * end may still land, and the job then refuses itself); and `left` on an `ok`, the removal's own failure after its question
+ * ended, where the job that stayed, or the worker that took it, starts nothing.
  *
  * `feed` (issue #1136) is the caller's job lifecycle feed (`pi-dispatch cancel`'s, the console's, the panel's): a job
  * removed here, held or waiting, ends in it once its removal succeeded (`lifecycleRemovalLines`: its `ended` line, and
  * its `admitted` line first when it never reached a worker that would have written one). Never on a refusal or a race.
  */
-export async function removeQueuedJob({ redis, queue, job, jobId, state = null, timeoutMs = 2_000, guard = null, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null }) {
+export async function removeQueuedJob({ redis, queue, job, jobId, state = null, timeoutMs = 2_000, guard = null, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null, endQuestion = true }) {
 	let holdUnread = null;
 	const hash = typeof redis?.hgetall !== "function" ? null : await Promise.resolve()
 		.then(() => redis.hgetall(jobKey(jobId)))
@@ -349,15 +370,22 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 	if (hash?.since) {
 		const stop = await guarded(guard, job);
 		if (stop !== null) return stop;
-		const res = await removeHeldJob({ redis, queue, jobId, timeoutMs, dropDefer: true, touchStore, touchOutbox, now, interventionOrigin, feed });
+		const res = await removeHeldJob({ redis, queue, jobId, timeoutMs, dropDefer: true, touchStore, touchOutbox, now, interventionOrigin, feed, endQuestion });
+		if (res.questionUnread !== undefined) return { invalid: res.invalid, questionUnread: res.questionUnread };
 		if (!res.ok) return res.cleared === true ? { invalid: res.invalid, cleared: true, ...(res.unanswered ? { unanswered: res.unanswered } : {}) } : { invalid: res.invalid, ...(res.noAnswer !== undefined ? { noAnswer: res.noAnswer } : {}) };
-		return { ok: true, held: true, jobId: res.jobId, attemptsMade: res.attemptsMade, ...(res.approval ? { approval: res.approval } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
+		return { ok: true, held: true, jobId: res.jobId, attemptsMade: res.attemptsMade, ...(res.approval ? { approval: res.approval } : {}), ...(res.question ? { question: res.question } : {}), ...(res.left !== undefined ? { left: res.left } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
 	}
 	if (!job) return { notQueued: true, state: "unknown" };
 	const current = typeof state === "string" ? state : await stateOf(job);
 	if (!QUEUED_STATES.includes(current)) return { notQueued: true, state: current };
 	const stop = await guarded(guard, job);
 	if (stop !== null) return stop;
+	const question = endQuestion ? await endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin }) : {};
+	if (question.unanswered !== undefined) return { invalid: questionUnreadRefusal(jobId, question.unanswered), questionUnread: question.unanswered };
+	// Its run has claimed the question. Put back in line by a later gate it is still this cancel's; taken since the state was
+	// read it is a worker's, which can have ended it by now, and BullMQ would remove a job that ran.
+	const since = question.claimed ? await stateOf(job) : current;
+	if (!QUEUED_STATES.includes(since)) return { notQueued: true, state: since };
 	let removal;
 	let localSignalChanged = null;
 	try {
@@ -369,12 +397,100 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 		}
 		removal = interventionOrigin === "agent" ? (await job.remove(), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await job.remove(); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 	} catch (error) {
+		if (question.question === "ended") return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), question: "ended", left: error?.message ?? String(error) };
 		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
 	}
 	lifecycleRemovalLines(feed, job);
-	const [approval] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
-	return { ok: true, held: false, jobId, state: current, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...approval, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+	const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+	return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), ...approval, ...asked, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
 }
+
+/** The attempts `job` made, for the caller's sentence (`ranBefore`): 0 where BullMQ's count is no positive whole number. */
+const attemptsOf = (job) => (Number.isInteger(job?.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0);
+
+/**
+ * The question whose answer the waiting job `jobId` with `data` carries (issue #1436), read off the store and nothing written:
+ * `{ ok, record, generation, open }`, `record` null for a job that carries none, else the store's refusal or error. Three
+ * jobs carry one: the new run an answered question started and the console's answer to a question asked without a saved
+ * conversation, which both name it; a comment that a worker bound as the answer, found by its job's id; and the console's
+ * reply to a saved conversation, which names it under `console.question`. One an earlier release queued names none there: it
+ * goes on in the item's conversation, so it answers what was asked last in that one before it was queued, by the record's
+ * `sessionKey`. Never by the flow: the reply's is the comment trigger's, and any flow may have asked. `open` says the job
+ * answers the question before a worker takes it, as a console's answer does: a comment is one only once it is bound.
+ */
+export async function carriedQuestion(store, data, jobId, { queuedAt = null } = {}) {
+	if (data === null || typeof data !== "object" || data.approvalRequestId !== undefined) return { ok: true, record: null };
+	const named = data.questionContinuation ?? data.questionAnswer;
+	if (named !== undefined && named !== null) {
+		const got = await store.read(named.id);
+		if (got.newer) return { refused: "question-newer" };
+		return got.ok ? { ok: true, record: got.record, generation: named.generation, open: data.questionContinuation === undefined } : got;
+	}
+	if (data.parkedReply === true && consoleAnswerBy(data.console) !== null) {
+		const asked = consoleQuestionOf(data.console);
+		if (asked !== null && !asked.invalid) {
+			const got = await store.read(asked.id);
+			if (got.newer) return { refused: "question-newer" };
+			return got.ok ? { ok: true, record: got.record, generation: asked.generation, open: true } : got;
+		}
+		const session = sessionKeyFor(data);
+		const got = await store.openOnItem(data);
+		if (!got.ok) return got;
+		const record = session === null ? null : got.records.find((r) => r.mode === "resume" && r.sessionKey === session && !(Number.isSafeInteger(queuedAt) && r.askedAt > queuedAt)) ?? null;
+		// One of the item's records could not be read, and it may be the one.
+		if (record === null && session !== null && got.unreadable > 0) return { refused: "question-newer" };
+		return { ok: true, record, generation: record?.generation ?? null, open: true };
+	}
+	if (data.trigger?.matched?.type !== "comment") return { ok: true, record: null };
+	const got = await store.answeredBy(jobId);
+	return got.ok ? { ok: true, record: got.record, generation: got.record?.generation ?? null, open: false } : got;
+}
+
+/**
+ * What cancelling the job does to the question it carries (issue #1436), as its preview says it: `"ends"` for one whose answer
+ * a worker took, `"endsOpen"` for one still open, null where it ends none.
+ */
+export function carriedQuestionEnds({ record, generation, open }, jobId) {
+	if (!record || record.generation !== generation) return null;
+	if (record.state === "open") return open ? "endsOpen" : null;
+	if (record.state !== "answered" && record.state !== "claimed") return null;
+	return record.answer?.continuation === jobId || (record.state === "answered" && record.answer?.decisionId === jobId) ? "ends" : null;
+}
+
+/**
+ * End the question whose answer a cancelled job carries (issue #1436): until a run takes it, the sweep queues an answered
+ * question's new run again, so a cancel that left it answered did not hold and the run came back and spent. Asked twice.
+ * Before the removal it ends an answered question, and an open one a console's answer waits to answer, in the record's own
+ * compare-and-set: a worker's claim comes first or is refused, and a removal that then fails, or is never answered, leaves a
+ * job that refuses itself. Once the job is gone (`removed`, the first one's answer) it ends what could not end before: a
+ * question that job had claimed (a later gate put it back in line), and a saved conversation's, whose record no pickup asks.
+ * An agent's cancel leaves an open question to the person it asks, since no agent takes a question back.
+ *
+ * `{}` for a job that carries none, or that changes none; `{ question: "ended" }`; `{ question: "unread" }` where the store
+ * says it cannot be changed here (a newer release's) or, after the removal, gave no answer; before it, no answer is
+ * `{ unanswered: <its words> }`, and the caller removes nothing, and `{ claimed: true }` one this job's run has claimed.
+ */
+async function endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed = null }) {
+	if (removed?.question === "ended" || typeof redis?.eval !== "function" || typeof redis.get !== "function") return removed ?? {};
+	let timer;
+	const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, { error: `no answer within ${timeoutMs} ms` }); });
+	const end = (async () => {
+		const store = makeQuestionStore({ redis, now });
+		const got = await carriedQuestion(store, job?.data ?? null, jobId, { queuedAt: job?.timestamp ?? null });
+		if (!got.ok || !got.record) return got;
+		const open = got.open && interventionOrigin !== "agent" && (removed !== null || got.record.mode !== "resume");
+		return store.cancel({ id: got.record.id, jobId, generation: got.generation, open, removed: removed !== null, by: interventionOrigin === "agent" ? "agent" : "" });
+	})().catch((error) => ({ error: error?.message ?? String(error) }));
+	let done;
+	try { done = await Promise.race([end, late]); } finally { clearTimeout(timer); }
+	if (done.ok) return done.record ? { question: "ended" } : {};
+	if (done.error !== undefined) return removed === null ? { unanswered: done.error } : { question: "unread" };
+	if (done.refused === "question-claimed") return { claimed: true };
+	return ["question-newer", "state-invalid"].includes(done.refused) ? { question: "unread" } : {};
+}
+
+/** Why a cancel changed nothing of a job whose question's store gave no answer: the outcome first, the failure's words last. */
+const questionUnreadRefusal = (jobId, words) => `job ${jobId} was not removed: whether the question it answers ended could not be read; cancel it again (${words})`;
 
 /**
  * End the approval request a removed job had taken (issue #1357). A pickup decides and claims a request before the gates that
