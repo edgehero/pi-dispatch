@@ -57,6 +57,8 @@ import {
   attributeRunsToTriggers,
   observedChainEdges,
   readFolderSkills,
+  makeFolderSkills,
+  forgeFileLinkOf,
   readInjectedSkills,
   readOverlaySkills,
   readStagedSkillsList,
@@ -72,6 +74,10 @@ import {
 import { CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { CONSOLE_AUDIT_FIELD_MAX } from "@edgehero/pi-dispatch/console-audit";
 import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
+import { READ_WALK_MS, readingTime } from "@edgehero/pi-dispatch/skill-file";
+import { listSkills } from "@edgehero/pi-dispatch/skill-listing";
+import { findLoopHints, findSiblingMentions, parseSkillMeta } from "../src/graph-model.mjs";
+import { held, LONG_RUNS, SLOW } from "../../worker/test/helpers/slow-skills.mjs";
 import { SCHEDULER_ID_MAX } from "@edgehero/pi-dispatch/bullmq-internals";
 
 // In-memory fs for the triggers write tests, extended with the lock methods the shared writer took on
@@ -2205,6 +2211,7 @@ test("readFolderSkills enumerates the object store at HEAD: flows, sub-skills, g
     ["ls-tree -r -l -z abc123 .pi/", LS_TREE_FIXTURE],
     ["cat-file blob aaa", Buffer.from(BUILD_REPORT_MD)],
     ["cat-file blob ccc", Buffer.from(NOTIFY_MD)],
+    ["cat-file blob ddd", Buffer.from("---\nname: helper\ndescription: Helps.\n---\n")],
   ]);
   const out = readFolderSkills({ folder: "/proj", exec });
   assert.equal(out.head, "abc123");
@@ -2222,7 +2229,9 @@ test("readFolderSkills enumerates the object store at HEAD: flows, sub-skills, g
   assert.equal(byName.notify.aiTrigger, false, "no ai-trigger: allow means not chainable");
   assert.deepEqual(byName.notify.mentions, []);
 
-  assert.deepEqual(byName["group/sub"], { name: "group/sub", isSub: true, group: "group", aiTrigger: false, meta: null, mentions: [], unread: false });
+  assert.deepEqual(byName["group/sub"], { name: "group/sub", isSub: true, group: "group", aiTrigger: false, meta: null, mentions: [], loads: "helper", unread: false });
+  // Issue #1355: the name pi has for each, which is not its folder's where the file gives one, and none for a file pi skips.
+  assert.deepEqual([byName["build-report"].loads, byName.notify.loads], ["build-report", null], "notify has no description");
 });
 
 test("readFolderSkills degrades per failure class, never throws, and deny is not dangling", () => {
@@ -2248,9 +2257,122 @@ test("readFolderSkills keeps an unreadable SKILL.md as an unread skill, fail-clo
   ]);
   const out = readFolderSkills({ folder: "/proj", exec });
   assert.equal(out.skills.length, 1);
-  assert.deepEqual(out.skills[0], { name: "big", isSub: false, group: null, aiTrigger: false, meta: null, mentions: [], loops: [], unread: true });
+  assert.deepEqual(out.skills[0], { name: "big", isSub: false, group: null, aiTrigger: false, meta: null, mentions: [], loops: [], loads: null, unread: true });
   assert.equal(out.truncated, true, "an unread skill marks the enumeration incomplete rather than pretending");
   assert.equal(out.skills[0].aiTrigger, false, "unreadable reads as NOT chainable, never as chainable");
+});
+
+test("readFolderSkills with `listed` gives the folder's skills as a project's Skills page lists them, by the names and the order pi has (#1355)", async () => {
+  const tree = [["a", "fix/SKILL.md"], ["b", "group/deep/SKILL.md"], ["c", "group/deep/inner/SKILL.md"], ["d", "other/SKILL.md"], ["e", "gone/SKILL.md"]];
+  const md = (name, steps = "") => Buffer.from(`---\nname: ${name}\ndescription: d\n${steps}---\nuse other\n`);
+  const asked = [];
+  const fake = skillExec([
+    ["rev-parse HEAD", "abc123\n"],
+    ["ls-tree -r -l -z abc123 .pi/", `${tree.map(([oid, path]) => `100644 blob ${oid}     120\t.pi/skills/${path}`).join("\0")}\0`],
+    ["cat-file blob a", md("fix", "steps:\n  - id: read\n    name: Read it\n    uses: other\n")],
+    ["cat-file blob b", md("other")],
+    ["cat-file blob d", md("other")],
+    ["cat-file blob e", new Error("ENOBUFS")],
+  ]);
+  const exec = (cmd, args, opts) => (args.includes("cat-file") && asked.push([args.at(-1), opts.maxBuffer]), fake(cmd, args));
+  const out = readFolderSkills({ folder: "/proj", exec, listed: true });
+  const listed = await listSkills(out.found);
+  // `c` stands in a skill's own folder, where pi looks for no other, and each file is read as far as a job takes one.
+  assert.deepEqual(asked.splice(0), [["a", 1 << 20], ["e", 1 << 20], ["b", 1 << 20], ["d", 1 << 20]]);
+  assert.deepEqual(listed.skills.map((s) => [s.name, s.file, s.state]), [["fix", "fix/SKILL.md", "loads"], ["gone", "gone/SKILL.md", "shut"], ["other", "group/deep/SKILL.md", "loads"], ["other", "other/SKILL.md", "taken"]]);
+  assert.deepEqual(listed.skills[0].steps, [{ id: "read", name: "Read it", uses: "other" }]);
+  assert.deepEqual(out.skills.find((s) => s.name === "fix").steps, listed.skills[0].steps, "the map reads the same list");
+  assert.deepEqual(out.skills.map((s) => [s.name, s.loads]), [["fix", "fix"], ["gone", null], ["other", null], ["group/deep", "other"], ["group/deep/inner", null]], "pi loads the first file of a name, and the map says which that is");
+  const plain = readFolderSkills({ folder: "/proj", exec });
+  assert.ok(!Object.hasOwn(plain, "found") && !Object.hasOwn(plain.skills.find((s) => s.name === "other"), "steps"));
+});
+
+test("a folder a job would be refused for is listed as nothing, with the materialiser's own reason (#1355)", () => {
+  const at = (rows) => readFolderSkills({ folder: "/proj", listed: true, exec: skillExec([["rev-parse HEAD", "abc123\n"], ["ls-tree", `${rows.map(([path, size]) => `100644 blob a     ${size}\t.pi/skills/${path}`).join("\0")}\0`], ["cat-file", Buffer.from("---\ndescription: d\n---\n")]]) });
+  const many = at(Array.from({ length: 70 }, (_, i) => [`fix/f${i}.md`, 1]).concat([["fix/SKILL.md", 30]]));
+  assert.deepEqual([many.over, many.found], ["pi-too-many-files", undefined]);
+  assert.equal(at([["fix/SKILL.md", 30], ["fix/data.md", (1 << 20) + 1]]).over, "pi-file-too-large");
+  const fine = at([["fix/SKILL.md", 30]]);
+  assert.deepEqual([fine.over, fine.found.files.length], [undefined, 1]);
+});
+
+/** A folder of 64 skills, each the same text, as git would give it. */
+const folderOf = (text) => skillExec([["rev-parse HEAD", "abc123\n"], ["ls-tree", `${Array.from({ length: 64 }, (_, i) => `100644 blob a     120\t.pi/skills/s${i}/SKILL.md`).join("\0")}\0`], ["cat-file", Buffer.from(text)]]);
+
+test("64 skills of the slowest text hold the console for a walk's time and no more, on the map and on the page, 16 such folders too (#1355)", async () => {
+  for (const [what, text] of Object.entries(SLOW)) {
+    const from = performance.now();
+    const map = collectGraphInputs({ triggers: Array.from({ length: 16 }, (_, i) => ({ type: "cron", folder: `/srv/f${i}` })), readFolder: (o) => readFolderSkills({ ...o, exec: folderOf(text) }) });
+    assert.ok(performance.now() - from < 3 * READ_WALK_MS, `${what}, the map: ${performance.now() - from} ms`);
+    assert.deepEqual([Object.keys(map.folderSkills).length, map.folderSkills["/srv/f15"].skills.length], [16, 64]);
+    const page = await held(() => makeFolderSkills({ read: (o) => readFolderSkills({ ...o, exec: folderOf(text) }), headOf: () => null })("/srv/f"));
+    assert.ok(page.ms < 3 * READ_WALK_MS, `${what}, the page: ${page.ms} ms`);
+    assert.equal(page.value.listed.skills.length, 64);
+  }
+});
+
+test("nothing the map makes of a skill's text costs more than the text is long, whatever one character it repeats (#1355)", () => {
+  const names = Array.from({ length: 63 }, (_, i) => `${"a".repeat(62)}${i + 10}`);
+  for (const [what, text] of LONG_RUNS) {
+    const from = performance.now();
+    parseSkillMeta(text);
+    findSiblingMentions(text.slice(0, GRAPH_LIMITS.maxMentionScanBytes), names);
+    findLoopHints(text.slice(0, GRAPH_LIMITS.maxMentionScanBytes));
+    assert.ok(performance.now() - from < 200, `${what}: ${performance.now() - from} ms`);
+  }
+});
+
+test("a file the console had no time for is unread on the map, and a folder with one is read again though its HEAD stands still (#1355)", async () => {
+  const slow = readFolderSkills({ folder: "/proj", exec: folderOf(SLOW["- ? "]), within: readingTime({ walkMs: 1 }) });
+  assert.deepEqual(slow.skills.at(-1), { name: "s9", isSub: false, group: null, aiTrigger: false, meta: null, mentions: [], loops: [], loads: null, unread: true });
+  assert.equal(slow.truncated, true);
+  let at = 0;
+  let busy = true;
+  let reads = 0;
+  const of = makeFolderSkills({ now: () => at, headOf: () => "abc123", read: (o) => (reads++, readFolderSkills({ ...o, exec: folderOf(busy ? SLOW["- ? "] : "---\ndescription: d\n---\n"), within: busy ? readingTime({ walkMs: 1 }) : o.within })) });
+  assert.equal((await of("/proj")).listed.unknown, "busy");
+  busy = false;
+  assert.equal((await of("/proj")).listed.unknown, "busy", "kept for half a minute");
+  at += 31_000;
+  assert.equal((await of("/proj")).listed.unknown, undefined);
+  at += 31_000;
+  await of("/proj");
+  assert.equal(reads, 2);
+});
+
+test("a folder's skills are read again only once they are half a minute old and its HEAD has moved, and so many folders are kept (#1355)", () => {
+  let at = 1000;
+  const head = { "/a": "1" };
+  const reads = [];
+  const of = makeFolderSkills({ now: () => at, headOf: (folder) => head[folder] ?? null, read: ({ folder, listed }) => (reads.push([folder, listed]), { head: head[folder] ?? null }) });
+  of("/a"), of("/a");
+  assert.deepEqual(reads, [["/a", true]], "kept for half a minute");
+  at += 31_000, of("/a");
+  assert.equal(reads.length, 1, "an unmoved HEAD is the same list");
+  at += 31_000, (head["/a"] = "2"), of("/a");
+  assert.equal(reads.length, 2);
+  at -= 90_000, (head["/a"] = "3"), of("/a");
+  assert.equal(reads.length, 3, "a clock gone back keeps nothing");
+  of("/none"), (at += 31_000), of("/none");
+  assert.equal(reads.length, 5, "a folder with no HEAD is asked again");
+  for (let i = 0; i < 40; i++) of(`/f${i}`);
+  const before = reads.length;
+  of("/f39"), of("/a");
+  assert.equal(reads.length, before + 1, "the oldest folder left");
+});
+
+test("a link to a file of a repository is its forge's own page at the commit and the line, and none is built from a part that is not plain (#1355)", () => {
+  const commit = "9c1e2f4b7d3a5c6e8f0a1b2c3d4e5f6a7b8c9d0e";
+  const env = { GITLAB_URL: "https://gitlab.example.com", FORGEJO_URL: "https://forge.example.com", AZURE_ORG_URL: "https://dev.azure.com/acme" };
+  const at = (over) => forgeFileLinkOf({ kind: "github", repo: "acme/web", commit, path: ".pi/skills/fix/SKILL.md", ...over }, env);
+  assert.equal(at({ line: 9 }), `https://github.com/acme/web/blob/${commit}/.pi/skills/fix/SKILL.md?plain=1#L9`);
+  assert.equal(at({}), `https://github.com/acme/web/blob/${commit}/.pi/skills/fix/SKILL.md?plain=1`);
+  assert.equal(at({ kind: "gitlab", line: 2 }), `https://gitlab.example.com/acme/web/-/blob/${commit}/.pi/skills/fix/SKILL.md?plain=1#L2`);
+  assert.equal(at({ kind: "forgejo", line: 2 }), `https://forge.example.com/acme/web/src/commit/${commit}/.pi/skills/fix/SKILL.md?display=source#L2`);
+  assert.match(at({ kind: "azure", repo: "shop/pay", line: 2 }), /^https:\/\/dev\.azure\.com\/acme\/.*\?path=\/\.pi\/skills\/fix\/SKILL\.md&version=GC9c1e2f4/);
+  for (const bad of [{ path: "../x" }, { path: "a/../b" }, { path: "a b" }, { path: "a?x" }, { path: '"><b>' }, { path: "/etc" }, { commit: "main" }, { commit: "9c1e2f4" }, { repo: "acme/../x" }, { repo: "javascript:alert(1)" }, { kind: "local" }]) assert.equal(at(bad), null, JSON.stringify(bad));
+  assert.equal(forgeFileLinkOf({ kind: "gitlab", repo: "acme/web", commit, path: "x" }, {}), null, "an instance this console does not know");
+  for (const line of [0, -1, 1.5, "9", "1#x"]) assert.ok(!at({ line }).includes("#"), String(line));
 });
 
 test("readInjectedSkills lists the working tree advisorily: charset-filtered, SKILL.md required", () => {

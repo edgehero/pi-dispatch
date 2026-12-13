@@ -122,13 +122,16 @@ import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LI
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
+import { makeSkillReads } from "@edgehero/pi-dispatch/skill-asks";
+import { listedFacts, listSkills } from "@edgehero/pi-dispatch/skill-listing";
+import { readingTime, skillFileOf } from "@edgehero/pi-dispatch/skill-file";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } from "@edgehero/pi-dispatch/packages";
 // The skill enumeration reuses the worker's OWN listing parsers (issue #54), the same anti-drift rule
 // as parseTriggers/readOverlay above: selectEntries keeps only regular blobs at allowed paths, and
 // keepOnlyDeclaredSkills drops a subtree that declares no SKILL.md -- re-deriving either here is how
 // the graph would show a skill the job path can never materialise.
-import { selectEntries, keepOnlyDeclaredSkills } from "@edgehero/pi-dispatch/materialize";
+import { checkLimits, selectEntries, keepOnlyDeclaredSkills, PI_LIMITS } from "@edgehero/pi-dispatch/materialize";
 import { FORGES, RUN_KINDS, isForgeKind, semanticItemOfId } from "@edgehero/pi-dispatch/forges";
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
@@ -3818,7 +3821,8 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
     try { githubRestart = !githubServedByServe(hints, githubRules); } catch { /* A refused GITHUB_INGEST offers no GitHub at all. */ }
   }
   const folders = [...new Set([folder, ...configured.filter((t) => t.type === "cron" || t.runKind === "local").map((t) => t.folder)].filter((f) => typeof f === "string" && f !== ""))];
-  const repositories = folders.slice(0, 16).map((folder) => folderSkillsFn({ folder }));
+  const within = readingTime();
+  const repositories = folders.slice(0, 16).map((folder) => folderSkillsFn({ folder, within }));
   const tiers = [
     // The folders come from the file: one that could not be read leaves folders nobody listed, so the tier is not whole.
     { tier: "repository", skills: repositories.flatMap((r) => r.skills ?? []), unreachable: repositories.some((r) => r.unreachable) || folders.length === 0 || triggersRead.unreadable !== undefined, truncated: folders.length > 16 || repositories.some((r) => r.truncated) },
@@ -4762,11 +4766,17 @@ const GRAPH_LS_TREE_MAX_BYTES = 1 << 20;
  * Rejected records: an uncommitted SKILL.md is not what a job runs, and a blob read cannot follow a
  * symlink.
  *
+ * `loads` (issue #1355) is the name pi loads the file under, null for one it skips or whose name another file has first, and
+ * `steps` what such a skill declares, read by the run's own parser: absent for one that declares none or whose list does not
+ * read, where the text's mentions are all there is to go by. With `listed` the answer also holds `found`, every file pi loads
+ * from there, a nested one too, as `listSkills` takes them; or in its place `over`, the materialiser's reason to refuse every
+ * job of the folder. `within` is the time all of it has to read texts in (`readingTime`), shared by the folders of one map.
+ *
  * Degrades per folder, never throws: `{ head: null, skills: [], truncated: false, unreachable: <why> }`
  * for a non-repo or failed git; the graph dims the folder as "unverified" rather than inventing
  * dangling-trigger flags from a read that never happened (deny != no-skill, one module up).
  */
-export function readFolderSkills({ folder, exec = execFileSync } = {}) {
+export function readFolderSkills({ folder, exec = execFileSync, listed = false, within = readingTime() } = {}) {
   const empty = { head: null, skills: [], truncated: false };
   if (typeof folder !== "string" || folder === "") return { ...empty, unreachable: "no-folder" };
   const head = revParseHead(folder, { exec });
@@ -4798,55 +4808,103 @@ export function readFolderSkills({ folder, exec = execFileSync } = {}) {
   // SKILL.md is a helper sub-skill pi can load but the gate can never fire (the gate's path template
   // has no room for it), so it renders inside its group and is never an orphan candidate.
   const topLevel = new Map();
-  const subs = [];
+  const subs = new Map();
   for (const entry of kept) {
     if (entry.skill === null || !entry.outRel.endsWith("/SKILL.md")) continue;
-    if (entry.outRel === `pi/skills/${entry.skill}/SKILL.md`) {
-      topLevel.set(entry.skill, entry);
-    } else {
-      subs.push({ name: entry.outRel.slice("pi/skills/".length, -"/SKILL.md".length), group: entry.skill });
-    }
+    if (entry.outRel === `pi/skills/${entry.skill}/SKILL.md`) topLevel.set(entry.skill, entry);
+    else subs.set(entry.outRel.slice("pi/skills/".length, -"/SKILL.md".length), entry);
   }
-
   const names = [...topLevel.keys()].sort();
   const truncated = names.length > GRAPH_LIMITS.maxSkillsPerFolder;
   const keptNames = names.slice(0, GRAPH_LIMITS.maxSkillsPerFolder);
+
+  // What pi loads: every SKILL.md with none in a folder above it, where pi stops looking (`skillFilesUnder`), in the order pi
+  // meets them, which says whose a name given twice is.
+  const walked = (path) => path.replaceAll("/", "\0");
+  const holders = [...topLevel.keys(), ...subs.keys()].sort((a, b) => (walked(a) < walked(b) ? -1 : 1));
+  const held = new Set(holders);
+  const nested = [...subs.keys()].filter((path) => !path.split("/").some((_, i, parts) => i > 0 && held.has(parts.slice(0, i).join("/"))));
+  const loadable = new Set([...keptNames, ...nested.sort().slice(0, GRAPH_LIMITS.maxSkillsPerFolder)]);
+  const maxBuffer = listed ? PI_LIMITS.maxFileBytes : GRAPH_LIMITS.maxSkillBytes;
+  const files = new Map();
+  const loads = new Map(); // the folder of a file pi loads -> the name it loads it by
+  const taken = new Set();
+  for (const path of holders.filter((holder) => loadable.has(holder))) {
+    let bytes = null;
+    try {
+      bytes = exec("git", [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", (topLevel.get(path) ?? subs.get(path)).oid], { maxBuffer, stdio: GIT_READ_STDIO });
+    } catch {}
+    const file = skillFileOf(`${path}/SKILL.md`, bytes, { within, look: listedFacts });
+    files.set(path, { file, bytes });
+    if (file.name === null || taken.has(file.name)) continue;
+    taken.add(file.name);
+    loads.set(path, file.name);
+  }
+  const facts = (path) => {
+    const name = loads.get(path) ?? null;
+    const steps = name === null ? undefined : files.get(path).file.facts.steps;
+    return { loads: name, ...(steps ? { steps } : {}) };
+  };
+
   const skills = [];
   let anyUnread = false;
   for (const name of keptNames) {
-    const entry = topLevel.get(name);
-    let text = null;
-    try {
-      const buf = exec(
-        "git",
-        [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", entry.oid],
-        { maxBuffer: GRAPH_LIMITS.maxSkillBytes, stdio: GIT_READ_STDIO },
-      );
-      text = buf.toString("utf8");
-    } catch {
-      anyUnread = true; // oversized or unreadable: the skill still exists; its frontmatter facts do not
-    }
-    skills.push({
-      name,
-      isSub: false,
-      group: null,
-      // Fail-closed like the gate: an unreadable SKILL.md reads as not-chainable, never as chainable.
-      aiTrigger: text !== null && aiTriggerAllows(text),
-      meta: text !== null ? parseSkillMeta(text) : null,
-      mentions:
-        text !== null
-          ? findSiblingMentions(text.slice(0, GRAPH_LIMITS.maxMentionScanBytes), keptNames.filter((n) => n !== name))
-          : [],
-      // The prose-loop hints (issue #54's grouped-inside-the-skill visual): scanned over the same
-      // bounded window as the mentions, because both are text evidence of the same trust class.
-      loops: text !== null ? findLoopHints(text.slice(0, GRAPH_LIMITS.maxMentionScanBytes)) : [],
-      unread: text === null,
+    const { bytes } = files.get(name);
+    // In the same time as the names above, since what this costs is the text's to choose too.
+    const read = bytes === null ? null : within(() => {
+      const text = bytes.toString("utf8");
+      const scanned = text.slice(0, GRAPH_LIMITS.maxMentionScanBytes);
+      return {
+        aiTrigger: aiTriggerAllows(text),
+        meta: parseSkillMeta(text),
+        mentions: findSiblingMentions(scanned, keptNames.filter((n) => n !== name)),
+        // The prose-loop hints (issue #54's grouped-inside-the-skill visual): scanned over the same
+        // bounded window as the mentions, because both are text evidence of the same trust class.
+        loops: findLoopHints(scanned),
+      };
     });
+    if (read === null) anyUnread = true; // oversized, unreadable or out of time: the skill still exists; its frontmatter facts do not
+    // Fail-closed like the gate: an unreadable SKILL.md reads as not-chainable, never as chainable.
+    const { aiTrigger, meta, mentions, loops } = read?.value ?? { aiTrigger: false, meta: null, mentions: [], loops: [] };
+    skills.push({ name, isSub: false, group: null, aiTrigger, meta, mentions, loops, ...facts(name), unread: read === null });
   }
-  for (const sub of subs.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    skills.push({ name: sub.name, isSub: true, group: sub.group, aiTrigger: false, meta: null, mentions: [], unread: false });
+  for (const [name, entry] of [...subs].sort(([x], [y]) => (x < y ? -1 : 1))) {
+    skills.push({ name, isSub: true, group: entry.skill, aiTrigger: false, meta: null, mentions: [], ...facts(name), unread: false });
   }
-  return { head, skills, truncated: truncated || anyUnread, unreachable: null };
+  const answer = { head, skills, truncated: truncated || anyUnread, unreachable: null };
+  if (!listed) return answer;
+  // The caps every job of this folder is held to, over all of what it would be given: past them there is no job to list for.
+  const over = checkLimits(kept);
+  const left = names.length - keptNames.length + Math.max(0, nested.length - GRAPH_LIMITS.maxSkillsPerFolder);
+  return over === null ? { ...answer, found: { files: [...files.values()].map(({ file }) => file), more: left } } : { ...answer, over };
+}
+
+/** How long one folder's skills stand before its git is asked again, and how many folders are kept. */
+const FOLDER_SKILLS_KEEP_MS = 30_000;
+const FOLDER_SKILLS_MAX = 32;
+
+/**
+ * A folder's skills as a project's Skills page lists them, `{ head, listed }` or `readFolderSkills`' own word for why not,
+ * kept half a minute (issue #1355): a live page asks every few seconds, and each read is a git process a skill, run in this
+ * process's own time. A folder whose HEAD has not moved is not read again, but for one this machine had no time to read.
+ */
+export function makeFolderSkills({ read = readFolderSkills, headOf = revParseHead, now = Date.now } = {}) {
+  const kept = new Map();
+  return (folder) => {
+    const held = kept.get(folder);
+    const at = now();
+    if (held && at - held.at < FOLDER_SKILLS_KEEP_MS && at >= held.at) return held.got;
+    let entry = { ...held, at };
+    if (!held?.head || held.busy || headOf(folder) !== held.head) {
+      const within = readingTime();
+      const { found, ...answer } = read({ folder, listed: true, within });
+      entry = { at, head: answer.head, busy: found?.files.some((file) => file.busy) === true, got: found === undefined ? Promise.resolve(answer) : listSkills(found, { within }).then((listed) => ({ ...answer, listed })) };
+    }
+    kept.delete(folder);
+    kept.set(folder, entry);
+    if (kept.size > FOLDER_SKILLS_MAX) kept.delete(kept.keys().next().value);
+    return entry.got;
+  };
 }
 
 /**
@@ -4994,8 +5052,9 @@ export function collectGraphInputs({
     if (typeof t?.skillsDir === "string" && t.skillsDir !== "" && !injectedDirs.includes(t.skillsDir)) injectedDirs.push(t.skillsDir);
   }
   out.foldersTruncated = folders.length > GRAPH_LIMITS.maxFoldersScanned;
+  const within = readingTime();
   for (const folder of folders.slice(0, GRAPH_LIMITS.maxFoldersScanned)) {
-    out.folderSkills[folder] = readFolder({ folder });
+    out.folderSkills[folder] = readFolder({ folder, within });
   }
   for (const dir of injectedDirs.slice(0, GRAPH_LIMITS.maxFoldersScanned)) {
     out.injectedSkills[dir] = readInjected({ skillsDir: dir });
@@ -6309,6 +6368,8 @@ export function createFleetReader(
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis }),
+    // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
+    skills: makeSkillReads({ redis, now: nowFn }),
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
@@ -10625,8 +10686,11 @@ function forgeBase(kind, env) {
  */
 export function forgeRepoLinkOf(record, env = {}) {
   const parts = forgeTargetParts(record);
-  if (parts === null) return null;
-  const { kind, repo } = parts;
+  return parts === null ? null : repositoryLink(parts.kind, parts.repo, env);
+}
+
+/** A repository's own page on its forge, from a path `FORGE_REPO_RE` passed, or null where its instance is not known. */
+function repositoryLink(kind, repo, env) {
   if (kind === "github") return `https://github.com/${repo}`;
   const base = forgeBase(kind, env);
   if (base === null) return null;
@@ -10635,6 +10699,22 @@ export function forgeRepoLinkOf(record, env = {}) {
     return `${base}/${project}/_git/${name}`;
   }
   return `${base}/${repo}`;
+}
+
+/**
+ * A file of a repository at a commit, on its forge, with a line where one is given (issue #1355), or null where no link can be
+ * built: `forgeRepoLinkOf`'s repository and instance, a full commit and a path of plain parts, so the link is the form the kit
+ * draws. The source view, where a forge would else show Markdown without its lines.
+ */
+export function forgeFileLinkOf({ kind, repo, commit, path, line = null }, env = {}) {
+  if (!isForgeKind(kind) || typeof repo !== "string" || hasControls(repo) || !FORGE_REPO_RE[kind]?.test(repo) || repo.split("/").some((seg) => seg === "." || seg === "..")) return null;
+  if (typeof commit !== "string" || !LOADED_BASE_SHA_RE.test(commit) || typeof path !== "string" || !/^[\w.-]+(?:\/[\w.-]+)*$/.test(path) || path.split("/").some((seg) => seg === "." || seg === "..")) return null;
+  const base = repositoryLink(kind, repo, env);
+  if (base === null) return null;
+  const at = Number.isSafeInteger(line) && line > 0 ? line : null;
+  if (kind === "azure") return `${base}?path=/${path}&version=GC${commit}${at === null ? "" : `&line=${at}&lineEnd=${at + 1}&lineStartColumn=1&lineEndColumn=1`}`;
+  const [view, source] = { github: ["blob", "?plain=1"], gitlab: ["-/blob", "?plain=1"], forgejo: ["src/commit", "?display=source"] }[kind];
+  return `${base}/${view}/${commit}/${path}${source}${at === null ? "" : `#L${at}`}`;
 }
 
 /** Where a commit's page sits under a repository's own link, per forge. Held to every forge kind by a test. */

@@ -7551,8 +7551,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   standing "as of the current triggers file" caveat; closing it would need a persisted entry
   identity string, which the record's no-attacker-chosen-string posture prices deliberately high;
   (c) an **observed** edge is always labelled with its count and source (records over the window);
-  a **potential** edge is always labelled as a mention, with whether it could ever fire (the
-  target's `ai-trigger`), and the two vocabularies never mix in one line;
+  a **potential** edge is always labelled "possible" (AMENDED 2026-12-13, #1355; "mention" before), with whether it could
+  ever fire (the target's `ai-trigger`), and only out of a skill that declares no steps; a **declared** edge, from a step's
+  `uses`, is always labelled with its step, and a declared call to a skill that is not found is said on the skill; the
+  vocabularies never mix in one line;
   (d) no chain edge renders out of a forge trigger's flow or across folders (`OQ-009`);
   (e) orphan skills, `no-skill` triggers, charset-invalid flows, AI-reachable-without-trigger and
   injected-`ai-trigger` skills are visibly flagged, each by its own name;
@@ -7600,7 +7602,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   edges render;
   given a record whose `triggerIndex` exceeds the current file, then it counts as unattributed and
   attributes to no row; given a folder whose skills include one no trigger names, with no
-  `ai-trigger` and no mention, then it flags `orphan`; given a cron trigger whose flow is absent at
+  `ai-trigger`, no step that uses it and no mention, then it flags `orphan`; given a cron trigger whose flow is absent at
   HEAD in an enumerated folder **and absent from every checkable applicable tier**, then it flags
   `no-skill` with the checked tiers in the detail, and given the folder is unreachable instead,
   then it renders unverified with no dangling flag;

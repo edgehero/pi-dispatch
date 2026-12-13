@@ -5968,13 +5968,19 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     missed), `skill-not-at-head` (absent at HEAD, some tier not checkable from this session — amber,
     `tiersUnknown` named in the tip) or `skill-unverified` (forge repo / unreachable folder) node so
     the edge has a visible end.
+  - **`declared`** (AMENDED 2026-12-13, #1355): skill to skill, from a step's `uses` in the skill's own `steps:`
+    (`DES-SKILL-STEPS`), labelled with the steps that name it ("steps 2, 4"), to the folder's own skill of that name, else
+    the overlay's, else a staged package's. A call to a skill no node here holds draws no edge and no node, and the skill's
+    tip says it. It is the author's word on what a step does inside its one job, and no chain: it carries no count and no
+    `eligible`.
   - **`observed`** — flow → flow, from run records only (`parentJobId` joins), folded per flow pair
     with its **count and last occurrence**. An observed edge exists because a run actually spawned
     another, never because one could. Same-target only; an edge that cannot be hung on exactly one
     enumerated folder is **dropped and counted** (`meta.droppedObservedEdges`), never guessed onto a
     basename that merely matches.
-  - **`potential`** — flow → flow, from a **text mention** of a sibling skill's name in a SKILL.md,
-    labelled `strong` (near the outbox vocabulary) and `eligible` (the target's own
+  - **`potential`** — flow → flow, from a **text mention** of a sibling skill's name in a SKILL.md
+    that declares no steps (AMENDED 2026-12-13, #1355: one that does has said what it calls, so its text is not read for
+    more; one whose list does not read has not), drawn as "possible", in one colour, labelled `strong` (near the outbox vocabulary) and `eligible` (the target's own
     `ai-trigger: allow`, the exact static half of the edge). Gate-eligibility alone draws **no
     edge**: it is a node badge, because an all-pairs "could chain" fabric among allow-listed skills
     would bury the informative edges under a combinatorial lie.
@@ -5999,7 +6005,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   deployment pointer deliberately cannot carry it — an unreadable listing, a truncated one whose
   miss may sit past the cap, a pattern-manifest package) therefore softens the claim to
   `skill-not-at-head`, never resolves and never flags. Orphanhood is three distinct facts, not one: `orphan` (no
-  trigger, no `ai-trigger`, no incoming mention), `ai-reachable-no-trigger` (deliberately
+  trigger, no `ai-trigger`, no step that uses it, no incoming mention), `ai-reachable-no-trigger` (deliberately
   chain/dispatch_run-reachable), and `injected-ai-trigger` (the `OQ-022` silent no-op, badged
   loudly). Sub-skills are never orphan candidates — the gate's path template has no room for them.
   Every model carries the chain caps (`chainDepthMax`, `chainMaxPerJob`, same-folder-only, the
@@ -6016,7 +6022,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **Rejected**:
   - *Declared chain topology in config* — chains are agent-requested at runtime by design
     (`DES-JOB-OUTBOX-CHAINING`); the graph reports what happened and what could, it does not promise
-    what will. Issue #54 refuses this explicitly.
+    what will. Issue #54 refuses this explicitly. It stands beside `declared` (#1355), which is no chain: a step that
+    uses a skill loads it in its own job, and the author says so in the skill.
   - *An all-pairs "could chain" edge set from gate eligibility* — with N allow-listed skills that is
     N×(N−1) identical arrows; eligibility becomes a badge and a mention becomes the edge, or the
     graph is noise.

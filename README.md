@@ -887,8 +887,8 @@ reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/ins
 **Flows map.** Which triggers start which flows, what chained to what, and what each cost ([`docs/graph.md`](docs/graph.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-flows.png?v=2026-12-12.3" alt="The flows map: triggers wired to the flows they start, grouped by repository, with how often each ran">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-13">
+  <img src="docs/images/console/console-flows.png?v=2026-12-13" alt="The flows map: triggers wired to the flows they start, grouped by repository, with how often each ran">
 </picture>
 
 The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.md), an [audit log](docs/console.md#the-audit-log)

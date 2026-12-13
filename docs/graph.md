@@ -8,9 +8,9 @@ informs; it changes nothing — no port, no database, no new dependency.
 
 ## Where it renders
 
-![The flows map: triggers wired to their flows Node-RED style across the four skill tiers, a /wf command trigger with no flow edge, an amber not-at-HEAD flow, an observed chain edge with its count and recency, a potential mention, cron re-arm loops, an orphan skill dimmed, and the legend](images/console/console-flows.png?v=2026-12-12.3)
+![The flows map: a cron trigger wired to the flow it starts, with its re-arm loop, a possible call read from that skill's text, dashed, a declared call labelled with its step, a skill nothing reaches dimmed, and a forge trigger whose flow this host cannot verify](images/console/console-flows.png?v=2026-12-13)
 
-The Flows map is `/spend/flows` on the [operator console](console.md), one of the five [Spend views](insights.md). It draws trigger nodes, flows, observed and potential chain edges, grouped folders and forges, unresolved targets and spend badges. Map runs cover 30 days; spend follows `range=7d|30d|mtd`, with both windows stated.
+The Flows map is `/spend/flows` on the [operator console](console.md), one of the five [Spend views](insights.md). It draws trigger nodes, flows, the calls a skill's steps declare, observed chains and possible calls, grouped folders and forges, unresolved targets and spend badges. Map runs cover 30 days; spend follows `range=7d|30d|mtd`, with both windows stated.
 
 Drag to pan; use the wheel, zoom buttons and Fit. Tab and Enter select a chip; Escape clears it. The selected side card is also server-rendered from `select=<trigger index>`, so Breakdown links and scripts-disabled pages can select a trigger. A spent one-shot links to its run. The map retains its size on a phone and scrolls inside its card.
 
@@ -25,8 +25,16 @@ Every edge is labelled by its **evidence class**, and the classes never mix:
 | edge | evidence |
 |---|---|
 | `->` on a trigger line | configuration: the triggers file names this flow, today |
+| `step 4` | declaration: step 4 of this skill's own [`steps:`](workflows.md#say-what-a-skills-steps-are) says it `uses` the other skill. Two steps that use the same one are one edge, `steps 2, 4` |
 | `observed xN` | history: N runs in the window actually chained here (`parentJobId` joins); the browser view adds how recently, when the records say |
-| `mention (potential …)` | text: this skill's `SKILL.md` names a sibling skill; whether it *could* fire depends on the target's own `ai-trigger: allow`, which the line states |
+| `possible` | text: this skill declares no steps, and its `SKILL.md` names a sibling skill. A guess, drawn dashed; whether it *could* fire depends on the target's own `ai-trigger: allow`, which the line states |
+
+**A skill that declares steps is taken at its word.** Its declared calls are drawn and its text is not read for more, so a
+skill named only in passing is no edge any more. Where its steps do not read, the map says nothing of them and the guess
+from the text stays. A declared call lands on the folder's own skill, then the overlay's, then a staged package's; one to a
+skill the map does not find has no node to end on, so the skill's tooltip says it: "step 5 uses notify, which is not found
+here". A declared call is the author's word on what a step does, not a chain: the job that runs the step loads that skill
+itself, and nothing counts or decides on it.
 
 One trigger shape draws **no config edge at all, on purpose**: a `run.command` trigger. It names a
 registered extension command, not a skill, so there is no `SKILL.md` for an edge to land on — the node
@@ -44,7 +52,7 @@ typed spend through the costs formatter, so a plan-covered trigger reads `plan:<
 keeps a plain cron chip; its tip adds `portfolio: its jobs write the budget split`
 ([`allocation.md`](allocation.md#portfolio-jobs)).
 
-A mention is not a promise: chains are agent-requested at runtime, so a potential edge says "the
+A possible call is not a promise: chains are agent-requested at runtime, so the edge says "the
 skill talks about it", never "this happens". An observed edge says "this happened N times", never
 "this will happen again". The caps line renders on every output because the chain fabric is bounded
 by design: depth ≤ `PI_CHAIN_DEPTH_MAX` (default 1), width ≤ `PI_CHAIN_MAX_PER_JOB` (default 2),
@@ -57,7 +65,7 @@ in `SKILL.md` telling the agent to iterate ("iterate until it renders right", "f
 The graph scans each skill's body for that vocabulary and shows what it finds **inside the skill's
 own node**, because everything a loop does happens inside that one job, one container, one budget
 slot. A skill with loop hints becomes a group box: the skill chip, a `⟳` marker
-per detected phrase, and the loop wire, all visibly contained in the skill. Like potential edges, a hint is text
+per detected phrase, and the loop wire, all visibly contained in the skill. Like possible calls, a hint is text
 evidence, not a promise; the frontmatter is excluded from the scan so a `description: repeat daily`
 never reads as a loop. The other two loop shapes have their own visuals: a cron trigger's re-arm is
 the dashed self-loop labelled with its schedule, and a flow that chained to itself shows as an
@@ -92,7 +100,7 @@ count under `runs unattributed`, and never land on whatever entry now occupies t
 | `[invalid flow name: can never materialise]` | the flow name fails the skill charset; no commit can ever satisfy it |
 | `[chainable]` | the skill's `SKILL.md` carries `ai-trigger: allow` at HEAD |
 | `[AI-reachable, no trigger]` | no trigger names it, but chaining and `dispatch_run` can reach it; not an orphan |
-| `[orphan: …]` | no trigger, no `ai-trigger`, no mention: dead by every path the system has |
+| `[orphan: …]` | no trigger, no `ai-trigger`, no step that uses it, no mention: dead by every path the system has |
 | `[sub-skill of <group>]` | loadable by pi, but the gate's path shape means it can never be a flow |
 | `[SKILL.md unread]` | the enumeration could not read it; the gate is reported closed, not guessed |
 | `[spend-loop risk]` | a `pull_request` trigger on `opened`/`synchronize`: a flow that pushes can loop with another bot (`OQ-020`) |
@@ -162,9 +170,9 @@ by trigger — each line below is one flow resolution from the [tier ladder](#wh
 - **`nightly` ◷ → ƒ `build-report` (repo tier).** The flow is committed at `/srv/site`'s HEAD, so the
   config edge lands on a plain skill chip. The skill's body says *"iterate until it renders right"*, so
   it renders as a group box with a `⟳` marker and the loop wire visibly contained inside it — the loop
-  costs one job, one container, one budget slot. Its text also names `notify`: a dashed **potential**
-  edge, drawn strong because the wording sits near chain vocabulary. The records go further — the flow
-  actually chained, so an **`observed ×3`** edge runs beside the mention, with its recency. `notify`
+  costs one job, one container, one budget slot. It declares no steps and its text names `notify`: a dashed **possible**
+  call. The records go further — the flow
+  actually chained, so an **`observed ×3`** edge runs beside it, with its recency. `notify`
   itself wears **`[chainable]`**: `ai-trigger: allow` at HEAD. The trigger's tip counts down to its
   03:00 fire, and its spend badge reads `plan:<id>` — a prepaid chip, never `$0.00`.
 - **`inject-tidy` ◷ → `tidy` under *injected skills (run.skillsDir)*.** `tidy` is absent at HEAD, but
@@ -193,7 +201,7 @@ by trigger — each line below is one flow resolution from the [tier ladder](#wh
 - **`ai` ◈ → ? `fix` (unverified), in the forge group.** The group lists `acme/website` and `acme/api`
   record-derived. The remote repo outranks every tier this host can read, so even a staged skill named
   `fix` would not claim this edge — dim-with-no-claim is the honest state.
-- **`old-import`, dimmed.** `[orphan: …]` — no trigger, no `ai-trigger`, no mention: dead by every path
+- **`old-import`, dimmed.** `[orphan: …]` — no trigger, no `ai-trigger`, no step that uses it, no mention: dead by every path
   the system has.
 
 Below it all, the legend states the chain fabric's bounds — `chains: depth ≤ 1 · ≤ 2 per job · same
