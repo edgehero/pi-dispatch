@@ -2,6 +2,7 @@ import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
+import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
@@ -387,6 +388,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "parked-answer": "parked-answer",
     "question-answer": "question-answer",
     "question-withdraw": "question-withdraw",
+    "approval-end": "approval-end",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
     "fleet-pause": "fleet-pause",
@@ -454,7 +456,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -479,8 +481,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
-  // issue #1322 (#1293 PR 11): Back up now and Restore.
-  assert.equal(ACTIONS.length, 149 + SETUP_ACTION_NAMES.length);
+  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request.
+  assert.equal(ACTIONS.length, 150 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -521,6 +523,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
+    approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
     envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
     envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -709,6 +712,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
+    ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3794,6 +3798,49 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
 // asks for, so Overview, Needs you, Needs a look and Parked count the question as its record now stands; a refused write
 // drops nothing, and no other action touches the question store.
+// Issue #1357: the one way on from an approval its trigger left behind. A person's alone, free, audited under their name, and
+// judged again at the confirm: never an answer, and never offered where the request can still be decided.
+test("issue #1357: End this request previews what it does, asks nothing of the queue, is audited with the person's name and says in its banner what ended; no other role, tool or read-only console has it", async () => {
+  const { paths } = deployment();
+  const requestId = "7b".repeat(32);
+  const calls = [];
+  const plan = { kind: "approval-end", requestId, jobId: "gh-7b21", forge: "github", target: "acme/web#415", action: "budget-raise" };
+  let planned = { plan };
+  let ended = { ok: true };
+  const rm = { ...RM, planApprovalEnd: async (opts) => (calls.push(["plan", opts.requestId, opts.triggersPath]), planned), endApproval: async (p, opts) => (calls.push(["end", p.requestId, opts.by, opts.triggersPath]), ended) };
+  const seen = [];
+  const fleet = { snapshot: async () => ({}), forgetQuestions: () => seen.push("questions"), forgetLanes: () => seen.push("lanes") };
+  const c = await start({ paths, a: { rm, fleet } });
+  const preview = (await c.act("approval-end", { requestId })).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "End this request", false]);
+  for (const said of ["End the request of web#415 (gh-7b21), as alice</p>", "<li>That is acme/web#415 on GitHub.</li>", "<li>This ends the request. Nothing is approved and nothing starts. The task can run again.</li>", "Its automation changed or moved since pi asked; putting it back lets you decide instead.", `<li>${esc("Nothing is written on the forge: the request's comment and its waiting label stay on the issue.")}</li>`, `No undo: ${esc(UNDO_SENTENCES.approvalEnded)}`]) assert.ok(preview.html.includes(said), `${said} in ${preview.html}`);
+  assert.deepEqual(calls.splice(0), [["plan", requestId, paths.triggersPath]], "a preview ends nothing");
+  const done = await c.confirm("approval-end", preview.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(calls.splice(0), [["end", requestId, "alice", paths.triggersPath]], "judged again on the live file, by the session's person");
+  assert.ok(done.text.includes("Ended the request of web#415 (gh-7b21)"), done.text);
+  assert.deepEqual(seen.sort(), ["lanes", "questions"], "what is kept of the task goes");
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.actor?.name ?? row.actor], ["approval-end", "gh-7b21", row.actor?.name ? "alice" : row.actor]);
+  assert.ok(JSON.stringify(row).includes("alice"), "its audit row names who");
+  // Put back, decided or ended since the preview: the write's own sentence, and nothing is changed.
+  const again = (await c.act("approval-end", { requestId })).json();
+  ended = { invalid: "this request still follows its trigger, so it is approved or declined, never ended; nothing was changed" };
+  const late = await c.confirm("approval-end", again.ticket);
+  assert.deepEqual([late.status, late.json().error], [409, ended.invalid]);
+  const lost = (await c.act("approval-end", { requestId })).json();
+  ended = { unreachable: "the approval store did not answer" };
+  assert.equal((await c.confirm("approval-end", lost.ticket)).status, 503);
+  planned = { refusal: "this request still follows its trigger, so it is approved or declined, never ended; nothing was changed" };
+  assert.deepEqual([(await c.act("approval-end", { requestId })).status, (await c.act("approval-end", { requestId })).json().error], [400, planned.refusal]);
+  calls.length = 0;
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("approval-end", { requestId }, await c.cookieFor(token))).status, 403, "a person's alone");
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  assert.equal((await ro.act("approval-end", { requestId })).status, 403);
+  assert.deepEqual(calls, [], "refused before anything is read");
+  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+});
+
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
   const { paths } = deployment();
   const rid = "e".repeat(64);
@@ -3825,7 +3872,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw"], "the actions that answer or withdraw a question");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw", "approval-end"], "the actions that answer or end what a run asked");
 });
 
 test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and the hub's kept loads before the redraw, also one nobody answered in time", async () => {
@@ -3848,7 +3895,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed"], "every action that cancels, starts, retries or removes a job of a task");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end"].sort(), "every action that cancels, starts, retries or removes a job of a task, or ends what it waits for");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { approvalAudit, approvalConfigDigest, approvalRequestId, makeCheckApprovalPolicy } from "../src/approval-policy.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
-import { APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, approvalExpiryJobId, makeApprovalRuntime } from "../src/approval-runtime.mjs";
+import { APPROVAL_END_PREFIX, APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, approvalExpiryJobId, approvalPolicyOf, endChangedApproval, judgeApprovalEnd, makeApprovalRuntime } from "../src/approval-runtime.mjs";
 import { makeApprovalStore, approvalDueKey, approvalTargetKey } from "../src/approval-state.mjs";
 import { cleanTouch, makeTouchStore, TOUCH_CAUSES, WAIT_END_REASONS } from "../src/touch-state.mjs";
 import { makeTouchOutbox } from "../src/touch-outbox.mjs";
@@ -453,6 +453,146 @@ test("real approval transitions publish nonhuman wait ends, and outbox repair ne
 		if (mode === "deadline-race") assert.equal(moves.claim, 0, "the late human cannot consume the system decline");
 	}
 	assert.equal((await touches.read()).events.length, modes.length);
+});
+
+// Issue #1357: a request whose trigger changed has no deadline to end it where it was asked with none, and refuses every run on
+// its item until something ends it. Over the real store and the real triggers policy: what a person's End does, and to what.
+const PERSON = "a".repeat(64);
+const OTHER = "b".repeat(64);
+const asking = { kind: "github", flow: "fix", resume: true, gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8 };
+const changes = { "its raise changed": { ...asking, gateBudgetRaiseUsd: 20 }, "its gates are gone": (({ gates, gateBudgetRaiseUsd, ...rest }) => rest)(asking) };
+
+/** One parked request on an item of its own: `trigger(run)` edits its trigger, `run(extra)` is a job on the item. */
+async function parkedRequest(t, { gateTimeout } = {}) {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url);
+	const runId = `gh-end-${randomBytes(8).toString("hex")}`, repo = `org/${runId}`;
+	let at = AT, file = "";
+	const now = () => at;
+	const store = makeApprovalStore({ redis, now });
+	const base = { ...asking, ...(gateTimeout ? { gateTimeout } : {}) };
+	const trigger = (run, above = []) => { file = JSON.stringify({ triggers: [...above, { on: { type: "label", any: ["pi:go"] }, run: { ...run, ...(gateTimeout && run.gates ? { gateTimeout } : {}) } }] }); };
+	const checkPolicy = makeCheckApprovalPolicy({ triggersPath: "/t.json", parseTriggers, fs: { readFileSync: () => file } });
+	const host = "host-1";
+	const enqueued = [];
+	const runtime = makeApprovalRuntime({ store, now, host, checkPolicy, enqueueExpiry: async (r) => { enqueued.push(r.requestId); return { ok: true }; } });
+	const run = (extra = {}) => ({ ...base, id: runId, repo, target: { type: "issue", number: 415 }, trigger: { matched: { index: 0, type: "label", label: "pi:go" } }, ...extra });
+	trigger(asking);
+	const parked = await runtime.afterPark({ job: run(), session: { key: "saved-session" }, metadata: { action: "budget-raise", toolCallId: "call" } });
+	assert.equal(parked.ok, true, JSON.stringify(parked));
+	const { requestId } = parked.request;
+	t.after(async () => { await redis.del(`run:approval:request:${requestId}`, approvalTargetKey(parked.request)); await redis.zrem("run:approval:due", requestId); await redis.zrem(approvalDueKey(host), requestId); await redis.quit(); });
+	const reply = (id, body) => run({ id, approvalRequestId: requestId, trigger: { ...run().trigger, comment: { body }, sender: { id: 5 }, deliveryId: id } });
+	const end = (person = PERSON, over = {}) => endChangedApproval({ requestId, person }, { store, policy: approvalPolicyOf(checkPolicy), now, ...over });
+	return { redis, store, runtime, run, reply, end, trigger, requestId, runId, enqueued, file: () => file, later: (ms) => { at += ms; } };
+}
+
+for (const [what, changed] of Object.entries(changes)) test(`a person ends a request when ${what}: it stands for ever until then and refuses every run on its item, and after it the item is free`, { skip: live }, async (t) => {
+	const p = await parkedRequest(t);
+	p.trigger(changed);
+	p.later(400 * 86400_000);
+	assert.deepEqual(await p.runtime.sweep(), { ok: true, enqueued: 0, failures: [] });
+	assert.equal((await p.store.read(p.requestId)).request.state, "pending", "asked with no deadline, so no sweep ends it");
+	const { repo, target, trigger } = p.run();
+	const again = { ...changed, id: "gh-again", repo, target, trigger };
+	assert.deepEqual(await p.runtime.before(again), { refused: "approval-pending" }, "the run that would do the work again");
+	const ended = await p.end();
+	assert.equal(ended.ok, true, JSON.stringify(ended));
+	assert.equal(ended.request.state, "finished");
+	assert.equal(ended.request.decision.decision, "declined", "nothing is approved");
+	assert.equal(ended.request.jobId, `${APPROVAL_END_PREFIX}${PERSON}`, "who, as a digest");
+	assert.equal((await p.runtime.before(again)).ok, true, "the item is free");
+	assert.deepEqual(p.enqueued, [], "and nothing was started");
+});
+
+test("a request that still follows its trigger, one a job carries out and one nobody can judge are never ended by a person", { skip: live }, async (t) => {
+	const p = await parkedRequest(t);
+	const pending = async () => assert.equal((await p.store.read(p.requestId)).request.state, "pending");
+	assert.deepEqual(await p.end(), { refused: "approval-policy-current" });
+	await pending();
+	p.trigger({ ...asking, model: "anthropic/claude-x", flow: "other" });
+	assert.deepEqual(await p.end(), { refused: "approval-policy-current" }, "what else a trigger says is no part of the policy");
+	// Judged where it is ended: a trigger put back since the preview leaves the request to be decided.
+	p.trigger(changes["its raise changed"]);
+	assert.deepEqual(await judgeApprovalEnd((await p.store.read(p.requestId)).request, { policy: async () => ({ refused: "approval-policy-changed" }) }), { ok: true });
+	// A request names its trigger by its place, so one added above moves it; put back, it is decided again.
+	p.trigger(asking, [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "chat" } }]);
+	const moved = { policy: approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath: "/t.json", parseTriggers, fs: { readFileSync: () => p.file() } })) };
+	assert.deepEqual(await judgeApprovalEnd((await p.store.read(p.requestId)).request, moved), { ok: true }, "moved, and not a word of it changed");
+	p.trigger(asking);
+	assert.deepEqual(await judgeApprovalEnd((await p.store.read(p.requestId)).request, moved), { refused: "approval-policy-current" });
+	assert.deepEqual(await p.end(), { refused: "approval-policy-current" });
+	assert.deepEqual(await p.end(PERSON, { policy: async () => ({ newer: true }) }), { newer: true });
+	assert.deepEqual(await p.end(PERSON, { policy: async () => ({ refused: "approval-policy-unavailable" }) }), { refused: "approval-policy-unavailable" });
+	assert.deepEqual(await p.end("not a digest"), { refused: "approval-author-missing" });
+	await pending();
+	const claimed = await p.runtime.before(p.reply("gh-reply", "/approve"));
+	assert.equal(claimed.ok, true, JSON.stringify(claimed));
+	p.trigger(changes["its raise changed"]);
+	assert.deepEqual(await p.end(), { refused: "approval-state-conflict" }, "its job runs");
+	assert.deepEqual(await judgeApprovalEnd((await p.store.read(p.requestId)).request, { policy: async () => ({ refused: "approval-policy-changed" }) }), { refused: "approval-state-conflict" }, "so it is not offered either");
+});
+
+test("an end races a reply on the forge, the sweep and another person: one of them ends it, nothing starts, and the same person's second press is the first one's answer", { skip: live }, async (t) => {
+	const changed = changes["its raise changed"];
+	for (const order of ["end first", "reply first", "together"]) {
+		const p = await parkedRequest(t);
+		p.trigger(changed);
+		const reply = () => p.runtime.before(p.reply("gh-reply", "/approve"));
+		let ended, replied;
+		if (order === "end first") { ended = await p.end(); replied = await reply(); }
+		else if (order === "reply first") { replied = await reply(); ended = await p.end(); }
+		else [ended, replied] = await Promise.all([p.end(), reply()]);
+		assert.ok(replied.refused, `${order}: the reply starts nothing: ${JSON.stringify(replied)}`);
+		assert.ok(ended.ok === true || ended.refused === "approval-already-ended", `${order}: ${JSON.stringify(ended)}`);
+		if (order !== "together") assert.equal(ended.ok === true, order === "end first", order);
+		const now = (await p.store.read(p.requestId)).request;
+		assert.equal(now.state, "finished", order);
+		assert.equal(now.decision.decision, "declined", `${order}: never approved`);
+		assert.equal(await p.redis.exists(approvalTargetKey(now)), 0, `${order}: the item is free`);
+	}
+	const swept = await parkedRequest(t, { gateTimeout: 1 });
+	swept.trigger(changed);
+	swept.later(2 * 86400_000);
+	const [first] = await Promise.all([swept.end(), swept.runtime.sweep()]);
+	assert.ok(first.ok === true || first.refused === "approval-already-ended", JSON.stringify(first));
+	assert.equal((await swept.store.read(swept.requestId)).request.state, "finished");
+	assert.deepEqual(await swept.runtime.sweep(), { ok: true, enqueued: 0, failures: [] }, "no sweep meets it again");
+	assert.deepEqual(swept.enqueued, []);
+
+	const twice = await parkedRequest(t);
+	twice.trigger(changed);
+	const [one, two] = await Promise.all([twice.end(), twice.end()]);
+	assert.deepEqual([one.ok, two.ok], [true, true], "pressed twice");
+	assert.deepEqual(one.request, two.request);
+	assert.deepEqual((await twice.end()).request, one.request, "and once more, later");
+	assert.deepEqual(await twice.end(OTHER), { refused: "approval-already-ended" }, "another person is told it has ended");
+	assert.equal((await twice.store.read(twice.requestId)).request.jobId, `${APPROVAL_END_PREFIX}${PERSON}`, "and the first one is who ended it");
+});
+
+test("an end records that the wait ended, once, and one that could not be recorded stands and says so", { skip: live }, async (t) => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url);
+	const prefix = `end-touch-${randomBytes(6).toString("hex")}:`;
+	t.after(async () => { const keys = await redis.keys(`${prefix}*`); if (keys.length) await redis.del(...keys); await redis.quit(); });
+	const touchStore = makeTouchStore({ redis, now: clock, prefix });
+	await touchStore.initialize();
+	const p = await parkedRequest(t);
+	assert.deepEqual(await p.end(PERSON, { touchStore }), { refused: "approval-policy-current" });
+	assert.equal((await touchStore.read()).events.length, 0, "a refused end ends no wait");
+	p.trigger(changes["its raise changed"]);
+	assert.equal((await p.end(PERSON, { touchStore })).touchWarning, undefined);
+	await p.end(PERSON, { touchStore });
+	const { events, coverage } = await touchStore.read();
+	assert.deepEqual(events.map((e) => [e.type, e.reason, e.runId]), [["wait-end", "approval-policy-changed", p.runId]]);
+	assert.equal(coverage.partial, false);
+	const q = await parkedRequest(t);
+	q.trigger(changes["its raise changed"]);
+	const order = [];
+	const cancel = async (args) => { order.push("cancel"); return q.store.cancel(args); };
+	const failed = await q.end(PERSON, { store: { ...q.store, cancel }, touchStore: { begin: async () => { order.push("begin"); return { ok: true }; }, write: async () => { order.push("write"); return { error: "x" }; }, abort: async () => { order.push("abort"); return {}; } } });
+	assert.deepEqual([failed.ok, failed.touchWarning], [true, "touch-tracking-incomplete"]);
+	assert.deepEqual(order, ["begin", "cancel", "write"], "the intent is kept before the end, so what could not be recorded shows as unresolved");
 });
 
 test("random approval continuation context binds the originating run and preserves newer-state holds", async () => {

@@ -138,6 +138,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
   "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the fleet chat's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
   "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
+  // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
+  // still a person's to say that an answer is not waited for; not the fleet chat's card either.
+  "approval-end": rule("person", "Only a person ends an approval request that its trigger left behind; no tool can."),
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),

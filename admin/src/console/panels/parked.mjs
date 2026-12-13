@@ -26,10 +26,13 @@ import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, canAct, count } from "./common.mjs";
+import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE, approvalEndForm, endsOf } from "../needs-you.mjs";
 import { hrefTo } from "./overview.mjs";
 
 /** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
 export const QUESTION_EXPIRY_DAYS = Math.round(QUESTION_EXPIRY_MS / 86_400_000);
+
+const ID_RE = /^[a-f0-9]{64}$/;
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -91,7 +94,6 @@ export const verdictOf = (p) => parkedVerdictOf(p?.pendingScan);
 
 /** Whether a row's job id is one `/run?id=` and the answer action take. */
 const idOk = (p) => typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId);
-const ID_RE = /^[a-f0-9]{64}$/;
 const rowsOf = (snapshot, only) => (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => only === null || only(p));
 
 /**
@@ -223,6 +225,7 @@ export function requestWays(p, view, { id, solid = true } = {}) {
   // Its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype.
   const checks = view.data?.parkedChecks;
   const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
+  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${APPROVAL_MOVED_TITLE}</h3><p class="ny__s">${APPROVAL_MOVED_SAYS}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
   if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
   if (check?.ok !== true) return html`<p class="ny__s">${check?.unreachable ? PARKED_CHECK_UNREAD : PARKED_CHECK_SKIPPED} <a class="link" href="${hrefTo(view, "run", { id: p.jobId })}">Open its run</a></p>${withdraw}`;
   const job = jobField(p.jobId);
@@ -238,13 +241,13 @@ export function requestWays(p, view, { id, solid = true } = {}) {
 
 /**
  * Who enforces an approval, where a request's words are read, and how often it was asked and resumed: a small line for every
- * role, of what the item itself does not hold (`held` says it has the words).
+ * role, of what the item itself does not hold (`held` says it has the words; `moved`, that nothing can decide it any more).
  */
-export function requestFacts(p, { held = false } = {}) {
+export function requestFacts(p, { held = false, moved = false } = {}) {
   const asked = Number.isSafeInteger(p?.question?.askCount) && p.question.askCount > 1 ? askedText(p.question.askCount) : null;
   const resumed = Number.isSafeInteger(p?.chainCount) && p.chainCount > 0 ? chainText(p.chainCount) : null;
   const said = [asked, resumed].filter((x) => x !== null);
-  const gate = p?.reason !== "awaiting-approval" ? null : p.approval?.action === "budget-raise" ? APPROVAL_ENFORCED : APPROVAL_ADVISORY;
+  const gate = p?.reason !== "awaiting-approval" || moved ? null : p.approval?.action === "budget-raise" ? APPROVAL_ENFORCED : APPROVAL_ADVISORY;
   const where = held ? null : p?.question?.mode === "fresh" ? PARKED_FRESH_QUESTION_WHERE : PARKED_QUESTION_WHERE;
   const lines = [gate, questionStateText(p), said.length === 0 ? null : `${capitalised(said.join(", "))}.`, where].filter((x) => x !== null);
   return lines.length === 0 ? null : html`<p class="ny__s">${lines.join(" ")}</p>`;

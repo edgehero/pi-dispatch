@@ -20,7 +20,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, heldImagesText, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endsOf, heldImagesText, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -158,7 +158,7 @@ function saysOf(it, view) {
   if (it.kind === "resident-question") return { says: words ?? it.lead, notes: [word, unread] };
   // Why it cannot be answered from here is a sentence or two, the planner's own: its task draws it whole.
   const check = checkOf(it, view);
-  const stuck = !canAct(view) ? null : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
+  const stuck = !canAct(view) ? null : endsOf(check) !== null ? APPROVAL_MOVED_SHORT : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
   const none = words === null && unread === null ? NEEDS_WORDS_OF_PAGE.olderRunner : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
@@ -197,6 +197,7 @@ function actsOf(it, view, solid) {
     const check = checkOf(it, view);
     const fresh = it.request.question?.mode === "fresh";
     if (it.kind === "approval") {
+      if (endsOf(check) !== null) return approvalEndForm(endsOf(check));
       if (check?.ok !== true) return open;
       const raise = it.request.approval?.action === "budget-raise" ? it.limits?.raiseMicros ?? null : null;
       const decide = (decision, btn) => html`<form class="act" data-action="parked-answer" autocomplete="off"><input type="hidden" name="jobId" value="${it.request.jobId}"><input type="hidden" name="decision" value="${decision}">${btn}</form>`;
@@ -323,6 +324,7 @@ function recordOf(s, jobId) {
  * no answer can be given here, and not known where the check, or whether a run is answering it, was not read. */
 function holdsText(it, view) {
   const fresh = it.request.question?.mode === "fresh";
+  if (endsOf(checkOf(it, view)) !== null) return "nothing: its automation changed or moved since pi asked, so nobody can approve it";
   if (typeof checkOf(it, view)?.refusal === "string") return "nothing: it cannot be answered here, and its task says why";
   if (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply" || it.limits === null) return "not known: whether it can be answered here was not read";
   const { limitMicros, raiseMicros = null } = it.limits ?? {};
@@ -356,7 +358,7 @@ function expiresText(view, it, ref) {
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
   if (ends === null || typeof ends !== "object" || typeof id !== "string" || !Object.hasOwn(ends, id)) return "not known: its request was not read here";
-  return Number.isSafeInteger(ends[id]) ? `${shortUtc(ends[id])}, when it is declined by itself` : "never by itself: it was asked with no deadline";
+  return Number.isSafeInteger(ends[id]) ? `${shortUtc(ends[id])}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
 }
 
 /** What the worker replaced or left out of a request's words (`request.held`), an operator's, whose load reads them. */

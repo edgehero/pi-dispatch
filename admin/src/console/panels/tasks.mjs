@@ -22,7 +22,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { followUpDoingText, followUpFactText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
-import { WORK_OUTCOME_WORDS, workSpentTail } from "../../work-view.mjs";
+import { WORK_OUTCOME_WORDS, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, needItemHtml, shortUtc } from "../needs-you.mjs";
@@ -131,6 +131,9 @@ const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fi
 
 /** What a forge writes before a pull request's number. */
 const pullSepOf = (kind) => (kind === "gitlab" || kind === "azure" ? "!" : "#");
+
+/** The item of pull request `n` in the repository of `item`, as a run on it names it. */
+const pullItemOf = (item, n) => { const at = itemParts(item); return at === null ? null : `${at.kind}:${at.repo}${pullSepOf(at.kind)}${n}`; };
 
 /** A card's pull request: its number as its forge writes it, and its page there where this deployment knows the forge. */
 function pullRequestOf(card, view) {
@@ -415,10 +418,10 @@ export function raisedNeedsOf(view) {
     const setup = refusedBySetup(card);
     const item = setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
     const at = openHref(view, card.item);
-    const { kind: forge = null, repo = null } = itemParts(card.item) ?? {};
+    const forge = itemParts(card.item)?.kind ?? null;
     return {
       // The task's items, its own and its pull request's: a question on either is the same task's (`needs.mjs`).
-      ...item, forge, target: card.item.slice(card.item.indexOf(":") + 1), items: [card.item, ...(Number.isSafeInteger(card.pr?.number) ? [`${forge}:${repo}${pullSepOf(forge)}${card.pr.number}`] : [])], runId: item.runId ?? null, project: card.project, at: card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: at, rowHref: at, act: item.acts,
+      ...item, forge, target: card.item.slice(card.item.indexOf(":") + 1), items: [card.item, ...(Number.isSafeInteger(card.pr?.number) ? [pullItemOf(card.item, card.pr.number)] : [])], runId: item.runId ?? null, project: card.project, at: card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: at, rowHref: at, act: item.acts,
       say: setup ? html`${card.last.outcome === "failed" ? "Could not start" : "Refused"}: ${item.says}` : item.lead, saysMore: setup ? null : item.detail ?? null,
     };
   });
@@ -612,6 +615,9 @@ function storyOf(card, record, view) {
     const p = (view.data.snapshot?.parked ?? []).find((x) => x?.jobId === id);
     add(p?.parkedAt, p?.reason === "awaiting-approval" ? "pi asked for an approval" : "pi asked a question");
   }
+  // Issue #1357: a request a person ended, which no row says any more.
+  const own = new Set([card?.item ?? record?.item, ...(Number.isSafeInteger(pr?.number) ? [pullItemOf(card?.item ?? record?.item, pr.number)] : [])]);
+  for (const e of view.data.snapshot?.approvalsEnded ?? []) if (own.has(workItemOfRun(e))) add(e.at, operatorOf(view) ? html`A person ended the approval request of <span class="code">${e.jobId}</span>: nothing was approved` : "A person ended its approval request: nothing was approved");
   for (const id of card?.waits ?? []) add(waitingRow(view, id)?.queuedAt, "Put in line");
   for (const id of card?.jobs ?? []) {
     add(activeRow(view, id)?.startedAt, "pi started");
@@ -646,7 +652,7 @@ function requestsHtml(requests, view, items, { head = false } = {}) {
     const draft = draftPart(view, p);
     const held = typeof it.lead === "string" && it.lead !== "";
     const drafted = draft !== null && view.data?.answerer?.rows?.some((r) => r?.runId === p.jobId && r.draftExists === true) === true;
-    const ways = html`${draft}${requestFacts(p, { held })}${requestWays(p, view, { id: `answer-${i + 1}`, solid: i === 0 && !drafted })}`;
+    const ways = html`${draft}${requestFacts(p, { held, moved: it.moved === true })}${requestWays(p, view, { id: `answer-${i + 1}`, solid: i === 0 && !drafted })}`;
     const item = { ...it, title: it.kind === "approval" ? it.title : null, answerHref: null, acts: null, after: it.answer ? TASK_WORDS.previewFirst : null, ways };
     return html`${needItemHtml(item, { size: "full", top: head || asked.length > 1, now: view.now, viewer, solid: i === 0 && !drafted })}${viewer ? html`${requestFacts(p, { held: true })}${draft}${requestWays(p, view)}` : null}`;
   })}${answering.map((p) => requestWays(p, view, { id: "answering" }))}`;

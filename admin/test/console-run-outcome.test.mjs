@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
+import { approvalConfigDigest } from "@edgehero/pi-dispatch/approval-policy";
 import { CHAT_REFUSALS } from "@edgehero/pi-dispatch/chat-mode";
 import { loadPageData, pagePanels, panelIds, renderPage } from "../src/console/pages.mjs";
 import { refusedBeforeStart, runOutcome } from "../src/console/panels.mjs";
@@ -347,12 +348,45 @@ test("the fleet reader's parkedAnswerCheck says the request's own amounts, refus
   assert.deepEqual(await parkedAnswerCheckOf(readerOn({ jobs: { "gh-7b21": data }, paths: { triggersPath } }), "gh-7b21", record("awaiting-approval"), { now: () => NOW }), { refusal: APPROVAL_POLICY_MOVED });
 });
 
+test("the fleet reader's parkedAnswerCheck judges an approval by its own request first: one its trigger left behind names the request a person ends, also where its job is gone (issue #1357)", async () => {
+  const dir = tempDir("pd-1357-ends-");
+  const triggersPath = join(dir, "triggers.json");
+  const policy = { gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8 };
+  const write = (run) => writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...run } }] }));
+  const job = { kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, flow: "fix", resume: true, ...policy, trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } };
+  const requestId = "7b".repeat(32);
+  let request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
+  let down = false;
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async () => { if (down) throw new Error("Command timed out"); return request === null ? null : JSON.stringify(request); } };
+  const check = (jobs, lookup = { approval: true, requestId }) => readerOn({ jobs, paths: { triggersPath }, redis }).parkedAnswerCheck("gh-7b21", lookup);
+  write(policy);
+  assert.deepEqual(await check({ "gh-7b21": job }), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
+  assert.match((await check({})).refusal, /no longer holds gh-7b21's data/, "its trigger stands: the forge still decides it, so nothing is offered to end");
+  assert.equal((await check({})).ends, undefined);
+  for (const [what, run] of [["its raise changed", { ...policy, gateBudgetRaiseUsd: 20 }], ["its gates are gone", { maxCostUsd: 5 }]]) {
+    write(run);
+    for (const jobs of [{ "gh-7b21": job }, {}]) assert.deepEqual(await check(jobs), { refusal: APPROVAL_POLICY_MOVED, ends: requestId }, what);
+  }
+  writeFileSync(triggersPath, "{ not json");
+  assert.equal((await check({ "gh-7b21": job })).ends, undefined, "a file nobody can judge leaves nothing to end");
+  write({ ...policy, gateBudgetRaiseUsd: 20 });
+  down = true;
+  assert.deepEqual(await check({ "gh-7b21": job }), { unreachable: true });
+  down = false;
+  request = { ...request, state: "finished", jobId: "x", decision: { decisionId: "r", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: NOW } };
+  assert.match((await check({ "gh-7b21": job })).refusal, /no longer pending/);
+  // A question of the same run is not asked of the approval store at all.
+  down = true;
+  write(policy);
+  assert.equal((await check({ "gh-7b21": job }, { approval: false, requestId: null })).ok, true);
+});
+
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------
 
 /** A fleet reader on fakes: one queue whose jobs are `jobs` (id -> data), no Valkey. */
-function readerOn({ jobs = {}, paths = {}, env = {}, getJob } = {}) {
+function readerOn({ jobs = {}, paths = {}, env = {}, getJob, redis: store = null } = {}) {
   const queue = { name: "pi-jobs", getJob: getJob ?? (async (id) => (Object.hasOwn(jobs, id) ? { id, data: jobs[id] } : null)), close: async () => {} };
-  const redis = { on() {}, disconnect() {}, quit: async () => {} };
+  const redis = store ?? { on() {}, disconnect() {}, quit: async () => {} };
   return createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => NOW, dollarEnvFn: () => env, sandboxRetentionFn: sandboxRetentionOf });
 }
 

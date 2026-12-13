@@ -2044,7 +2044,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const rows = parkedCheckRows(data.snapshot, name === "tasks" ? boardAsks(data.snapshot, q) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
-      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input" }, { now: () => now, lookup }), unread)));
+      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null }, { now: () => now, lookup }), unread)));
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
     }
   };

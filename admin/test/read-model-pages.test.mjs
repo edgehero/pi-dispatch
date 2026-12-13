@@ -1334,6 +1334,48 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   assert.equal(Object.hasOwn(await readerOf().snapshot(), "roadmapsWaiting"), false, "a deployment with no projects file keeps no roadmap");
 });
 
+test("createFleetReader: an approval waits while its request does, whatever was refused over it since, is gone once it ended, and is not known where the store did not answer (issue #1357)", async () => {
+  const id = (c) => c.repeat(64);
+  const logsDir = tempDir("pd-1357-standing-");
+  const asked = (jobId, n, requestId, at) => writeLocal(logsDir, rec(jobId, at, { kind: "github", target: `acme/web#${n}`, reason: "awaiting-approval", approval: { requestId, action: "budget-raise" } }));
+  asked("gh-p1", 1, id("a"), AT - 60 * MIN);
+  asked("gh-p2", 2, id("b"), AT - 50 * MIN);
+  asked("gh-p3", 3, id("c"), AT - 40 * MIN);
+  asked("gh-p4", 4, id("d"), AT - 30 * MIN);
+  // The run that would do #1's work again was refused over its request; a run did go on from #4's, whose record is gone.
+  writeLocal(logsDir, rec("gh-r1", AT - 20 * MIN, { kind: "github", target: "acme/web#1", outcome: "policy", reason: "approval-pending" }));
+  writeLocal(logsDir, rec("gh-r4", AT - 10 * MIN, { kind: "github", target: "acme/web#4" }));
+  const base = { version: 1, kind: "github", repo: "acme/web", action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT - 60 * MIN, identity: "x" };
+  const revoked = (jobId) => ({ state: "finished", jobId, decision: { decisionId: "revocation-x", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: AT - 5 * MIN } });
+  const stored = {
+    [id("a")]: { ...base, requestId: id("a"), runId: "gh-p1", target: { type: "issue", number: 1 }, state: "pending" },
+    [id("b")]: { ...base, requestId: id("b"), runId: "gh-p2", target: { type: "issue", number: 2 }, ...revoked(`console-end-${"1".repeat(64)}`) },
+    [id("c")]: { ...base, requestId: id("c"), runId: "gh-p3", target: { type: "issue", number: 3 }, ...revoked(`approval-expiry-${id("c")}`) },
+  };
+  let down = false;
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; if (of === undefined) return null; if (down) throw new Error("Command timed out"); return stored[of] ? JSON.stringify(stored[of]) : null; } };
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = readerOf();
+  const snap = await reader.snapshot();
+  assert.deepEqual(snap.parked.map((p) => p.jobId), ["gh-p1"], "the one that still waits, and none that ended");
+  assert.equal(snap.parkedUnreachable, null);
+  assert.equal(await reader.parkedCount(), 1);
+  assert.deepEqual(snap.approvalsEnded, [{ jobId: "gh-p2", kind: "github", target: "acme/web#2", at: AT - 5 * MIN }], "what a person ended, for its task's story: no name and no word of it");
+  // Ended here: the console's own write drops what was kept, so the next read has no row for it.
+  stored[id("a")] = { ...stored[id("a")], ...revoked(`console-end-${"2".repeat(64)}`) };
+  assert.equal((await reader.snapshot()).parked.length, 1, "kept, as the questions are");
+  reader.forgetQuestions();
+  assert.deepEqual((await reader.snapshot()).parked, []);
+  // A store that did not answer: an approval a later run would clear is not called answered, and the list says it is not whole.
+  down = true;
+  const lost = readerOf();
+  const cut = await lost.snapshot();
+  assert.ok(cut.parkedUnreachable, "said, never an empty list");
+  assert.ok(cut.parked.some((p) => p.jobId === "gh-p1" && p.answered === null), JSON.stringify(cut.parked));
+  assert.equal(await lost.parkedCount(), null);
+  assert.equal(Object.hasOwn(cut, "approvalsEnded"), false);
+});
+
 test("createFleetReader: approvalEnds is each approval's own end, off its request: the time, null for none, nothing for one that is gone, and unreachable where the store is (issue #1357)", async () => {
   const base = { version: 1, runId: "gh-1", kind: "github", repo: "acme/web", target: { type: "issue", number: 6 }, action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT, state: "pending", identity: "x" };
   const id = (c) => c.repeat(64);

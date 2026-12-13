@@ -9,12 +9,13 @@ import { homeYou } from "../src/console/panels/home.mjs";
 import { askHref } from "../src/console/panels/overview.mjs";
 import { NEEDS_ROWS, NEEDS_WORDS, NEED_STATES, needsChecked, needsHow, needsList, needsPageOf, needsReads, needsStates } from "../src/console/panels/needs.mjs";
 import { parkedCheckRows } from "../src/console/panels/parked.mjs";
-import { taskPanel } from "../src/console/panels/tasks.mjs";
+import { tasksBoard, taskPanel } from "../src/console/panels/tasks.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { answerLimitsOf } from "../src/read-model.mjs";
 import { makeRoadmapService, ROADMAP_NOW_KEEP_MS } from "../src/roadmap-view.mjs";
 import { NEEDS_NOW, MANY_ASKED, drawNeeds, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
-import { tasksData } from "./helpers/task-goldens.mjs";
+import { CHECKS, MOVED, TASK_IMAGES, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
+import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Tasks > Needs you (issue #1357, the WorkRequests card) at the address the Parked page had: one list of everything a person
@@ -402,6 +403,21 @@ test("a machine whose doctor fails says when it was checked, and stands in the l
   assert.equal(at(checked(0)), needsPageOf(viewOf(s)).items.length - 1);
 });
 
+test("a request with images is a row of its words: the list draws no image and asks no machine for one, and Checked says what was held back (#1405)", async () => {
+  const s = await needsSnapshot();
+  let asked = 0;
+  const fleet = needsFleet(s, { texts: TASK_IMAGES, over: { requestImages: async () => { asked += 1; return {}; } } });
+  for (const live of [false, true]) {
+    const page = await drawNeeds({ snapshot: s, fleet, live });
+    assert.ok(text(rowsOf(page).find((r) => r.includes(">api#131<"))).includes("“"), "its words");
+    assert.doesNotMatch(page, /<img\b/);
+  }
+  assert.equal(asked, 0);
+  const { data } = await needsData({ snapshot: s, fleet });
+  const held = /Held back (.*?) Each part/.exec(text(needsChecked({ ...viewOf(s), data })))[1];
+  assert.equal(held, "no secrets found; 1 image: 1 is an SVG; 3 links kept, never fetched");
+});
+
 test("a request's words are never drawn beside a line that says they could not be read", async () => {
   const s = await needsSnapshot();
   const unread = "Its words could not be read just now.";
@@ -464,6 +480,55 @@ test("an approval says that its named choices are on its task too, to the person
   assert.ok((await row({ fleet: withChoices([{ key: "ship", label: "Ship what works" }]) })).includes(named));
   assert.ok(!(await row({ fleet: withChoices([]) })).includes(named));
   for (const opts of [{ readOnly: true }, { role: "viewer" }]) assert.ok(!(await row({ ...opts, fleet: withChoices([{ key: "ship", label: "Ship what works" }]) })).includes("named choices"));
+});
+
+test("an approval its trigger left behind is ended by a person wherever it is drawn, in place of every answer; nobody else is offered it", async () => {
+  const s = await needsSnapshot();
+  const requestId = s.parked.find((p) => p.jobId === "gh-7b21").approval.requestId;
+  const checks = { ...CHECKS, "gh-7b21": { ...MOVED, ends: requestId } };
+  const form = new RegExp(`<form class="act" data-action="approval-end" autocomplete="off"><input type="hidden" name="requestId" value="${requestId}"><button class="btn btn--sm" type="submit">[^]*?End this request</button></form>`, "g");
+  const ends = (markup) => [...String(markup).matchAll(form)].length;
+  const answers = (markup) => /data-action="parked-answer"|name="decision"|name="choice"|Approve|>Decline|question back/.test(String(markup).replace(/<p class="ny__s">[^]*?<\/p>/g, ""));
+  const opts = { snapshot: s, fleet: needsFleet(s, { checks }) };
+  // The list's row: what stands in its way, and the one button.
+  const row = rowsOf(await drawNeeds(opts)).find((r) => r.includes(">web#415<"));
+  assert.equal(ends(row), 1, row);
+  assert.ok(!answers(row), row);
+  assert.ok(text(row).includes(APPROVAL_MOVED_SHORT) && !text(row).includes("its task says why"), text(row));
+  // Home's item, the board's card and the open task, each over its own page's load.
+  const { data } = await needsData(opts);
+  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  assert.equal(ends(item), 1, item);
+  assert.ok(!answers(item) && text(item).includes(APPROVAL_MOVED_SHORT), item);
+  const open = "open=github%3Aacme%2Fweb%23415";
+  const task = await tasksData({ snapshot: s, query: open, fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } });
+  const board = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: task.data };
+  const card = String(tasksBoard(board)).match(/<article class="tk ny[^]*?<\/article>/g).find((a) => a.includes("web#415"));
+  assert.equal(ends(card), 1, card);
+  assert.ok(!answers(card), card);
+  const panel = String(taskPanel(board));
+  assert.equal(ends(panel), 1, panel);
+  assert.ok(!answers(panel), panel);
+  assert.ok(text(panel).includes(APPROVAL_MOVED_TITLE) && text(panel).includes(APPROVAL_MOVED_SAYS) && !panel.includes("Answer on GitHub"), text(panel));
+  const said = text(needsChecked({ ...viewOf({ ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") }), data: { ...data, snapshot: { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") } } }));
+  assert.match(said, /Answering holds nothing: its automation changed or moved since pi asked, so nobody can approve it/);
+  // A viewer, an agent and a read-only console get none of it, whatever the load holds.
+  for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
+    for (const markup of [needsList({ ...viewOf(s, over), data }), homeYou({ ...viewOf(s, { page: "overview", ...over }), data }), tasksBoard({ ...board, ...over }), taskPanel({ ...board, ...over })]) assert.ok(!String(markup).includes("approval-end") && !String(markup).includes("End this request"), JSON.stringify(over));
+  }
+  // An approval that follows its trigger is answered, and never ended.
+  const stands = rowsOf(await drawNeeds({ snapshot: s })).find((r) => r.includes(">web#415<"));
+  assert.ok(ends(stands) === 0 && answers(stands));
+});
+
+test("the story of a task says that a person ended its approval request, to every role, with the run for an operator", async () => {
+  const s = await needsSnapshot();
+  const ended = (over) => ({ ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21"), approvalsEnded: [{ jobId: "gh-7b21", kind: "github", target: "acme/web#415", at: NOW - 2 * MIN, ...over }] });
+  const story = async (snapshot, role = "operator") => { const { data } = await tasksData({ snapshot, role, query: "open=github%3Aacme%2Fweb%23415" }); return text(/<ol class="wf-story">[^]*?<\/ol>/.exec(String(taskPanel({ ...viewOf(snapshot, { role }), page: "tasks", query: { open: "github:acme/web#415" }, data })))?.[0] ?? ""); };
+  assert.match(await story(ended()), /A person ended the approval request of gh-7b21 ?: nothing was approved/);
+  const viewer = await story(ended(), "viewer");
+  assert.match(viewer, /A person ended its approval request: nothing was approved/);
+  assert.doesNotMatch(await story(ended({ target: "acme/web#416" })), /ended/, "another task's");
 });
 
 test("a task that asks while the kept lanes still say something else of it is one row, its request's", async () => {

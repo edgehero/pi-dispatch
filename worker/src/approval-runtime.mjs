@@ -79,6 +79,55 @@ export async function decideApprovalPickup(job, { store, policy, host = null, re
 	return { decide: request, reply: approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase, choices: request.request?.choices ?? null }), actor };
 }
 
+/** The job id a person's end of a request is kept under (issue #1357): the person as a digest, never a job that ran. */
+export const APPROVAL_END_PREFIX = "console-end-";
+
+/**
+ * Whether a person may END `request` (issue #1357), as the store holds it: `{ ok: true }`, or `{ refused }`. Only a request
+ * nothing can decide any more: its trigger's policy changed since it asked, its gates are gone or another trigger took its place (`policy` is
+ * `approvalPolicyOf`'s check of the live file, the sweep's and the pickup's own). Such a request with no deadline is never
+ * swept, and while it stands every run on its item is refused `approval-pending`. One that still follows its trigger is
+ * approved or declined, never ended; one a job claimed is being carried out. `{ newer: true }` and
+ * `approval-policy-unavailable` pass through: what nobody could judge is not changed.
+ */
+export async function judgeApprovalEnd(request, { policy }) {
+	if (!request) return { refused: "approval-request-missing" };
+	if (request.state === "finished") return { refused: "approval-already-ended" };
+	if (request.state === "claimed") return { refused: "approval-state-conflict" };
+	const live = await policy(request.resumeJob, request);
+	if (live.newer === true) return { newer: true };
+	if (live.ok) return { refused: "approval-policy-current" };
+	return live.refused === "approval-policy-changed" ? { ok: true } : live;
+}
+
+/**
+ * End the request `requestId` for a person (issue #1357): judged again, then the store's own `cancel`, one compare-and-set
+ * that frees the item. Nothing is approved and nothing is queued. `person` is a digest of who, kept as the record's job id,
+ * so the same person's second press answers as the first. A forge reply, the sweep or another person that came first leaves
+ * `approval-already-ended`; a reply queued before it finds its request gone and starts nothing. The wait's end is recorded as
+ * the sweep records it; where that failed the end stands and says `touchWarning`.
+ */
+export async function endChangedApproval({ requestId, person } = {}, { store, policy, touchStore = null, now = () => Date.now() } = {}) {
+	if (!/^[a-f0-9]{64}$/.test(person ?? "")) return { refused: "approval-author-missing" };
+	const jobId = `${APPROVAL_END_PREFIX}${person}`;
+	const read = await store.read(requestId);
+	if (!read.ok) return failed(read);
+	if (read.request?.state === "finished" && read.request.jobId === jobId) return { ok: true, request: read.request };
+	const judged = await judgeApprovalEnd(read.request, { policy });
+	if (!judged.ok) return judged;
+	const at = now();
+	const event = cleanTouch({ type: "wait-end", reason: "approval-policy-changed", runId: read.request.runId, at, parkedAt: read.request.createdAt, scopeId: touchScopeOf(read.request.resumeJob, read.request.host), nonce: requestId });
+	// The intent first, as `terminalMove` does: a later fault leaves a fact to repair, never a second end.
+	if (touchStore && event) await touchStore.begin(event);
+	const ended = await store.cancel({ requestId, jobId });
+	if (!ended.ok) {
+		if (touchStore && event) await touchStore.abort(event);
+		return ended.refused === "request-stale" ? { refused: "approval-already-ended" } : failed(ended);
+	}
+	const sent = touchStore && event ? await touchStore.write(event) : { ok: true };
+	return { ok: true, request: ended.request, ...(sent.ok ? {} : { touchWarning: "touch-tracking-incomplete" }) };
+}
+
 /** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId).
  * The comment hook receives (request, fixedText); it owns forge delivery/idempotence, never a model summary. */
 export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {

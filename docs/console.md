@@ -1667,7 +1667,7 @@ failed job whose task the setup refused is one row, with its Retry and why.
 **A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
 one action. A question's **Answer** opens its task beside the board, with the request whole and every way to answer it;
 where a rule drafted an answer it says **Open the draft**. An approval has **Approve**, with the amount where it raises a
-limit, and **Decline** in its row: each opens its preview above the list, with the row that asked ringed, and nothing
+limit, and **Decline** in its row (or **End this request**, where its automation changed or moved in the triggers file since pi asked): each opens its preview above the list, with the row that asked ringed, and nothing
 happens until you confirm. **Decide** opens the project's roadmap. A request's own words are the agent's: quoted, plain
 text, cut at 160 characters here and whole on its task. A request of an older runner says where to read it. An approval
 whose run named choices of its own says that they are on its task. A row about an issue or a pull request also links it on
@@ -1685,6 +1685,9 @@ limit; nothing where it cannot be answered here), when it ends by itself, and wh
 words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches
 you** says the way from the agent to you, with a link to [the answer rule](answer-rules.md), and **Every state a request
 can be in** explains each. What a project's council is voting on and what it settled wait for #1240 and say so.
+
+On a window of 1438 px and wider these two stand beside the list; on a narrower one they go under it, so that no row's
+buttons are cut off. Below 1181 px the list scrolls sideways.
 
 A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many items it blocks and its wait: no
 title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and **Open**,
@@ -2794,6 +2797,7 @@ an issue on the forge, so it previews and confirms as every action does.
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
 | Needs you, a task | Answer, Approve, Decline | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
+| Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)): nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)). An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
@@ -2860,8 +2864,10 @@ the task and the run that asked ("Decide approval for web#415 (gh-7b21)"), then 
 several requests can carry the same words; the banner after it names the same.
 
 An approval belongs to its trigger as that was when it asked: its gates, their deadline, the raise and the job cap. Once one
-of those changes, the worker refuses every decision on it ([a trigger that changes](approval-gates.md#a-trigger-that-changes)),
-so the console offers none: its row has Open, and its task says to start the work again. Where it cannot be answered from the console
+of those changes, the trigger has no gates any more or it moved in the file, nothing can decide it until that is put back, and while it stands every other run on its
+item is refused ([a trigger that changes](approval-gates.md#a-trigger-that-changes)). **End this request** then stands in
+place of Approve, Decline, the choices and a question back, on its row, on Home, on the board and on its task: it approves
+nothing and starts nothing, and the task can run again. Where it cannot be answered from the console
 the task says why, in full, with a link to its item on the forge; one whose check could not be read says so and links its
 run. A viewer, and a read-only console, read the request's state and get no control.
 

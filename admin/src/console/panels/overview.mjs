@@ -64,7 +64,7 @@ import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadT
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
+import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -711,13 +711,16 @@ export function needsItemsOf(need, view, projects) {
       const c = choices.find((x) => x.key === key);
       return typeof c?.label === "string" && c.label !== "" ? c.label : key;
     };
-    const rec = full ? request?.recommendation : null;
+    const check = own(view.data?.parkedChecks, p.jobId);
+    // Issue #1357: a request its trigger left behind takes no answer, so it suggests none and says nothing of its choices.
+    const moved = endsOf(check) !== null;
+    const rec = full && !moved ? request?.recommendation : null;
     const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
     // The lane card's short forms (issue #1357): the choice and how sure, and the references alone.
     const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
     const blocksShort = Array.isArray(request?.blocks) && request.blocks.length > 0 ? request.blocks.map((b) => b.ref).join(", ") : null;
     const blocks = Array.isArray(request?.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null;
-    const effects = !full ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
+    const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
     const more = request ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request.summary ?? null, details, links: request.links, effects, change: rec?.change ?? null } : null;
@@ -726,7 +729,6 @@ export function needsItemsOf(need, view, projects) {
     const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
-    const check = own(view.data?.parkedChecks, p.jobId);
     const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
     let answer = null;
     let acts = null;
@@ -736,6 +738,10 @@ export function needsItemsOf(need, view, projects) {
       const raise = approval && p.approval?.action === "budget-raise" && Number.isSafeInteger(check.raiseMicros) ? usd2(check.raiseMicros) : null;
       answer = { jobId: p.jobId, choices, approve: approval, raise, suggested: typeof rec?.choice === "string" ? rec.choice : null };
       after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on ${taskAt === null ? "its run" : html`<a href="${taskAt}">its task</a>`}.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
+    } else if (act && operator && moved) {
+      // Issue #1357: nothing can decide it any more, so a person ends it, here as on its task.
+      acts = approvalEndForm(endsOf(check));
+      after = APPROVAL_MOVED_SHORT;
     } else if (act && operator) {
       // Issue #1357: its task has the whole request and every way to answer it; an always-on automation's question is
       // answered on its page. Where the planner's check could not be read, the item says so.
@@ -764,7 +770,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      named: full && approval ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });

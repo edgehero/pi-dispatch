@@ -357,7 +357,7 @@ export async function parkedAnswerCheckOf(fleet, id, record, { now = Date.now, l
   if (typeof fleet?.parkedAnswerCheck !== "function") return null;
   const read = async () => {
     try {
-      return await fleet.parkedAnswerCheck(id, typeof record?.reason === "string" ? { ...lookup, approval: record.reason === "awaiting-approval" } : lookup);
+      return await fleet.parkedAnswerCheck(id, typeof record?.reason === "string" ? { ...lookup, approval: record.reason === "awaiting-approval", requestId: record.approval?.requestId ?? null } : lookup);
     } catch {
       return { unreachable: true };
     }

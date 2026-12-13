@@ -2051,6 +2051,29 @@ const jobActions = [
     },
   },
   {
+    // Issue #1357 (REQ-APPROVAL-GATES): a person ends an approval request nothing can decide any more, because its trigger's
+    // policy changed since it asked. While it stood, every run on its item was refused over it, and one asked with no
+    // deadline stood for ever. Person-only and audited; free, and it starts nothing. Judged again at the confirm, on the live
+    // triggers file: a request that follows its trigger is approved or declined, never ended.
+    name: "approval-end",
+    kind: "approval-end",
+    paid: false,
+    bulk: false,
+    forgetsQuestions: true,
+    movesTask: true,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const { rm, paths } = ctx.a;
+      const got = planned(await rm.planApprovalEnd({ url: paths.valkeyUrl, requestId: str(body, "requestId", { required: true, max: 64 }), triggersPath: paths.triggersPath ?? null, now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), "This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`, "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
+    },
+    async apply(entry, ctx) {
+      return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, now: ctx.now }), {});
+    },
+  },
+  {
     // Issue #646 (REQ-STEER-RUNNING-JOB): a message into a running, steer-armed job. PAID, because the run spends tokens
     // reading it and acting on it, but it takes NO NEW RESERVE: the run already holds its reservation, and its turn,
     // dollar and token caps bind the extra turns exactly as they bind the rest (so `reserve` is null and the summary says
@@ -2603,6 +2626,7 @@ export const UNDO_SENTENCES = Object.freeze({
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
+  approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
   envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -3052,6 +3076,7 @@ const WRITE_RULES = {
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: (out) => (out.free === true ? UNDO_SENTENCES.residentAnswer : UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => answeredRun(out.payload.plan) },
   steer: {
     fields: ["jobId", "mode", "text"],

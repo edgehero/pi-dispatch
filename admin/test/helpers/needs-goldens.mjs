@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { CHECKS, FOLLOWED, NEEDY, TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
+import { CHECKS, FOLLOWED, MOVED, NEEDY, TASKS_NOW, TASK_IMAGES, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
 // Tasks > Needs you (issue #1357, the WorkRequests card) in the states no seeded deployment holds at once: the card's own
 // nine rows as an operator, a viewer and an agent read them; the waits only a person can clear and what the lanes raise; one
@@ -116,6 +116,8 @@ export const NEEDS_DRAW = Object.freeze({
   "needs-empty.operator": async () => { const s = await alone([]); return drawNeeds({ snapshot: { ...s, waiting: waitingOver([waits("gh-w1", { why: "wait-after", queuedAt: ago(8 * HOUR + 24 * MIN) }), waits("gh-w2", { why: "wait-after", queuedAt: ago(HOUR) })]) } }); },
   "needs-empty.viewer": async () => drawNeeds({ snapshot: await alone([]), role: "viewer" }),
   "needs-stuck.operator": async () => { const s = await stuckSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: STUCK_CHECKS, texts: { [QID(7)]: { text: "Is the new column nullable?", request: {} }, [QID(12)]: { text: "Which theme is the default?", request: {} }, [QID(15)]: { text: "Who reviews the guide?", request: {} } } }) }); },
+  "needs-images.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: TASK_IMAGES }) }); },
+  "needs-moved.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: { ...CHECKS, "gh-7b21": MOVED } }) }); },
   "needs-older-runner.operator": async () => { const { question, ...legacy } = asked(8); const s = await alone([legacy]); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: {} }) }); },
   "needs-drafts.operator": async () => { const s = await draftsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: draftTexts }), answerer: draftsFor("operator") }); },
   "needs-drafts.viewer": async () => drawNeeds({ snapshot: await draftsSnapshot(), role: "viewer", answerer: draftsFor("viewer") }),

@@ -275,6 +275,9 @@ const draftAnswerer = (over = {}) => ({ read: async ({ role }) => {
 } });
 const DOCS_TASK = `open=${encodeURIComponent(gh("docs", 88))}`;
 const WEB_610 = `open=${encodeURIComponent(gh("web", 610))}`;
+/** The board's fleet where the approval of web#415 was left behind by its trigger (`parkedAnswerCheck`'s `ends`). */
+export const MOVED = Object.freeze({ refusal: "its automation changed or moved since pi asked; nothing was queued", ends: "7b".repeat(32) });
+const movedFleet = (s) => ({ ...tasksFleet(s), parkedAnswerCheck: async (id) => (id === "gh-7b21" ? MOVED : CHECKS[id] ?? { ok: true }) });
 const ELSEWHERE = { refusal: "gh-6d3b parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge" };
 
 export const TASKS_DRAW = Object.freeze({
@@ -303,6 +306,9 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-draft.viewer": () => drawTasks({ role: "viewer", query: DOCS_TASK, answerer: draftAnswerer() }),
   "tasks-draft-passed.operator": () => drawTasks({ query: DOCS_TASK, answerer: draftAnswerer({ draftExists: false, status: "passed", passReason: "category-disallowed" }) }),
   "tasks-elsewhere.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: { ...tasksFleet(s), parkedAnswerCheck: async () => ELSEWHERE }, query: DOCS_TASK }); },
+  // An approval whose automation changed or moved since it asked: a person ends it, in place of every answer; and once one did, its story says so.
+  "tasks-approval-moved.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: movedFleet(s), query: `open=${encodeURIComponent(gh("web", 415))}` }); },
+  "tasks-approval-ended.operator": async () => { const s = await tasksSnapshot(); const p = s.parked.find((x) => x.jobId === "gh-7b21"); return drawTasks({ snapshot: { ...s, parked: s.parked.filter((x) => x !== p), approvalsEnded: [{ jobId: p.jobId, kind: p.kind, target: p.target, at: ago(2 * MIN) }] }, query: `open=${encodeURIComponent(gh("web", 415))}` }); },
   "tasks-asks-lanes-unread.operator": async () => { const s = await tasksSnapshot({ over: { work: { read: "unreadable", lanes: null, items: [] } } }); return drawTasks({ snapshot: s, query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-setup.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("billing", 260))}` }),
   "tasks-review.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 521))}` }),

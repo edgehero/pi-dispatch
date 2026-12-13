@@ -92,6 +92,19 @@ export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are m
 /** Beside Answer where the planner's check of whether this console can take the answer could not be read. */
 export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be read; the next refresh checks again.";
 
+/**
+ * Issue #1357: in place of an approval's buttons where its trigger is not the one it was asked under, whole on its task and in a
+ * row's line. Changed or moved: a request names its trigger by its place in the file, so one added above it moves it too.
+ */
+export const APPROVAL_MOVED_TITLE = "Its automation changed or moved since pi asked";
+export const APPROVAL_MOVED_SAYS = "Its automation changed or moved since pi asked; putting it back lets you decide. Until then nobody can approve or decline this request, and no other run on this task starts. End it, and the task can run again.";
+export const APPROVAL_MOVED_SHORT = "Its automation changed or moved since pi asked; putting it back lets you decide. Or end it, and the task can run again.";
+
+/** The request a check says a person ends (`parkedAnswerCheck`'s `ends`, issue #1357), or null. */
+export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? check.ends : null);
+/** End this request, for an approval nothing can decide any more: the one way on wherever it is drawn. */
+export const approvalEndForm = (requestId) => ui.actForm({ action: "approval-end", hidden: [["requestId", requestId]], label: "End this request", kind: ["sm"], icon: "cancel" });
+
 /** A request whose run could suggest a choice and did not (the WorkNeedsYou card's lane card). */
 export const NEED_UNSUGGESTED = "pi has no suggestion";
 
