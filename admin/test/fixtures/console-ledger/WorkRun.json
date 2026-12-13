@@ -1,7 +1,7 @@
 {
   "card": "WorkRun",
   "pr": 1309,
-  "words": "2f7b7339707191dfd7cc0a14b9969108650798fcc96d2dfd084f499f0b8466db",
+  "words": "ed77f5e8990d276f88c6ac92953c70f9257d74068d208614dbcc453f00f38419",
   "elements": [
     {"el":"p-wr-outcome","kind":"panel","status":"illustrative","reason":"the attempt's outcome from its outcome record, which #1308 builds; today's run page says how a run ended in its own outcome card (the RunEnded ledger)"},
     {"el":"p-wr-work","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runWork","golden":["panels/run-work.operator","panels/run-work-unmeasured.viewer"],"shows":"This work","reason":"built on today's run page after its outcome card, the question card a run that asked keeps right under it, and the workspace (the card has neither, and places This work after Outcome); the page it sits in is #1360's to redraw, so its frame is the run page's card (`card__head`), with the card's own facts, list and line inside (`wf-props`, `wf-att`, `wf-sys__l`)"},

@@ -143,7 +143,7 @@ def flowsmap_page():
     flows = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
              [("frontend-fix", "5 steps declared, at main", ""), ("fix", "3 steps declared, at main", ""), ("tidy", "at HEAD in the site folder", ""), ("answer", "no steps declared", ""), ("docs-fix", "missing on main", "bad")]]
     calls = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
-             [("playwright-check", "uses, step 4", ""), ("screenshot-diff", "uses, step 5", ""), ("house-review", "review, from a package", ""), ("pr-note", "possible: answer&#39;s text names it", "maybe")]]
+             [("playwright-check", "uses, step 4", ""), ("screenshot-diff", "uses, step 5", ""), ("pr-note", "possible: answer&#39;s text names it", "maybe")]]
     key = (f'<div class="fm__key" aria-label="What the lines mean"><span class="fm__f">declared<small>a step&#39;s uses</small></span><span class="fm__f fm__f--maybe">possible<small>read from the text</small></span>'
            f'<span class="fm__f fm__f--bad">missing<small>on the default branch</small></span></div>')
     mp = f'<div class="fm">{col("Automations", trig)}<span class="fm__arrow">{sm("chev-r")}</span>{col("Skills", flows)}<span class="fm__arrow">{sm("chev-r")}</span>{col("What they call", calls)}</div>'

@@ -131,24 +131,28 @@ SKILLS_W = [
     ("", "playwright-check", "3 declared", "", "frontend-fix, step 4", "acme/web", False),
     ("", "screenshot-diff", "none declared", "", "frontend-fix, step 5", "acme/web", False),
     ("fix", "triage", "unreadable, line 9", "", "Triage new web issues", "acme/web", False),
+    ("fix", "changelog", "skipped by pi", "", "nothing starts it", "acme/web", False),
     ("", "release-notes", "4 declared", "", "nothing starts it", "acme/web", False),
-    ("", "house-review", "2 declared", "", "review on Fix frontend issues", "package @acme/pi-house-skills 1.4.2", False),
     ("", "lint-fix", "none declared", "", "Nightly lint, on a schedule", "the overlay on mini1 and mini2", False),
+    ("", "house-review", "2 declared", "", "Weekly house audit, on a schedule", "package @acme/pi-house-skills 1.4.2", False),
 ]
 
 
 def skills_page():
     rows = []
     for m, n, st, calls, by, where, sel in SKILLS_W:
-        stc = "sk-none" if st.startswith("none") else ("sk-bad" if st.startswith("unreadable") else "")
-        rows.append(f'<tr{" class=" + chr(34) + "sk-sel" + chr(34) if sel else ""}><td>{mark(m or None)}</td><td><b class="wf-mono">{n}</b></td>'
+        stc = "sk-none" if st.startswith("none") else ("sk-bad" if st.startswith(("unreadable", "skipped")) else "")
+        rows.append(f'<tr{" class=" + chr(34) + "sk-sel" + chr(34) if sel else ""}><td>{mark(m or None)}</td><td><a class="sk-name" href="#"><b class="wf-mono">{n}</b></a></td>'
                     f'<td><span class="{stc}">{st}</span></td><td>{calls}</td><td>{by}</td><td>{where}</td></tr>')
     table = wcard("Skills pi can run in web", f"""<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Skill</th><th scope="col">Steps</th><th scope="col">Calls</th><th scope="col">Started by</th><th scope="col">Where it lives</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
   <p class="wf-sys__l">Read where a job loads them: the repository at its default branch, a folder at its HEAD, a trigger&#39;s skills folder, the overlay, staged packages.</p>""",
                   sub="acme/web main at 9c1e2f4 · read 12m ago", id_="p-wsk-list")
-    bad = wcard("triage: steps unreadable", f"""<p class="wf-say">{mark("fix")} <span>Line 9 of <code class="wf-mono">.pi/skills/triage/SKILL.md</code>: a step has <code class="wf-mono">name</code> but no <code class="wf-mono">id</code>.</span></p>
-  <p class="wf-sys__l">Until it is fixed in acme/web, runs of Triage new web issues show the phases pi names, as a skill with no steps does. Nothing else changes: the skill still runs.</p>
-  <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>""", id_="p-wsk-bad")
+    bad = f"""<div class="wf-stack" id="p-wsk-bad" data-panel>{wcard("triage: steps unreadable", f'''<p class="wf-say">{mark("fix")} <span>Line 9 of <code class="wf-mono">.pi/skills/triage/SKILL.md</code>: a step has <code class="wf-mono">name</code> but no <code class="wf-mono">id</code>.</span></p>
+  <p class="wf-sys__l">Until it is fixed in acme/web, runs started by Triage new web issues show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.</p>
+  <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>''')}
+{wcard("changelog: pi skips this file", f'''<p class="wf-say">{mark("fix")} <span><code class="wf-mono">.pi/skills/changelog/SKILL.md</code>: its frontmatter is not valid YAML, or it has no description.</span></p>
+  <p class="wf-sys__l">A run that names changelog works without it, or with the next skill of that name in the order under the list. A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.</p>
+  <div class="tk__acts">{btn("Open it in acme/web", "", "git")}</div>''')}</div>"""
     where = wcard("Where declared steps show", f"""<ul class="wf-next">
   <li>{sm("bolt")}<span><b>An automation&#39;s chain</b><small>Build opens to its steps, before any run</small></span></li>
   <li>{sm("issue")}<span><b>A task</b><small>&#34;Step 3 of 5: Change the code&#34;, to viewers too</small></span></li>
@@ -185,7 +189,7 @@ ai-trigger: allow
   </ul>
 </aside>"""
     tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Knowledge", "Skills", "Settings"], "Skills", "Project views")
-    inner = (head("web", f'{ptag("web")} acme/web · 7 skills, 4 declare their steps', end=btn("New task", "primary", "plus", sm=False)) + tabs +
+    inner = (head("web", f'{ptag("web")} acme/web · 8 skills, 4 declare their steps', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{table}{bad}{where}</div>{side}</div>')
     return wshell("Projects", ["Projects", "web", "Skills"], inner)
 
@@ -238,7 +242,8 @@ def run_page():
   <p class="wf-sys__l">Looked at 4m ago.</p>""", id_="p-wr-work", sub="the task, every run on it")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
-    did = steps_list([f'{n}<small class="wf-stepnote">{x}</small>' for n, x in zip(STEPS_WEB, notes)], 5)
+    calls = [f'<small class="wf-stepnote">calls <code class="wf-mono">{u}</code></small>' if u else "" for _, _, u in STEPS_WEB_DECL]
+    did = steps_list([f'{n}{c}<small class="wf-stepnote">{x}</small>' for n, c, x in zip(STEPS_WEB, calls, notes)], 5)
     none = ("<p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p>"
             f"<p>{sm('chain')} <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p>")
     what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p>' + did +
@@ -507,17 +512,6 @@ def issues_page():
 
 
 CSS2 = """
-.sk-sel td { background: var(--running-tint); }
-.wt b.wf-mono { white-space: nowrap; }
-.sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }
-.sk-none { color: var(--ink-faint); }
-.sk-bad { color: var(--failed-ink); font-weight: 650; }
-.sk-yaml { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-muted); }
-.sk-hl { display: block; margin: 0 -14px; padding: 0 14px; background: var(--running-tint); color: var(--ink); box-shadow: inset 3px 0 0 var(--running); }
-.ins__t { display: grid; gap: 3px; min-width: 0; }
-.ins__t code { color: var(--running-ink); font-size: 11.5px; }
-.ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.ins__t small code { color: var(--ink); font-size: 11.5px; }
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
@@ -562,12 +556,6 @@ CSS2 = """
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .vw li > span { display: grid; font-size: 13.5px; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
-.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
-.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ins__h .ic { color: var(--running-ink); }
-.ins__h .link { margin-left: auto; }
-.ins__s { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
 .cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .cr__n { display: grid; font-size: 13.5px; }
@@ -600,10 +588,9 @@ CSS2 = """
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
@@ -680,7 +667,7 @@ README2 = {
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, a comment, a follow-up, a merge review, the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
-- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), which everyone reads, each with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
+- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
@@ -785,19 +772,26 @@ README2 = {
 """,
 "WorkSkills": f"""A project's Skills view: every skill pi can run there, the steps each declares, what it calls, what starts it and where it lives, and one skill's SKILL.md.
 
-**Proposed (#1355).** Not built. A skill declares its steps in its SKILL.md frontmatter, beside `ai-trigger`. pi-dispatch reads them where a job loads the skill, at the commit it pins, and shows them before a run and as the run goes.
+A skill declares its steps in its SKILL.md frontmatter, beside `ai-trigger`. pi-dispatch reads them where a job loads the skill, at the commit it pins, and shows them before a run and as the run goes.
 
 **How a person uses it.**
-- **Skills pi can run in web**: each skill on the default branch, plus the ones a trigger's skills folder, the overlay or a staged package add, with its steps (declared, none, or unreadable with the line), the skills it calls and what starts it.
+- **Skills pi can run in web**: each skill on the default branch, plus the ones a trigger's skills folder, the overlay or a staged package add, with its steps (declared, none, or unreadable with the line), the skills it calls and what starts it. A name opens that skill beside the list.
 - **One skill** (the side panel): its file, the commit, whether AI may start it, and its frontmatter with `steps:` marked. The bounds under it.
-- **Unreadable steps** name the line and the fault. The skill still runs; its runs show the phases pi names, as a skill with no steps does.
+- **Unreadable steps** name the line and the fault. Where pi still loads the skill nothing else changes: its runs show the phases pi names, as a skill with no steps does.
+- **A file pi skips** says so in their place. pi drops a SKILL.md whose frontmatter is not valid YAML or has no description, whole, so a run that names it works without it, or with the next skill of that name.
 - **Where declared steps show**: an automation's chain, a task's "step 3 of 5", a run's progress, the Flows map.
+
+**States the card does not draw.** A repository being read ("Reading acme/api now."), one that did not answer and why, one no machine took, one whose jobs are refused for its size, one with no commit; a folder this console's machine does not hold; a machine that has not said what its overlay holds; a project with no skill; a deployment whose Valkey gave no answer. Each is one line under the list, and the skills that were read stand. A file that did not open reads "not opened", one a busy machine had no time for "too busy to read", and one whose name another file has first, "name taken".
+
+**A viewer** reads every name and step, the file and the commit, with the steps as a list in place of the file's text, which only operators read, and no name of who wrote the commit. An agent reads the skills and how many steps each declares, and no step's name.
 
 **Panels.** `p-wsk-list`, `p-wsk-bad`, `p-wsk-where`, `p-wsk-skill`.
 
-**The server provides.** The flow gate's read of `.pi/skills/*/SKILL.md` at the pinned commit (`worker/src/flow-gate.mjs`), with a strict parser for `steps:` (no YAML library); a folder's committed skills at HEAD; the skills a trigger's `run.skillsDir`, the overlay and staged packages add (doctor already reports them); which triggers name each flow.
+**The server provides.** A shallow fetch of each repository's default branch by a worker that holds its read credential, of `.pi/skills` alone, asked for by the page and kept some minutes; a folder's committed skills at HEAD, on the console's own machine; the overlay, the staged packages and the triggers' skills folders, as each machine says them; which triggers name each flow. Every file is read by the rules a run's own is: the loader's order, the name pi gives it, and a strict parser for `steps:`.
 
 **Why it works this way.** The steps differ per repository and folder because each has its own skills. Declaring them in the skill keeps them where the skill goes, in every tier, and changes them in the same commit as the instructions. A separate file would miss the overlay and packages, and could drift.
+
+**Corrected for #1355.** The card said of unreadable steps that nothing else changes and the skill still runs. That holds only where pi still loads the file, so the card now says which of the two it is. house-review was started by an automation's review, which loads no package's skills.
 
 {FIX}
 """,

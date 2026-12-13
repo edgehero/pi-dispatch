@@ -1,4 +1,4 @@
-<!-- @dsCard group="System" height=1690 width=1440 subtitle="One attempt: outcome, what pi did, what the agent could read" -->
+<!-- @dsCard group="System" height=1720 width=1440 subtitle="One attempt: outcome, what pi did, what the agent could read" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -164,17 +164,6 @@
   .wm-tbl tbody th { width: auto; }
 }
 
-.sk-sel td { background: var(--running-tint); }
-.wt b.wf-mono { white-space: nowrap; }
-.sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }
-.sk-none { color: var(--ink-faint); }
-.sk-bad { color: var(--failed-ink); font-weight: 650; }
-.sk-yaml { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-muted); }
-.sk-hl { display: block; margin: 0 -14px; padding: 0 14px; background: var(--running-tint); color: var(--ink); box-shadow: inset 3px 0 0 var(--running); }
-.ins__t { display: grid; gap: 3px; min-width: 0; }
-.ins__t code { color: var(--running-ink); font-size: 11.5px; }
-.ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.ins__t small code { color: var(--ink); font-size: 11.5px; }
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
@@ -219,12 +208,6 @@
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .vw li > span { display: grid; font-size: 13.5px; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
-.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
-.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ins__h .ic { color: var(--running-ink); }
-.ins__h .link { margin-left: auto; }
-.ins__s { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
 .cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .cr__n { display: grid; font-size: 13.5px; }
@@ -257,10 +240,9 @@
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
@@ -315,7 +297,7 @@
   <p class="wf-sys__l">Looked at 4m ago.</p>
 </section><section class="wf-card" id="p-wr-did" data-panel>
   <div class="wf-card__h"><h2>What pi did</h2></div>
-  <p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p><ol class="wf-steps"><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Read the issue and the code<small class="wf-stepnote">the exports table and its query</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Reproduce it in a browser<small class="wf-stepnote">exports came back in insertion order</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Change the code<small class="wf-stepnote">sorted by created date, newest first</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Run the browser tests<small class="wf-stepnote">214 passed</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Open the pull request<small class="wf-stepnote">#523, with 2 screenshots</small></span></li></ol><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Transcript</b><span>46 entries</span></summary><div class="wf-fold__b"><p>46 entries: 19 tool calls, 4 files read, 3 changed.</p></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>When a skill declares no steps</b><span>as in a run of answer</span></summary><div class="wf-fold__b"><p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p><p><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg> <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p></div></details>
+  <p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p><ol class="wf-steps"><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Read the issue and the code<small class="wf-stepnote">the exports table and its query</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Reproduce it in a browser<small class="wf-stepnote">exports came back in insertion order</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Change the code<small class="wf-stepnote">sorted by created date, newest first</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Run the browser tests<small class="wf-stepnote">calls <code class="wf-mono">playwright-check</code></small><small class="wf-stepnote">214 passed</small></span></li><li class="wf-step wf-step--done"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span>Open the pull request<small class="wf-stepnote">calls <code class="wf-mono">screenshot-diff</code></small><small class="wf-stepnote">#523, with 2 screenshots</small></span></li></ol><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Transcript</b><span>46 entries</span></summary><div class="wf-fold__b"><p>46 entries: 19 tool calls, 4 files read, 3 changed.</p></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>When a skill declares no steps</b><span>as in a run of answer</span></summary><div class="wf-fold__b"><p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p><p><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg> <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p></div></details>
 </section><section class="wf-card" id="p-wr-could" data-panel>
   <div class="wf-card__h"><h2>What the agent could read</h2></div>
   <ul class="wf-next">
