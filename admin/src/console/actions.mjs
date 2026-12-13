@@ -668,6 +668,24 @@ async function snapshotOf(ctx, opts = {}, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
   return { refusal: SNAPSHOT_UNREAD_SENTENCE, status: 503 };
 }
 
+/** How long an answer's preview waits to know what its request's council made of it: a line of it, and never a reason to wait. */
+export const COUNCIL_LINE_READ_MS = 1500;
+/**
+ * Issue #1240 (the WorkTask card): what this answer is to the project's council, one line or none: that it counts in the shadow
+ * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
+ * null for their own words, which no council chose. A record that is not read in time says nothing.
+ */
+async function councilLines(ctx, asks, key) {
+  const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
+  const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
+  if (record === null || record.taken || typeof record.project !== "string") return [];
+  if (record.state === "voting") return [`${record.project}'s council votes on it now and finishes within its ${plural(record.minutes, "minute")}: its votes stay beside your answer as advice.`];
+  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
+}
+/** A preview's lines with the council's before the last, which says how the answer is audited. */
+const beforeLast = (lines, more) => [...lines.slice(0, -1), ...more, ...lines.slice(-1)];
+
 /**
  * A fleet switch's snapshot (issue #1072): none at all where the reader already knows Valkey is silent (`knownSilent`,
  * the page the switch was pressed on could not read the fleet), else `FLEET_SWITCH_READ` under `timeoutMs`. A fleet
@@ -2036,6 +2054,7 @@ const jobActions = [
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
       return {
         target: jobId,
         payload: { plan: p, says: said },
@@ -2043,7 +2062,7 @@ const jobActions = [
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...said.lines, ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, council), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2119,7 +2138,7 @@ const jobActions = [
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: [p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."],
+        summary: beforeLast([p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
         diff: textHtml(answer),
       };
     },

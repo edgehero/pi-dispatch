@@ -3991,6 +3991,31 @@ test("issue #1357: each answer's preview says what it does in its own words: pos
   assert.ok(words.summary.includes("It names the draft it came from, gh-a41c."));
 });
 
+test("issue #1240: an answer's preview says what it is to its project's council: the shadow record, and whether it would have chosen the same, or that it still votes", async () => {
+  const { paths } = deployment();
+  const id = "9".repeat(64);
+  const gate = { requestId: "7".repeat(64), action: "budget-raise", cap: "8", decision: "approved" };
+  const question = { kind: "question-answer", id, generation: 1, target: { type: "issue", number: 131 }, queue: "pi-jobs", reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false }, job: { trigger: { comment: { body: "/choose per-key" } } }, choice: { key: "per-key", label: "Per API key" } };
+  let council = null;
+  let snapshot = async () => ({ parked: [{ jobId: "gh-7b21", council }, { jobId: "gh-2f6a", question: { id }, council }] });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async () => ({ plan: answerPlan({ approval: gate }) }), planQuestionAnswer: async () => ({ plan: question }) }, fleet: { snapshot: () => snapshot() } } });
+  const lines = async (name, body) => (await c.act(name, body)).json().summary.filter((l) => l.includes("council"));
+  const approve = { jobId: "gh-7b21", decision: "approve" };
+  const of = (over) => ({ project: "web", mode: "shadow", state: "finished", outcomes: ["would-settle"], would: "approve", taken: null, minutes: 5, ...over });
+  council = of();
+  const all = (await c.act("parked-answer", approve)).json().summary;
+  assert.deepEqual(all.slice(-3, -1), ["Counts in web's shadow record: its council would choose the same.", "Audited as parked-answer, with your name."], "before how it is audited");
+  assert.deepEqual(await lines("parked-answer", { ...approve, decision: "decline" }), ["Counts in web's shadow record: its council would choose another."]);
+  assert.deepEqual(await lines("parked-answer", { jobId: "gh-7b21", text: "What is left?" }), [], "a person's own words are no choice a council made");
+  council = of({ would: "per-key" });
+  assert.deepEqual(await lines("question-answer", { questionId: id, generation: 1, decision: "choice", choice: "per-key" }), ["Counts in web's shadow record: its council would choose the same."]);
+  council = of({ state: "voting", outcomes: [], would: null });
+  assert.deepEqual(await lines("parked-answer", approve), ["web's council votes on it now and finishes within its 5 minutes: its votes stay beside your answer as advice."]);
+  for (const over of [{ mode: "advise", outcomes: ["advised"] }, { outcomes: ["split"], would: null }, { state: "queued", outcomes: [], would: null }, { state: "voting", taken: { at: 1 } }]) { council = of(over); assert.deepEqual(await lines("parked-answer", approve), [], JSON.stringify(over)); }
+  // What was not read in time is no reason to wait, or to refuse an answer.
+  for (const down of [async () => null, async () => { throw new Error("ECONNREFUSED"); }, () => new Promise(() => {})]) { snapshot = down; assert.deepEqual(await lines("parked-answer", approve), []); }
+});
+
 test("issue #1357: after Confirm the banner offers Withdraw of the job it queued; Withdraw previews, says what it undoes, and takes the draft's count back with it", async () => {
   const { paths } = deployment();
   const calls = [];
