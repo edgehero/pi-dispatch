@@ -4,9 +4,8 @@ A council is a project's small panel of AI models. When a run in that project st
 looks at the request first. Each member, on a model of its own, votes on one of the request's choices and says why. In this
 release a council settles nothing: every request still waits for a person.
 
-Turn one on in `shadow` mode to find out, for your own requests, how often it would have chosen what you chose. No page and no
-command shows that yet: the pages come in a later release, and until then the answers are kept
-([where it is kept](#what-is-kept)).
+Turn one on in `shadow` mode to find out, for your own requests, how often it would have chosen what you chose. The console
+shows it: [where you see it](#where-you-see-it).
 
 ## Turn it on
 
@@ -176,6 +175,26 @@ You never have to wait for a council. Answer the request whenever you like: your
 beside it, and it counts as `taken-over`. A council that has not started yet is dropped for free. One that is voting finishes,
 within its minutes and its cap.
 
+**Decide now**, in the console, gives you the request before you answer it, and stops the council's job. The votes it had stay
+as advice. It is free, asks you to confirm, and is in the audit log under your name.
+
+## Where you see it
+
+- **On the request**, wherever it waits: *Why you* says what the council made of it, such as "api's council split: 2 for Per API
+  key; maintainer chose Per account, unsure". On its task, *Council* holds each member's vote, how sure it was and why.
+- **In advise mode** the council's choice is the one marked, and the one picked as the page opens. Nothing is sent before you confirm.
+- **In shadow mode** nothing is marked: *Why you* says what it would have chosen, and the choice is yours.
+- **On [Needs you](console.md#needs-you)**: what a council has now, with **Decide now**, and what it settled, or would have, in the last
+  7 days, with how often you chose the same.
+- **On its own page**, `/projects/<id>/council`: the project's latest councils, and one of them whole
+  ([A project's council](console.md#a-projects-council)).
+
+**A request a council has now is not yet yours.** Home and the count in the sidebar leave it out. It comes to you as soon as the
+council ends. A council that cannot start, because every machine is full, keeps a request from you for 10 minutes at most. One
+whose worker died keeps it until 15 minutes past its own end.
+
+Viewers read what it came to and the votes as the choices' keys. Reasons, and choices in words, are for operators.
+
 ## What is kept
 
 Each council has a record in Valkey for 35 days: the request it looked at, what its members read, each vote, what it cost, the
@@ -183,10 +202,10 @@ seven conditions, the outcome, and what a person then chose. The members' reason
 it for operators. The issue's text as the run was given it is kept only for the members to read: it goes when the council ends,
 however it ends, and after 7 hours at the latest.
 
-Until the pages come, the record is the place to look: `council:p:<project>` lists a project's councils, newest last, and
-`council:r:<id>` is one of them, as JSON. `outcomes` is what it came to, `would` what it would have settled, and `person.agreed` says
-whether the person chose the same. `setup` names the council it was: after you change its members, mandate or notes, count from
-there again. The run itself is in the run history with the purpose `council`, and its cost. See [backup](backup.md).
+`council:p:<project>` lists a project's councils, newest last, and `council:r:<id>` is one of them, as JSON. `outcomes` is what it
+came to, `would` what it would have settled, and `person.agreed` says whether the person chose the same. `setup` names the council
+it was: after you change its members, mandate or notes, the console counts from there again. The run itself is in the run history
+with the purpose `council`, and its cost. See [backup](backup.md).
 
 The job needs an image that can hold one (`job-image-council-unsupported` otherwise): use the
 [job image](job-image.md) of the same release.

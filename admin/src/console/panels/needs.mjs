@@ -101,7 +101,7 @@ export function needsPageOf(view) {
   const at = s.work === undefined ? { ...s, work: { read: "unreadable", cards: null } } : s;
   const need = needsOf(at, { now: view.now });
   const items = needsItemsOf(need, view, projectsByJob(s));
-  const council = need.withCouncil.length === 0 ? [] : needsYouOrder(needsItemsOf(needsOf(at, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.withCouncil === true));
+  const council = need.withCouncil.length === 0 ? [] : needsItemsOf(needsOf(at, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.withCouncil === true);
   const parts = Math.max(1, Math.ceil(items.length / NEEDS_ROWS));
   const part = Math.min(parts, Number.isSafeInteger(view.query?.part) ? view.query.part : 1);
   const from = (part - 1) * NEEDS_ROWS;

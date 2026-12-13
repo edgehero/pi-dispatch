@@ -34,7 +34,7 @@ import { draftPart } from "./answerer.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
-import { standsText } from "../council-part.mjs";
+import { councilHref, councilViewerText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
@@ -682,6 +682,9 @@ export function storyTime(ms, now) {
 /** Each cause as the subject of a sentence. */
 const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
 
+/** The requests on `item` that wait and that a council was asked about. */
+const councilRequests = (view, item) => (typeof item === "string" ? requestsOf(view.data.snapshot, item) : []).filter((p) => p.council);
+
 /**
  * A task's story, oldest first, the newest `TASK_STORY_MAX` lines: each run on it, what its pull request and its merge gate
  * did, what was asked, and what runs or waits now. pi-dispatch's own words, and for an operator last what pi says it does. Each
@@ -712,6 +715,11 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   // Issue #1357: a request a person ended, which no row says any more.
   const own = new Set([card?.item ?? record?.item, ...(Number.isSafeInteger(pr?.number) ? [pullItemOf(card?.item ?? record?.item, pr.number)] : [])]);
   for (const e of view.data.snapshot?.approvalsEnded ?? []) if (own.has(workItemOfRun(e))) { const why = e.released === true ? "the job that took its answer was gone" : "nothing was approved"; add(e.at, operatorOf(view) ? html`A person ended the approval request of <span class="code">${e.jobId}</span>: ${why}` : `A person ended its approval request: ${why}`, "cancel"); }
+  // Issue #1240: what its project's council did with a request that still waits: when it began to vote, and what came of it.
+  for (const p of councilRequests(view, card?.item ?? record?.item)) {
+    add(p.council.startedAt, "The council began to vote", "fleet");
+    add(p.council.endedAt, councilViewerText(p.council).replace(/\.$/, ""), "fleet");
+  }
   const inLine = new Set(card?.waits ?? []);
   for (const a of answers) if (a.at !== null) add(a.at, `${a.by} answered${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");
   const answeredBy = new Set(answers.filter((a) => a.at !== null).map((a) => a.jobId));
@@ -922,6 +930,9 @@ export function hoodOf(view, item, { card, record, run, runId }) {
   }
   const model = [run?.provider, run?.model].filter((v) => typeof v === "string" && v !== "").join("/");
   if (model !== "") hood.push(["Model", html`<span class="code">${model}</span>`]);
+  // Issue #1240: the council of what it asks, whose own page has its votes and its job; an agent's copy names no project of one.
+  const council = councilRequests(view, item).map((p) => p.council).find((c) => typeof c.project === "string" && typeof c.jobId === "string");
+  if (council) hood.push(["Council run", html`<a class="link" href="${councilHref(council.project, council.id)}"><span class="code">${council.jobId}</span></a>`]);
   if (parts !== null && (card?.type ?? record?.type) === "issue") hood.push(["Session", html`<span class="code">pi/issue-${parts.number}</span>`]);
   return hood.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${TASK_WORDS.hood}</b><span>${TASK_WORDS.hoodSub}</span></summary><div class="wf-fold__b"><dl class="wf-props">${hood.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div></details>`;
 }

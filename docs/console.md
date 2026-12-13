@@ -1704,7 +1704,7 @@ in line behind it on the same item, what an answer holds (a job slot and up to t
 limit; nothing where it cannot be answered here), when it ends by itself, and what the worker replaced or left out of its
 words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches
 you** says the way from the agent to you, with a link to [the answer rule](answer-rules.md), and **Every state a request
-can be in** explains each. What a project's council is voting on and what it settled wait for #1240 and say so.
+can be in** explains each. Where a [council](council.md) looked at the request, its members, rounds, time and cost are among the facts.
 
 On a window of 1438 px and wider these two stand beside the list; on a narrower one they go under it, so that no row's
 buttons are cut off. Below 1181 px the list scrolls sideways.
@@ -1712,6 +1712,19 @@ buttons are cut off. Below 1181 px the list scrolls sideways.
 A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many items it blocks and its wait: no
 title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and **Open**,
 and offers no choice.
+
+**With the council** lists the requests a project's [council](council.md) has now: each with its votes so far ("2 of 3 voted, 40s of
+5m"), a link to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
+the votes so far stay as advice. These are not in the list above, not on Home and not in the count in the sidebar, since they are
+not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
+past its own end: after that the request is yours again, whatever the council does. On the board the task keeps its place in
+the Needs you lane and says *With the council*.
+
+**Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
+way to the votes, and what you then chose. "You agreed: web 6 of 10" counts the same council's requests: after a change of its members,
+mandate or notes it starts again. A council that settles a request by itself waits for #1241.
+
+Where a council's records could not be read, every request is in the first list and a line says so.
 
 ### A task's page
 
@@ -1735,7 +1748,11 @@ answer, and a box for your own words shows once you pick its row:
   that asked. A choice question of this kind takes one of its choices and nothing else.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
-Nothing is picked before you are where pi suggests nothing. The button opens the
+**Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
+it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
+advises in place of pi's, whose own suggestion stays beside it. One in shadow marks nothing.
+
+Nothing is picked before you are where neither suggests anything. The button opens the
 [preview](#answering-a-parked-run), right under the form: it quotes what pi asked, and only its Confirm sends.
 
 **What an answer rule drafted** stands above the form with its sources, why it might draft it and which run wrote it:
@@ -1747,8 +1764,9 @@ approval whose automation changed or moved since pi asked takes no decision, her
 **End this request** stands in place of every answer ([below](#answering-a-request)). So it does on an approval whose run has
 left the run history, which a reply on its item can still decide while pi's saved conversation is kept.
 
-**Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council (which
-says it waits for #1240), what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
+**Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council, where its
+project has one (each member's last vote, how sure it was, why, and the way to [the council's own page](#a-projects-council)),
+what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
 when it is open), what an approval cannot do, how the draft was classed, and the
 [terminal route](chat.md).
 

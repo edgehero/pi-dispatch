@@ -320,3 +320,29 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   assert.deepEqual([unknown.partial, /may or may not have been taken over/.test(unknown.invalid)], [true, true], "never said as nothing changed");
   assert.deepEqual(await lost.take({ kind: "approval-end" }), { refusal: "not a council-take-over plan" });
 });
+
+test("on a read-only console the page carries no choice of the request: the votes stand as keys, and neither a label nor an effect is loaded", async () => {
+  const { data } = await councilData({ who: { readOnly: true } });
+  assert.deepEqual(data.councils.text.choices, []);
+  const html = await drawCouncil({ who: { readOnly: true }, readOnly: true });
+  none(html, ["Per API key per-key", "each key gets its own limit", "all keys of an account"], "read-only");
+  assert.ok(said(html, "p-wco-request").includes(ASK.ask), "what was asked is an operator's on any console");
+  assert.ok(said(html, "p-wco-votes").includes("risk claude-opus-5-5 per-key per-key"));
+  assert.ok(!said(html, "p-wco-request").includes("Its choices"));
+});
+
+test("an earlier choice is one made before the request was asked, and a load that may hold no text asks Valkey for none", async () => {
+  const late = { at: COUNCIL_NOW - MIN, kind: "question", class: "product", gate: null, choice: "after", label: "Chosen after it was asked", by: "person", who: hex("ops"), ask: "Later?", said: null, runId: "gh-9z" };
+  const early = { ...late, at: COUNCIL_NOW - 5 * 86_400_000, choice: "before", label: "Chosen before" };
+  const html = await drawCouncil({ decisions: [late, early] });
+  assert.ok(said(html, "p-wco-knew").includes("Chosen before") && !said(html, "p-wco-knew").includes("Chosen after it was asked"));
+  for (const [texts, asks] of [[false, false], [true, true]]) {
+    const redis = fakeCouncilRedis();
+    const card = CARD();
+    await makeCouncilStore({ redis, now: () => COUNCIL_NOW }).open(card.record, card.text);
+    const asked = [];
+    const spied = { ...redis, mget: async (...keys) => { asked.push(...keys.flat()); return redis.mget(...keys.flat()); }, get: async (key) => { asked.push(key); return redis.get(key); } };
+    await makeCouncilReads({ redis: spied, now: () => COUNCIL_NOW }).one("api", card.record.id, { texts });
+    assert.equal(asked.some((key) => key.startsWith("council:t:")), asks, `texts ${texts}`);
+  }
+});

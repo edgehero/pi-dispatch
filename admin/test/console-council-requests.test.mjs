@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, COUNCIL_SETTLED_MS, COUNCILS_SETTLED_SHOWN, councilHas } from "../src/council-view.mjs";
+import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, COUNCIL_SETTLED_MS, COUNCILS_SETTLED_SHOWN, councilHas, makeCouncilReads } from "../src/council-view.mjs";
 import { councilOutcomeText, councilViewerText, councilWhy } from "../src/console/council-part.mjs";
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsReads } from "../src/console/panels/needs.mjs";
+import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsPageOf, needsReads } from "../src/console/panels/needs.mjs";
 import { needsOf } from "../src/console/panels/overview.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
 import { JOURNEY_OTHERS, ANSWER_JOURNEY, REQUEST_PARTS } from "../src/console/panels/task.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { API_COUNCIL, CARD_REASONS, hex } from "./helpers/council-goldens.mjs";
 import { CAME, NOW, SETTLED, councilWorld, drawWith, settled } from "./helpers/council-requests.mjs";
+import { raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
 
 // Issue #1240 and #1239 (REQ-PROJECT-COUNCIL, REQ-OPERATOR-CONSOLE-SCREENS, REQ-CONSOLE-SECURITY (l)): what a council made of a
@@ -92,6 +93,7 @@ test("the Council fold holds each member's last vote, how sure it was and why, i
   assert.ok(said((await task("failed")).html, TASK.panel).includes("Each member's last vote. The council's own page"));
   assert.ok(said((await task("capped")).html, TASK.panel).includes("Council the council · past a cap No member voted. The council's own page"));
   assert.ok(!said((await task("capped")).html, TASK.panel).includes("Their reasons"));
+  assert.ok(said((await task("flagged")).html, TASK.panel).includes("Council the council · flagged risk, claude-opus-5-5: Per API key, flagged it. its details ask the reader"), "a vote that was stopped is no tally");
   assert.ok(said((await task("voting")).html, TASK.panel).includes("Council the council · votes now Round 1: 2 of 3 voted, 40s of 5m. What each chose shows once the votes are counted."));
 });
 
@@ -119,6 +121,10 @@ test("no page hands a reason to a viewer, an agent, the fleet chat or a console 
   const own = said(html, TASK.panel);
   assert.ok(own.includes("Why you api's council split Blocks"), "what came of it, with no choice");
   for (const never of ["Per account, unsure", "2 for", "the council ·", "Their reasons"]) assert.ok(!own.includes(never), never);
+  for (const came of ["advised", "would", "later", "flagged"]) {
+    const why = said((await task(came, { readOnly: true })).html, TASK.panel);
+    none(why.slice(why.indexOf("Why you"), why.indexOf("Blocks")), ["Per account", "Per API key", "3 of 3", "Approve"], `${came} read-only`);
+  }
   // A live load's data drawn for a viewer, as the hub draws it.
   const live = await task("split", { live: true, role: "viewer" });
   none(live.html, REASONS, "a viewer's tab over a shared load");
@@ -171,6 +177,64 @@ test("a request its council has now is not a person's yet: no item on Home, no r
     assert.ok(!seen.includes("<form") && !seen.includes("date format"));
   }
   assert.ok(!panel((await drawWith("parked", "", { world, readOnly: true })).html, "p-wrq-council").includes("<form"));
+});
+
+test("a flagged request comes to a person marked, on Home, in the list and on its task, and a viewer's row says how its council decided", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": "flagged" } });
+  const MARK = 'aria-label="Flagged by a council"';
+  for (const [page, query, id] of [["overview", "", "p-wh-you"], ["parked", "", "p-wrq-needs"], ["task", TASK.query, TASK.panel], ["tasks", "", "p-wb-board"]]) {
+    const { html } = await drawWith(page, query, { world });
+    assert.equal(panel(html, id).split(MARK).length - 1, 1, page);
+    assert.ok(!panel((await drawWith(page, query, { world: await councilWorld({ came: { "gh-2f6a": "split" } }) })).html, id).includes(MARK), `${page}: another is not`);
+  }
+  const rows = said((await drawWith("parked", "", { world, role: "viewer" })).html, "p-wrq-needs");
+  assert.ok(rows.includes("api#131 Question A member of the council flagged it, so a person decides this."), rows);
+});
+
+test("a live load of several tabs holds an operator's words, and a viewer's tab over it draws none of them in either list", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": "split", "gh-7b21": "voting", "gh-5401": "voting" } });
+  const { html, data } = await drawWith("parked", "", { world, live: true, role: "viewer" });
+  assert.ok(JSON.stringify(data).includes("Raise the limit to $2.00?") && JSON.stringify(data).includes("Which date format"), "the load holds them");
+  none(html, ["Raise the limit", "Which date format", "Per API key", "Approve"], "a viewer's tab");
+  assert.ok(said(html, "p-wrq-council").includes("web#415 Approval Round 1"));
+  assert.ok(said((await drawWith("parked", "", { world, live: true })).html, "p-wrq-council").includes("web#415 “Raise this task's limit"));
+});
+
+test("a task raised by itself gives way to the question asked on it, also while a council has that question; the board counts neither twice", async () => {
+  const raised = await raisedSnapshot();
+  const item = needsPageOf({ role: "operator", now: NOW, query: {}, data: { snapshot: raised } }).items.find((it) => it.items?.length > 0).items[0];
+  const row = { target: item.replace(/^github:/, ""), kind: "github", jobId: "gh-9999", project: "web", parkedAt: NOW - MIN, ageMs: MIN, answered: false, pendingScan: { jobId: null }, question: { id: "77".repeat(32), state: "open", mode: "resume", cue: "decision", options: "choice", generation: 1 }, request: { priority: "normal" } };
+  const asked = { ...raised, parked: [{ ...row, council: CAME.voting(row).record }] };
+  const page = needsPageOf({ role: "operator", now: NOW, query: {}, data: { snapshot: asked } });
+  assert.ok(!page.items.some((it) => it.items?.includes(item)), "what stands first is the question, which its council has");
+  assert.deepEqual(page.council.map((it) => it.jobId), ["gh-9999"]);
+  // Lanes read before the question was asked: what a council has is no thing more that needs you.
+  const fresh = await councilWorld();
+  const before = await councilWorld({ snapshot: { work: (await councilWorld({ rows: fresh.snapshot.parked.slice(0, 4) })).snapshot.work } });
+  const more = (w) => drawWith("tasks", "", { world: w }).then(({ html }) => /And (\d+) more things? needs? you/.exec(said(html, "p-wb-board"))[1]);
+  assert.equal(await more(before), await more(fresh));
+});
+
+test("a question asked without a conversation says its council's reason too, and its own where it has none", async () => {
+  const row = { target: "acme/api#90", kind: "github", jobId: "gh-rev1", project: "api", parkedAt: NOW - MIN, ageMs: MIN, answered: false, pendingScan: { jobId: null }, question: { id: "90".repeat(32), state: "open", mode: "fresh", cue: "decision", options: "approve-decline", generation: 1 }, request: { priority: "normal" } };
+  const of = async (came) => said((await drawWith("task", "item=github%3Aacme%2Fapi%2390", { world: await councilWorld({ rows: [row], came, more: [] }) })).html, TASK.panel);
+  assert.ok((await of({ "gh-rev1": "failed" })).includes("Why you api's council failed, with 2 of 6 votes in. Their reasons"));
+  assert.ok((await of({ "gh-rev1": "capped" })).includes("Why you api's council did not run: it had no room left in its day"), "with no vote to lead to");
+  assert.ok((await of({})).includes("Why you pi asked a person and ended; the answer starts a new run of the flow that asked"));
+});
+
+test("a task's story says when its council began to vote and what came of it, and under the hood is the way to it", async () => {
+  const { html, world } = await task("split");
+  const story = said(html, "p-wt-story");
+  assert.ok(story.indexOf("pi asked a question") < story.indexOf("The council began to vote") && story.indexOf("The council began to vote") < story.indexOf("The council split, so a person decides this"), story);
+  const council = world.snapshot.parked.find((p) => p.jobId === "gh-2f6a").council;
+  assert.ok(panel(html, "p-wt-props").includes(`href="/projects/api/council?run=${council.id}"><span class="code">${council.jobId}</span>`));
+  const voting = said((await task("voting")).html, "p-wt-story");
+  assert.ok(voting.includes("The council began to vote") && !voting.includes("so a person decides"));
+  const capped = said((await task("capped")).html, "p-wt-story");
+  assert.ok(!capped.includes("began to vote") && capped.includes("The council did not run, so a person decides this"));
+  assert.ok(!panel((await task("split", { role: "agent" })).html, "p-wt-props").includes("Council run"), "an agent's copy names no job of it");
+  assert.ok(!said((await task(null)).html, "p-wt-story").includes("council"));
 });
 
 test("a council keeps a request from a person for ten minutes before it starts and fifteen past its own end, never longer, and never once a person has it", () => {
@@ -246,8 +310,12 @@ test("the reader keeps a settled request seven days, ten of them, over the proje
   assert.equal(COUNCIL_SETTLED_MS, 7 * 86_400_000);
   const { html } = await drawWith("parked", "", { world });
   assert.ok(said(html, "p-wrq-settled").includes(`Settled by the council, 7 days ${COUNCILS_SETTLED_SHOWN} of ${COUNCILS_SETTLED_SHOWN + 3}`));
-  // A record a later release wrote is counted as not shown, and the page is whole.
-  world.redis.values?.set?.("council:r:" + "9".repeat(64), "{}");
+  // A record a later release wrote is counted as not shown, for a page that is whole all the same.
+  world.redis.strings.set(`council:r:${old.record.id}`, JSON.stringify({ ...old.record, v: 99 }));
+  const later = await drawWith("parked", "", { world: { ...world, councils: makeCouncilReads({ redis: world.redis, now: () => NOW }) } });
+  assert.equal(later.data.councilsSettled.unreadable, 1);
+  assert.ok(said(later.html, "p-wrq-settled").includes("1 council is not shown: a newer release wrote it, or its record is damaged."));
+  assert.equal(dataUnread(later.data, "parked", "operator"), false);
   assert.deepEqual(await world.councils.settledOf([]), { rows: [], more: 0, unreadable: 0, tallies: {} });
 });
 
@@ -258,6 +326,9 @@ test("with no council anywhere the two lists say so and how to turn one on; with
   assert.ok(panel(operator, "p-wrq-council").includes("docs/council.md#turn-it-on"));
   assert.ok(!panel((await drawWith("parked", "", { world: bare, role: "viewer" })).html, "p-wrq-council").includes("docs/council.md"));
   const quiet = await councilWorld({ came: {}, more: [] });
+  const asked = [];
+  await drawWith("parked", "", { world: { ...quiet, councils: { ...quiet.councils, settledOf: async (ids) => { asked.push(ids); return quiet.councils.settledOf(ids); } } } });
+  assert.deepEqual(asked, [["api", "web", "docs"]], "only the projects that have one are asked about");
   const page = (await drawWith("parked", "", { world: quiet })).html;
   assert.ok(said(page, "p-wrq-council").includes("With the council 0 No council has a request now."));
   assert.ok(said(page, "p-wrq-settled").includes("Settled by the council, 7 days 0 Nothing in the last 7 days."));
@@ -297,6 +368,7 @@ test("a run's own page draws its request with its council, for each role, and th
     assert.deepEqual(data.council?.outcomes, ["split", "unsure", "outside-mandate"], role);
     assert.equal(Object.hasOwn(data, "councilReasons"), role === "operator");
   }
+  assert.equal(Object.hasOwn((await drawWith("run", "id=gh-2f6a", { world, fleet, who: { chat: true } })).data, "councilReasons"), false, "a load made for the fleet chat holds none");
   const { data } = await drawWith("run", "id=gh-2f6a", { world: await councilWorld({ unread: true }), fleet });
   assert.equal(data.councilsUnreachable, true);
 });

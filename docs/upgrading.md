@@ -700,6 +700,9 @@ for every project until you write a `council` in its entry, and even then a pers
 | Job image | NEW capability `council`. A council on an image without it is refused before any spend; every other job runs as before. Rebuild derived images on the new base before you turn a council on. |
 | Mixed versions | Write the first `council` only when every worker and console runs this release. |
 | Rolling back | Take `council` out of projects.json, set its version back, and let a queued council end. An earlier release never reads the keys, and they go by themselves. |
+| Council records | The record a council keeps of a request has five fields more: how much the request held (`request.counts`), whether a class was asked for it (`asked`), how many votes are in (`voted`), when a person took it over (`taken`), and any outcome a later release counts. A record without them reads as before, with "not known" in their place. |
+| `/api/state` | Each parked row may carry `council`, `{ state, outcomes }`, and `councilsUnknown` says that the councils could not be read. Nothing else moved. |
+| Counts of what needs you | A request a project's council has now is not counted on Home, in the sidebar or on Needs you's list until the council ends. Without a council nothing changes. |
 
 ### Unreleased: a red pull request goes back to its job, up to 3 more paid jobs each (#1309)
 
