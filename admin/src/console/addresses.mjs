@@ -8,7 +8,7 @@
  * table, so a page cannot move while a link to its old address stays drawn: `console-addresses.test.mjs` reads every
  * golden for an `href` this table does not answer.
  *
- * PATH PARAMETERS. Four pages carry their subject in the path: a trigger (`/automation/triggers/3`), a resident and a
+ * PATH PARAMETERS. Five pages carry their subject in the path: a task (`/tasks/github%3Aacme%2Fweb%2312`), a trigger (`/automation/triggers/3`), a resident and a
  * starter (`/automation/residents/triage`), a project (`/projects/billing/settings`). The path names the parameter the
  * page's query already takes (`:index`, `:name`, `:id`), so `parsePageQuery`, the live stream's `data-query` and every
  * panel see the same query as before; only the address changes. A trigger's segment is the row number a person sees, its
@@ -31,6 +31,8 @@ export const PAGE_PATHS = Object.freeze({
   artifact: "/runs/kept",
   // Issue #1357: every task as a board of the six lanes or a list, one open beside it. Needs you keeps the Parked inbox's address.
   tasks: "/tasks",
+  // Issue #1357: one task's own page, its item as one segment (`github:acme/web#12`, percent-encoded).
+  task: "/tasks/:item",
   parked: "/parked",
   "answer-rules": "/parked/rules",
   insights: "/spend",

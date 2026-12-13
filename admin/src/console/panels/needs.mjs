@@ -206,7 +206,7 @@ function actsOf(it, view, solid) {
     // A fresh question is answered on its record, so one whose record was not read can only be looked at.
     if (typeof check?.refusal === "string" || (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply")) return open;
     const drafted = draftLine(view, it.request)?.draft === true;
-    const href = drafted ? draftHref(it.request) : at;
+    const href = drafted ? draftHref(view, it.request) : at;
     return href === null ? null : ui.btn({ href, kind: solid ? ["sm", "answer"] : ["sm"], icon: drafted ? "edit" : "comment", label: drafted ? "Open the draft" : "Answer" });
   }
   if (it.kind === "resident-question" && !canAct(view)) return it.pageHref ? ui.btn({ href: it.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null;

@@ -168,8 +168,10 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNew, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
-import { answerRulesPage } from "./panels/answerer.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
+import { requestOfRun } from "./panels/request.mjs";
+import { answerRules, standingAnswers } from "./panels/rules.mjs";
+import { taskAsk, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -206,6 +208,8 @@ export const PAGES = Object.freeze({
   // Issue #1357: Tasks, every task by where it stands (the WorkBoard card). `crumb` names the section's first page, which
   // has a name of its own beside the section's.
   tasks: Object.freeze({ path: PAGE_PATHS["tasks"], auth: "viewer", live: true, title: "Tasks", nav: "Tasks", icon: "issue", section: "tasks", crumb: "Board" }),
+  // Issue #1357: one task's own page, the WorkTask card; its title is the task's, an operator's, else its reference.
+  task: Object.freeze({ path: PAGE_PATHS["task"], auth: "viewer", live: true, title: "Task", nav: null, icon: "issue", section: "tasks" }),
   parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Needs you", nav: null, icon: "parked", section: "tasks", crumb: "Needs you" }),
   "answer-rules": Object.freeze({ path: PAGE_PATHS["answer-rules"], auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked", section: "tasks" }),
   insights: Object.freeze({ path: PAGE_PATHS["insights"], auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend", section: "spend" }),
@@ -331,9 +335,12 @@ const PAGE_PANELS = Object.freeze({
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
+  // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
+  task: [["p-wt-head", taskHeadEnd], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
   // Issue #1357: Tasks > Needs you, the WorkRequests card, at the address the Parked inbox had.
   parked: [["p-wrq-needs", needsList], ["p-wrq-council", needsCouncil], ["p-wrq-settled", needsSettled], ["p-wrq-checked", needsChecked], ["p-wrq-how", needsHow], ["p-wrq-states", needsStates]],
-  "answer-rules": [["p-questions", answerRulesPage]],
+  // Issue #1357, the WorkTask card's answer rule and standing answers, which a drafted answer leads to.
+  "answer-rules": [["p-wt-rule", answerRules], ["p-wt-standing", standingAnswers]],
   ...SPEND_PANELS,
   fleet: [["p-fleet-tabs", fleetSectionTabs], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
   // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
@@ -383,7 +390,7 @@ function hostHeadline(view) {
   return html`${venues.length ? venues.map((name) => `${name}${host.backends.default === name ? " (default)" : ""}`).join(", ") : "Venues not published"} · worker ${host.version ?? "not published"} · ${occupied} · last beat ${beat === null ? "not known" : `${ageText(beat)} ago`}`;
 }
 
-const PAGE_HEADLINES = Object.freeze({ "project-skills": skillsHeadline, overview: overviewHeadline, tasks: tasksHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
+const PAGE_HEADLINES = Object.freeze({ "project-skills": skillsHeadline, overview: overviewHeadline, tasks: tasksHeadline, task: taskHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
 
 /**
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under
@@ -429,6 +436,8 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1291: the board (the lanes, or the Timeline) takes the page's whole width, the RoadmapGantt card's layout; the
   // cards that sat in a side column beside it are a grid under it (one column on a phone), then what changed.
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
+  task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
+  "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
   automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
@@ -479,8 +488,10 @@ function zeroTouchLayout(role, state) {
   if (role === "operator") return PAGE_LAYOUT["zero-touch"];
   return [PAGE_LAYOUT["zero-touch"][0], { cls: "cols zt-layout", items: [{ cls: "stack zt-main", items: ["p-zt-projects", "p-zt-questions", "p-zt-fixes"] }, { cls: "stack zt-side", items: ["p-zt-causes"] }] }];
 }
+/** A page's panel that stands at its head's end, beside its title, and in none of its layout's wrappers. */
+const HEAD_PANELS = Object.freeze({ task: "p-wt-head" });
 for (const [name, layout] of Object.entries(PAGE_LAYOUT)) {
-  const placed = layoutIds(layout);
+  const placed = [...layoutIds(layout), ...(Object.hasOwn(HEAD_PANELS, name) ? [HEAD_PANELS[name]] : [])];
   const own = PAGE_PANELS[name].map(([id]) => id);
   if (placed.length !== own.length || own.some((id) => !placed.includes(id))) throw new Error(`pages: the ${name} layout places ${placed.join(", ")}, not its panels ${own.join(", ")}`);
 }
@@ -514,6 +525,8 @@ const PAGE_PARAMS = Object.freeze({
   models: [],
   // Issue #1357: the view, the two filters, the lane drawn whole and the task open beside the board.
   tasks: ["view", "project", "who", "all", "open"],
+  // The task, and whether its draft fills the answer (`open`) or the person writes their own (`own`).
+  task: ["item", "draft"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["part"],
   "answer-rules": [],
@@ -865,6 +878,14 @@ export function parsePageQuery(name, searchParams) {
       if (open !== null && !WORK_ITEM_RE.test(open)) return { refusal: "open must be a task's reference, its forge, repository and number (github:acme/web#12), with the # written %23" };
       return { query: Object.freeze({ ...(view === "list" ? { view } : {}), ...(project === null ? {} : { project }), ...(who === null ? {} : { who }), ...(all === null ? {} : { all }), ...(open === null ? {} : { open }) }) };
     }
+    case "task": {
+      // Issue #1357: the item as one path segment, decoded by the address table, and refused by its rule.
+      const item = one("item")?.toLowerCase() ?? null;
+      if (item === null || !WORK_ITEM_RE.test(item)) return { refusal: "a task is named by its forge, repository and number (github:acme/web#12), written as one part of the address" };
+      const draft = one("draft");
+      if (draft !== null && draft !== "open" && draft !== "own") return { refusal: "draft must be one of open, own" };
+      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }) }) };
+    }
     case "parked": {
       const part = one("part");
       if (part !== null && !/^[1-9][0-9]{0,3}$/.test(part)) return { refusal: "part must be a page of the list, from 1" };
@@ -888,6 +909,7 @@ export function pageQueryString(name, query) {
     if (q.scope) p.set("scope", q.scope);
   }
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
+  if (name === "task") for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "tasks") for (const k of PAGE_PARAMS.tasks) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "trigger" && Number.isSafeInteger(q.index)) p.set("index", String(q.index));
   if (name === "sandboxes") {
@@ -1041,6 +1063,8 @@ export const PAGE_READS = Object.freeze({
   // Issue #1357: the board: the lanes with their cards, then for the cards drawn alone each title, running job's limit and
   // progress, and open request's words, and for the task open beside it its record, its run and its place on the roadmap.
   tasks: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts"],
+  // Its own page: the same, for that task alone, and what its request needs beside it (`taskRequestsRead`).
+  task: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
   // whether it can be answered here, and what each waiting roadmap asks.
   parked: ["snapshot", "waiting", "workCards", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting"],
@@ -1360,6 +1384,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const deadline = pageDeadline(deps.deadline?.ms ?? PAGE_DEADLINE_MS, { clock: deps.deadline?.clock, timers: deps.deadline?.timers });
   const cut = () => { data.deadlineSpent = true; };
   const passed = () => { cut(); throw new PageDeadlinePassed(); };
+  // Issue #1357: what the board's reads ask for, on the board and, for its one task, on that task's own page.
+  const boardQuery = name === "tasks" ? q : name === "task" ? { open: q.item, only: true } : null;
   const asked = (read) => deadline.settle(read, passed);
   const askedOr = (read, unread) => deadline.settle(read, () => { cut(); return typeof unread === "function" ? unread() : unread; });
   let shortened = false;
@@ -1935,6 +1961,32 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const withText = who?.role === "operator" || (who?.live === true && who?.role === undefined);
     data.question = await askedOr(() => deps.fleet.question(asked.id, { withText }), { unreachable: true });
   };
+  /**
+   * The words of `ids`' open requests as this load may hold them (issue #1356), and whether the files their images show are
+   * still kept (issue #1405), asked of `parked`'s runs alone, once the words say which runs kept them. A read-only console
+   * carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED 2026-12-06), and a load that
+   * may not hold an image holds how many: each is dropped as it is read, so no page of it holds them.
+   */
+  const requestWordsRead = async (ids, parked) => {
+    const read = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
+    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
+    const runs = needsYouImageRuns({ parked }, got?.texts ?? null);
+    if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
+  };
+  // Issue #1239: the words and the choices of the request a run waits on (`requestOfRun`), which its own page draws whole as
+  // its task's does: for an operator alone, by the Needs you reads' rules.
+  const runRequestRead = async () => {
+    if (name !== "run" || fromNewerRelease(data.run?.record) || !(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    const p = requestOfRun(data);
+    if (p === null) return;
+    const question = p.question ?? null;
+    const ids = p.reason === "awaiting-approval" ? { questions: [], approvals: [p.approval?.requestId].filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")) } : { questions: question === null ? [] : [question.id], approvals: [] };
+    if (typeof deps.fleet?.requestTexts === "function" && ids.questions.length + ids.approvals.length > 0) await requestWordsRead(ids, [p]);
+    if (question?.options === "choice" && formsDrawn(who) && typeof deps.fleet?.questionChoices === "function") data.questionChoices = await askedOr(() => deps.fleet.questionChoices([question.id]), { unreachable: true });
+    // What waits behind it on its item (#1239), from the overview's own waiting read.
+    if (data.waiting === undefined && typeof deps.fleet?.waiting === "function") data.waiting = await askedOr(() => deps.fleet.waiting(), null);
+  };
   const workspaceRead = async () => {
     if (name === "run" && data.run?.record && (who?.role === "operator" || who?.live === true && who?.role === undefined) && typeof deps.sandboxes?.workspace === "function") {
       try { data.workspace = await asked(() => deps.sandboxes.workspace(data.run.record)); } catch { data.workspace = { unknown: true, sessionsUnknown: true, sessionsUnread: true, sessionsMore: 0, sessionsUnreadable: 0 }; }
@@ -2041,7 +2093,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1357: on the board, the questions of the cards drawn, however many runs parked after them: the lane shows
       // the most urgent and the oldest, and the snapshot's first rows are the newest.
       // Issue #1357: and on Needs you, the rows of the page it draws; the fleet chat's read of that page names every request.
-      const rows = parkedCheckRows(data.snapshot, name === "tasks" ? boardAsks(data.snapshot, q) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
+      const rows = parkedCheckRows(data.snapshot, boardQuery !== null ? boardAsks(data.snapshot, boardQuery) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
       const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null }, { now: () => now, lookup }), unread)));
@@ -2062,7 +2114,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words;
     // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
     const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
-    const shown = name === "overview" ? needsYouRequestIds(data.snapshot).questions : name === "tasks" ? boardRequestIds(data.snapshot, q).questions : null;
+    const shown = name === "overview" ? needsYouRequestIds(data.snapshot).questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
     const ids = list !== null ? list.residents : asksOnly ? parkedResidentIds(data.snapshot) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(name === "tasks" ? parkedResidentIds(data.snapshot) : [])])];
     if (ids.length === 0) return;
     const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
@@ -2090,21 +2142,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
     if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const ids = name === "tasks" ? boardRequestIds(data.snapshot, q) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot);
+    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot);
     if (ids.questions.length + ids.approvals.length === 0) return;
-    const read = await askedOr(() => deps.fleet.requestTexts({ questions: ids.questions, approvals: ids.approvals }), { unreachable: true });
-    const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
-    // A read-only console carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED
-    // 2026-12-06): they are dropped as they are read, so no page of it holds them.
-    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
-    // Issue #1405: whether the files their images show are still kept, read once their words say which runs kept them.
-    // On the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so its run's
-    // files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by its item
-    // where the lanes were not read. Needs you's list draws no image (issue #1357), so it asks no machine for one.
-    if (name === "parked") return;
-    const open = name === "tasks" ? requestsOf(data.snapshot, q.open).map((p) => p.jobId) : null;
-    const runs = needsYouImageRuns(data.snapshot, got?.texts ?? null).filter((run) => open === null || open.includes(run.runId));
-    if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
+    // Issue #1405: on the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so
+    // its run's files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by
+    // its item where the lanes were not read. Needs you's list draws no image (issue #1357), so it asks no machine for one.
+    await requestWordsRead({ questions: ids.questions, approvals: ids.approvals }, name === "parked" ? [] : boardQuery !== null ? requestsOf(data.snapshot, boardQuery.open) : data.snapshot.parked);
   };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
@@ -2127,7 +2170,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const activeHoldsRead = async () => {
     if (!reads.includes("activeHolds") || typeof deps.fleet?.runHolds !== "function") return;
     // Issue #1357: on the board, the running job each card in Working draws.
-    const drawn = name === "tasks" ? new Set(cardsToRead(data.snapshot, q).map((card) => card.jobs[0])) : null;
+    const drawn = boardQuery !== null ? new Set(cardsToRead(data.snapshot, boardQuery).map((card) => card.jobs[0])) : null;
     const rows = (Array.isArray(data.snapshot?.active) ? data.snapshot.active : []).filter((row) => typeof row?.jobId === "string" && RUN_ID_RE.test(row.jobId) && (drawn === null || drawn.has(row.jobId))).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).slice(0, drawn === null ? HOME_WORK_MAX : drawn.size);
     const got = await Promise.all(rows.map((row) => askedOr(() => deps.fleet.runHolds(row.jobId, null), null).catch(() => null)));
     data.activeHolds = Object.fromEntries(rows.map((row, i) => [row.jobId, (Array.isArray(got[i]) ? got[i] : []).filter((h) => h.state === "held" && Number.isSafeInteger(h.amountMicros)).reduce((n, h) => n + h.amountMicros, 0) || null]).filter(([, v]) => v !== null));
@@ -2209,7 +2252,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const workTitlesRead = async () => {
     if (who?.chat === true || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const items = [...new Set([...cardsToRead(data.snapshot, q).map((card) => card.item), ...(typeof q.open === "string" ? [q.open] : [])])];
+    const items = [...new Set([...cardsToRead(data.snapshot, boardQuery).map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => deps.fleet.workTitles(items), { unreachable: true });
   };
   // Issue #1357: what each running task on the board does now, whole (the snapshot's rows carry its numbers alone): pi's
@@ -2217,24 +2260,74 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // fleet chat either (`REQ-RUN-PROGRESS`: no phase name or note reaches a model): it reads the numbers the rows carry.
   const taskProgressRead = async () => {
     if (who?.chat === true || !reads.includes("taskProgress") || !data.snapshot || typeof deps.fleet?.progressOfRuns !== "function") return;
-    const ids = [...new Set(cardsToRead(data.snapshot, q).filter((card) => card.lane === "work").map((card) => card.jobs[0]).filter((id) => typeof id === "string"))];
+    const ids = [...new Set(cardsToRead(data.snapshot, boardQuery).filter((card) => card.lane === "work").map((card) => card.jobs[0]).filter((id) => typeof id === "string"))];
     if (ids.length > 0) data.taskProgress = await askedOr(() => deps.fleet.progressOfRuns(ids), {});
   };
   // Issue #1357: the task open beside the board: its work record, for its story and its spend; the run that says the rest
   // of it, the one running now or the latest, and where its project's roadmap has it.
   const taskRead = async () => {
-    if (!reads.includes("task") || typeof q.open !== "string") return;
-    const card = cardOf(data.snapshot, q.open);
+    const open = boardQuery?.open;
+    if (!reads.includes("task") || typeof open !== "string") return;
+    const card = cardOf(data.snapshot, open);
     const job = card?.jobs[0] ?? null;
-    const last = job ?? card?.asks[0] ?? card?.last?.runId ?? null;
+    // On its own page a task whose answer is being worked on is still about the run that asked.
+    const last = job ?? card?.asks[0] ?? (name === "task" ? requestsOf(data.snapshot, open)[0]?.jobId : null) ?? card?.last?.runId ?? null;
     const project = card?.project ?? null;
     const planned = project !== null && (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).some((p) => p?.id === project && p.roadmap && p.roadmap.mode !== "off");
     const [work, run, place] = await Promise.all([
-      deps.work ? askedOr(() => deps.work.ofItem(q.open), { unread: true }) : null,
+      deps.work ? askedOr(() => deps.work.ofItem(open), { unread: true }) : null,
       job !== null && typeof deps.fleet?.runLiveFacts === "function" ? askedOr(() => deps.fleet.runLiveFacts(job, lookup), null) : last !== null && typeof deps.fleet?.runById === "function" ? runByIdOf(last).then((got) => runFactsOf(got?.record)).catch(() => null) : null,
-      planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, q.open), { unreadable: "timeout" }) : null,
+      planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
     ]);
-    data.task = { item: q.open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+    data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+  };
+  // Issue #1357: what a task's own page needs of each request on it, an operator's load alone (none for the fleet chat, whose
+  // model is given no title, transcript or name): the run that asked; where an answer was given, whether it can be taken back
+  // and whether it came through the fleet chat; where the planner refuses one, the end of that run's transcript; and the
+  // draft the answer rule made, with its words.
+  const taskRequestsRead = async () => {
+    if (!reads.includes("taskRequests") || !data.snapshot || who?.chat === true) return;
+    const operatorRead = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+    const rows = requestsOf(data.snapshot, boardQuery.open);
+    const first = rows.find((p) => p.reason !== "awaiting-approval" && typeof p.answering !== "string") ?? null;
+    // A task pi asked on before says who answered from a draft, after it was sent as before.
+    const asked = rows.some((p) => p.reason !== "awaiting-approval") || (data.task?.work?.record?.runs ?? []).some((run) => run?.reason === "awaiting-input");
+    // Every role reads whether a draft stands; its words and why come with an operator's alone, as on Needs you and the run page.
+    const draftRead = async () => {
+      if (!deps.answerer || !asked) return;
+      try { data.answerer = await drawn(() => deps.answerer.read({ role: operatorRead ? "operator" : "viewer", ...(operatorRead && first !== null ? { runId: first.jobId } : {}), within })); } catch { data.answerer = { state: "unavailable", partial: true, rows: [] }; }
+    };
+    if (!operatorRead) return draftRead();
+    data.requestAnswers = {};
+    data.requestGiven = {};
+    data.requestTails = {};
+    data.requestRuns = {};
+    const waiting = (Array.isArray(data.snapshot.waiting?.rows) ? data.snapshot.waiting.rows : []).filter((row) => row?.item === boardQuery.open && typeof row.jobId === "string");
+    const back = (id, queue = null) => (typeof deps.fleet?.answerBackCheck === "function" ? askedOr(() => deps.fleet.answerBackCheck(id, queue).catch(() => null), null) : null);
+    await together([draftRead, ...rows.flatMap((p) => [
+      async () => {
+        const got = typeof deps.fleet?.runById === "function" ? await runByIdOf(p.jobId).catch(() => null) : null;
+        data.requestRuns[p.jobId] = runFactsOf(got?.record);
+      },
+      async () => {
+        if (typeof p.answering === "string") {
+          data.requestAnswers[p.jobId] = await back(p.answering);
+          const given = typeof deps.fleetChat?.answeredThrough === "function" ? await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: p.jobId, question: p.question?.id ?? null })).catch(() => null), null) : null;
+          data.requestGiven[p.jobId] = given?.run ?? given?.question ?? null;
+        } else if (p.question?.mode === "fresh") {
+          // A question asked without a conversation waits on its record until a worker takes the answer's own job, which names
+          // it: one in line is found among the item's waiting jobs, by the console's own ids.
+          for (const row of waiting.filter((r) => /-console-[a-f0-9]{16}$/.test(r.jobId)).slice(0, 3)) {
+            const got = await back(row.jobId, row.queue ?? null);
+            if (got?.plan?.questionId === p.question.id) data.requestAnswers[p.jobId] = got;
+          }
+        }
+      },
+      async () => {
+        const refused = typeof data.parkedChecks?.[p.jobId]?.refusal === "string";
+        if (refused && typeof deps.fleet?.transcriptTail === "function") data.requestTails[p.jobId] = await askedOr(() => deps.fleet.transcriptTail(p.jobId), null);
+      },
+    ])]);
   };
   const snapshotReads = async () => {
     await snapshotRead();
@@ -2244,6 +2337,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await taskRequestsRead();
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,
@@ -2308,6 +2402,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         await liveWorkRead();
       },
     ]);
+    await runRequestRead();
   };
   // Issue #1191: the fleet chat's page: its state, the person's conversations and the one asked for, the three read
   // together; none without the console's chat service (no Valkey client), which the page says. Each read late or failed
@@ -2749,11 +2844,14 @@ export async function renderPage(name, ctx) {
   const open = name === "tasks" && typeof ctx?.query?.open === "string" ? ctx.query.open : null;
   const aside = open === null ? null : { label: `Task ${shortRef(open)}`, section: sections.get("p-wb-panel") };
   if (aside !== null) sections.delete("p-wb-panel");
+  // A task's own page has its buttons at the head's end (the WorkTask card), a panel as its other parts are: Message pi
+  // stands there only while the run takes a message.
+  const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
-  const titleOptions = configOptions ?? triggerListOptions ?? (name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

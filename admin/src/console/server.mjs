@@ -85,7 +85,7 @@ import { createServer } from "node:http";
 import { readRawBody } from "@edgehero/pi-dispatch/http-body";
 import { keptTokens as realKeptTokens } from "@edgehero/pi-dispatch/console-tokens";
 import { TRANSCRIPT_ID_RE } from "../read-model.mjs";
-import { ACTIONS, actionNamed, cancelAction, confirmAction, plural, previewAction } from "./actions.mjs";
+import { ACTIONS, UNDO_SENTENCES, actionNamed, cancelAction, confirmAction, plural, previewAction } from "./actions.mjs";
 import { refusalHtml } from "./confirm-view.mjs";
 import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
@@ -950,7 +950,7 @@ function pageHandler(name) {
     }
     const { pages, pageDeps, config } = ctx.deps;
     const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
-    ctx.flash = ctx.req.method === "GET" && data?.readFailed !== true ? ctx.deps.sessions.takeFlash?.(ctx.session.id) ?? null : null;
+    ctx.flash = ctx.req.method === "GET" && data?.readFailed !== true ? await answerFlashNow(ctx.deps.sessions.takeFlash?.(ctx.session.id) ?? null, pageDeps, data) : null;
     // Issue #849: the offer is taken by a page drawn for a person (never a HEAD) on a transport where remembering would be allowed.
     const offer = ctx.req.method === "GET" && ctx.deps.sessions.takeOffer?.(ctx.session.id, REMEMBER_FRESH_MS) === true && rememberableHere(ctx.deps, ctx.req);
     const chatDeclared = ctx.session.role === "operator" && fleetChatDeclared(ctx.deps.actionDeps?.residents);
@@ -979,6 +979,19 @@ function pageHandler(name) {
     });
     return sendHtml(ctx.res, out?.status ?? 200, out?.html ?? "");
   };
+}
+
+/**
+ * The banner after an answer, as it is true while this page is drawn (issue #1357): its Withdraw stands only while the job
+ * the answer became can still be taken back, which a worker may have ended in the moment since the Confirm. A task's own
+ * page draws that answer itself, with its Withdraw, so it needs no second banner. Any other flash is as it was.
+ */
+export async function answerFlashNow(flash, pageDeps, data = null) {
+  if (flash?.inverse?.action !== "answer-withdraw") return flash;
+  const { jobId, queue } = flash.inverse.body ?? {};
+  if (Object.values(data?.requestAnswers ?? {}).some((got) => got?.plan?.jobId === jobId)) return null;
+  const got = typeof pageDeps?.fleet?.answerBackCheck === "function" ? await Promise.resolve().then(() => pageDeps.fleet.answerBackCheck(jobId, queue ?? null)).catch(() => null) : null;
+  return got !== null && got.refusal !== undefined ? { ...flash, inverse: null, undo: UNDO_SENTENCES.answer } : flash;
 }
 
 /** Issue #1294: the Roadmap tab's panels a move changes, which the board draws again in place after one. */

@@ -130,7 +130,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * worker looks for an ask every 2 s, so 3 s. Between loads the last data is rendered again (cheap), so a new view of the
  * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, parked: 5000, resident: 2000, "project-skills": 3000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, parked: 5000, resident: 2000, "project-skills": 3000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 

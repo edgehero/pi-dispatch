@@ -110,16 +110,6 @@ export function parkedApprovalIds(snapshot, only = null) {
 }
 
 /**
- * Issue #1238: an approval's named choices beside Approve and Decline, `[{ key, label, effect? }]`, as the operator's
- * load read them for `requestId`, or `[]` where it read none (a request without choices, a viewer's load, a failed read):
- * the run page's approval form's.
- */
-export function approvalChoicesFor(requestId, view) {
-  const read = view.data?.approvalChoices?.choices;
-  return typeof requestId === "string" && read !== null && typeof read === "object" && Object.hasOwn(read, requestId) && Array.isArray(read[requestId]) ? read[requestId] : [];
-}
-
-/**
  * A choice question's choices for its buttons (issue #1165): with their labels where the operator's load read them,
  * else by key alone (`choiceKeys`, which the snapshot carries); `[]` where neither is known.
  */

@@ -9,8 +9,8 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  *
  * WHERE A HELPER'S LOOK LIVES. Most classes the kit writes are bundle.css's. A few are the console's own, for parts the
  * bundle has no rule for (it draws them in a card's own style block): the summary strip and a table's day rows
- * (`runs-css.mjs` `RUNS_CSS`, served on the runs page), the question card and its answer form (`parked-css.mjs`
- * `QCARD_CSS`, served on the run page, the one page that draws them). The kit test holds every class a helper
+ * (`runs-css.mjs` `RUNS_CSS`, served on the runs page), a question's own forms and quote (`parked-css.mjs` `QCARD_CSS`,
+ * served on the run page). The kit test holds every class a helper
  * writes to one of those stylesheets.
  *
  * THE RULES EVERY HELPER KEEPS.
@@ -821,13 +821,14 @@ export function select({ id, name = null, options, value = null, ...rest }) {
  * A textarea. Its text keeps its line breaks (each value is scrubbed line by line, so a newline is the only control
  * that survives), and a text that opens with one keeps it: the parser drops the first newline after the tag.
  * `maxlength` is the most characters the field takes (a whole number of 1 or more, or a throw), as the action that
- * reads it bounds its text (a parked answer's 8,192).
+ * reads it bounds its text (a parked answer's 8,192); `type` is how `bodyOf` reads it ("json"), text unless given.
  */
-export function textarea({ id, name = null, value = "", placeholder = null, rows = null, maxlength = null, ...rest }) {
+export function textarea({ id, name = null, value = "", placeholder = null, rows = null, maxlength = null, type = null, ...rest }) {
+  if (type !== null && !FIELD_TYPES.has(type)) throw new RangeError(`kit.textarea: unknown field type ${JSON.stringify(type)}`);
   if (maxlength !== null && (!Number.isSafeInteger(maxlength) || maxlength < 1)) throw new RangeError(`kit.textarea: maxlength is a whole number of 1 or more, not ${JSON.stringify(maxlength)}`);
   const lines = String(value ?? "").split(/\r?\n/);
   const text = lines.map((line, i) => (i === 0 ? html`${line}` : html`\n${line}`));
-  return html`<textarea id="${idOf(id, "textarea")}" class="textarea"${name === null ? null : html` name="${name}"`}${rows === null ? null : html` rows="${svgNum(rows, 1, 40, 0)}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${controlAttrs(rest, "textarea")}>${lines[0] === "" && lines.length > 1 ? html`\n` : null}${text}</textarea>`;
+  return html`<textarea id="${idOf(id, "textarea")}" class="textarea"${name === null ? null : html` name="${name}"`}${rows === null ? null : html` rows="${svgNum(rows, 1, 40, 0)}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${type === null ? null : html` data-type="${type}"`}${controlAttrs(rest, "textarea")}>${lines[0] === "" && lines.length > 1 ? html`\n` : null}${text}</textarea>`;
 }
 
 /**
@@ -987,9 +988,10 @@ export function sumStrip(items, { label }) {
  * A button, or a link drawn as one (`href`). `kind` is one of `BTN_KINDS` or a list of them (`["sm", "ghost"]`):
  * primary is the one step forward, answer is for a parked run, paid and danger are outlined until their confirm
  * (confirm, confirm-paid, confirm-danger), ghost is quiet, sm and lg size it, round makes it an icon alone whose
- * `label` is its accessible name. A disabled link has no `href` and says `aria-disabled`.
+ * `label` is its accessible name. A disabled link has no `href` and says `aria-disabled`. `scripted` is a submit that works
+ * only once the script has armed it (`data-answerer-control`): without one a form that holds a person's words sends nothing.
  */
-export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, id = null, name = null, value = null }) {
+export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.btn: unknown kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = classes("btn", ...kinds.map((k) => `btn--${k}`));
@@ -1001,7 +1003,7 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
     return disabled ? html`<a class="${cls}"${named} aria-disabled="true">${content}</a>` : html`<a class="${cls}" href="${hrefOf(href, "btn")}"${named}>${content}</a>`;
   }
   if (!BUTTON_TYPES.has(type)) throw new RangeError(`kit.btn: unknown type ${JSON.stringify(type)}`);
-  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${disabled ? html` disabled` : null}>${content}</button>`;
+  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
 }
 
 /** One hidden field of an `actForm`: `[name, value, type]` or `{ name, value, type }`, each held to its rule. */
@@ -1023,86 +1025,23 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
-  return html`<form class="act" data-action="${action}" autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph })}</form>`;
+  return html`<form class="act" data-action="${action}" autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 
-// ---- a parked run's question ----------------------------------------------------------------------------------------------------
-
-/**
- * A parked run's question as a card, on its run page: the parked tile, "<id> asks" with the run's id in the code
- * face linked to its page (`runHref`), how long it has waited (`waited`, text), a meta line (the project's tag, the
- * `target`, and `where`: text or a fragment each, such as the forge and the chain's count), the `body` on the parked
- * tint, then `answer` (an `answerForm`, or a banner saying why it cannot be answered here). An `<article>`, a card
- * ringed in the parked tone and named "<id> asks"; the panel element around it stays bare.
- *
- * THE CARD HOLDS NO QUESTION TEXT unless a caller puts it in `body`, and the console's callers never do: a parked row
- * carries none, and transcript text is shown only in a run page's transcript (REQ-CONSOLE-SECURITY (l)). Their body
- * says where the question is read.
- */
-export function questionCard({ jobId, runHref = null, waited = null, project = null, target = null, where = null, body = null, answer = null }) {
-  const id = plainOf(jobId, "a job id", "questionCard");
-  const part = (v) => (isSafeHtml(v) ? v : html`<span>${v}</span>`);
-  const meta = [given(project) ? ptag(project) : null, given(target) ? part(target) : null, given(where) ? part(where) : null].filter((m) => m !== null);
-  const wait = given(waited) ? html`<span class="qcard__wait"><span class="sr">waiting </span>${waited}</span>` : null;
-  return html`<article class="card card--ring tone-parked qcard" aria-label="${`${id} asks`}"><p class="qcard__top">${tile("parked", { sm: true, iconSm: true })}<b>${runHref === null ? html`<span class="code">${id}</span>` : html`<a class="code" href="${hrefOf(runHref, "questionCard")}">${id}</a>`} asks</b>${wait}</p>${meta.length === 0 ? null : html`<p class="qcard__meta">${meta}</p>`}${given(body) ? html`<div class="qcard__body">${body}</div>` : null}${given(answer) ? answer : null}</article>`;
-}
+// ---- a request's answer ----------------------------------------------------------------------------------------------------
 
 /** The most characters an answer's field takes: the worker's bound on an answer (`console-answer.mjs`, in bytes). */
 export const ANSWER_MAX = ANSWER_TEXT_MAX_BYTES;
 
 /**
- * A parked run's answer form, on its run page, drawn where the console can build the answer, which
- * the caller has checked: `<form class="act qform" data-action="parked-answer">` with the run's id as its `jobId` field
- * and the answer as `text`, the names `panels/common.mjs` `parkedAnswerForm` has always posted, so the browser script
- * and the action read it as before. The field's label is visually hidden (the card above it says what is asked); it
- * takes at most `ANSWER_MAX` characters, is required, and names `hint` (the line under the buttons) as its description.
- * Then Preview the answer, in the answer act's fill, and an Open run link where `runHref` is given. `id` is the field's,
- * a kit id unique on the page. Nothing is posted until the preview's Confirm (`confirm-view.mjs`).
- */
-export function answerForm({ jobId, id, hint, runHref = null, value = "", draft = null, keepStanding = false, guarded = false }) {
-  const fid = idOf(id, "answerForm");
-  const field = html`<label class="sr" for="${fid}">Your answer, as the reply on the issue</label>${textarea({ id: fid, name: "text", value, rows: 3, maxlength: ANSWER_MAX, placeholder: "Write your answer", required: true, describedBy: given(hint) ? `${fid}-hint` : null })}`;
-  const open = runHref === null ? null : btn({ kind: "ghost", label: "Open run", href: runHref });
-  const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "answerForm")}">${hint}</p>` : null;
-  const start = guarded ? html`<fieldset data-answerer-control disabled>` : null;
-  const end = guarded ? html`</fieldset><noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript>` : null;
-  return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${start}${hiddenOf(["jobId", plainOf(jobId, "a job id", "answerForm")])}${draft ? html`${hiddenOf(["draftRunId", draft.draftRunId])}${hiddenOf(["draftDigest", draft.digest])}` : null}${field}${keepStanding ? html`<label class="pa-check"><input type="checkbox" data-keep-standing><span>Review this as a standing answer after sending, through a separate preview and Confirm</span></label>` : null}<div class="qform__act">${btn({ type: "submit", kind: "answer", icon: "comment", label: "Preview the answer" })}${open}</div>${said}${end}</form>`;
-}
-
-/**
- * Issue #1165: the answer to a parked run whose question is a choice question, one button per choice, each posting
- * `parked-answer` with the choice's key; the resumed conversation reads the key and its label.
- */
-export function parkedChoiceForms({ jobId, choices, hint = null, id }) {
-  const fid = idOf(id, "parkedChoiceForms");
-  const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "parkedChoiceForms")}">${hint}</p>` : null;
-  return html`${choiceForms({ action: "parked-answer", hidden: hiddenOf(["jobId", plainOf(jobId, "a job id", "parkedChoiceForms")]), choices, who: "parkedChoiceForms" })}${said}`;
-}
-
-/**
- * Typed approval decisions use the existing preview, confirmation and audited answer funnel. Issue #1238: `choices`, the
- * request's named choices beside Approve and Decline (`[{ key, label, effect? }]`, an operator's view only), each a button
- * posting the choice's key: it resumes the run with that choice and grants no approval. Each choice's effect is listed
- * under the buttons, its label and effect model text escaped as every value here is. None drawn without choices, so an
- * approval without them is the form it always was.
- */
-export function approvalForms({ jobId, id, choices = [] }) {
-  const fid = idOf(id, "approvalForms");
-  const hidden = hiddenOf(["jobId", plainOf(jobId, "a job id", "approvalForms")]);
-  const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
-  const named = listed.length === 0 ? null : html`${choiceForms({ action: "parked-answer", hidden, choices: listed, who: "approvalForms" })}<p class="field__hint" id="${idOf(`${fid}-choices`, "approvalForms")}">A named choice resumes the run with that choice and approves nothing.</p>${listed.some((c) => typeof c.effect === "string" && c.effect !== "") ? html`<ul class="field__hint">${listed.filter((c) => typeof c.effect === "string" && c.effect !== "").map((c) => html`<li><b>${typeof c.label === "string" && c.label !== "" ? c.label : c.key}</b>: ${c.effect}</li>`)}</ul>` : null}`;
-  return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why should the agent change course?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>${named}${answerForm({ jobId, id: `${fid}-question`, hint: "Ask a question back: the run resumes with your question and no approval is granted." })}`;
-}
-
-/**
  * Issue #1356: a Needs you item's answer, as the WorkNeedsYou card draws it: one small button a choice, in one row, pi's
- * suggested choice first, each posting `parked-answer` through the same preview and Confirm the open task's forms take
- * (`parkedChoiceForms`, `approvalForms`). The suggestion is solid only where `solid` says this item holds its card's one
+ * suggested choice first, each posting `parked-answer` through the same preview and Confirm a request's own form takes
+ * (`requestForm`). The suggestion is solid only where `solid` says this item holds its card's one
  * solid button (on Home, the first item's). `approve` draws Approve and Decline before an approval's named choices; a
  * decline's reason and a question back are on its task. `raise` is the amount an approval raises its run's limit to, where
  * that is known, which Approve then names. `choices` are `[{ key, label? }]`, labels model text
@@ -1118,6 +1057,32 @@ export function needAnswerForms({ jobId, choices = [], approve = false, raise = 
   const first = all.findIndex((c) => c.key === suggested);
   const ordered = first > 0 ? [all[first], ...all.slice(0, first), ...all.slice(first + 1)] : all;
   return html`${(max === null ? ordered : ordered.slice(0, max)).map((c) => html`<form class="act" data-action="parked-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], icon: c.glyph ?? null, label: c.label })}</form>`)}`;
+}
+
+/**
+ * Issue #1357: the whole answer to one request on its task (the WorkTask card), one form: each way to answer a row with what
+ * it does, then a box for each way that takes words, then one button that opens the preview. `options` are `[{ value, send,
+ * label, effect? }]`: `send` the body key the row's value is posted under (`choice`, `decision`), or null for the row whose
+ * words alone are the answer, named with a leading `_` so no choice a request names can be taken for it. `words` are `[{ with, label, placeholder, required? }]`, a box sent only while the row of that
+ * value is the one picked (`data-with`, `script.mjs` `bodyOf`), which typing in it picks. `suggested` is the row pi would
+ * take: marked, and picked as the page opens, since nothing is sent before a preview and its Confirm. Without `options` the
+ * answer is words alone. `hidden` are further `[name, value, type?]` fields. Labels and effects are model text, escaped here.
+ * Its button works once the script has armed it (`scripted`), so without one no words a person wrote land in an address.
+ */
+export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], suggested = null, id, submit, icon: glyph = "comment", after = null, above = null, extra = null }) {
+  const fid = idOf(id, "requestForm");
+  if (options.length === 0 && words.length === 0) throw new TypeError("kit.requestForm: a way to answer");
+  const values = options.map((o) => o.value);
+  if (new Set(values).size !== values.length || values.some((v) => !/^[a-z_][a-z0-9-]{0,23}$/.test(v))) throw new TypeError("kit.requestForm: one row a way, each with its own value");
+  // Only what pi suggests is picked before the person is: with no suggestion nothing is, and the browser asks for one.
+  const picked = values.includes(suggested) ? suggested : null;
+  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>pi suggests</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
+  const box = (w, i) => {
+    const at = `${fid}-w${i + 1}`;
+    return html`<div class="field"${w.with === undefined ? null : html` data-with="${w.with}"`}><label for="${at}">${w.label}</label>${textarea({ id: at, name: "text", value: w.value ?? "", rows: w.rows ?? 2, maxlength: ANSWER_MAX, placeholder: w.placeholder, required: w.with === undefined && w.required === true })}</div>`;
+  };
+  const boxes = words.map(box);
+  return html`<form class="act ny ny--full" data-action="${action}" autocomplete="off" data-slot-here>${hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}${above}${options.length === 0 ? null : html`<div class="ny__opts" role="radiogroup" aria-label="Your answer">${options.map(row)}</div>`}${boxes}${extra}<div class="ny__acts">${btn({ type: "submit", kind: ["sm", "answer"], icon: glyph, label: submit, scripted: true })}${given(after) ? html`<span class="ny__after">${after}</span>` : null}</div><noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript></form>`;
 }
 
 /** A choice question's key, as the contract holds one (issue #1165). */

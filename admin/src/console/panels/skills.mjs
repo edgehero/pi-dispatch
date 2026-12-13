@@ -36,7 +36,7 @@ export const SKILLS_WORDS = Object.freeze({
   unkept: "The last read of these repositories could not be opened (is Valkey reachable?).",
   busy: "the machine was too busy to read every file there. It is read again after a minute.",
   viewer: "The file's own text is shown to operators only.",
-  task: "\"step 3 of 5: Change the code\" on the Tasks board, to viewers too, and the whole list in the task open beside it; the task's own page waits for #1357",
+  task: "\"step 3 of 5: Change the code\" on the Tasks board and on the task's own page, to viewers too, with the whole list on that page and in the task open beside the board",
   shut: "It did not open, is larger than 1 MiB, or holds more frontmatter than is read here, so what pi does with it is not said.",
   skippedWhy: "its frontmatter is not valid YAML, or it has no description",
   skippedCost: "A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.",
