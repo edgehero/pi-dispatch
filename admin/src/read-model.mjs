@@ -29,6 +29,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
@@ -6624,6 +6625,9 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
+          // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
+          const followUp = activeFollowUpOf(j?.data?.followUp);
+          if (followUp !== null) row.followUp = followUp;
           if (j?.data?.steer === true && row.jobId !== null) steerRows.push({ row, runId: runIdOf(j) });
           const runId = row.jobId === null ? null : runIdOf(j);
           runIds.push(typeof runId === "string" ? runId : runId === null || runId === undefined ? null : String(runId));

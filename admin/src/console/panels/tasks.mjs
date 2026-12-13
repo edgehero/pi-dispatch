@@ -19,6 +19,7 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { SETUP_RERUN_REASONS, WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { followUpDoingText, followUpFactText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId } from "../../follow-up-words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { WORK_OUTCOME_WORDS, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
@@ -226,14 +227,24 @@ function doingWords(p, step) {
 /** `step 3 of 5`, and for a viewer the declared step's name after it. */
 const stepWords = (step) => (step.at === null ? `${count(step.of)} ${step.word}s, none reported yet` : `${step.word} ${count(step.at)} of ${count(step.of)}`);
 
-/** The step bar of a running card: how far through its steps the run is. */
-function stepBar(step) {
-  if (step === null || step.at === null) return null;
-  const words = stepWords(step);
-  return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${((step.at / step.of) * 100).toFixed(1)}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
+/** The bar of a running card: how far through its steps the run is, or which of its tries a follow-up is. */
+function stepBar({ at, of, words }) {
+  return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${((at / of) * 100).toFixed(1)}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
+}
+
+/** What went wrong with a card's pull request, for the follow-up words; the pull request named for an operator alone. */
+const wrongOf = (card, view, f, checks = card.checks?.failed) => ({ cause: f?.cause ?? (card.mergeable === "conflict" ? "conflict" : "checks"), checks, pr: operatorOf(view) ? pullRequestOf(card, view)?.label ?? null : null });
+
+/** The follow-up a running card's job is, `{ text, tries }`, or null: the card's words for it, and which try of how many. */
+function followUpOf(card, view) {
+  const f = activeRow(view, card.jobs[0])?.followUp ?? null;
+  return f === null ? null : { f, text: followUpDoingText(wrongOf(card, view, f, f.checks)), tries: followUpTryText(f) };
 }
 
 // ---- what a waiting task waits for -------------------------------------------------------------------------------------------
+
+/** Queued with nothing recorded against it, or put back for a slot: a job that waits for a machine with room and nothing else. */
+const plainSlot = (row) => (row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true);
 
 /**
  * Why a task waits, in the words Home gives a job in line (`explainWait`'s phrase), with when it frees up where that is
@@ -243,6 +254,17 @@ function stepBar(step) {
 function waitLine(card, view) {
   const s = view.data?.snapshot;
   const row = waitingRow(view, card.waits[0]);
+  // A red pull request whose follow-up waits (#1309 part 3): what it goes back for, and what it waits for, with no job yet
+  // or with one in line. Any other job in line says its own wait, the follow-up behind it.
+  const back = card.followUp?.word === "held" && (card.waits.length === 0 || isFollowUpJobId(card.waits[0])) ? card.followUp : null;
+  if (back !== null) {
+    const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now));
+    // What held it may be over since it was written down: no job of this task runs (it would be in Working), and the
+    // queue says itself whether it is paused.
+    const resumed = back.why === "paused" && s.queue?.pausedState === false && s.queue.pausedPartial !== true;
+    const until = row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null;
+    return { icon: "rerun", text: followUpWaitText(wrongOf(card, view, back), back.why, until), tries: followUpTryText(back), row, ex };
+  }
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
   const due = at(row.untilAt) ?? at(row.dueAt);
@@ -251,8 +273,7 @@ function waitLine(card, view) {
     const before = WORK_LANES.flatMap((lane) => s.work?.cards?.[lane] ?? []).find((c) => [...c.jobs, ...c.asks, ...c.waits].includes(row.holder) && c.item !== card.item) ?? null;
     return { icon: "chain", text: before === null ? html`Starts after <span class="code">${row.holder}</span>` : `Starts after ${shortRef(before.item)}${before.lane === "you" ? `, which ${operatorOf(view) ? "needs you" : "waits for a person"}` : ""}`, row, ex };
   }
-  // Queued with nothing recorded against it, or put back for a slot: it waits for a machine with room.
-  if ((row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true)) return { icon: "hourglass", text: "Waits for a free machine", row, ex };
+  if (plainSlot(row)) return { icon: "hourglass", text: "Waits for a free machine", row, ex };
   // Nobody wrote down why: said as that, and as where the task is.
   if (row.why === null && row.bucket === "none") return { icon: "hourglass", text: "In line, no reason recorded", row, ex };
   const free = ex.freeAt !== null && ["check", "retry", "pause"].includes(row.bucket) ? html` until ${whenHtml(ex.freeAt, view.now)}` : null;
@@ -303,16 +324,18 @@ function sayOf(card, view, { solid = true } = {}) {
   const tone = HOME_LANES[card.lane].tone;
   if (card.lane === "line") {
     const wait = waitLine(card, view);
-    return { icon: wait.icon, tone, text: wait.text, mark: wait.ex?.needsPerson ? FIX_MARK : NO_MARK, acts: waitActs(wait, view), meta: [laneTime(card, view, wait), spentHtml(card)] };
+    return { icon: wait.icon, tone, text: wait.text, mark: wait.ex?.needsPerson ? FIX_MARK : NO_MARK, acts: waitActs(wait, view), under: wait.tries ?? null, meta: [wait.tries ?? null, laneTime(card, view, wait), spentHtml(card)] };
   }
   if (card.lane === "work") {
     const id = card.jobs[0];
     const p = progressOf(view, id);
     const step = taskStepOf(p, operator);
     const limit = view.data?.activeHolds?.[id];
-    const text = operator ? doingWords(p, step) : step === null ? "Working" : `${stepWords(step)}${step.declared !== null && step.name !== null ? `: ${step.name}` : ""}`;
+    const back = followUpOf(card, view);
+    const text = back !== null ? (operator ? back.text : `${back.text}, ${back.tries}`) : operator ? doingWords(p, step) : step === null ? "Working" : `${stepWords(step)}${step.declared !== null && step.name !== null ? `: ${step.name}` : ""}`;
     // What it spent shows once the run ends (the owner's decision of 11 Dec): a running task shows its limit.
-    return { icon: "running", tone, text, mark: NO_MARK, prog: operator ? stepBar(step) : null, meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
+    const bar = !operator ? null : back !== null ? { at: back.f.try, of: back.f.of, words: back.tries } : step?.at ? { at: step.at, of: step.of, words: stepWords(step) } : null;
+    return { icon: "running", tone, text, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
   }
   if (card.lane === "merge") return { icon: "done", tone, text: readyLine(card, view), mark: READY_MARK, acts: mergeActs(card, view, solid), meta: [laneTime(card, view), spentHtml(card)] };
   if (card.lane === "done") {
@@ -347,13 +370,18 @@ const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left 
 function pullRequestNeed(card, view, solid = true) {
   const operator = operatorOf(view);
   const pr = pullRequestOf(card, view);
-  const kind = card.gate?.mode === "merge" && card.gate.outcome === "left" ? "merge-left" : card.checks?.state === "failed" ? "checks-failed" : "conflict";
+  // A gate that left it for its failed checks says what the checks say: there is nothing to merge yet. Where both are wrong,
+  // what its follow-ups were about is what they stopped on.
+  const red = card.checks?.state === "failed";
+  const conflict = card.mergeable === "conflict" && (!red || card.followUp?.cause === "conflict");
+  const left = card.gate?.mode === "merge" && card.gate.outcome === "left" && !(red && card.gate.reason === "checks-failed");
+  const kind = left ? "merge-left" : conflict ? "conflict" : "checks-failed";
   const on = operator && pr !== null ? ` on ${pr.label}` : "";
   const lead = kind === "merge-left"
     ? `Its merge gate left this merge to ${operator ? "you" : "a person"}.`
     : kind === "checks-failed" ? `${cap(checksWords(card.checks) ?? "a check failed")}${on}.` : `${operator && pr !== null ? pr.label : "Its pull request"} no longer merges cleanly.`;
   const acts = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid ? ["sm", "primary"] : ["sm"] }) : null;
-  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : null;
+  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : followUpWhyText(card.followUp);
   return { kind, lead, detail, why: NEED_WHY[kind], acts };
 }
 
@@ -453,8 +481,7 @@ const listMark = (kind) => {
 function listSay(card, view, items) {
   if (card.lane !== "you") {
     const say = sayOf(card, view, { solid: false });
-    const step = card.lane === "work" && operatorOf(view) ? taskStepOf(progressOf(view, card.jobs[0]), true) : null;
-    return { text: html`${say.text}${step?.at ? html`<small>${stepWords(step)}</small>` : null}`, mark: say.mark, acts: say.acts ?? null };
+    return { text: html`${say.text}${say.under ? html`<small>${say.under}</small>` : null}`, mark: say.mark, acts: say.acts ?? null };
   }
   const need = needOf(card, view, items, false);
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
@@ -621,6 +648,8 @@ export function taskPanel(view) {
   if (Number.isSafeInteger(limit)) facts.push(["Limit", html`<span>${moneyHtml(limit)}${TASK_WORDS.limitNote}</span>`]);
   const pr = card === null ? null : pullRequestOf(card, view);
   if (pr !== null && card.pr !== null) facts.push(["Pull request", html`${pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })} ${card.pr.state === "open" ? (card.pr.draft ? "a draft" : "open") : card.pr.state}`], ...(card.pr.state === "open" && checksWords(card.checks) !== null ? [["Checks", checksWords(card.checks)]] : []), ...(card.pr.state === "open" && reviewWords(card) !== null ? [["Review", reviewWords(card)]] : []));
+  const back = followUpFactText(record?.followUps ?? null, working === null ? null : followUpOf(card, view)?.f ?? null);
+  if (back !== null) facts.push(["Follow-ups", back]);
   const spent = record ?? null;
   if (spent !== null && Number.isSafeInteger(spent.spentMicros) && spent.spentMicros > 0) facts.push(["Spent on it", html`<span>${moneyHtml(spent.spentMicros, { spent: true })}${workSpentTail(spent)}</span>`]);
   const road = task?.roadmap ?? null;
@@ -636,8 +665,9 @@ export function taskPanel(view) {
   if (card !== null) {
     const time = laneTime(card, view);
     if (card.lane === "work") {
-      const lead = step?.name ?? (operator ? doingWords(p, step) : "Working");
-      now = html`<b>${lead}</b>${step === null ? null : ` · ${stepWords(step)}`}${time === null ? null : ` · ${time}`}`;
+      const back = followUpOf(card, view);
+      const lead = back?.text ?? step?.name ?? (operator ? doingWords(p, step) : "Working");
+      now = html`<b>${lead}</b>${back !== null ? ` · ${back.tries}` : step === null ? null : ` · ${stepWords(step)}`}${time === null ? null : ` · ${time}`}`;
     } else if (card.lane === "line") {
       // The card's own line first, then what holds it and what a person can do, which a card has no room for. A run's page
       // is left out: the task it waits for is named, and Start now is its own button.

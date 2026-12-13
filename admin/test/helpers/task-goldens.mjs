@@ -36,6 +36,7 @@ const CARD_FACTS = Object.freeze([
   ...[[157, 260, 220_000], [155, 300, 340_000], [153, 400, 180_000]].map(([n, m, micros]) => facts(gh("api", n), "api", { pr: pr(n + 3, { state: "merged", closedAt: ago(m * MIN) }), checks: checks("passed", 9, 0, 0), review: "approved", spentMicros: micros })),
   ...[[512, 180, 850_000], [509, 420, 410_000]].map(([n, m, micros]) => facts(gh("web", n), "web", { pr: pr(n + 3, { state: "merged", closedAt: ago(m * MIN) }), checks: checks("passed", 9, 0, 0), review: "approved", spentMicros: micros })),
   facts(gh("docs", 80), "docs", { itemState: "closed", closedAt: ago(500 * MIN) }),
+  facts(gh("api", 165), "api", { pr: pr(167, { movedAt: ago(20 * MIN) }), checks: checks("failed", 7, 2, 0), review: "none", mergeable: "clean", spentMicros: 900_000, followUp: { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3 } }),
   facts(gh("api", 131), "api", { spentMicros: 120_000 }),
   facts(gh("web", 415), "web", { spentMicros: 4_710_000 }),
   facts(gh("docs", 88), "docs", { spentMicros: 80_000 }),
@@ -64,7 +65,8 @@ const active = (jobId, target, project, startedAt, over = {}) => ({ jobId, queue
 const CARD_ACTIVE = Object.freeze([
   active("gh-b3d7", "acme/billing#261", "billing", ago(41 * MIN)),
   active("gh-8d14", "acme/web#520", "web", ago(14 * MIN), { steer: true, steerOpen: true, inbox: [] }),
-  active("gh-91c3", "acme/api#165", "api", ago(3 * MIN), { host: "mini2" }),
+  // Its own pull request went red: the job sent back to it (#1309 part 3), with what it carries.
+  active("gh-91c3", "acme/api#165", "api", ago(3 * MIN), { host: "mini2", followUp: { cause: "checks", try: 1, of: 3, checks: 2 } }),
 ]);
 
 /** A running job's whole progress; `phases` pi's own, or a skill's declared steps as the run's steps key holds them. */
@@ -73,7 +75,7 @@ const declared = (skill, names, last, notes = []) => ({ phase: { index: last, do
 const CARD_PROGRESS = Object.freeze({
   "gh-8d14": progress(declared("frontend-fix", ["Read the issue and the code", "Reproduce it in a browser", "Change the code", "Run the browser tests", "Open the pull request"], 2, [{ step: 1, note: "Reproduced: dates in exports use the server's locale" }, { step: 2, note: "Changing the date formatter" }])),
   "gh-b3d7": progress(declared("metering", ["Read the issue", "Find the meter", "Change the code", "Run the tests", "Open the pull request"], 3, [{ step: 3, note: "Running the tests" }])),
-  "gh-91c3": progress({ phase: { index: 0, done: null, total: null }, phases: ["Fix the checks", "Push", "Say what changed"], note: "Fixing 2 failed checks on PR #167" }),
+  "gh-91c3": progress({ phase: { index: 0, done: null, total: null }, phases: ["Fix the checks", "Push", "Say what changed"], note: "Reading what the tests say" }),
 });
 
 const waitRow = (over) => ({ queue: "pi-jobs", state: "delayed", bucket: "none", why: null, known: false, dueAt: TASKS_NOW + 5_000, queuedAt: ago(10 * MIN), recordedAt: TASKS_NOW, untilAt: null, project: null, projectFrom: null, host: null, holder: null, endpoint: null, budgetWhy: null, trigger: null, attempt: null, attempts: null, attemptsMade: 0, stalled: 0, kind: "github", item: null, recovery: false, schedulerNext: false, held: null, ...over });
@@ -115,9 +117,9 @@ function factsRedis(list, aliases = {}) {
  * A fleet snapshot as the board's call answers it, its lanes read by `readWorkLanes`. `list` the items' facts, then the
  * rows of what runs, waits and asks; `over` replaces whole fields.
  */
-export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, over = {} } = {}) {
+export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, pending = async () => ({ byKey: new Map(), complete: !partial }), over = {} } = {}) {
   const got = waitingOf(waiting);
-  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending: async () => ({ byKey: new Map(), complete: !partial }), now: TASKS_NOW });
+  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending, now: TASKS_NOW });
   return {
     work,
     queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 3, queues: 3, fleetDegraded: null },
@@ -206,6 +208,34 @@ export const NEEDY = Object.freeze([
   facts("gitlab:acme/site!77", "docs", { type: "pull_request", pr: pr(77, { ours: false }), checks: { state: "passed", unit: "pipeline", passed: null, failed: null, pending: null }, review: "unknown", measured: false, last: null }),
 ]);
 
+/**
+ * Where a red pull request goes (#1309 part 3), one of each: going back once a check ends, sent and in line, sent and behind
+ * another job, and a person's, after every try, on the same failure, on someone's push, in shadow, where none can go, and
+ * where the setup refused the follow-up itself.
+ */
+const red = (n, followUp, over = {}) => facts(gh("web", n), "web", { pr: pr(n + 100, { movedAt: ago((n - 700) * 10 * MIN) }), checks: checks("failed", 7, 2, 0), review: "none", mergeable: "clean", spentMicros: 400_000, followUp, ...over });
+const followed = (word, why, cause = "checks", tried = 2) => ({ word, why, cause, try: tried, of: 3 });
+const SENT = (n) => `gh-follow-up-${String(n).padStart(32, "0")}`;
+export const FOLLOWED = Object.freeze([
+  red(701, followed("held", "checks-pending", "checks", 1), { checks: checks("failed", 5, 2, 2) }),
+  red(702, followed("held", "in-flight")),
+  red(703, followed("held", "in-flight", "conflict", 1), { checks: checks("passed", 9, 0, 0), mergeable: "conflict" }),
+  red(704, followed("stopped", "follow-up-cap", "checks", 4)),
+  red(705, followed("stopped", "follow-up-repeat"), { gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: ago(40 * MIN) } }),
+  red(706, followed("stopped", "follow-up-head-taken", "conflict"), { mergeable: "conflict" }),
+  red(707, followed("would", "forge-not-measured", "checks", 1)),
+  red(708, followed("unable", "author-not-writer", "checks", 1)),
+  red(710, followed("held", "in-flight", "checks", 1), { lastRunAt: ago(15 * MIN), last: { runId: "gh-follow-up-refused", flow: "fix", triggerIndex: 1, cause: "follow-up", outcome: "policy", reason: "job-image-missing", final: true } }),
+]);
+const FOLLOWED_WAITING = Object.freeze([
+  waitRow({ jobId: SENT(702), state: "waiting", bucket: "slot", queuedAt: ago(6 * MIN) }),
+  waitRow({ jobId: SENT(703), bucket: "run", why: "item-busy", known: true, queuedAt: ago(5 * MIN) }),
+]);
+const pendingOf = (rows) => async () => ({ byKey: new Map(rows), complete: true });
+/** The board of them; a follow-up's waiting job names no item, so the scan of the queues finds it by its data. */
+export const followedSnapshot = () => tasksSnapshot({ list: FOLLOWED, running: [], waiting: FOLLOWED_WAITING, parked: [], pending: pendingOf([["github\u0000acme/web#702", SENT(702)], ["github\u0000acme/web#703", SENT(703)]]) });
+const followedTitles = Object.freeze(Object.fromEntries(FOLLOWED.map((f, i) => [f.item, `Red change ${i + 1}`])));
+
 const open520 = `open=${encodeURIComponent(gh("web", 520))}`;
 const needy = () => tasksSnapshot({ list: NEEDY, running: [], waiting: [], parked: [] });
 
@@ -227,6 +257,8 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-review.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 521))}` }),
   "tasks-ready.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 516))}` }),
   "tasks-ended.operator": () => drawTasks({ query: `all=done&open=${encodeURIComponent(gh("api", 157))}` }),
+  "tasks-follow-ups.operator": async () => { const s = await followedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: followedTitles }), query: `open=${encodeURIComponent(gh("web", 704))}`, record: { ...RECORD, item: gh("web", 704), spentMicros: 400_000, followUps: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3, since: ago(40 * MIN), sent: 3, wouldSend: 0 } } }); },
+  "tasks-follow-ups.viewer": async () => { const s = await followedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", query: `open=${encodeURIComponent(gh("web", 702))}` }); },
   // The lanes are kept a while and the questions are not: one card whose answer a run took, one not asked any more.
   "tasks-answered.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: { ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21").map((p) => (p.jobId === "gh-2f6a" ? { ...p, answering: "gh-2f6a.q1" } : p)) }, query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-in-line.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("ops", 12))}` }),

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { SETUP_RERUN_REASONS } from "@edgehero/pi-dispatch/work-lanes";
 import { makeWorkStore, workAliasKey, workDueKey, workDueMember, workFactsKey, workTitleKey } from "@edgehero/pi-dispatch/work-record";
 import { pageForChat } from "../src/chat-reads.mjs";
 import { CHAT_TOOLS } from "../src/chat-service.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import * as pages from "../src/console/pages.mjs";
+import { NEED_WHY } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { TASK_WORDS, taskPanel, taskStepOf } from "../src/console/panels/tasks.mjs";
 import { TASK_LANE_ALL, TASK_LANE_SHOWN, boardOf, boardRequestIds, cardOf, cardsToRead } from "../src/console/task-board.mjs";
@@ -14,7 +16,7 @@ import { makeRoadmapService } from "../src/roadmap-view.mjs";
 import { readWorkTool } from "../src/tool-reads.mjs";
 import { agentWorkLanes, makeWorkService, readWorkLanes, workIsPeoples } from "../src/work-view.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
-import { MANY, MANY_TITLES, NEEDY, TASKS_NOW, drawTasks, tasksData, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { FOLLOWED, MANY, MANY_TITLES, NEEDY, TASKS_NOW, drawTasks, followedSnapshot, tasksData, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
 
 // Tasks (issue #1357, the WorkBoard card): the lanes read that gives the board its cards, what the board makes of them, what
 // each role is shown, and that a title, text a stranger wrote, reaches an operator's page escaped and nothing else.
@@ -256,7 +258,11 @@ test("the operator's board is the card's: what pi does, its step bar and limit; 
   const work = lane(page, "work");
   assert.match(work, /Changing the date formatter<\/span><\/p><div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="step 3 of 5">/);
   assert.match(work, /<div class="tk__meta"><span>14m<\/span><span>limit <span title="[^"]+">\$2\.00<\/span><\/span><\/div>/);
-  assert.match(work, /phase 1 of 3/, "a run whose skill declares no steps: its phases");
+  assert.match(work, /Fixing 2 failed checks on PR #167<\/span><\/p><div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="follow-up 1 of 3">/, "a red pull request's job says what it went back for, and its try");
+  assert.match(await drawTasks({ query: "view=list" }), /Fixing 2 failed checks on PR #167<small>follow-up 1 of 3<\/small>/, "and in the list");
+  const s = await tasksSnapshot();
+  const plain = await drawTasks({ snapshot: { ...s, active: s.active.map(({ followUp: _followUp, ...row }) => row) } });
+  assert.match(lane(plain, "work"), /Reading what the tests say<\/span><\/p><div class="tk__prog">[^]*phase 1 of 3/, "any other run whose skill declares no steps: its phases");
   const line = lane(page, "line");
   assert.match(line, /Waits for a free machine/, "the card's words for the plainest wait");
   assert.match(line, /Starts after web#415, which needs you/);
@@ -292,6 +298,117 @@ test("every way a pull request needs a person, or says something else than usual
   assert.match(lane(await drawTasks({ snapshot: old }), "review"), /PR #657 · checks passed · changes requested/);
 });
 
+test("a red pull request says where it goes: back to pi and until when, in line or running, or why to a person, for every role and with no check's name", async () => {
+  const s = await followedSnapshot();
+  assert.deepEqual(Object.fromEntries(Object.entries(s.work.byItem).map(([item, at]) => [item.slice(-3), at])), { 701: "line", 702: "line", 703: "line", 704: "you", 705: "you", 706: "you", 707: "you", 708: "you", 710: "you" });
+  const page = await drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: {} }) });
+  const line = lane(page, "line");
+  for (const words of ["Goes back to pi for 2 failed checks on PR #801, once its other checks end", "Goes back to pi for 2 failed checks on PR #802, once a machine is free", "Goes back to pi for a conflict on PR #803, in a moment"]) assert.ok(line.includes(words), words);
+  assert.match(line, /<span>follow-up 2 of 3<\/span><span>6m in line<\/span>/, "its own job's wait, found by the scan of the queues");
+  const says = (ref, ...words) => { const card = cardIn(page, ref); for (const w of words) assert.ok(card.includes(w), `${ref}: ${w}: ${card}`); };
+  says("web#704", "2 of 9 checks failed on PR #804.", "It had every follow-up it gets, and is still red.");
+  says("web#705", "2 of 9 checks failed on PR #805.", "pi went back for this same failure before");
+  assert.ok(!cardIn(page, "web#705").includes("Merge on"), "a gate that left it for its failed checks asks nobody to merge it");
+  says("web#706", "PR #806 no longer merges cleanly.", "Someone else pushed to the branch after pi");
+  says("web#707", "Follow-ups are recorded on this forge and not sent yet");
+  says("web#708", "may not write to the repository");
+  says("web#710", "Its last run was refused for the setup", "The job image this job runs is not present");
+  const list = await drawTasks({ snapshot: s, query: "view=list" });
+  assert.match(list, /Goes back to pi for 2 failed checks on PR #802, once a machine is free<small>follow-up 2 of 3<\/small>/);
+  for (const buttons of ["Try once more", "Stop following", "Turn on"]) assert.ok(!page.includes(buttons), `${buttons} comes with the task's page`);
+  const viewer = await drawTasks({ snapshot: s, role: "viewer", query: openOf("github:acme/web#702") });
+  assert.match(lane(viewer, "line"), /Goes back to pi for 2 failed checks, once a machine is free/);
+  assert.ok(!panel(viewer, "p-wb-board").includes("PR #8"));
+  assert.match(panel(viewer, "p-wb-panel"), /<b>Goes back to pi for 2 failed checks, once a machine is free<\/b> · 6m in line/);
+  // Facts an earlier worker wrote hold the two words alone.
+  const old = await tasksSnapshot({ list: [{ ...FOLLOWED[0], followUp: { word: "held", why: "busy" } }], running: [], waiting: [], parked: [] });
+  const oldLine = lane(await drawTasks({ snapshot: old }), "line");
+  assert.ok(oldLine.includes("Goes back to pi for 2 failed checks on PR #801, in a few minutes") && !oldLine.includes("follow-up"), oldLine);
+  // Nothing is said to hold it that the board can see is over: no job of it runs here, and the queue says whether it is paused.
+  const paused = async (queue) => lane(await drawTasks({ snapshot: await tasksSnapshot({ list: [{ ...FOLLOWED[0], followUp: { word: "held", why: "paused" } }], running: [], waiting: [], parked: [], over: { queue } }) }), "line");
+  assert.match(await paused({ pausedState: true, pausedPartial: true, counts: {} }), /once dispatch is resumed/);
+  assert.match(await paused({ pausedState: null, pausedPartial: null, counts: {} }), /once dispatch is resumed/, "not known: as the last look found it");
+  assert.match(await paused({ pausedState: false, pausedPartial: true, counts: {} }), /once dispatch is resumed/, "one queue is, and which the follow-up goes to is not said");
+  assert.match(await paused({ pausedState: false, pausedPartial: false, counts: {} }), /PR #801, in a few minutes/);
+  // A person's job in line ahead of it says its own wait.
+  const ahead = await tasksSnapshot({ list: [FOLLOWED[1]], running: [], parked: [], waiting: [{ jobId: "gh-person", queue: "pi-jobs", state: "waiting", bucket: "slot", why: null, known: false, item: FOLLOWED[1].item, project: "web", queuedAt: ago(MIN), attemptsMade: 0, stalled: 0 }] });
+  assert.match(lane(await drawTasks({ snapshot: ahead }), "line"), /Waits for a free machine/);
+});
+
+test("a setup refusal says what is so of it: refused or failed, met again by the next run or over once one is asked for, and nothing once its pull request merged", async () => {
+  const item = "github:acme/web#8";
+  const sideFor = async (last, over = {}) => sideOf({ snapshot: await tasksSnapshot({ list: [factsOf(item, { pr: null, checks: null, lastRunAt: ago(9 * MIN), last: { runId: "gh-s8", flow: "fix", triggerIndex: 0, cause: "start", outcome: "policy", final: true, ran: false, ...last }, ...over })], running: [], waiting: [], parked: [] }), record: null, query: openOf(item) });
+  const why = (side) => side.match(/<dt>Why you<\/dt><dd>([^<]*)<\/dd>/)?.[1];
+  const missing = await sideFor({ reason: "job-image-missing" });
+  assert.match(missing, /Its last run was refused for the setup, not for the task\./);
+  assert.equal(why(missing), NEED_WHY.setup);
+  for (const reason of SETUP_RERUN_REASONS) assert.equal(why(await sideFor({ reason })), "nothing runs on it until a person acts", reason);
+  const failed = await sideFor({ reason: "secret-resolver-unreachable", outcome: "failed" });
+  assert.match(failed, /Its last run could not start: the setup, not the task\./);
+  assert.match(failed, /Check that the secrets manager is reachable/);
+  const merged = await sideFor({ reason: "job-image-missing" }, { pr: { number: 30, state: "merged", draft: false, ours: true, closedAt: ago(2 * MIN), movedAt: ago(2 * MIN) } });
+  assert.ok(/>Done</.test(merged) && !merged.includes("A setup problem"), "merged since: the work is done, though its issue is open");
+  // Merged before the refusal, the run after it is what waits, and the card says that and not the pull request.
+  const later = await sideFor({ reason: "job-image-missing" }, { pr: { number: 30, state: "merged", draft: false, ours: true, closedAt: ago(20 * MIN), movedAt: ago(20 * MIN) } });
+  assert.match(later, /<b>A setup problem<\/b> · 9m/);
+});
+
+test("the open task says its follow-up: what it does and its try, and where the rest stand", async () => {
+  const side = await sideOf({ query: openOf("github:acme/api#165") });
+  assert.match(side, /<b>Fixing 2 failed checks on PR #167<\/b> · follow-up 1 of 3 · 3m/);
+  assert.match(side, /<dt>Follow-ups<\/dt><dd>1 of 3, running<\/dd>/);
+  const s = await followedSnapshot();
+  const record = { item: "github:acme/web#704", type: "issue", project: "web", runs: [], spentMicros: 0, followUps: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3, since: ago(MIN), sent: 3, wouldSend: 0 } };
+  const stopped = await sideOf({ snapshot: s, record, query: openOf("github:acme/web#704") });
+  assert.match(stopped, /It had every follow-up it gets, and is still red\.[^]*<dt>Follow-ups<\/dt><dd>stopped<\/dd>/);
+});
+
+test("a running row carries its follow-up from the job's data in numbers alone, and an agent's board no more than that", async () => {
+  const base = keyedRedis({});
+  const job = { id: "gh-follow-up-0123456789abcdef0123456789abcdef", processedOn: ago(MIN), data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 7, title: "A title" }, followUp: { cause: "checks", try: 2, of: 3, pullRequest: 40, head: "a".repeat(40), checks: [{ name: "SECRET-CHECK", conclusion: "failure" }] } } };
+  const queue = () => ({ name: "pi-jobs", isPaused: async () => false, getJobCounts: async () => ({}), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => [job], getFailed: async () => [], getJobs: async () => [], async close() {} });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1357" }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => ({ ...base, info: async () => "", eval: async () => null }), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => TASKS_NOW, readOnly: true });
+  try {
+    const snapshot = await fleet.snapshot({ work: "cards" });
+    assert.deepEqual(snapshot.active[0].followUp, { cause: "checks", try: 2, of: 3, checks: 1 });
+    assert.ok(!JSON.stringify(snapshot).includes("SECRET-CHECK") && !JSON.stringify(stateOf(snapshot, { role: "operator", now: TASKS_NOW })).includes("followUp"), "no check's name, and /api/state as it was");
+  } finally {
+    await fleet.dispose();
+  }
+  const card = agentWorkLanes((await followedSnapshot()).work).cards.line.find((c) => c.item === "github:acme/web#702");
+  assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3 });
+});
+
+test("a job this console cancelled or started moves its task at once: the lanes and the waiting list kept are dropped, and read every second for a while", async () => {
+  const item = "github:acme/web#4";
+  let reads = 0;
+  let clock = TASKS_NOW;
+  const keys = { "bull:pi-jobs:wait": ["gh-q1"], "bull:pi-jobs:gh-q1": { name: "github", deid: "acme/web#4:fix", atm: "0", timestamp: String(ago(MIN)) } };
+  const base = keyedRedis(keys);
+  const redis = { ...base, async zrange(key, ...rest) { if (key === workDueKey("github")) reads += 1; return base.zrange(key, ...rest); }, async info() { return ""; }, async eval() { return null; } };
+  const queue = () => ({ name: "pi-jobs", toKey: (type) => `bull:pi-jobs:${type}`, isPaused: async () => false, getJobCounts: async () => ({}), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => [], getFailed: async () => [], getJobs: async () => [], async close() {} });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1357" }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => clock, readOnly: true });
+  const laneNow = async () => (await fleet.snapshot({ work: "cards", waiting: true })).work?.byItem?.[item] ?? null;
+  try {
+    assert.equal(await laneNow(), "line");
+    delete keys["bull:pi-jobs:wait"];
+    assert.deepEqual([await laneNow(), reads], ["line", 1], "kept, as any page's tick leaves it");
+    fleet.forgetLanes();
+    assert.equal(await laneNow(), null, "cancelled: on no lane, and not In line for fifteen seconds more");
+    assert.equal(reads, 2);
+    clock += 1_000;
+    await laneNow();
+    assert.equal(reads, 3, "and a second later again: a running job's worker stops it a few seconds after the cancel");
+    clock += 20_000;
+    await laneNow();
+    clock += 1_000;
+    await laneNow();
+    assert.equal(reads, 4, "then kept their usual while");
+  } finally {
+    await fleet.dispose();
+  }
+});
+
 test("a viewer's board: the same lanes and counts, references, facts and numbers; no title, no words, no check names, no buttons", async () => {
   const operator = await drawTasks({});
   const viewer = await drawTasks({ role: "viewer" });
@@ -299,9 +416,9 @@ test("a viewer's board: the same lanes and counts, references, facts and numbers
   assert.deepEqual(counts(viewer), counts(operator));
   assert.equal(counts(viewer).length, 6);
   const board = panel(viewer, "p-wb-board");
-  for (const word of ["<form", "<button", "Date format for exports", "Changing the date formatter", "Fixing 2 failed checks", "Per API key", "pi suggests", "Raise this task", "Which site", "Support issue 88", "btn"]) assert.ok(!board.includes(word), word);
+  for (const word of ["<form", "<button", "Date format for exports", "Changing the date formatter", "Reading what the tests say", "PR #167", "Per API key", "pi suggests", "Raise this task", "Which site", "Support issue 88", "btn"]) assert.ok(!board.includes(word), word);
   assert.match(board, /step 3 of 5: Change the code/, "a declared step's name is the skill file's");
-  assert.match(board, /phase 1 of 3/, "a phase's is pi's, so its number alone");
+  assert.match(board, /Fixing 2 failed checks, follow-up 1 of 3/, "a follow-up's facts are pi-dispatch's own, without the pull request's name");
   assert.match(board, /A person decides this\. Only an operator sees the rest\./);
   assert.match(board, /checks running, 4 of 9 done/);
   assert.match(board, /And 1 question from an automation that is always on/);

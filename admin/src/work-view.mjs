@@ -361,7 +361,19 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       }
       const got = scan.length > 0 ? await pending(scan.map(({ kind, target }) => ({ kind, target }))) : { byKey: new Map(), complete: true };
       if (got?.complete !== true) complete = false;
-      for (const { kind, target, item } of scan) if (got?.byKey?.has?.(`${kind}\u0000${target}`)) liveOf(item).queued = true;
+      // The job it found by its data, which its own row (the waiting jobs', by id) says more of: since when, and why. A
+      // follow-up's is always found here, since its row names no item.
+      const rows = new Map((Array.isArray(waiting?.rows) ? waiting.rows : []).map((row) => [row?.jobId, row]));
+      for (const { kind, target, item } of scan) {
+        const id = got?.byKey?.get?.(`${kind}\u0000${target}`);
+        if (id === undefined) continue;
+        const l = liveOf(item);
+        l.queued = true;
+        const row = rows.get(id) ?? { jobId: id };
+        if (typeof id !== "string") continue;
+        l.waits.push(row);
+        if (Number.isSafeInteger(row.queuedAt) && (l.queuedSince === undefined || row.queuedAt < l.queuedSince)) l.queuedSince = row.queuedAt;
+      }
     } else complete = false;
     const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, []]));
     for (const item of list) {
@@ -410,10 +422,12 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     mergeable: f?.mergeable ?? null,
     measured: f?.measured !== false,
     gate: f?.gate ?? null,
+    followUp: f?.followUp ?? null,
     itemState: f?.itemState ?? null,
     closedAt: f?.closedAt ?? null,
     spentMicros: f?.spentMicros ?? null,
     runs: f?.runs ?? null,
+    lastRunAt: f?.lastRunAt ?? null,
     last: f?.last ?? null,
     jobs: ids(live?.jobs, (r) => r.startedAt),
     waits: ids(live?.waits, (r) => r.queuedAt),
@@ -427,9 +441,10 @@ export const workIsPeoples = (card) => card?.pr?.ours === false;
 /** A card for an agent's copy of the board, rebuilt field by field as a record is (`agentWorkRecord`), its run ids checked. */
 function agentWorkCard(card, lane) {
   if (card === null || typeof card !== "object" || !WORK_ITEM_RE.test(card.item ?? "")) return null;
-  const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, runs: card.last ? [card.last] : [] });
+  const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, followUps: card.followUp ?? null, runs: card.last ? [card.last] : [] });
+  const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of };
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
-  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
