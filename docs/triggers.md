@@ -745,6 +745,13 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   repository, a label trigger or an issue trigger, and never beside `mayMerge`. See
   [merge-grant.md](merge-grant.md).
 
+- `"followUp": { "mode": "off" }` stops this trigger's follow-ups (issue #1309). **They are on when the field is absent**, on a
+  label trigger with `"resume": true`: when a pull request its job opened goes red or no longer merges, the work
+  goes back to that job, up to 3 paid jobs for each pull request. `"shadow"` records what would be sent. `maxTries`, `maxCostUsd`,
+  `maxItemUsd` and `on` bound them. Refused beside `command` and `replicas` and on every other trigger type, an issue trigger
+  among them: it fires when an issue closes, and a closed issue gets no follow-up. See
+  [follow-ups.md](follow-ups.md).
+
 - `"secrets": { "STRIPE_KEY": "op://ci-vault/stripe/api-key" }` names vault references this trigger's
   jobs receive as environment variables. Use `"secretsProfile"` to choose which of your declared
   resolvers reads them. The worker runs your one line script (`exec op read --no-newline "$1"`) on the

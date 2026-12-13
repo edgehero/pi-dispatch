@@ -24,8 +24,10 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *   you     a question or approval waits on it, and nobody's answer is being worked
  *   work    a job of it runs
  *   line    a job of it is queued, delayed, dated or held, and none runs
- *   you     its open pull request needs a person: a merge-mode gate left it, its checks failed, or it does not merge
- *           cleanly (follow-ups, #1309 part 3, will send the last two back to its job first)
+ *   you     its open pull request needs a person: a merge-mode gate left it, or its checks failed or it does not merge
+ *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, cannot be sent, or
+ *           the looks that would send it ended)
+ *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job (#1309 part 3)
  *   merge   its open pull request's checks passed and it is approved, or the gate would merge it or waits to
  *   review  its pull request is open (a draft too) and nothing above holds
  *   done    its pull request merged or closed, or its issue closed with none open, in the last 24 hours
@@ -43,8 +45,12 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	if (live.asks === true) return { lane: "you", since: at(live.askedSince) ?? pushed };
 	if (live.running === true) return { lane: "work", since: at(live.runningSince) };
 	if (live.queued === true) return { lane: "line", since: at(live.queuedSince) };
-	if (open && gate?.mode === "merge" && gate.outcome === "left") return { lane: "you", since: at(gate.at) ?? pushed };
-	if (open && (facts.checks?.state === "failed" || facts.mergeable === "conflict")) return { lane: "you", since: pushed };
+	// A gate that left it for its failed checks waits with the follow-up that goes back to the job for them.
+	// Only while the looks go on: it is a look that sends what it holds, so on an item no look comes to any more (it stopped
+	// moving, or it is past the bounds) nothing is on its way, and it is a person's.
+	const goesBack = facts?.followUp?.word === "held" && facts.look !== "stopped" && facts.look !== "capped";
+	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
+	if (open && (facts.checks?.state === "failed" || facts.mergeable === "conflict")) return { lane: goesBack ? "line" : "you", since: pushed };
 	if (open && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
 	if (open && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
 	if (open) return { lane: "review", since: pushed };

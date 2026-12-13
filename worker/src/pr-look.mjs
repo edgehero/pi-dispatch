@@ -7,7 +7,7 @@
  * its own, started at boot, claims the due items a few at a time with a lease, so two workers never look at one item at
  * once, and a fleet-wide count a minute bounds how often the fleet reads a forge. A look reads with the jobs' own
  * credentials (the merge gate's `reads(repo)`), and is handed only `{ kind, reads, read, selfId }`, never anything that
- * merges.
+ * merges. What it read is then handed to the follow-ups (`onLook`, follow-up-start.mjs), the one thing a look may start.
  *
  * A field a forge did not answer is `unknown` or `unreadable`, never passed. GitHub was measured on 2026-12-12 and Forgejo
  * on 2026-12-13 (#1309's labs); the forges not measured yet answer `unknown` for review and mergeability
@@ -15,6 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { issueBranch } from "./branch.mjs";
+import { checksSignature, conclusionWord, cutBytes, isFixable } from "./follow-up.mjs";
 import { WORK_ITEM_RE, workItemOf } from "./work-record.mjs";
 
 /** How soon the next look: while something is about to change, otherwise, and how long after the end it stops. */
@@ -61,7 +62,9 @@ export function limitedWorkReads(gate) {
 		},
 		reviewStateOf: async () => ({ etag: null, review: "unknown" }),
 		itemStateOf: async () => null,
+		// Issue #1309 part 3: what the last run pushed can be read, who pushed it cannot, so nothing is ever started here.
 		branchTipOf: gate.branchTipOf,
+		pushedByOf: async () => null,
 	});
 }
 
@@ -148,9 +151,11 @@ export async function lookAt({ record, forge, at }) {
 			pr.ours = self === null || defaultBranch === null ? null : authorId === self && (headRepo === null || headRepo === repo) && onBase;
 		}
 		if (pr.state === "open" && SHA.test(pr.head ?? "")) {
-			const checks = await read.checkCountsOf({ request, repo, sha: pr.head, etags: { runs: facts.etags.runs, statuses: facts.etags.statuses } });
+			// A record whose failed checks were written by an earlier release names none of them: read in full, once.
+			const known = record.checks?.state !== "failed" || typeof record.checks.signature === "string" || read.measured === false;
+			const checks = await read.checkCountsOf({ request, repo, sha: pr.head, etags: known ? { runs: facts.etags.runs, statuses: facts.etags.statuses } : {} });
 			if (!checks.notModified) {
-				facts.checks = { state: checks.state, unit: CHECK_UNITS[forge.kind] ?? "check", passed: checks.passed, failed: checks.failed, pending: checks.pending, names: boundedNames(checks.names) };
+				facts.checks = { state: checks.state, unit: CHECK_UNITS[forge.kind] ?? "check", passed: checks.passed, failed: checks.failed, pending: checks.pending, names: boundedNames(checks.names), ...(checks.tooMany === true && { tooMany: true }), ...failedFacts(checks) };
 				facts.etags.runs = checks.etags?.runs ?? undefined;
 				facts.etags.statuses = checks.etags?.statuses ?? undefined;
 			}
@@ -211,6 +216,17 @@ function boundedNames(names) {
 }
 
 /**
+ * The failed checks as the record keeps them (issue #1309 part 3): at most 20 names with their conclusions, for operators
+ * only, as the names above are (here 100 bytes each, so a record with both stays in its bound); whether any is one a job can do something about; and the signature of the WHOLE set,
+ * worked out before any cut, which is what a follow-up is never sent for twice. Nothing for a read that names none.
+ */
+function failedFacts(checks) {
+	if (!Array.isArray(checks.failing)) return {};
+	if (checks.state !== "failed") return { failing: [], fixable: false, signature: null };
+	return { failing: checks.failing.slice(0, WORK_CHECK_NAMES_KEPT).map((c) => ({ name: cutBytes(c.name, WORK_CHECK_NAME_MAX), conclusion: conclusionWord(c.conclusion) })), fixable: isFixable(checks.failing), signature: checksSignature(checks.failing) };
+}
+
+/**
  * `request` that notes the budget each answer carries (GitHub's `x-ratelimit-remaining` and `-reset`), and that turns a
  * 403 sent because the budget is spent into a 429 the reads do not take for unreadable (a 403 is a permission the
  * repository withholds; a spent budget is the hour, and must not record the item as unreadable).
@@ -247,8 +263,8 @@ export function applyLookFacts(current, facts, at) {
 
 /**
  * When to look at `record` next, or null to stop: every 5 minutes while any of its checks runs, a measured forge is
- * still working out whether it merges (not for a draft on Forgejo, which never says), or the merge gate waits on it;
- * every 30 minutes otherwise; an hour after an
+ * still working out whether it merges (not for a draft on Forgejo, which never says), the merge gate waits on it, or a
+ * follow-up does (held, or a person's Try once more); every 30 minutes otherwise; an hour after an
  * unreadable answer; and never again 7 days after the item last moved. An item moves when a run on it ends, when its
  * pull request is found or its head changes, and when its pull request ends; an open pull request nobody touches for 7
  * days is not looked at forever, and a new run follows it again.
@@ -263,7 +279,7 @@ export function nextLookOf(record, at) {
 	if (pr !== null && pr.state === "open") {
 		// A check still running is about to change, even beside one that already failed (the state is then `failed`). A
 		// forge whose mergeability is not measured answers `unknown` for good, which is not a forge still working it out.
-		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false && !(pr.draft === true && String(record.item).startsWith("forgejo:"))) || record.gate?.outcome === "waiting";
+		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false && !(pr.draft === true && String(record.item).startsWith("forgejo:"))) || record.gate?.outcome === "waiting" || record.followUps?.state?.word === "held" || (record.followUps?.again ?? null) !== null;
 		return at + (busy ? WORK_LOOK_BUSY_MS : WORK_LOOK_IDLE_MS);
 	}
 	return at + WORK_LOOK_IDLE_MS;
@@ -271,9 +287,12 @@ export function nextLookOf(record, at) {
 
 /**
  * The loop: `tick()` claims each forge's due items and looks at them one at a time. Never throws; logs a code and the
- * forge, never an item, a name or a value. `forges` maps a kind to `{ kind, reads, read, selfId }`.
+ * forge, never an item, a name or a value. `forges` maps a kind to `{ kind, reads, read, selfId }`. `onLook({ item, record,
+ * forge })` is handed what each look wrote, with the same reads, and answers the record as it then stands: the follow-ups
+ * (issue #1309 part 3). Under the item's lease, so two workers never decide one item at once; a fault in it costs the
+ * look nothing.
  */
-export function makeWorkLook({ store, forges, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
+export function makeWorkLook({ store, forges, onLook = null, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
 	let running = false;
 	// One credential per repository a tick: the looks at one repository share the token its first look minted (a token
 	// lives an hour; a tick lasts seconds), and the next tick mints afresh.
@@ -323,6 +342,13 @@ export function makeWorkLook({ store, forges, now = Date.now, log = () => {}, li
 		const answer = await store.update(item, (current, at) => (written = applyLookFacts(current, result.facts, at)));
 		if (answer === "gone") return void (await store.unschedule(item, kind, project));
 		if (answer !== "ok") return log("work_look_skipped", { forge: kind, reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+		if (onLook !== null) {
+			try {
+				written = (await onLook({ item, record: written, forge: { ...forges[kind], reads: readsOf(kind) } })) ?? written;
+			} catch {
+				log("follow_up_failed", { forge: kind, reason: "error" });
+			}
+		}
 		const next = nextLookOf(written, now());
 		if (next === null) await stop(kind, claimed);
 		// A run that ended during this look set the item's time to now: that stands, rather than this look's later time.

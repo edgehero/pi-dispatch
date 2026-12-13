@@ -9,6 +9,7 @@
  */
 import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
+import { FOLLOW_UP_CAUSES } from "@edgehero/pi-dispatch/follow-up";
 
 /** The panel's words (the WorkRun card's This work, `p-wr-work`). */
 export const WORK_TITLE = "This work";
@@ -44,13 +45,32 @@ export function workItemOfRun(record) {
 }
 
 /**
- * The record as every page and tool shows it: the look's ETags and the checks' names left out, and nothing added. Null
- * for anything that is not a record.
+ * The record as every page and tool shows it: the look's own notes (its ETags, the base commit, what it waits to settle)
+ * and the checks' names left out, the failed ones' among them, and its follow-ups as `workFollowUps` says them. Null for
+ * anything that is not a record.
  */
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
-  const { etags, gen, checks, ...rest } = record;
-  return { ...rest, checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
+  const { etags, gen, checks, baseTip, refusedSeen, followUps, ...rest } = record;
+  return { ...rest, followUps: workFollowUps(followUps), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
+}
+
+const FOLLOW_UP_WORDS = Object.freeze(["held", "would", "would-stop", "stopped", "unable"]);
+/**
+ * Where an item's follow-ups stand (issue #1309 part 3), the same for every role: `{ word, why, cause, try, of, since, sent,
+ * wouldSend }`, `word` null where nothing is wrong now; or null for an item none was ever due on. Closed words, numbers and
+ * a time, rebuilt one by one: the signatures, the commits, the label and the checks stay in the worker's record.
+ */
+export function workFollowUps(followUps) {
+  if (followUps === null || typeof followUps !== "object") return null;
+  const state = followUps.state !== null && typeof followUps.state === "object" ? followUps.state : {};
+  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length });
+}
+/** The shown form held to its own shape, for a copy handed on (an agent's). */
+function followUpsSaid(f) {
+  if (f === null || typeof f !== "object") return null;
+  const known = FOLLOW_UP_WORDS.includes(f.word);
+  return { word: known ? f.word : null, why: known && WORD_RE.test(f.why ?? "") ? f.why : null, cause: known ? word(f.cause, FOLLOW_UP_CAUSES) : null, try: known ? int(f.try) : null, of: known ? int(f.of) : null, since: known ? int(f.since) : null, sent: int(f.sent) ?? 0, wouldSend: int(f.wouldSend) ?? 0 };
 }
 
 /**
@@ -190,6 +210,7 @@ export function agentWorkRecord(r) {
     mergeable: word(r.mergeable, ["clean", "conflict", "unknown"]),
     measured: r.measured !== false,
     gate,
+    followUps: followUpsSaid(r.followUps),
     itemState: word(r.itemState, ["open", "closed"]),
     look: word(r.look, ["capped", "stopped"]),
     unreadable: r.unreadable === true,

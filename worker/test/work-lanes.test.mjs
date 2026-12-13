@@ -48,6 +48,27 @@ test("issue #1309: an item's lane facts are a few closed words and numbers, neve
   const facts = workFactsOf(record);
   assert.equal(JSON.stringify(facts).includes("evil"), false);
   assert.equal(JSON.stringify(facts).includes("W/"), false);
-  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
+  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, followUp: null, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
   assert.ok(JSON.stringify(facts).length < 600, "small enough to read hundreds in one MGET");
+});
+
+test("issue #1309 part 3, the lanes: what goes back to its job is in line, and what a person has to do is with them", () => {
+  const now = Date.UTC(2026, 11, 13);
+  const facts = (over) => ({ item: "github:acme/web#7", pr: { number: 40, state: "open", movedAt: now - 10 }, checks: { state: "failed" }, mergeable: "clean", since: now - 20, ...over });
+  const lane = (over, live = {}) => laneOf(facts(over), live, now).lane;
+  assert.equal(lane({ followUp: { word: "held", why: "in-flight" } }), "line");
+  assert.equal(lane({ followUp: { word: "held", why: "busy" }, checks: { state: "passed" }, mergeable: "conflict" }), "line");
+  for (const word of ["stopped", "unable", "would", "would-stop"]) assert.equal(lane({ followUp: { word } }), "you", word);
+  for (const look of ["stopped", "capped"]) {
+    assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, look }), "you", `looks ${look}: nothing will send it`);
+    assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, look }, { queued: true }), "line", "a job of it that does wait is in line still");
+  }
+  assert.equal(lane({ followUp: null }), "you", "follow-ups off: as it was");
+  assert.equal(lane({ followUp: { word: "held" } }, { running: true }), "work");
+  assert.equal(lane({ followUp: { word: "held", why: "asked" } }, { asks: true }), "you", "a question comes first");
+  const left = { outcome: "left", mode: "merge", at: now - 5 };
+  assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "checks-failed" } }), "line", "the gate left it for the very checks that go back");
+  assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "floor" } }), "you", "anything else the gate left is a person's");
+  assert.equal(lane({ followUp: null, gate: { ...left, reason: "checks-failed" } }), "you");
+  assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, checks: { state: "passed" } }), "review", "a state left over says nothing once nothing is wrong");
 });

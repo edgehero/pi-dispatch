@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { checksSignature } from "../src/follow-up.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
 import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey } from "../src/work-record.mjs";
@@ -157,7 +158,7 @@ test("issue #1309: a look at an issue finds its pull request, judges it ours, an
 	assert.equal(facts.pr.number, 1);
 	assert.equal(facts.pr.ours, true);
 	assert.equal(facts.mergeable, "conflict");
-	assert.deepEqual({ ...facts.checks, names: facts.checks.names.length }, { state: "failed", unit: "check", passed: 1, failed: 1, pending: 1, names: 3 });
+	assert.deepEqual({ ...facts.checks, names: facts.checks.names.length }, { state: "failed", unit: "check", passed: 1, failed: 1, pending: 1, names: 3, failing: [{ name: "test", conclusion: "failure" }], fixable: true, signature: checksSignature([{ name: "test", conclusion: "failure" }]) });
 	assert.equal(facts.baseTip, MAIN_TIP, "a conflict is said with the commit it does not merge into");
 	assert.equal(facts.review, "none");
 	assert.equal(join, "github:edgehero/work-look-lab#1");
@@ -228,6 +229,18 @@ test("issue #1309: an unread reviews list drops its ETag, so the next look reads
 	assert.equal(applyLookFacts(unread, (await lookAt({ record: unread, forge, at: 3 })).facts, 3).review, "approved", "read in full again");
 });
 
+test("a read of more than 100 check runs says it was too many, and the record keeps that beside unreadable", async () => {
+	const ok = (n) => ({ name: `c${n}`, status: "completed", conclusion: "success" });
+	const request = async (route) => ({ headers: {}, data: route === RUNS ? { total_count: 101, check_runs: Array.from({ length: 100 }, (_, i) => ok(i)) } : { total_count: 0, statuses: [] } });
+	const got = await github.checkCountsOf({ request, repo: "acme/web", sha: "a".repeat(40) });
+	assert.deepEqual([got.state, got.tooMany], ["unreadable", true]);
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => 2, read: { ...github, lookPullRequestOf: async () => ({ notModified: true }), reviewStateOf: async () => ({ notModified: true }), itemStateOf: async () => ({ notModified: true }) } };
+	const record = { ...emptyWorkRecord("github:acme/web#12", 0), type: "issue", pr: { number: 40, state: "open", draft: false, head: "a".repeat(40), baseHash: null, ours: true, closedAt: null, movedAt: 0 } };
+	assert.deepEqual((await lookAt({ record, forge, at: 1_000 })).facts.checks.tooMany, true);
+	const refused = await github.checkCountsOf({ request: async () => { throw Object.assign(new Error("x"), { status: 403 }); }, repo: "acme/web", sha: "a".repeat(40) });
+	assert.deepEqual([refused.state, "tooMany" in refused], ["unreadable", false], "a permission withheld is another thing");
+});
+
 test("issue #1309 part 3, GitHub measured with an installation token: who pushed, the branch's tip, a failed job and an author's permission", async () => {
 	const ACTIVITY = "GET /repos/{owner}/{repo}/activity";
 	const BRANCH = "GET /repos/{owner}/{repo}/branches/{branch}";
@@ -260,6 +273,18 @@ test("issue #1309 part 3, GitHub measured with an installation token: who pushed
 	// An App's own issues are nobody's who may write, so they get no follow-up; a login nobody has is not known.
 	const can = (label) => github.issueAuthorCanWrite({ request: async (route, params) => (route === ISSUE ? { data: { user: { login: "author" } } } : labRequest({ [PERMISSION]: label }).request(route, params)), repo, number: 1 });
 	assert.deepEqual([await can("an author's permission, the repository's admin"), await can("an author's permission, an App's own account"), await can("an author's permission, someone with no access"), await can("an author's permission, a login nobody has")], [true, false, false, null]);
+});
+
+test("issue #1309 part 3: failed checks an earlier release wrote, which name none, are read in full once, whatever their ETags say", async () => {
+	const HEAD = "a".repeat(40);
+	const asked = [];
+	const forge = { kind: "github", reads: async () => ({ request: async () => ({}) }), selfId: () => 2, read: { ...github, lookPullRequestOf: async () => ({ notModified: true }), reviewStateOf: async () => ({ notModified: true }), itemStateOf: async () => ({ notModified: true }), checkCountsOf: async ({ etags }) => { asked.push(etags); return etags.runs !== undefined ? { notModified: true } : { etags: { runs: "r2", statuses: "s2" }, state: "failed", names: ["test"], passed: 0, failed: 1, pending: 0, failing: [{ name: "test", conclusion: "failure" }] }; } } };
+	const before = { ...emptyWorkRecord("github:acme/web#12", 0), type: "issue", mergeable: "clean", etags: { pr: "p", runs: "r", statuses: "s" }, pr: { number: 40, state: "open", draft: false, head: HEAD, baseHash: null, ours: true, closedAt: null, movedAt: 0 }, checks: { state: "failed", unit: "check", passed: 0, failed: 1, pending: 0, names: ["test"] } };
+	const one = applyLookFacts(before, (await lookAt({ record: before, forge, at: 1_000 })).facts, 1_000);
+	assert.deepEqual(asked, [{}]);
+	assert.deepEqual([one.checks.signature, one.checks.fixable], [checksSignature([{ name: "test", conclusion: "failure" }]), true]);
+	await lookAt({ record: one, forge, at: 2_000 });
+	assert.deepEqual(asked[1], { runs: "r2", statuses: "s2" }, "and by their ETags from then on");
 });
 
 test("issue #1309: a forge not measured yet answers review and mergeability unknown, never a guess", async () => {

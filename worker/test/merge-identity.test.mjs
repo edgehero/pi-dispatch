@@ -67,8 +67,10 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	// an adapter that holds `merge`.
 	assert.match(start, /\[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\) \}\]/);
 	const looks = start.slice(start.indexOf("const workForges = "), start.indexOf("const workLookTicker"));
-	assert.ok(looks.includes("makeWorkLook({"));
-	assert.doesNotMatch(looks, /merge(Access)?[:,]|adapter\.merge|\.\.\.adapter/, "nothing that merges reaches the look");
+	assert.ok(looks.includes("makeFollowUpsFn({") && looks.includes("makeWorkLook({"), "the follow-ups (issue #1309 part 3) stand on the same adapters");
+	assert.match(start, /onRun: \(ended\) => followUps\?\.afterRun\(ended\)/, "what a run pushed is noted as its record is written");
+	assert.match(looks, /onLook: \(looked\) => followUps\.consider\(looked\)/, "and every look is handed on");
+	assert.doesNotMatch(looks, /merge(Access)?[:,]|adapter\.merge|\.\.\.adapter/, "nothing that merges reaches the look or a follow-up");
 	assert.match(start, /mergeIdentity: loadMergeIdentity\(env, fileExists\)|config\.mergeIdentity/);
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");
 	assert.match(config, /mergeIdentity: loadMergeIdentity\(env, fileExists\),/, "loaded at boot, so a broken identity refuses the worker's start");

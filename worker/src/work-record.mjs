@@ -14,6 +14,9 @@
  * viewer's or an agent's copy or a log line. Every write is a compare-and-set on the record's `gen`, merged here and written by one script, so
  * two workers ending runs on the same item at once both land, and a record written twice (a lost lock's second
  * record) adds nothing twice: a run's spend counts once per attempt.
+ *
+ * `followUps` (issue #1309 part 3) is written here by no one: the follow-ups' own state (follow-up-start.mjs), carried by
+ * every other write as it is.
  */
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
@@ -493,6 +496,9 @@ export function workFactsOf(record) {
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: runs.reduce((m, r) => Math.max(m, r.endedAt ?? 0), 0) || null,
+		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`). Two
+		// closed words, no signature and no check.
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
@@ -526,9 +532,10 @@ function genOfRaw(raw) {
 /**
  * The run hook (`recordRun` in start.mjs): never awaited by its caller, never throws, logs a code and never a value.
  * A run on an item puts the item on its forge's due set at once (`schedule`, with `now`), so the look finds the pull
- * request the run opened; an item past the bounds is not followed, which its record says (`look: "capped"`).
+ * request the run opened; an item past the bounds is not followed, which its record says (`look: "capped"`). `onRun({ job,
+ * item, final })` runs between the two (issue #1309 part 3): what the run pushed is noted before the look that judges it.
  */
-export function makeWorkRecorder({ store, log = () => {}, now = Date.now }) {
+export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Date.now }) {
 	return async ({ job, record, final, runId, project = null }) => {
 		try {
 			const fact = workRunOf({ job, record, final, runId, project });
@@ -541,6 +548,7 @@ export function makeWorkRecorder({ store, log = () => {}, now = Date.now }) {
 			if (typeof store.schedule !== "function") return;
 			const item = await store.itemOfRun(fact);
 			const kind = item.slice(0, item.indexOf(":"));
+			if (onRun !== null) await Promise.resolve(onRun({ job, item, final: fact.final, runId: fact.run.runId, outcome: fact.run.outcome, reason: fact.run.reason, started: record.budgetReserved !== false })).catch(() => log("follow_up_push_unread", { runId: fact.run.runId, reason: "error" }));
 			// The record's own project, fixed by its first run, so the item is one due member however the projects file moves.
 			// A record that could not be read is not followed this time rather than followed under the wrong member.
 			const read = await store.read(item);

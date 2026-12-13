@@ -69,6 +69,9 @@ After each completed run of the trigger, the worker checks, in this order:
    review. A stop that cannot be read is `unknown`, never "running". `PI_MERGE_GATE=off` in one worker's env stops that
    worker alone, after its restart. To stop one grant everywhere, set it back to `"mode": "shadow"` or remove it.
 
+A pull request left as `checks-failed` goes back to its job where the trigger sends [follow-ups](follow-ups.md), as it does
+with no grant. The gate then judges that run as any other of the trigger.
+
 It also records what the default branch requires: an approving review, stale approvals dismissed, and required
 checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge identity ([below](#merging-for-real)).
 

@@ -87,6 +87,26 @@ test("a forge starts follow-ups only when its own lab file holds an answer of ev
 	assert.deepEqual([FOLLOW_UP_ACTS.gitlab, FOLLOW_UP_ACTS.azure], [false, false], "GitLab (#1250) and Azure DevOps (#1253) wait for their labs");
 });
 
+test("docs/follow-ups.md says where they act as the code has it, and its field table and defaults are the loader's", () => {
+	const doc = readFileSync(new URL("../../docs/follow-ups.md", import.meta.url), "utf8");
+	const names = { github: "GitHub", forgejo: "Forgejo", gitlab: "GitLab", azure: "Azure DevOps" };
+	for (const [kind, acts] of Object.entries(FOLLOW_UP_ACTS)) {
+		const row = new RegExp(`^\\| ${names[kind]} \\| (.*) \\|$`, "m").exec(doc);
+		assert.ok(row, `a row for ${names[kind]}`);
+		assert.equal(/^sent/.test(row[1]), acts, `${names[kind]}: ${row[1]}`);
+		if (!acts) assert.match(row[1], /^recorded, not sent/);
+	}
+	for (const [word, whys] of [["held", FOLLOW_UP_HELD], ["unable", FOLLOW_UP_UNABLE]]) {
+		const table = doc.slice(doc.indexOf(`| \`${word}\` |`)).split("\n\n")[0];
+		assert.deepEqual([...table.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]), [word, ...whys], `every word of ${word}, and no other`);
+	}
+	assert.ok(doc.includes(`An item gets ${FOLLOW_UPS_KEPT} follow-ups in all`));
+	const fields = doc.slice(doc.indexOf("| Field | Meaning | When absent |"), doc.indexOf("It is accepted on label"));
+	assert.deepEqual([...fields.matchAll(/^\| `([A-Za-z]+)` \|/gm)].map((m) => m[1]), ["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"]);
+	const example = JSON.parse(/```json\n([^]*?)```/.exec(doc)[1]);
+	assert.deepEqual(load(example).run.followUp, { mode: "on", on: ["conflict", "checks"], maxTries: 3, maxCostUsd: "1.00", maxItemUsd: "6.00" }, "the example loads as it reads");
+});
+
 test("a signature is the failed pairs and nothing else: their order, a repeat, the head, the link and the note do not move it; a name or a conclusion does", () => {
 	const one = [{ name: "test", conclusion: "failure", summary: "Failing after 3s" }, { name: "lint", conclusion: "error" }];
 	const sig = checksSignature(one);

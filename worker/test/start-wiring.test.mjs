@@ -16,6 +16,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 // this machine and fails the file on one, here and in CI alike.
 import "./helpers/offline.mjs";
 import { makeSandboxReaper as realSandboxReaper } from "../src/sandbox-store.mjs";
+import { makeFollowUps as realFollowUps } from "../src/follow-up-start.mjs";
 import { makeSweepFollowUps as realSweepFollowUps } from "../src/retention-sweep.mjs";
 import { sandboxInventoryKey, SANDBOX_INVENTORY_HOSTS } from "../src/sandbox-inventory.mjs";
 import { hookRunsKey, HOOK_HOSTS } from "../src/hook-runs.mjs";
@@ -167,7 +168,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -412,6 +413,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(loadConfig ? { loadConfig } : {}),
 			...(makeRetentionSweep ? { makeRetentionSweep } : {}),
 			...(makeSweepFollowUps ? { makeSweepFollowUps } : {}),
+			...(makeFollowUps ? { makeFollowUps } : {}),
 			// Issue #712: never a real doctor child under test. A spawner that starts nothing unless a test hands its own.
 			makeUpdatesRunner: makeUpdatesRunner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
 			makeDoctorSpawner: makeDoctorSpawner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
@@ -2125,6 +2127,69 @@ async function runStartWithRecords(opts) {
 	const out = await runStart({ ...opts, makeRecordWriter: () => (record) => records.push(record) });
 	return { ...out, records, recordRun: out.captured.recordRun };
 }
+
+test("a follow-up's pickup is asked of the booted worker's own record, triggers file and projects (#1309)", { skip }, async () => {
+	const { emptyWorkRecord, workFactsKey, workRecordKey } = await import("../src/work-record.mjs");
+	const dir = tempDir("pi-follow-ups-");
+	const triggers = join(dir, "triggers.json");
+	const projects = join(dir, "projects.json");
+	const item = `github:acme/follow-${process.pid}#12`;
+	const repo = item.slice("github:".length, -"#12".length);
+	const file = (run = {}) => writeFileSync(triggers, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, ...run } }] }));
+	file({ followUp: { mode: "off" } });
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: "web", members: [`github:${repo}`] }] }));
+	const matched = { index: 0, type: "label", label: "pi:fix" };
+	const job = { kind: "github", repo, flow: "fix", target: { type: "issue", number: 12 }, trigger: { matched }, followUp: {} };
+	const claim = { sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: "gh-follow-up-1", at: 1, queued: true };
+	const asked = [];
+	await runStart({
+		env: { PI_TRIGGERS_FILE: triggers, PI_PROJECTS_FILE: projects },
+		whileRunning: async ({ deps, captured }) => {
+			const { redis } = captured;
+			try {
+				asked.push(await deps.checkFollowUp(job, { jobId: claim.jobId, attemptsMade: 0 }));
+				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix", matched }, pushed: null, sent: [claim] } }), "PX", 60_000);
+				asked.push(await deps.checkFollowUp(job, { jobId: claim.jobId, attemptsMade: 0 }));
+				asked.push(await deps.checkFollowUp(job, { jobId: "gh-follow-up-2", attemptsMade: 0 }));
+			} finally {
+				await redis.del(workRecordKey(item), workFactsKey(item));
+			}
+		},
+	});
+	assert.deepEqual(asked, [{ refused: "follow-up-stale" }, { refused: "follow-up-off" }, { refused: "follow-up-stale" }], "no record, the file's off, and an id nobody claimed");
+});
+
+test("the follow-ups are handed the project's own opt-out, and on Forgejo an author check that falls back on the jobs' account (#1309)", { skip }, async () => {
+	const dir = tempDir("pi-follow-ups-wiring-");
+	const projects = join(dir, "projects.json");
+	writeFileSync(projects, JSON.stringify({ version: 3, projects: [{ id: "quiet", members: ["github:acme/quiet", "forgejo:acme/quiet"], followUps: false }, { id: "loud", members: ["github:acme/loud"] }] }));
+	let given = null;
+	const permissionOf = (permission) => {
+		const asked = [];
+		const request = async (_method, path) => {
+			asked.push(path);
+			if (!path.endsWith("/permission")) return { user: { login: "author" } };
+			if (typeof permission === "number") throw Object.assign(new Error("refused"), { status: permission });
+			return { permission };
+		};
+		return { asked, request };
+	};
+	const said = [];
+	await runStart({
+		env: { PI_PROJECTS_FILE: projects, FORGEJO_URL: "http://127.0.0.1:9", FORGEJO_TOKEN: "x", FORGEJO_WEBHOOK_SECRET: "y" },
+		makeFollowUps: (options) => { given = options; return realFollowUps(options); },
+		whileRunning: async () => {
+			assert.deepEqual([["github", "acme/quiet"], ["forgejo", "Acme/Quiet"], ["github", "acme/loud"], ["github", "acme/none"]].map(([kind, repo]) => given.optedOut(kind, repo)), [true, true, false, false]);
+			// No merge identity is set, so the gate's own check answers nothing; the jobs' account may be an admin of the repository.
+			for (const permission of ["write", "admin", "read", 403]) {
+				const { asked, request } = permissionOf(permission);
+				said.push([permission, await given.authorCanWrite("forgejo", { request, repo: "acme/loud", number: 12 })]);
+				assert.ok(asked.some((path) => path.endsWith("/collaborators/author/permission")), "asked of the jobs' own account");
+			}
+		},
+	});
+	assert.deepEqual(said, [["write", true], ["admin", true], ["read", false], [403, null]], "a refusal is not known, never a yes");
+});
 
 test("projects: a valid file boot-loads into a top-level closure, arms the watcher, rides worker_started by count, and recordRun stamps the id", { skip }, async () => {
 	const dir = tempDir("pi-projects-");

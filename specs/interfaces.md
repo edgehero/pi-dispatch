@@ -8787,7 +8787,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     opened it.
   - The permission of an issue's author answers 403 to an account that is no admin of the repository. REJECTED, measured:
     `GET .../assignees` in its place, which any reader reads and which holds an organisation's readers beside its writers.
-- **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `failing`, one entry per run
+- **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `tooMany: true` beside
+  `unreadable` where there are more checks than it was given, which the record's `checks` keeps, and `failing`, one entry per run
   or status that failed, `{ name, conclusion, url, summary }`: a check run's `conclusion`, `details_url` (else
   `html_url`) and its output's title and summary, a status's word, link and description. The record keeps `baseTip`, the commit
   an open pull request does not merge into (its base's tip at the look that said `conflict`), and `refusedSeen`, `{ head,
@@ -8807,14 +8808,54 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   answers `kept`). A record's `project` is its first run's, even when that was none, so an item is one due member. An issue's pull request found `ours` (`authorId` this worker's identity, head repository
   the issue's, base the default branch) is joined (`work:pr:`), and the pull request's own record folded in (its runs
   not already listed, then deleted).
+- **Follow-ups (NEW 2026-12-13, #1309 part 3, `REQ-FOLLOW-UPS`)**. The look's `checks` also hold, for a forge that names its
+  failed checks, `failing` (at most 20 of `{ name, conclusion }`, each name at most 100 bytes, operator-only as `names` is),
+  `fixable` (whether any is a conclusion a job can do something about) and `signature` (`checksSignature` over the whole
+  set, before any cut). The record gains `followUps`, written by `worker/src/follow-up-start.mjs` and
+  `follow-up-asks.mjs` alone and carried by every other write as it is, absent until a run of a following trigger ended on the
+  item:
+  - `made`: `{ runId, repo, flow, matched }`, the last label run on the item, its repository as its job spelled it and
+    the match that finds its trigger in the live file (`isForgeTriggerOf`); null where the last label or issue run's trigger
+    follows nothing. A queued follow-up is judged by the match in its own job data.
+  - `pushed`: `{ head, runId, at }`, the tip of the item's branch as the last run on the item ended, null where it could not be read.
+  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, jobId, at, queued, passed?,
+    again?, unrun? }`: `queued` once the queue has the job, `passed` written as its container starts, which then starts only
+    once it is written, `again` for a person's Try once more, `unrun` for one refused at a pickup: unless it also
+    `passed` it uses no try and is no repeat, and it counts to the 20. Only the last entry's job starts; an earlier one
+    ends at its pickup. The job's id is `forgeDeliveryJobId` of `follow-up-<32 hex>`, over the item, its pull request and the
+    entry's place among those of that pull request.
+  - `shadow`: what would have gone, `{ sig, cause, pr, head, try, at }`, each failure once, at most 20.
+  - `commented`: the conflicts said on the pull request, `{ sig, pr, head, at, clean? }`, claimed before the comment is posted.
+  - `stopped`: `{ why, pr, at }`, the last of the four stops, which outlives `state`.
+  - `state`: what the last look decided, `{ word, why, cause, sig, try, of, at }` or null, `at` when it began to say so; `word`
+    `held` (it waits: `FOLLOW_UP_HELD`, `checks-pending`, `in-flight`, `asked`, `busy`, `paused`, `unread`, `moved`,
+    `pull-request-changed`, `item-closed`), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
+    `FOLLOW_UP_STOPS`, or `person`) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
+    `author-not-writer`, `labels-changed`, `too-many-checks`).
+  - `again`: `{ pr, head, at }`, a person's Try once more not used yet. `off`: `{ at }`, a person's Stop following.
+  A held follow-up and an unused `again` make the next look 5 minutes away. The label and the flow are the triggers file's
+  own words; no other string is in it but hashes, commits and closed words.
+- **What a start reads (#1309 part 3)**, with the look's credential: the issue (`readItem`), `lookPullRequestOf` without its
+  ETag, `defaultBranchOf`, `branchTipOf` for the branch and, for a conflict, the default branch, `pushedByOf`, `checkCountsOf`
+  without ETags, and the merge gate's `issueAuthorCanWrite`. GitHub's `pushedByOf` is `GET /repos/{o}/{r}/activity?ref=
+  refs/heads/<branch>&per_page=1` (newest first, `after` the commit, `actor.id` the pusher). MEASURED 2026-12-13 with an
+  installation token (the one GitHub Actions gives a workflow, App `github-actions`) on a private repository: it names the
+  pusher and the kind (`branch_creation`, `push`, `force_push`) 1.4 to 1.5 s after a push, and read at once it is empty or
+  holds the push before, which is not known. `branches/{branch}` shows the new commit at once: 12 pushes, the first
+  read of each 277 to 561 ms after the push returned (github.json, "the first read after each of 12 pushes"). `pulls/{n}`
+  shows the old head for about 2 s, with `mergeable` true or null for it, so a look in that time waits (`unread`). A failed Actions job has
+  `details_url` and no note (`output.title`, `summary` and `text` null). An App's own account, like anyone without access,
+  has permission `none`; a login nobody has is a 404. Forgejo writes a cancelled Actions run as `failure` with the
+  description `Has been cancelled`, which `checkCountsOf` says as `cancelled` (MEASURED on 14.0.5).
 - **Lane facts and lanes (AMENDED 2026-12-12, #1309 part 2)**: every record write also sets `work:f:<item>`, the item's
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
   { state, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState, closedAt, look,
-  runs, lastRunAt, spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
+  runs, lastRunAt, followUp: { word, why } or null (2026-12-13, part 3), spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
   being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
-  checks failed, or `mergeable` conflict), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
+  checks failed, or `mergeable` conflict; `line` instead while `followUp.word` is `held` and `look` is neither `stopped` nor
+  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
   `review` (an open pull request), `done` (merged or closed, or the issue closed with none open, within `WORK_DONE_MS`,
   24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
   facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
@@ -8824,7 +8865,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
-  `etags` or `gen`, to every role, on the run page and in `dispatch_work` (which adds `says`, the panel's sentences); an
+  `etags` or `gen` (and since 2026-12-13, #1309 part 3, without the failed checks, `baseTip`, `refusedSeen` and the
+  follow-ups' own state, of which `workFollowUps` gives `{ word, why, cause, try, of, since, sent, wouldSend }`), to every role, on the run page and in `dispatch_work` (which adds `says`, the panel's sentences); an
   agent's copy and `dispatch_work` rebuild it field by field (`agentWorkRecord`), dropping any value out of its shape.
   `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
   `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
@@ -22202,3 +22244,4 @@ is said before a run draws it.
 | 2026-12-12 (#1309, lanes) | **`INT-WORK-RECORD` AMENDED**: each record write also sets the item's lane facts, `work:f:<item>` (`workFactsOf`), in the same script with the same TTL; the lane rule is `work-lanes.mjs` `laneOf` over the six lanes, in its order, and what is on no lane. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/state` gains `work`, `{ read, lanes: { <lane>: { count } } }`, the same for every role, within version 1. |
 | 2026-12-13 (#1309 part 4, closed items) | **`INT-ASK-TIME-KEY` NEW**: `wait:asked:<jobId>`, when a waiting job was last asked for, written by every join and ended by a drop, each in one script. **`INT-WORK-RECORD` AMENDED**: "Read at pickup" (what the closed item check takes from a record, and when a look does not count) and "One read of the item" (`readItem`'s `closedAt` per forge, MEASURED on GitHub, GitLab and Forgejo). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `reason` gains `item-closed`; no other field, so no record shape moves. **`INT-ROADMAP-DRIVE` AMENDED**: a drive job meets the check after drive's own. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: no receipt for `item-closed`. `INT-WAIT-PROFILES-CONTRACT` and `INT-DEFERRED-START` UNCHANGED, checked: their keys and reasons stand, and a job dropped `item-closed` deletes its own `wait:done:` mark. `INT-REASON-CATALOG` UNCHANGED, checked (a row, not a shape). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
 | 2026-12-13 (#1355, the steps a skill declares) | **`INT-RUN-STEPS-KEY` NEW**: `run:steps:<job id>`, the declared steps of a running job and which it reported, with the agent's last note on each (model text, an operator's alone), beside its progress key, with its lifetime, paired by the attempt's `startedAt`. **`INT-RUN-PROGRESS-KEY` AMENDED**: for such a run `phases` are the declared names and `phase.index` the step's place; no field added, `v` stays 1, so an older console reads it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `skillSteps` before `v` (which stays 1), its `steps[].name` a named residual of the PII-free rule. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/progress-steps.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `progressSteps` capability, not a gate. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: what `run.progress` does where steps are declared; no field added. `INT-FORGE-STATUS-COMMENT-EDIT` UNCHANGED, checked: it reads the phase's integers, right for a step. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: no refusal and no exit field. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` and `/api/run` carry the same integers. |
+| 2026-12-13 (#1309 part 3, follow-ups) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` on a label entry, on by default, refused on an issue entry, a near miss refused, no file version; job data version 21 for `followUp`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `followUps: false`, `PROJECTS_VERSION` 3, and **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: it joins `fpProjects` where it is set. **`INT-DEFER-REASON-KEY` AMENDED**: `item-busy`, a follow-up behind another job of its item. **`INT-WORK-RECORD` AMENDED**: Forgejo's reads, MEASURED on 14.0.5, a cancelled run's status among them; GitHub's reads for a start, MEASURED with an installation token; each failed check and the base commit; `followUps`, what a start reads, `reviewOf` on a review trigger's run, the lane facts' `followUp`, and what a shown copy leaves out. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp` in a follow-up's event.json and the two parts of its prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a conditional `followUp`, and six reasons. `INT-MERGE-GATE-STATE` UNCHANGED, checked: its reads are shared and its state is its own. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the lanes' counts only. `INT-REASON-CATALOG` UNCHANGED, checked (rows, not a shape). `INT-FORGE-ENDED-RECEIPT` UNCHANGED, checked: a follow-up is no label delivery. `INT-ASK-TIME-KEY` UNCHANGED, checked: a follow-up takes no window, so nothing joins it. |

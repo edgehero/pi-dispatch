@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as forgejo from "../src/merge-gate-forgejo-reads.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
+import { checksSignature, isFixable, judgeFollowUp } from "../src/follow-up.mjs";
 import { WORK_REFUSED_SETTLE_MS, applyLookFacts, lookAt, mergeableSettled } from "../src/pr-look.mjs";
 import { emptyWorkRecord } from "../src/work-record.mjs";
 
@@ -91,6 +92,7 @@ test("Forgejo measured: each failed check comes with its word, its note and its 
 	assert.deepEqual([every.state, every.passed, every.failed, every.pending], ["failed", 3, 4, 1]);
 	assert.deepEqual(every.failing.map((c) => [c.name, c.conclusion]), [["ci / test (pull_request)", "failure"], ["lab/unit", "failure"], ["lab/scan", "error"], ["lab/size", "warning"]]);
 	assert.equal(every.names.includes("lab/build"), true, "a context that failed and then passed counts by its latest");
+	assert.equal(isFixable(every.failing), true);
 	// The gate's own read of the same answer is what it was.
 	const { request } = lab("pr1 statuses of every word");
 	assert.equal((await forgejo.checksStateOf({ request: (m, path) => none(m, path, request), repo, sha: PR.head.sha })).state, "failed");
@@ -150,6 +152,25 @@ test("Forgejo measured: a cancelled run reads failure there and is told apart by
 	]);
 });
 
+test("a cancelled run on Forgejo starts nothing, and beside a check that failed it moves no signature", async () => {
+	const before = await countsOf("statuses while runs wait, run and are blocked");
+	const after = await countsOf("statuses after a person cancelled the runs");
+	assert.equal(checksSignature(after.failing), checksSignature(before.failing), "the one that failed, whatever became of the others");
+	const only = await countsOf("statuses after a person cancelled the runs", (s) => s.context.startsWith("ci /"));
+	assert.deepEqual([only.state, isFixable(only.failing)], ["failed", false]);
+	// The whole way: a look at a pull request whose run somebody cancelled finds nothing to send.
+	const number = 9;
+	const head = PR.head.sha;
+	const start = { ...emptyWorkRecord("forgejo:labowner/work-look-lab#1", 0), type: "issue", followUps: { made: { repo, flow: "fix", matched: { index: 0, type: "label" } }, pushed: { head, runId: "r", at: 0 } } };
+	const look = async (checks) => {
+		const forge = { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read: { ...forgejo, findWorkPullRequest: async () => ({ number, state: "open", draft: false, head, base: "main", authorId: 2 }), lookPullRequestOf: async () => ({ etag: null, number, state: "open", draft: false, head, branch: "pi/issue-1", base: "main", authorId: 2, headRepo: repo, mergeable: "clean", closedAt: null }), defaultBranchOf: async () => "main", reviewStateOf: async () => ({ etag: null, review: "none" }), itemStateOf: async () => ({ etag: null, state: "open", closedAt: null }), checkCountsOf: async () => checks } };
+		const record = applyLookFacts(start, (await lookAt({ record: start, forge, at: 1_000 })).facts, 1_000);
+		return judgeFollowUp(record, { mode: "on", why: null, on: ["conflict", "checks"], maxTries: 3, capMicros: null, maxItemMicros: null }, { at: 1_000 });
+	};
+	assert.equal(await look(only), null);
+	assert.equal((await look(after)).word, "send", "the matrix job that did fail is sent back");
+});
+
 test("Forgejo measured: an issue author's permission is an admin's to read: the jobs' own account gets no answer, never a yes", async () => {
 	const read = (label, as = "admin") => { const jobs = lab("issue 1"); const { request } = lab(label); return forgejo.issueAuthorCanWrite({ request: jobs.request, admin: as === "admin" ? request : null, repo, number: 1 }); };
 	// The issue read is trimmed to the author's id in the lab; the route needs a login.
@@ -166,13 +187,15 @@ test("Forgejo measured: an issue author's permission is an admin's to read: the 
 	assert.equal(await read("a read-only collaborator's permission, asked by an admin of the repository"), false);
 });
 
-test("a look on Forgejo reads all of it: ours, red, and a conflict only on the second look", async () => {
+test("a look on Forgejo reads all of it: ours, red with its failed check, and a conflict only on the second look", async () => {
 	const { number } = PR;
 	const read = (pr) => ({ ...forgejo, findWorkPullRequest: async () => ({ number, state: "open", draft: false, head: PR.head.sha, base: "main", authorId: 2 }), lookPullRequestOf: async () => ({ ...(await forgejo.lookPullRequestOf({ ...lab(pr), repo, number: call(pr).answer.number })), number, head: PR.head.sha, branch: "pi/issue-1" }), defaultBranchOf: async () => "main", branchTipOf: async () => MAIN, reviewStateOf: async () => ({ etag: null, review: "none" }), itemStateOf: async () => ({ etag: null, state: "open", closedAt: null }), checkCountsOf: async () => { const { request } = lab("pr1 statuses from Forgejo Actions"); return forgejo.checkCountsOf({ request: async (m, path) => (path.includes("page=2") ? { statuses: null } : request(m, path)), repo, sha: PR.head.sha }); } });
 	const forge = (pr) => ({ kind: "forgejo", reads: async () => ({ request: async () => null }), read: read(pr), selfId: () => 2 });
 	const start = { ...emptyWorkRecord("forgejo:labowner/work-look-lab#1", 0), type: "issue" };
 	const one = applyLookFacts(start, (await lookAt({ record: start, forge: forge("pr3 in conflict, settled"), at: 1_000 })).facts, 1_000);
 	assert.deepEqual([one.pr.ours, one.mergeable, one.measured], [true, "unknown", true]);
+	assert.deepEqual(one.checks.failing, [{ name: "ci / test (pull_request)", conclusion: "failure" }], "the name and the word, and neither the note nor the link");
+	assert.deepEqual([one.checks.fixable, one.checks.signature], [true, checksSignature([{ name: "ci / test (pull_request)", conclusion: "failure" }])]);
 	const two = applyLookFacts(one, (await lookAt({ record: one, forge: forge("pr3 in conflict, settled"), at: 400_000 })).facts, 400_000);
 	assert.deepEqual([two.mergeable, two.baseTip], ["conflict", MAIN]);
 	const clean = applyLookFacts(two, (await lookAt({ record: two, forge: forge("pr1 settled, clean"), at: 800_000 })).facts, 800_000);
