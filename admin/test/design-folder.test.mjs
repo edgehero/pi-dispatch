@@ -17,8 +17,11 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/** The design's bundle.css waiting to be pasted, or null when the paste is current. */
-const DESIGN_CSS_WAITING_SHA256 = null;
+/**
+ * The design's bundle.css waiting to be pasted, or null when the paste is current. Waiting: names longer than a task's card
+ * or its side panel stay inside them (#1357). The console pastes it with the Tasks board.
+ */
+const DESIGN_CSS_WAITING_SHA256 = "c99cd7dfe72d2f73d1f030ad2867ba49fe487de4bdecd78edefe0b70403d8e78";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
