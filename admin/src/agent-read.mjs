@@ -11,6 +11,8 @@ import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { agentWork } from "./work-view.mjs";
+import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -184,6 +186,23 @@ export function agentRoadmapSettings(r) {
   return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ["reorder", "next-later", "add-later"].includes(k)) : [] };
 }
 
+/**
+ * Issue #1240: a project's council settings as an agent reads them: the mode, each member's role and model, the rounds, the caps
+ * and the mandate, rebuilt from closed words, ids and amounts. Never the decision notes nor what a member looks for, which are
+ * a person's own words.
+ */
+export function agentCouncilSettings(c) {
+  if (c === null || typeof c !== "object" || Array.isArray(c)) return undefined;
+  const usd = (v) => (typeof v === "string" && /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(v) ? v : null);
+  const listed = (v, known) => (Array.isArray(v) ? v.filter((x) => known.includes(x)) : []);
+  return {
+    mode: word(new Set(COUNCIL_MODES), c.mode),
+    members: (Array.isArray(c.members) ? c.members : []).slice(0, COUNCIL_MEMBERS_MAX).map((m) => ({ role: COUNCIL_ROLE_RE.test(m?.role ?? "") ? m.role : null, model: typeof m?.model === "string" && splitModelEntry(m.model) !== null ? m.model : null })),
+    rounds: count(c.rounds), maxCostUsd: usd(c.maxCostUsd), dayUsd: usd(c.dayUsd), maxMinutes: count(c.maxMinutes),
+    mandate: { classes: listed(c.mandate?.classes, COUNCIL_MANDATE_CLASSES), gates: listed(c.mandate?.gates, COUNCIL_MANDATE_GATES) },
+  };
+}
+
 /** Issue #1394: the Locks page's read for an agent, every value held to its rule, or undefined for no read. */
 function agentLocks(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -219,6 +238,12 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Issue #1240: two things go by this name, told apart by `mode` as a roadmap's two are. A project's council settings, rebuilt
+  // field by field, so its notes reach no agent; and the council a run was, its id alone.
+  if (key === "council") {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    return "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
+  }
   // Central lists (the Lists tab, the fleet's Timeline): ids, projects, limits and lanes by reference, never a list's
   // name or goals (`agentLists`, `agentListBoard`).
   if (key === "centralLists") return agentLists(value);

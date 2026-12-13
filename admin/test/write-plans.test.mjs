@@ -745,6 +745,32 @@ test("every write of the projects file keeps a project's opt-out of follow-ups, 
   }
 });
 
+test("every write of the projects file keeps a project's council whole, its notes and caps among them (#1240)", () => {
+  const { paths, restore } = deployment();
+  try {
+    const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openrouter/openai/gpt-5.2" }], rounds: 2, maxCostUsd: "0.25", dayUsd: "2.00", maxMinutes: 4, mandate: { classes: ["convention"], gates: ["budget-raise"] }, notes: "Keep it documented.", decisionModel: "openrouter/typesafe/jev-1.13" };
+    writeFileSync(paths.projectsFile, JSON.stringify({ version: 4, projects: [{ id: "shop", members: ["github:acme/shop"], council }, { id: "tools", members: ["github:acme/tools"] }] }));
+    const file = () => JSON.parse(readFileSync(paths.projectsFile, "utf8"));
+    const steps = [
+      () => plans.planProjectEdit({ params: { id: "shop", name: "Shop", council: { mode: "off" } }, paths, env: {} }),
+      () => plans.planProjectEdit({ params: { id: "tools", members: ["github:acme/tools", "github:acme/web"] }, paths, env: {} }),
+      () => plans.planProjectAdd({ params: { id: "docs", members: ["github:acme/docs"], council }, paths, env: {} }),
+      () => plans.planRoadmapSettings({ params: { id: "shop", mode: "advise" }, paths, env: {} }),
+      () => plans.planProjectDelete({ id: "tools", paths, env: {} }),
+    ];
+    for (const step of steps) {
+      const made = step();
+      assert.ok(made.plan, made.refusal);
+      assert.ok(writeProjects({ ...made.plan.writeArgs, expect: null }).ok);
+      assert.deepEqual(file().projects.find((p) => p.id === "shop").council, council);
+      assert.equal(file().version, 4, "an older console refuses the file rather than drop the block");
+    }
+    assert.equal(file().projects.find((p) => p.id === "docs").council, undefined, "and no project tool sets a council");
+  } finally {
+    restore();
+  }
+});
+
 test("the project tools refuse to change a bundled project's members, before the confirm and again at the write (#704)", () => {
   const { paths, restore } = deployment();
   try {

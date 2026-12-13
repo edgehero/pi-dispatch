@@ -20,6 +20,7 @@
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { configError } from "./config.mjs";
+import { councilOn, councilSettingsDigest, councilVersionFor, parseCouncilSettings } from "./council-settings.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
@@ -29,7 +30,7 @@ import { neededVersion } from "./store-version.mjs";
 import { SHAPING } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 3;
+export const PROJECTS_VERSION = 4;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -39,8 +40,10 @@ export const PROJECTS_VERSION = 3;
  * 2: an older admin would drop a project's roadmap settings on its next write, and its roadmap would stop with no word.
  * `followUps` (issue #1309 part 3), at 3: an older admin would drop a project's opt-out on its next write, of any project, and
  * turn paid follow-up jobs back on for this one with no word.
+ * `council` (issue #1240), at 4: an older admin would drop a project's council on its next write, of any project, its caps, its
+ * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4 });
 
 /** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
 export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
@@ -49,7 +52,7 @@ export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -59,8 +62,13 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 	for (const row of Array.isArray(rows) ? rows : []) {
 		if (row !== null && typeof row === "object" && !Array.isArray(row)) for (const key of Object.keys(row)) fields.add(key);
 	}
-	return Math.min(neededVersion(fields, table), supported);
+	// Issue #1240: a council's words have versions of their own (`COUNCIL_MODE_VERSIONS` and the mandate's), which a field's does not say.
+	const councils = (Array.isArray(rows) ? rows : []).map((row) => (row?.council ? councilVersionFor(row.council) : 1));
+	return Math.min(Math.max(neededVersion(fields, table), ...councils), supported);
 }
+
+// Issue #1240: the stored form of a council, for the admin's writers, which rebuild an entry whole.
+export { storedCouncil } from "./council-settings.mjs";
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
 export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
@@ -140,6 +148,10 @@ function parseProjectsText(text, path) {
 	// reads the file as its own, and the paid follow-ups it stops would start again. Refused, as a triggers file is.
 	const under = projects.findIndex((project) => project.followUps === false);
 	if (under !== -1 && version < PROJECTS_FIELD_VERSIONS.followUps) throw configError(`project at index ${under} ("${projects[under].id}"): followUps needs "version": ${PROJECTS_FIELD_VERSIONS.followUps} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	// Issue #1240: the same for a council, whose caps and mandate an older admin would drop with it.
+	const councilNeeds = (project) => (project.council === undefined ? 1 : Math.max(PROJECTS_FIELD_VERSIONS.council, councilVersionFor(project.council)));
+	const council = projects.findIndex((project) => version < councilNeeds(project));
+	if (council !== -1) throw configError(`project at index ${council} ("${projects[council].id}"): council needs "version": ${councilNeeds(projects[council])} in this file, so that an older console refuses the file rather than drop the block: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -185,7 +197,8 @@ function normalizeProject(entry, index, path) {
 	});
 	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path);
 	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }) };
+	const council = parseCouncil(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }) };
 }
 
 /**
@@ -201,6 +214,17 @@ function parseFollowUpsOptOut(entry, at, path) {
 	if (entry.followUps === undefined) return undefined;
 	if (typeof entry.followUps !== "boolean") throw configError(`${at}: followUps must be true or false: ${path}`);
 	return entry.followUps;
+}
+
+/**
+ * A project's council (issue #1240, council-settings.mjs), or null where it has none. A near miss of the key is refused, since
+ * the operator-file policy would drop it and the project would have no council while its file reads as though it has.
+ */
+function parseCouncil(entry, at, path) {
+	for (const key of Object.keys(entry)) {
+		if (key !== "council" && ["council", "councils"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "council"? A project without that field has no council, so a near miss is refused rather than dropped: ${path}`);
+	}
+	return entry.council === undefined ? null : parseCouncilSettings(entry.council, `${at} council`, path);
 }
 
 /**
@@ -331,12 +355,14 @@ export function memberScopeOf(job) {
  * one host and in none on the other, record different projects and count the scope against different project rows.
  * A `name` decides nothing, so renaming the display text on one host is not a disagreement. An opt-out of follow-ups
  * (issue #1309 part 3) does: a host whose file lacks it would start the paid jobs the other host's file stops. It is in the
- * input only where it is set, so every fleet that opts out of nothing keeps the fingerprint it had.
+ * input only where it is set, so every fleet that opts out of nothing keeps the fingerprint it had. A council that is on
+ * (issue #1240) is in it the same way, as its settings' digest: a council asked on one host and picked up on another with other
+ * settings ends as `request-changed`, and doctor then names why. Its notes are a person's words, and only their digest leaves.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])
 		.filter((p) => isProjectId(p?.id))
-		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }) }))
+		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }) }))
 		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

@@ -26,7 +26,16 @@ import { createHash } from "node:crypto";
  * than used as a security boundary.
  */
 export function fingerprint(value) {
-	return createHash("sha256").update(canonical(value)).digest("hex").slice(0, 16);
+	return fingerprintWhole(value).slice(0, 16);
+}
+
+/**
+ * The same digest whole, for a comparison that IS a boundary (issue #1240): whether a request an agent wrote is still the one a
+ * council judged, and whether the settings are still the ones it ran under. Two texts with one 16-hex digest can be looked
+ * for; with one sha256 they cannot be found.
+ */
+export function fingerprintWhole(value) {
+	return createHash("sha256").update(canonical(value)).digest("hex");
 }
 
 function canonical(value) {

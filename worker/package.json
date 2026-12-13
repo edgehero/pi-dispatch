@@ -103,6 +103,7 @@
     "./work-record": "./src/work-record.mjs",
     "./work-lanes": "./src/work-lanes.mjs",
     "./follow-up": "./src/follow-up.mjs",
+    "./council-settings": "./src/council-settings.mjs",
     "./follow-up-asks": "./src/follow-up-asks.mjs",
     "./merge-grant": "./src/merge-grant.mjs",
     "./merge-gate": "./src/merge-gate.mjs",

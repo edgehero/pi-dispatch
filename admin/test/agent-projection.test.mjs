@@ -279,3 +279,12 @@ test("issue #1254: an agent reads a roadmap by reference, lanes, pins and facts,
   assert.deepEqual(got.snapshot.projects.projects[0].roadmap, { mode: "keep", nowLimit: 2, movesPerUpdate: 3, hour: null, alone: ["reorder"] });
   assert.deepEqual(agentReadProjection({ roadmap: { unreadable: "ECONNREFUSED" } }).roadmap, { unreadable: "unread" });
 });
+
+test("a council run reads as the council it was, and never as a project's settings with nothing in them (issue #1240)", () => {
+  const id = "a".repeat(64);
+  assert.deepEqual(agentReadProjection({ run: { council: { id, notes: "PRIVATE-NOTES" } } }), { run: { council: { id } } });
+  for (const council of [{ id: "../x" }, {}, null, [], "PRIVATE-NOTES"]) assert.equal(agentReadProjection({ council }).council, undefined, JSON.stringify(council));
+  const settings = agentReadProjection({ council: { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "PRIVATE-LOOK" }], rounds: 2, maxCostUsd: "0.30", dayUsd: "3.00", maxMinutes: 5, mandate: { classes: ["scope"], gates: [] }, notes: "PRIVATE-NOTES" } }).council;
+  assert.equal(settings.mode, "shadow");
+  assert.ok(!JSON.stringify(settings).includes("PRIVATE"));
+});
