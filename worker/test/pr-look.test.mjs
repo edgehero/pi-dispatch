@@ -419,7 +419,7 @@ test("issue #1309: the loop looks at a due item, writes what it read and when to
 function titled(forge, titles) {
 	const full = [];
 	const inner = forge.reads;
-	return { full, forge: { ...forge, reads: async (repo) => { const { request } = await inner(repo); return { request: async (route, params) => { const res = await request(route, params); full.push(route); return titles[route] === undefined ? res : { ...res, data: { ...res.data, title: titles[route] } }; } }; } } };
+	return { full, forge: { ...forge, reads: async (repo) => { const { request } = await inner(repo); return { request: async (route, params) => { const res = await request(route, params); full.push(route); return titles[route] === undefined ? res : { ...res, data: { ...res.data, title: titles[route], user: { ...res.data.user, login: route === ISSUE ? "lee" : "pi-bot" } } }; } }; } } };
 }
 
 test("issue #1357: a look writes the item's title to its own key, keeps it over an unchanged answer, and reads in full one it lost", { skip }, async () => {
@@ -439,8 +439,8 @@ test("issue #1357: a look writes the item's title to its own key, keeps it over 
 		await look.tick();
 	};
 	await look.tick();
-	assert.equal(await redis.get(key), "Retry <script>exports</script>", "the issue's, never its pull request's");
-	assert.ok(!(await redis.get(workRecordKey(item, prefix))).includes("exports"), "the record holds no title");
+	assert.equal(await redis.get(key), "Retry <script>exports</script>\nlee", "the issue's and who opened that, never its pull request's");
+	assert.ok(!/exports|"lee"/.test(await redis.get(workRecordKey(item, prefix))), "the record holds no title and no login");
 	await redis.pexpire(key, 5_000);
 	await again();
 	assert.ok(!full.includes(ISSUE), "the second look met a 304");
@@ -450,8 +450,8 @@ test("issue #1357: a look writes the item's title to its own key, keeps it over 
 	assert.equal(await redis.exists(key), 0);
 	await again();
 	assert.ok(full.includes(ISSUE), "an item with no title kept is read in full the look after");
-	assert.equal(await redis.get(key), "Retry <script>exports</script>");
-	assert.ok(!JSON.stringify(lines).includes("exports"), "no log line holds a title");
+	assert.equal(await redis.get(key), "Retry <script>exports</script>\nlee");
+	assert.ok(!/exports|lee/.test(JSON.stringify(lines)), "no log line holds a title or a login");
 });
 
 test("issue #1357: a look at work that began on a pull request reads that pull request's title; a forge not measured reads none", async () => {

@@ -26,6 +26,7 @@
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
 import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
+import { workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -302,7 +303,7 @@ export async function lookPullRequestOf({ request, repo, number }) {
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === true ? "clean" : pr.draft === true || pr.mergeable !== false ? "unknown" : "refused";
-	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null };
+	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login) };
 }
 
 /**
@@ -376,7 +377,7 @@ export async function itemStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const state = issue?.state === "closed" ? "closed" : issue?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, title: typeof issue.title === "string" ? issue.title : null };
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.user?.login) };
 }
 
 /** How many pages of the repository's activity are read for the last push to one branch; past them it is not known. */
