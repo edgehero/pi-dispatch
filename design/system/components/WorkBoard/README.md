@@ -1,6 +1,6 @@
 Tasks: one board of every task across the projects, in #1309's lanes, with one task open in the side panel, and the board as a viewer reads it.
 
-**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
+**Built (#1357)**, at `/tasks`. Not yet in the console: New task (#1358), a change in two repositories as one card (#1319), the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
 
 **How a person uses it.**
 - **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).

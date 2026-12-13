@@ -29,7 +29,7 @@ Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Coun
 
 ## #1357: Tasks, Needs you and the council
 
-- [ ] **Resident questions in Needs you.** WorkRequests, WorkBoard: a resident's question is neither a row nor a card, with Answer and a link to its page. Source: `panels/parked.mjs` p-questions, ResidentPage.
+- [ ] **Resident questions in Needs you.** WorkRequests, WorkBoard: a resident's question is neither a row nor a card, with Answer and a link to its page. The card on the board is built (under the Needs you lane); the row waits for WorkRequests. Source: `panels/parked.mjs` p-questions, ResidentPage.
 - [ ] **How a request reaches you.** WorkRequests: the explainer is not drawn. Source: ParkedRequests.
 - [ ] **Approval request.** WorkTask: there is no approval version. Draw the gate action and its arguments; the preview of what Approve approves, the cap the run resumes with, what it reserves and that it counts in the shadow record; Decline with an optional reason; a question back, which resumes the run without approving; and what cannot be approved (a raise stays inside scoped limits, external actions are advisory, default-branch pushes and PR-open gates are refused). Source: ApprovalRequest, RequestElsewhere, #1239.
 - [ ] **Answer preview and Confirm.** WorkTask, WorkRunLive: Send answer goes straight through. Draw the preview (posted to the issue as a reply, the session continues, the reserve taken before the first token), Post answer and resume, the undo line, and the terminal route `pi-dispatch chat <id>`. Source: RunParked, #1239.
@@ -38,7 +38,7 @@ Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Coun
 - [ ] **Answer rule.** WorkTask: the answer rules page has no home. Draw the rule's card (the draft job's flow, model, tools and $0.05 cap; 30-day sent, edited, dropped and passed-on counts and cost), how much it may do (Classify only, Draft for me, Send without me locked by OQ-051), the allowed and never-drafted categories, and the triggers.json rows read-only. Source: `panels/answerer.mjs` `/parked/rules`, ParkedAnswerer, ConsoleNav.
 - [ ] **Request parts on the task.** WorkTask: links show no host and no new-tab mark, and there is no numbered legend saying who sees each part. Source: RequestAnatomy, #1239.
 - [ ] **Request author contract.** WorkTask: the call's fields, bounds and refusal sentences, where each part goes, the older-runner fallback, and that extra choices carry no authority. Source: RequestTool.
-- [ ] **Task and board as a viewer.** WorkTask, WorkBoard: waiting, draft exists and answered, without any text; board cards with references and lanes, no titles or check names. Source: ParkedDraftViewer, #1239, #1309.
+- [ ] **Task and board as a viewer.** WorkTask, WorkBoard: waiting, draft exists and answered, without any text; board cards with references and lanes, no titles or check names. The board is built; the task's page waits for WorkTask. Source: ParkedDraftViewer, #1239, #1309.
 - [ ] **Answering journey.** WorkTask: the journey strip (its steps, and who moves each on) is gone. Source: JourneyAnswer.
 - [ ] **The count and what it knew.** WorkCouncil: the count lacks "not flagged" and "not on the floor". What it knew lacks earlier decisions and the person's earlier choices. Source: CouncilRun.
 - [ ] **What a council records.** WorkCouncil: draw What a council can record with its outcome and reason words (thin context among them), a flagged member, and the job's facts: read-only, no forge token. Source: CouncilRun, #1240.
@@ -401,7 +401,7 @@ No report found a gap on WorkNewTask.
 
 ### #1336: Start now on a held job
 
-- [ ] **Start now on a check hold.** WorkJobs, WorkFleet, WorkBoard: only the dated job has Start now. Draw it on a `wait-hold`, `wait-throttled` or `wait-unclear` job (skips the check and its profile). Source: #1336.
+- [ ] **Start now on a check hold.** WorkJobs, WorkFleet, WorkBoard: only the dated job has Start now. Draw it on a `wait-hold`, `wait-throttled` or `wait-unclear` job (skips the check and its profile). The board's cards have it on both; Fleet's jobs wait for WorkJobs. Source: #1336.
 - [ ] **Start now preview.** WorkJobs, WorkRunLive: the preview of what is skipped and what still applies (slots, limits, budget, model limits), Start now on the queued job's run page, and the story or audit line naming who started it. Source: #1336.
 
 ### #1337: clear a model's cooldown
