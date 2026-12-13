@@ -30,6 +30,7 @@ import { makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
+import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
@@ -6334,13 +6335,22 @@ export function createFleetReader(
   // Issue #1309 part 2: the last lanes read and when, kept WORK_LANES_KEEP_MS (a lane moves when a run starts or ends or a
   // look writes, every few minutes at most: a page's ticks every few seconds need not list the queues each time).
   let workLanesCache = null;
-  const workLanesOf = async (active, parked, queues, nowMs, unread = {}) => {
-    if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + WORK_LANES_KEEP_MS) return workLanesCache.got;
+  // Issue #1357: `waitingNow` answers the waiting jobs (`waitingOf`, its own five seconds kept), asked only where the lanes
+  // are read again, so a call that draws no waiting job pays for one read of them every fifteen seconds.
+  const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}) => {
+    // For a while after an answer the questions are read every second (`questionsQuickUntil`), and the lanes with them: the
+    // worker takes the answer a few seconds later, and its task moves then.
+    const keepMs = nowMs < questionsQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
+    if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + keepMs) return workLanesCache.got;
+    // An answer written while this read is on its way (`forgetQuestions`) makes it what was asked before it: handed to
+    // its caller, never kept.
+    const epoch = questionsEpoch;
+    const waiting = await Promise.resolve().then(waitingNow).catch(() => ({ unreachable: true }));
     const got = await readWorkLanes({
-      redis, active, parked, now: nowMs, ...unread,
+      redis, active, parked, waiting, now: nowMs, ...unread,
       pending: (targets) => readPendingOnTargets({ queues, targets: targets.map((t) => ({ kind: t.kind, target: t.target, runId: null })), timeoutMs: FLEET_READ_TIMEOUT_MS }).catch(() => ({ byKey: new Map(), complete: false })),
     });
-    workLanesCache = { at: nowMs, got };
+    if (epoch === questionsEpoch) workLanesCache = { at: nowMs, got };
     return got;
   };
   const waitingOf = async (queues, projects, triggers, fresh = false, registryUnread = fleetDegraded !== null) => {
@@ -6370,17 +6380,26 @@ export function createFleetReader(
     work: makeWorkService({ redis }),
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),
+    // Issue #1357: the titles of `items`, `{ titles: { [item]: title } }`, or `{ unreachable: true }`: text a stranger chose,
+    // for an operator's Tasks page and nothing else. A reader of its own, off the `work` service above, which the run page,
+    // `/api/state` and `dispatch_work` read for every role, so a title is never in an answer nobody asked it of.
+    async workTitles(items) {
+      const got = await withTimeout(makeWorkStore({ redis }).titlesOf(items), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+      return got?.titles !== undefined ? { titles: got.titles } : { unreachable: true };
+    },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
-    // Needs you, Needs a look, Parked) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
+    // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
     // each new read QUESTION_READ_AFTER_WRITE_MS, so an answer the worker takes from its queue a few seconds later shows
     // within about a second. Another host's console keeps its own reads as before.
     forgetQuestions() {
       questionsEpoch += 1;
       questionsCache = null;
       parkedPending = null;
+      // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
+      workLanesCache = null;
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
     },
     // `waiting` (issue #737): true reads the waiting jobs into the snapshot's `waiting` (see the header); anything else
@@ -6771,7 +6790,11 @@ export function createFleetReader(
       if (waitingJobs && Array.isArray(held?.rows)) for (const row of held.rows) row.project = waitingJobs.rows?.find((job) => job.jobId === row.jobId)?.project ?? null;
       // Issue #1309 part 2: the lanes of work in flight, only on a call that asked (Home, `/api/state`, dispatch_work),
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
-      const workBlock = opts?.work === true ? await workLanesOf(active, fold.parked, queues, nowMs, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
+      // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
+      // and the agents' tools get the block they always did.
+      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
+      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
+      const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       return {
         // Issue #1309 part 2: `{ read, lanes, items }` (work-view.mjs `readWorkLanes`), only on a call that asked.
         ...(workBlock !== null ? { work: workBlock } : {}),
@@ -7077,6 +7100,14 @@ export function createFleetReader(
     async progressOfRun(jobId, record = null) {
       const queues = await fleetQueues().catch(() => lastNames.map((n) => pool.get(n)));
       return readRunProgress({ redis, queues, jobId, record, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    // Issue #1357: the whole progress of the running jobs the board draws, `{ [jobId]: snapshot }`, each read by its RUN id
+    // (a recovery writes under the run it continues) and only a key that holds one: the rest keep the snapshot's numbers.
+    // pi's own words are in it, for the Tasks page's panels, which draw them for an operator. At most `PROGRESS_BATCH_MAX`.
+    async progressOfRuns(jobIds) {
+      const ids = [...new Set((Array.isArray(jobIds) ? jobIds : []).filter((id) => typeof id === "string" && RUN_ID_RE.test(id)))].slice(0, PROGRESS_BATCH_MAX);
+      const got = await Promise.all(ids.map((id) => readProgress(redis, id.replace(RECOVERY_JOB_ID_RE, ""), { timeoutMs: FLEET_READ_TIMEOUT_MS })));
+      return Object.fromEntries(ids.map((id, i) => [id, got[i]]).filter(([, p]) => isProgressSnapshot(p)));
     },
     // The run page's inbox panel (issue #646): the job found across the fleet's queues (the registry read afresh, so a
     // run page open alone still sees a host queue), then its inbox without text. Never throws.
@@ -8377,6 +8408,18 @@ function waitingProjectOf({ record, kind, deid, jobId, projectList, triggerList 
 }
 
 /**
+ * The item a waiting forge job is on (`github:acme/web#12`, as `workItemOf` spells it), read off its dedup id like its
+ * repository above, or null. Two kinds of forge job carry no such id, a recovery and a late message's, and both follow a
+ * run of the item, whose record the looks then follow: the lanes find them by that.
+ */
+function waitingItemOf(kind, deid) {
+  if (kind === null || !isForgeKind(kind) || typeof deid !== "string" || deid.length > DEID_MAX) return null;
+  const named = semanticItemOfId(deid);
+  const item = named === null ? null : `${kind}:${named}`.toLowerCase();
+  return item !== null && WORK_ITEM_RE.test(item) ? item : null;
+}
+
+/**
  * Hydrate `entries` (`[{ q, jobId, state, score, queuePaused }]`, `queuePaused` null where the flag was not read) into waiting rows and scheduled entries, in two more
  * pipelined rounds: each job's short hash fields, its defer record (a delayed job's), its hold (`heldIds` members, or
  * every job when `heldIds` is null), then the scheduler's next instant for each job that names a scheduler. A job whose
@@ -8483,6 +8526,8 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       attemptsMade: attemptsOf(attemptsMade, atm),
       stalled: stc === null || stc === undefined || stc === "" ? 0 : decimalOf(stc),
       kind,
+      // Issue #1357: the issue or pull request it waits on, as its work record names it, off the same dedup id.
+      item: waitingItemOf(kind, deid),
       recovery: RECOVERY_JOB_ID_RE.test(e.jobId),
       schedulerNext,
       held,
@@ -8523,7 +8568,7 @@ function triggerListOf(triggers) {
  *
  * `rows` are the jobs in line, oldest `queuedAt` first, each `{ jobId, queue, state, bucket, why, known, dueAt,
  * queuedAt, recordedAt, untilAt, project, projectFrom, host, holder, endpoint, budgetWhy, trigger, attempt, attempts,
- * attemptsMade, stalled, kind, recovery, schedulerNext, held }`, and the blocker fields the record names
+ * attemptsMade, stalled, kind, item, recovery, schedulerNext, held }`, and the blocker fields the record names
  * (`DEFER_BLOCKER_FIELDS`, issue #1298: `scope`, `limit`, `window`, `connection`, `streak`, `dispatcher`), each only where
  * it holds one; `scheduled` the delayed runs that are a cron trigger's
  * next fire (`{ jobId, queue, schedulerId, dueAt }`), which are not in line; `byBucket` the rows per `DEFER_BUCKETS`
@@ -9588,8 +9633,11 @@ export const RESIDENT_LIVING_KEPT = 32;
 /** The most open questions skills asked that the console reads off the question store's index in one read (issue #917). */
 export const OPEN_QUESTIONS_MAX = 200;
 
-/** Issue #1356: how many requests of each kind `requestTexts` reads at once (Home shows the 5 most urgent). */
-export const REQUEST_TEXTS_MAX = 5;
+/**
+ * Issue #1356: how many requests of each kind `requestTexts` reads at once. Home asks for the 5 most urgent it shows; the
+ * Tasks board (issue #1357) for the ones on the cards it draws, at most a lane drawn whole (`TASK_LANE_ALL`).
+ */
+export const REQUEST_TEXTS_MAX = 40;
 
 /** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
 export const REQUEST_TEXTS_KEEP_MS = 10_000;

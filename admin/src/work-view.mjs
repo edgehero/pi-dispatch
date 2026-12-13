@@ -250,16 +250,16 @@ export function workForAgent(got) {
 
 // ---- lanes (issue #1309 part 2) ---------------------------------------------------------------------------------------
 
-/** How many references a lane shows, oldest first, and how many Working and Needs you items the read carries. */
 /** A lane's spend: the sum of its items' settled spend where any is known, null where none is (never a made-up $0). */
 const laneSpent = (entries) => {
   const known = entries.map((e) => e.facts?.spentMicros).filter((v) => Number.isSafeInteger(v) && v >= 0);
   return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
 };
+/** How many references a lane shows, oldest first, and how many Working and Needs you items the read carries. */
 export const WORK_LANE_REFS = 3;
 export const WORK_LANE_ITEMS_MAX = 40;
-/** The most followed items a read looks at: the worker's own bound (500) and the items running now beside them. */
-const WORK_LANES_ITEMS_READ = 600;
+/** The most items a read places: the ones the looks follow (the worker's own bound, 500) and those running or waiting beside them. */
+export const WORK_LANES_ITEMS_READ = 800;
 const DUE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 
 /** `github:acme/web#12` as the run target the fleet's rows carry (`acme/web#12`) and its forge. */
@@ -269,18 +269,25 @@ function targetOfItem(item) {
 }
 
 /**
- * The lanes of work in flight: every item the looks follow (the worker's due sets) and every item running now, each in
- * its lane (`laneOf`, the worker's one rule), from its lane facts and what the fleet's own rows say runs, waits and
- * asks. `{ read, lanes, items }`: `read` is `whole`, `partial` (a part was not read: the waiting jobs, or a lane fact),
- * or `unreadable`; `lanes` each lane's `{ count, refs, oldestSince }`, its references oldest first; `items` the Working
- * and Needs you items with their facts, for Home's "pi is working on". References, numbers, closed words and times.
+ * The lanes of work in flight: every item the looks follow (the worker's due sets), every item running now, every item
+ * a job waits on and every item a question or an approval waits on, each in its lane (`laneOf`, the worker's one rule),
+ * from its lane facts and what the fleet's own rows say runs, waits and asks. `{ read, lanes, items, projects, byItem,
+ * cards }`: `read` is `whole`, `partial` (a part was not read: the waiting jobs, or a lane fact), or `unreadable`;
+ * `lanes` each lane's `{ count, refs, oldestSince }`, its references oldest first; `items` the Working and Needs you
+ * items with their facts, for Home's "pi is working on"; `cards` each lane's items whole, for the Tasks board alone
+ * (issue #1357). References, numbers, closed words and times: no title, no check name, whoever reads it.
  *
  * `active` and `parked` are the snapshot's rows, `activeUnread` and `parkedUnread` whether either was not read whole;
  * `pending(targets)` answers the jobs queued on targets (the snapshot's `readPendingOnTargets`, `{ byKey, complete }`),
  * or is null when the queues were not read. A merge review's job is a local one, whose row names no item: it is in no
  * lane of its own, and its item stays where its pull request puts it.
+ *
+ * `waiting` is the snapshot's waiting jobs (`readWaiting`), each naming its item where it has one: a first run still in
+ * line has no record, so no look follows its item and only its own job says it is there. It also says since when a job
+ * waits, which the scan of the queues does not. One not read whole leaves the lanes partial; left out (a caller that has
+ * none), the read is judged without it.
  */
-export async function readWorkLanes({ redis, active = [], parked = [], pending = null, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
+export async function readWorkLanes({ redis, active = [], parked = [], pending = null, waiting = undefined, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
   try {
     const keyOpts = prefix === undefined ? [] : [prefix];
     const members = await Promise.all(DUE_KINDS.map((kind) => redis.zrange(workDueKey(kind, ...keyOpts), 0, -1)));
@@ -290,25 +297,45 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     const activeRows = (Array.isArray(active) ? active : []).map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
     // A park whose answer is being worked (`answering`, the job that took it) asks nobody: that job runs or waits.
     const parkedRows = (Array.isArray(parked) ? parked : []).filter((row) => row && row.answered !== true && typeof row.answering !== "string").map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
-    const rowItems = [...new Set([...activeRows, ...parkedRows].map((r) => r.item))];
+    const waitingRows = (Array.isArray(waiting?.rows) ? waiting.rows : []).filter((row) => row && typeof row.item === "string" && WORK_ITEM_RE.test(row.item) && RUN_ID_RE.test(row.jobId ?? "")).map((row) => ({ row, item: row.item }));
+    const rowItems = [...new Set([...activeRows, ...parkedRows, ...waitingRows].map((r) => r.item))];
     const aliases = rowItems.length > 0 ? await redis.mget(...rowItems.map((item) => workAliasKey(item, ...keyOpts))) : [];
     const joined = new Map(rowItems.map((item, i) => [item, typeof aliases[i] === "string" && WORK_ITEM_RE.test(aliases[i]) ? aliases[i] : item]));
     const live = new Map();
-    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, {}), live.get(item)));
+    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, { jobs: [], waits: [], asked: [], project: null }), live.get(item)));
     for (const { row, item: own } of activeRows) {
       const item = joined.get(own);
       items.add(item);
       const l = liveOf(item);
       l.running = true;
+      l.jobs.push(row);
+      l.project ??= row.project ?? null;
       if (Number.isSafeInteger(row.startedAt) && (l.runningSince === undefined || row.startedAt < l.runningSince)) l.runningSince = row.startedAt;
     }
+    // What asks puts its item there too: a question can wait longer than the looks follow an item that does not move.
     for (const { row, item: own } of parkedRows) {
-      const l = liveOf(joined.get(own));
+      const item = joined.get(own);
+      items.add(item);
+      const l = liveOf(item);
       l.asks = true;
+      l.asked.push(row);
+      l.project ??= row.project ?? null;
       if (Number.isSafeInteger(row.parkedAt) && (l.askedSince === undefined || row.parkedAt < l.askedSince)) l.askedSince = row.parkedAt;
     }
+    // A job in line puts its item there, known or not. An item another job of which runs is in Working all the same
+    // (`laneOf` asks that first), and its card says what runs, not what waits behind it.
+    for (const { row, item: own } of waitingRows) {
+      const item = joined.get(own);
+      items.add(item);
+      const l = liveOf(item);
+      l.queued = true;
+      l.waits.push(row);
+      l.project ??= row.project ?? null;
+      if (Number.isSafeInteger(row.queuedAt) && (l.queuedSince === undefined || row.queuedAt < l.queuedSince)) l.queuedSince = row.queuedAt;
+    }
     const list = [...items].slice(0, WORK_LANES_ITEMS_READ);
-    let complete = items.size <= WORK_LANES_ITEMS_READ && activeUnread !== true && parkedUnread !== true;
+    const waitingShort = waiting !== undefined && (waiting === null || waiting.unreachable === true || waiting.truncated === true || waiting.queuesShort === true);
+    let complete = items.size <= WORK_LANES_ITEMS_READ && activeUnread !== true && parkedUnread !== true && !waitingShort;
     const raw = list.length > 0 ? await redis.mget(...list.map((item) => workFactsKey(item, ...keyOpts))) : [];
     const facts = new Map();
     list.forEach((item, i) => {
@@ -326,7 +353,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     if (pending !== null) {
       const scan = [];
       for (const item of list) {
-        if (live.get(item)?.running === true) continue;
+        if (live.get(item)?.running === true || live.get(item)?.queued === true) continue;
         const own = targetOfItem(item);
         scan.push({ ...own, item });
         const pr = facts.get(item)?.pr;
@@ -339,7 +366,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, []]));
     for (const item of list) {
       const placed = laneOf(facts.get(item) ?? null, live.get(item) ?? {}, now);
-      if (placed !== null) lanes[placed.lane].push({ item, since: placed.since, facts: facts.get(item) ?? null });
+      if (placed !== null) lanes[placed.lane].push({ item, since: placed.since, facts: facts.get(item) ?? null, live: live.get(item) ?? null });
     }
     const byAge = (a, b) => (a.since ?? Infinity) - (b.since ?? Infinity);
     for (const lane of WORK_LANES) lanes[lane].sort(byAge);
@@ -354,12 +381,55 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       items: workItems,
       // Issue #1356: how many projects the laned items are in (Home's "in 5 projects"), and each laned item's lane, so a
       // page that lists items another way (Coming up's Now) says each one's state by this one rule.
-      projects: new Set(WORK_LANES.flatMap((lane) => lanes[lane].map((e) => e.facts?.project)).filter((p) => typeof p === "string" && p !== "")).size,
+      projects: new Set(WORK_LANES.flatMap((lane) => lanes[lane].map((e) => e.facts?.project ?? e.live?.project)).filter((p) => typeof p === "string" && p !== "")).size,
       byItem: Object.fromEntries(WORK_LANES.flatMap((lane) => lanes[lane].map((e) => [e.item, lane]))),
+      cards: Object.fromEntries(WORK_LANES.map((lane) => [lane, lanes[lane].map((e) => workCardOf(lane, e))])),
     };
   } catch {
     return { read: "unreadable", lanes: null, items: [] };
   }
+}
+
+/** The oldest first, by the instant each row gives; one that gives none last. */
+const oldestFirst = (rows, at) => [...rows].sort((a, b) => (at(a) ?? Infinity) - (at(b) ?? Infinity));
+
+/**
+ * One item as a card on the board (issue #1357): its facts with the runs that hold it there, by their ids, so a page finds
+ * each in the snapshot it was drawn from (a running job's progress, a waiting job's reason, a request's words) rather than
+ * in this read, which is kept 15 seconds. `jobs` runs now, `waits` waits, `asks` asked a person, each the oldest first.
+ */
+function workCardOf(lane, { item, since, facts: f, live }) {
+  const ids = (rows, at) => oldestFirst(rows ?? [], at).map((row) => row.jobId).filter((id) => typeof id === "string" && RUN_ID_RE.test(id)).slice(0, 10);
+  return {
+    item, lane, since,
+    project: f?.project ?? live?.project ?? null,
+    type: f?.type ?? null,
+    pr: f?.pr ?? null,
+    checks: f?.checks ?? null,
+    review: f?.review ?? null,
+    mergeable: f?.mergeable ?? null,
+    measured: f?.measured !== false,
+    gate: f?.gate ?? null,
+    itemState: f?.itemState ?? null,
+    closedAt: f?.closedAt ?? null,
+    spentMicros: f?.spentMicros ?? null,
+    runs: f?.runs ?? null,
+    last: f?.last ?? null,
+    jobs: ids(live?.jobs, (r) => r.startedAt),
+    waits: ids(live?.waits, (r) => r.queuedAt),
+    asks: ids(live?.asked, (r) => r.parkedAt),
+  };
+}
+
+/** Whether a card's work is a person's: its pull request is one pi-dispatch did not open. Anything else is pi's. */
+export const workIsPeoples = (card) => card?.pr?.ours === false;
+
+/** A card for an agent's copy of the board, rebuilt field by field as a record is (`agentWorkRecord`), its run ids checked. */
+function agentWorkCard(card, lane) {
+  if (card === null || typeof card !== "object" || !WORK_ITEM_RE.test(card.item ?? "")) return null;
+  const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, runs: card.last ? [card.last] : [] });
+  const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
@@ -377,5 +447,7 @@ export function agentWorkLanes(block) {
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects >= 0 ? block.projects : null;
   const byItem = block.byItem !== null && typeof block.byItem === "object" ? Object.fromEntries(Object.entries(block.byItem).filter(([item, lane]) => WORK_ITEM_RE.test(item) && WORK_LANES.includes(lane)).slice(0, WORK_LANES_ITEMS_READ)) : {};
-  return { read, lanes, items, projects, byItem };
+  // The board's cards only where the block carries them: the Tasks page's own read (issue #1357), never `/api/state`'s.
+  const cards = block.cards !== null && typeof block.cards === "object" ? Object.fromEntries(WORK_LANES.map((lane) => [lane, (Array.isArray(block.cards[lane]) ? block.cards[lane] : []).slice(0, WORK_LANES_ITEMS_READ).map((card) => agentWorkCard(card, lane)).filter((card) => card !== null)])) : null;
+  return { read, lanes, items, projects, byItem, ...(cards === null ? {} : { cards }) };
 }

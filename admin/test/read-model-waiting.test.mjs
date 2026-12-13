@@ -178,7 +178,7 @@ test("readWaiting reads no job's data: every command is a pipelined id, score, s
     ["lrange", "bull:pi-jobs:wait", -(WAITING_PER_LIST_MAX + 1), -1],
     ["lrange", "bull:pi-jobs:paused", -(WAITING_PER_LIST_MAX + 1), -1],
   ]);
-  assert.deepEqual(Object.keys(got.rows[0]), ["jobId", "queue", "state", "bucket", "why", "known", "dueAt", "queuedAt", "recordedAt", "untilAt", "resetAt", "project", "projectFrom", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "attemptsMade", "stalled", "kind", "recovery", "schedulerNext", "held"], "the row is a closed set of keys");
+  assert.deepEqual(Object.keys(got.rows[0]), ["jobId", "queue", "state", "bucket", "why", "known", "dueAt", "queuedAt", "recordedAt", "untilAt", "resetAt", "project", "projectFrom", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "attemptsMade", "stalled", "kind", "item", "recovery", "schedulerNext", "held"], "the row is a closed set of keys");
   assert.deepEqual(Object.keys(got).sort(), ["at", "byBucket", "byQueue", "queuesCut", "rows", "scheduled", "truncated"]);
   assert.deepEqual([...WAITING_STATES], ["delayed", "waiting", "prioritized", "paused"]);
 });
@@ -410,6 +410,17 @@ test("readWaiting: the project from the record, a forge job's dedup id, a cron t
   });
   const none = await readWaiting(v.redis, { queues: [fakeQueue("pi-jobs")], now: () => AT });
   assert.deepEqual(none.rows.map((r) => r.projectFrom).sort(), ["record", null, null, null, null].sort(), "without the projects, only the record names one");
+});
+
+test("issue #1357: a waiting job names the item its work record is kept under, lower case whatever the webhook wrote, and a job on none names none", async () => {
+  const v = fakeValkey();
+  addJob(v, "pi-jobs", "gh-cased", { state: "waiting", fields: { deid: "Acme/Web#14:triage" } });
+  addJob(v, "pi-jobs", "gl-mr", { state: "waiting", fields: { name: "gitlab", deid: "Group/Sub/API!3:review" } });
+  addJob(v, "pi-jobs", "gh-recovery", { state: "waiting" });
+  addJob(v, "pi-jobs", "gh-odd", { state: "waiting", fields: { deid: "acme/web#12 or so:triage" } });
+  addJob(v, "pi-jobs", "local-ab12", { state: "waiting", fields: { name: "local", deid: "acme/web#1:triage" } });
+  const got = await readWaiting(v.redis, { queues: [fakeQueue("pi-jobs")], now: () => AT });
+  assert.deepEqual(Object.fromEntries(got.rows.map((r) => [r.jobId, r.item])), { "gh-cased": "github:acme/web#14", "gl-mr": "gitlab:group/sub/api!3", "gh-recovery": null, "gh-odd": null, "local-ab12": null });
 });
 
 test("readWaiting: a record whose span disagrees with the job's due instant is an earlier episode's, read as no reason recorded", async () => {

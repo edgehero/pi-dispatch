@@ -206,7 +206,7 @@ test("dispatch_parked: a read that failed is said, never an empty inbox", async 
   assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the fleet chat no page reads" });
 });
 
-test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, five of each kind at most, kept ten seconds, never thrown", async () => {
+test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, forty of each kind at most (a lane of the board, drawn whole), kept ten seconds, never thrown", async () => {
   const QN = "d".repeat(64);
   const question = (id, request) => JSON.stringify({ version: 1, id, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-q1", askedAt: NOW - H, firstAskedAt: NOW - H, expiresAt: NOW + 30 * 24 * H, runs: ["gh-q1"], text: "Which limit?", continueJobJson: "{}", sessionKey: "s", host: "mini1", request });
   const keys = {
@@ -233,14 +233,14 @@ test("issue #1356: the fleet reader's requestTexts, an operator's read of the wo
   } finally {
     await fleet.dispose();
   }
-  const many = Array.from({ length: 7 }, (_, i) => String(i).repeat(64));
+  const many = Array.from({ length: 45 }, (_, i) => String(10 + i).repeat(32));
   let asked = null;
   let gets = 0;
   const counting = reader({ ...keyedRedis({}), async eval() { return null; }, async mget(...a) { asked = a.flat().length; return a.flat().map(() => null); }, async get() { gets += 1; return null; } });
   try {
     assert.deepEqual(await counting.requestTexts({ questions: many, approvals: many }), { texts: {} });
-    assert.equal(asked, 5, "five questions at most");
-    assert.equal(gets, 5, "five approvals at most");
+    assert.equal(asked, 40, "forty questions at most");
+    assert.equal(gets, 40, "forty approvals at most");
   } finally {
     await counting.dispose();
   }
