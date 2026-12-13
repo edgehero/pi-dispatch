@@ -1901,7 +1901,10 @@ ${FIT_JS}
         answerBar(b);
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
           slotTicket = b.ticket;
-          startCountdown();
+          // A press that only stops paid runs (data-at-once, issue #1309) applies at once, where the server's own preview says
+          // that is what it is: every check, the audit row and the Undo are as for any other. Anything else waits for a person.
+          if (b.atOnce === true && typeof form.hasAttribute === "function" && form.hasAttribute("data-at-once")) confirmNow();
+          else startCountdown();
         }
         return;
       }

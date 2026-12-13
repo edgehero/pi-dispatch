@@ -101,6 +101,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
 import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES } from "./file-form-actions.mjs";
+import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
@@ -1118,6 +1119,8 @@ const configActions = [
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
+  // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
+  projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings).
   fileAction({
     name: "roadmap-settings",
@@ -3279,6 +3282,7 @@ const WRITE_RULES = {
     confirmLabel: confirmWord,
     done: (out) => `Edited project ${out.plan.before.id}`,
   },
+  [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
   "project-delete": { fields: ["id"], danger: true, undo: say(DELETED), inverse: none, confirmLabel: (out) => `Delete project ${out.plan?.deleted}`, done: (out) => `Deleted project ${out.plan.deleted}` },
   "envelope-set": { fields: ["envelope"], danger: false, undo: say(twice(UNDO_SENTENCES.envelope, UNDO_SENTENCES.envelopeAfter)), inverse: none, confirmLabel: confirmWord, done: say("Changed the allocation envelope") },
   "priorities-set": { fields: ["projects", "validDays"], danger: false, undo: say(UNDO_SENTENCES.allocation), inverse: none, confirmLabel: confirmWord, done: say("Applied a priorities plan") },
@@ -3751,12 +3755,13 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
 // Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
 // Issue #1293 (PR 7): nor a triggers-file form or the Re-base: a page a job wrote never widens what jobs may do.
+// Issue #1309: nor a project's follow-ups, which start paid runs by themselves.
 // Issue #1293 (PR 6): nor a leftover's removal or an import (both host operations, above), nor resuming the deployment's
 // Valkey while this console names another: which Valkey starts spending is a person's decision, never a page's.
 // Issue #1293 (PR 6b): nor a subscription's sign-in, sign-out, usage read or trial: a page a job wrote never puts a
 // provider's sign-in in front of a person, nor stops or lets through the jobs a connection pays for.
 // Issue #1265: nor any step of the GitHub App's setup: a page a job wrote never creates an App or writes its key.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -4031,7 +4036,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
   });
 }
 

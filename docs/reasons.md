@@ -669,7 +669,8 @@ Follow-ups stopped: one more run would pass what its trigger allows to be spent 
 (`run.followUp.maxItemUsd`). What the item cost so far and the next job's whole cap are added up, so it stops before the
 limit, not after it.
 
-What to do: finish it yourself, or raise `run.followUp.maxItemUsd` in the triggers file.
+What to do: finish it yourself, or raise what one task may cost under Follow-ups on its trigger's page
+(`run.followUp.maxItemUsd`).
 
 ### follow-up-head-taken
 

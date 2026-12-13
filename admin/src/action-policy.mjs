@@ -127,6 +127,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "trigger-arm": rule("person", "Arming a spent one-shot again lets it start another paid run; only a person arms it, on its page."),
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
+  // Issue #1309: follow-ups are paid jobs nobody asks for one by one, so whether they start is a person's to say.
+  "trigger-follow-up": rule("person", "Follow-ups start paid runs by themselves; only a person sets them, on the automation's page."),
+  "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),

@@ -37,6 +37,8 @@ import { zeroTouchView } from "../zero-touch-view.mjs";
  * every screen now uses the same kit (#750).
  */
 import { triggerOn, triggerRuns, triggerRun, triggerEdit, triggerTrust, triggerMergeGrant, triggerKinds, triggerChange, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals, triggerTitle } from "./panels/trigger.mjs";
+import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
+import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
 import { readTriggerGetsEntry } from "../trigger-gets-view.mjs";
 import { configNavigation, configFiles, configUnset, configDescription } from "./panels/config.mjs";
@@ -45,7 +47,7 @@ import { secretsHeadline, secretsProblems, secretsProfiles, secretsBundles, secr
 import { updatesBackup, updatesDescription, updatesHosts, updatesHow, updatesJobs, updatesProblems, updatesRecent } from "./panels/updates.mjs";
 import { DEVICES_WORDS, devicesEndAll, devicesInvite, devicesList, devicesThis } from "./panels/devices.mjs";
 import { connectionsDescription, connectionsProblems, connectionsForges, connectionsEgress, connectionsEndpoints, connectionsPrivateEndpoints, connectionsNotify, connectionsMcp, connectionsEnvironment, connectionsPackages } from "./panels/connections.mjs";
-import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
+import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
 import { triggersNavigation, triggersViewer, triggersCount, triggersNext, triggersSpend, triggersFilters, triggersWeek, triggersSchedules, triggersGithub, triggersGitlab, triggersForgejo, triggersAzure, triggersUnknown, triggersCheck, triggerCheckPage, triggersDescription } from "./panels/triggers.mjs";
 import { triggerListOf, TRIGGER_LIST_KINDS } from "../trigger-list.mjs";
 import { loadWatchData, parseWatchQuery, watchPanel, watchBoardPanel } from "./watch.mjs";
@@ -55,7 +57,7 @@ import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecis
 import { readForkPoints } from "../run-fork.mjs";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
-import { readTriggerEditor, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
+import { readSettingsView, readTriggerEditor, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
@@ -306,7 +308,7 @@ const PAGE_PANELS = Object.freeze({
   updates: [["p-up-problems", updatesProblems], ["p-up-jobs", updatesJobs], ["p-up-hosts", updatesHosts], ["p-up-backup", updatesBackup], ["p-up-how", updatesHow], ["p-up-recent", updatesRecent]],
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
-  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
+  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   triggers: [["p-tr-tabs", triggersNavigation], ["p-tr-viewer", triggersViewer], ["p-tr-count", triggersCount], ["p-tr-next", triggersNext], ["p-tr-spend", triggersSpend], ["p-tr-filters", triggersFilters], ["p-tr-week", triggersWeek], ["p-tr-schedule", triggersSchedules], ["p-tr-github", triggersGithub], ["p-tr-gitlab", triggersGitlab], ["p-tr-forgejo", triggersForgejo], ["p-tr-azure", triggersAzure], ["p-tr-unknown", triggersUnknown], ["p-tr-check", triggersCheck]],
   "trigger-check": [["p-tr-check", triggerCheckPage]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
@@ -353,7 +355,7 @@ const PAGE_PANELS = Object.freeze({
   locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
-  trigger: [["p-trigger-on", triggerOn], ["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-steps", triggerSteps], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-trigger-trust", triggerTrust], ["p-trigger-merge", triggerMergeGrant], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
+  trigger: [["p-trigger-on", triggerOn], ["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-steps", triggerSteps], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-trigger-trust", triggerTrust], ["p-trigger-follow", triggerFollowUps], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-merge", triggerMergeGrant], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   watch: [["p-watch", watchPanel]],
   "watch-board": [["p-watch-board", watchBoardPanel]],
@@ -415,11 +417,11 @@ const PAGE_LAYOUT = Object.freeze({
   "zero-touch": [{ cls: "cards-4 zt-kpis", items: ["p-zt-rate", "p-zt-streak", "p-zt-wait", "p-zt-handled"] }, { cls: "cols zt-layout", items: [{ cls: "stack zt-main", items: ["p-zt-projects", "p-zt-questions"] }, { cls: "stack zt-side", items: ["p-zt-causes", "p-zt-fixes"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
-  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
+  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
   triggers: [{ cls: "stack", items: ["p-tr-tabs", "p-tr-viewer"] }, { cls: "cards-3 triggers-kpis", items: ["p-tr-count", "p-tr-next", "p-tr-spend"] }, { cls: "cols triggers-layout", items: [{ cls: "stack triggers-rules", items: ["p-tr-filters", "p-tr-week", "p-tr-schedule", "p-tr-github", "p-tr-gitlab", "p-tr-forgejo", "p-tr-azure", "p-tr-unknown"] }, { cls: "stack triggers-check-side", items: ["p-tr-check"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
-  trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-kinds", "p-trigger-change"] }] }],
+  trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit", "p-trigger-follow-edit"] }, { cls: "stack", items: ["p-trigger-follow", "p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-kinds", "p-trigger-change"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1193: the StarterGallery card, applied first; the StarterApply card, the README beside its parts and form.
@@ -1115,6 +1117,9 @@ export const PAGE_READS = Object.freeze({
   starter: ["starters", "parkedCount"],
 });
 
+/** How long an automation's page waits for what its follow-ups did (issue #1309): one command over its items' records. */
+export const FOLLOW_UPS_READ_MS = 2_500;
+
 /**
  * Issue #1167: how many of the runs a resident's living page names are checked for a link on one load, and how long an
  * answer is kept per id, per read model (`residentRunsSeenOf`): the page is live (read at most every two seconds,
@@ -1759,6 +1764,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
       // Issue #1228: the stop every worker reads, for the grant's card: unreadable is said, never read as running.
       if (gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" });
+      // Issue #1309: this deployment's limit, which caps a follow-up too, and what the trigger's follow-ups did. Not for an agent, whose copy
+      // of the trigger leaves out what they are set to; nor where this trigger can have none, so no other page asks Valkey for it.
+      const follows = who?.role === "agent" ? null : followUpSettingsOf(granted ?? data.triggerGets?.trigger);
+      if (follows !== null) {
+        data.followUps = {
+          deployment: deps.paths ? deploymentCapOf({ rm: { readSettingsView }, paths: deps.paths, env: deps.env, fs: deps.fs }) : null,
+          totals: follows.none || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
+        };
+      }
       // Issue #962: which bundle a trigger's project binds is the triggers file's and the projects file's to say, so with
       // no snapshot it is read from the file views. No run is asked for: the card names the bundle, not what a run received.
       if (data.snapshot === null && Array.isArray(data.files?.triggers?.triggers)) {

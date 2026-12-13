@@ -31,6 +31,7 @@ import { makeDispatchersService } from "./dispatchers-view.mjs";
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
+import { makeFollowUpTotals } from "./follow-up-view.mjs";
 import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
@@ -38,6 +39,7 @@ import * as nodeFs from "node:fs";
 import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
+import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
@@ -4192,6 +4194,12 @@ function mergeGrantShown(grant) {
   };
 }
 
+/** A trigger's own follow-up settings (issue #1309 part 3), every field a closed word, a number or an amount; null for none or one the loader refuses. */
+function followUpShown(run, type) {
+  if (run.followUp === undefined) return null;
+  try { return validateFollowUp(run, type) ?? null; } catch { return null; }
+}
+
 export function normalizeTriggerForDisplay(entry) {
   if (entry === null || typeof entry !== "object") return null;
   const on = entry.on;
@@ -4309,6 +4317,9 @@ export function normalizeTriggerForDisplay(entry) {
     ...(run.mayMerge === true && { mayMerge: true }),
     // Issue #834: a merge grant, as written, every field a word or a number the operator chose and no repository text.
     ...(mergeGrantShown(run.mergeGrant) && { mergeGrant: mergeGrantShown(run.mergeGrant) }),
+    // Issue #1309 part 3: what it says of its follow-ups, as the loader reads it, only where the file says something: absent they
+    // are on wherever the trigger can have them, which `followUpSettingsOf` says and this row must not.
+    ...(followUpShown(run, on.type) && { followUp: followUpShown(run, on.type) }),
     // The private endpoints the jobs may reach (issue #918, REQ-PRIVATE-ENDPOINTS), by id: the operator's own names for
     // devices declared in private-endpoints.json, never a host or port. Shown for `mcp`'s reason: what a job can reach is
     // set only in this file. Spread only where the file names some, so every other trigger keeps exactly its keys.
@@ -6478,6 +6489,12 @@ export function createFleetReader(
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis }),
+    // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
+    // read (`triggerDetailOf`), whose runs are the ones the page lists; `whole` whether that history reaches back the 30 days.
+    async followUpTotals(detail, { whole = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+      if (!Array.isArray(detail?.history)) return { unread: true };
+      return withTimeout(makeFollowUpTotals({ redis }).ofRuns({ runs: detail.history, whole: whole && detail.historyIncomplete !== true, index: detail.index, now: nowFn() }), timeoutMs, { unread: true }).catch(() => ({ unread: true }));
+    },
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),
     // Issue #1357: the titles of `items` and who opened them, `{ titles: { [item]: title }, openedBy: { [item]: login } }`, or `{ unreachable: true }`: text a stranger chose,

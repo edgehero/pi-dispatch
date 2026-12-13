@@ -1,0 +1,18 @@
+{
+  "card": "WorkAutomationEdit",
+  "pr": 1309,
+  "words": "228b2f541da371e6b4489b4c19587615bc554b08c0608d17353cfecce3c42012",
+  "elements": [
+    {"el":"p-wae-follow","kind":"panel","status":"new","as":"p-trigger-follow-edit","source":"admin/src/console/panels/trigger-follow.mjs#triggerFollowUpEdit","golden":["panels/trigger-follow-up.operator","panels/trigger-follow-up-shadow.operator"],"shows":"Follow-ups","reason":"a form of its own with its own preview, since today's trigger page saves part by part; its heading leaves the issue number out"},
+    {"el":"Follow-ups (#1309): on, in shadow or off; for failed checks, merge conflicts or both; tries a pull request, what each may cost, what one task may cost in all","kind":"readme","status":"new","panel":"p-trigger-follow-edit","source":"admin/src/console/panels/trigger-follow.mjs#triggerFollowUpEdit","golden":["panels/trigger-follow-up-shadow.operator"],"shows":["Shadow</label>","Failed checks","Merge conflicts","name=\"maxTries\"","name=\"maxCostUsd\"","name=\"maxItemUsd\"","kept, which follow-ups need"]},
+    {"el":"The four reasons they stop and come to you","kind":"readme","status":"new","panel":"p-trigger-follow-edit","source":"admin/src/follow-up-words.mjs#followUpStopsList","golden":["panels/trigger-follow-up.operator"],"shows":["When it stops and comes to you","The same checks fail again."]},
+    {"el":"The preview when only this changes on an automation you have, yellow because it spends","kind":"readme","status":"new","panel":"p-trigger-follow","source":"admin/src/follow-up-words.mjs#followUpCostText","golden":["panels/trigger-follow-up-preview.operator"],"reason":"it opens under the card whose button was pressed, so the page draws no example of it; it names the automation by its row, says 7 days for the card's this week, and adds the most a pull request can come to. console-follow-ups.test.mjs holds its words, its cost and its button"},
+    {"el":"p-wae-sentence","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-start","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-runs","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-chain","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-council","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-get","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"},
+    {"el":"p-wae-preview","kind":"panel","status":"illustrative","reason":"the automation's edit page as a whole, which #1359 draws; only Follow-ups is built, as a form of its own on today's trigger page"}
+  ]
+}

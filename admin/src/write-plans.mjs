@@ -1247,6 +1247,37 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
+ * Issue #1309 part 3: turn a project's follow-ups off, or on again (`project-follow-ups`, a person's alone). Off is the one
+ * thing the file says (`followUps: false`); on takes it out, since absent is on. Which automations it starts, and what they may
+ * cost, the action adds (`console/project-follow-ups.mjs`).
+ */
+export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  if ((cur.followUps !== false) === params.on) return { unchanged: `Follow-ups are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  // The one field, and everything else the project holds as it is: named one by one, what a later release adds to a project
+  // (its council did) would go with a press of this switch.
+  const { followUps: _was, ...kept } = cur;
+  const merged = { ...kept, ...(params.on ? {} : { followUps: false }) };
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths,
+    env,
+    mutate,
+    planned: judged.planned,
+    title: `Turn follow-ups ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on
+      ? "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says"
+      : "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+    extra: { project: cur.id, on: params.on, members: cur.members },
+    fs,
+  });
+}
+
+/**
  * Plan a project delete (`dispatch_project_delete`). Judged BEFORE the confirm: a scoped-limits row naming the project
  * refuses here, so the operator is never asked to approve it. `{ plan: { deleted, ... } }` or `{ refusal }`.
  */
