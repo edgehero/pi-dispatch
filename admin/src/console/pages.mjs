@@ -174,7 +174,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
 import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
-import { needsYouRequestIds } from "./needs-you.mjs";
+import { needsYouImageRuns, needsYouRequestIds } from "./needs-you.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -1224,6 +1224,19 @@ function runFactsOf(record) {
  */
 const imagesLoad = (who) => who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined));
 
+/**
+ * Issue #1405: request texts with each detail's images as their numbers alone, shown and held back, for a load that may not
+ * hold them. Why one was held back stays, counted by its closed word (`held.images`).
+ */
+function withoutImages(texts) {
+  return Object.fromEntries(Object.entries(texts).map(([id, value]) => {
+    if (!Array.isArray(value?.request?.details)) return [id, value];
+    const { imagesHost: _h, details, ...request } = value.request;
+    const heldOf = (images) => images.filter((image) => image?.held !== undefined).length;
+    return [id, { ...value, request: { ...request, details: details.map(({ images, ...d }) => ({ ...d, ...(Array.isArray(images) ? { imageCount: images.length - heldOf(images), heldCount: heldOf(images) } : {}) })) } }];
+  }));
+}
+
 /** Issue #1405: a run's kept files as a load may hold them: a request's own only where its images may be, else how many. */
 function artifactsForLoad(got, who) {
   if (!Array.isArray(got?.requestFiles)) return got;
@@ -2042,10 +2055,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     const ids = name === "tasks" ? boardRequestIds(data.snapshot, q) : needsYouRequestIds(data.snapshot);
     if (ids.questions.length + ids.approvals.length === 0) return;
-    const got = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    const read = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
     // A read-only console carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED
     // 2026-12-06): they are dropped as they are read, so no page of it holds them.
     data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
+    // Issue #1405: whether the files their images show are still kept, read once their words say which runs kept them.
+    // On the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so its run's
+    // files alone are asked after, however many cards are drawn.
+    const open = name === "tasks" ? (cardOf(data.snapshot, q.open)?.asks ?? []) : null;
+    const runs = needsYouImageRuns(data.snapshot, got?.texts ?? null).filter((run) => open === null || open.includes(run.runId));
+    if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
   };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);

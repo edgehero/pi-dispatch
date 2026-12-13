@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CONSOLE_PICKS, CONSOLE_TRANSCRIPT } from "../../launch/console-picks.mjs";
-import { CONSOLE_THEMES, CONSOLE_WIDTHS, matrixOf, picksPlan } from "../../launch/console-render.mjs";
+import { CONSOLE_THEMES, CONSOLE_WIDTHS, matrixOf, picksPlan, samplePicture, servePages } from "../../launch/console-render.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #752: `render-images.mjs --console` turns the goldens into images. What it shoots is held here without Chrome: a
@@ -71,4 +71,20 @@ test("--console needs Chrome and says so, and needs no server", () => {
   assert.equal(got.status, 2);
   assert.match(got.stderr, /--console needs Google Chrome/);
   assert.doesNotMatch(got.stderr, /valkey-server/, "it never asks for a server");
+});
+
+test("a golden that links a kept picture is drawn with one: a sample that says it is, a phone's taller than it is wide (issue #1405)", async () => {
+  const s = await servePages({ docs: [], css: "", script: "", applyHeaders: () => {}, frames: new Map() });
+  try {
+    const got = await fetch(`${s.origin}/api/artifact?id=gh-1&name=issue-131.png`);
+    assert.deepEqual([got.status, got.headers.get("content-type")], [200, "image/svg+xml; charset=utf-8"]);
+    const drawn = await got.text();
+    assert.ok(drawn.includes(">issue-131.png</text>") && drawn.includes(">A sample picture</text>"));
+    assert.match(drawn, /^<svg [^>]*width="640" height="320"/);
+    assert.match(samplePicture("issue-131-phone.png"), /^<svg [^>]*width="390" height="1200"/);
+    assert.ok(!samplePicture('"><script>').includes("<script>"), "a name that is none of the store's is not written out");
+    assert.equal((await fetch(`${s.origin}/api/artifact/frame?id=gh-1&name=a.txt`)).status, 404, "a frame's file is no picture");
+  } finally {
+    await s.close();
+  }
 });

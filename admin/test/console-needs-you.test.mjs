@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouOrder, needsYouRequestIds } from "../src/console/needs-you.mjs";
+import { REQUEST_IMAGE_HELD } from "@edgehero/pi-dispatch/artifacts-record";
+import { heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
@@ -125,7 +126,7 @@ test("a request's item as a viewer reads it: its kind, project, reference, prior
 const MARK = "HOSTILE";
 const BAD = (field) => `${MARK}-${field}<script>alert(1)</script><img src=x onerror=alert(2)>"'&`;
 const TEXTS = {
-  [QID]: { text: BAD("text"), request: { summary: BAD("summary"), recommendation: { choice: "per-key", sure: "likely", why: BAD("why"), change: BAD("change") }, blocks: [{ ref: "#140", kind: "issue", why: BAD("block") }], effects: { "per-key": BAD("effect") }, details: [{ title: BAD("dtitle"), body: BAD("dbody") }], links: [{ label: BAD("label"), url: "https://example.com/a" }] } },
+  [QID]: { text: BAD("text"), request: { summary: BAD("summary"), recommendation: { choice: "per-key", sure: "likely", why: BAD("why"), change: BAD("change") }, blocks: [{ ref: "#140", kind: "issue", why: BAD("block") }], effects: { "per-key": BAD("effect") }, details: [{ title: BAD("dtitle"), body: BAD("dbody"), images: [{ file: "shot.png", caption: BAD("caption"), size: 2048 }, { file: "gone.svg", caption: BAD("hcaption"), held: "svg" }] }], links: [{ label: BAD("label"), url: "https://example.com/a" }] } },
   [AID]: { summary: BAD("asummary"), request: { recommendation: { choice: "approve", sure: "sure", why: BAD("awhy") }, choices: [{ key: "ship", label: BAD("alabel"), effect: BAD("aeffect") }] } },
 };
 const PARKED = [
@@ -155,21 +156,22 @@ test("a request's words reach an operator escaped, and a viewer, an agent's page
   asked = 0;
   const op = await draw("operator");
   assert.equal(asked, 1, "an operator's load reads them");
-  for (const field of ["text", "summary", "why", "change", "block", "effect", "dtitle", "dbody", "label", "asummary", "awhy"]) assert.ok(op.html.includes(`${MARK}-${field}`), `the operator reads ${field}`);
+  for (const field of ["text", "summary", "why", "change", "block", "effect", "dtitle", "dbody", "caption", "hcaption", "label", "asummary", "awhy"]) assert.ok(op.html.includes(`${MARK}-${field}`), `the operator reads ${field}`);
   assert.ok(!op.html.includes("<script>alert(1)") && !op.html.includes("<img src=x"), "escaped, never markup");
   assert.ok(op.html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.deepEqual([...op.html.matchAll(/<img\b[^>]*>/g)].map(([tag]) => tag.match(/ src="([^"]*)"/)[1]), ["/api/artifact?id=gh-2f6a&amp;name=shot.png"], "one picture, from the console's own route (issue #1405)");
   for (const role of ["viewer", "agent"]) {
     asked = 0;
     const got = await draw(role);
     assert.equal(asked, 0, `${role}: its load never reads them`);
     assert.equal(got.data.requestTexts, undefined, role);
-    assert.ok(!got.html.includes(MARK), `${role}: no word of a request`);
+    assert.ok(!got.html.includes(MARK) && !got.html.includes("shot.png"), `${role}: no word of a request, and no name of its images`);
   }
   // A live load reads once for every tab, an operator's among them, and each view draws what its role may see: a viewer's
   // page drawn from the operator's data, words and all, still holds none.
   for (const role of ["viewer", "agent"]) {
     const page = await renderPage("overview", { query: { rows: null, zoom: null, project: null }, session: { name: "watcher", role }, data: op.data, readOnly: false, theme: null, flash: null, maxStreams: 4 });
-    assert.ok(!String(page.html).includes(MARK), `${role}, drawn from an operator's data`);
+    assert.ok(!String(page.html).includes(MARK) && !String(page.html).includes("shot.png"), `${role}, drawn from an operator's data`);
   }
   // A live load names no role: it reads once for every tab, and the hub draws each tab from it by its role.
   asked = 0;
@@ -182,7 +184,7 @@ test("a request's words reach an operator escaped, and a viewer, an agent's page
   // A read-only console: the ask and the request's words, never a choice, its label or effect, or pi's suggestion
   // among them, neither in what its load holds nor in what its page draws, even from an operator's full data.
   const ro = await draw("operator", { readOnly: true });
-  for (const field of ["text", "summary", "block", "dtitle", "dbody", "label", "asummary"]) assert.ok(ro.html.includes(`${MARK}-${field}`), `read-only reads ${field}`);
+  for (const field of ["text", "summary", "block", "dtitle", "dbody", "caption", "label", "asummary"]) assert.ok(ro.html.includes(`${MARK}-${field}`), `read-only reads ${field}`);
   for (const field of ["qlabel", "alabel", "aeffect", "effect", "why", "awhy", "change"]) {
     assert.ok(!ro.html.includes(`${MARK}-${field}`), `read-only: no ${field}`);
     assert.ok(!JSON.stringify(ro.data.requestTexts).includes(`${MARK}-${field}<`), `read-only's load: no ${field}`);
@@ -194,6 +196,84 @@ test("a request's words reach an operator escaped, and a viewer, an agent's page
   // /api/state, from a snapshot that carries the words where a careless reader might put them, for every role.
   const laden = { ...SNAPSHOT, parked: PARKED.map((p) => ({ ...p, text: BAD("ptext"), question: p.question && { ...p.question, text: BAD("qtext") }, request: { ...p.request, summary: BAD("psummary") } })), requestTexts: { texts: TEXTS } };
   for (const role of ["operator", "viewer", "agent"]) assert.ok(!JSON.stringify(stateOf(laden, role, { now: NOW })).includes(MARK), `/api/state for ${role}`);
+});
+
+// Issue #1405: images in a request's details.
+const IMAGES = Object.freeze({ imagesHost: "mini2", held: { secrets: 0, links: 0, images: { svg: 1, "not-kept": 1, secret: 1 } }, details: [
+  { title: "Which tests are left", body: "All 14 time out.", images: [{ file: "report.png", caption: "11 passed", size: 59_392 }, { file: "flow.svg", caption: "The flow", held: "svg" }] },
+  { title: "The change", body: "It waits.", images: [{ file: "diff.png", caption: "The diff", held: "not-kept" }] },
+  { title: "No picture", body: "Words." },
+] });
+const kept = (files) => ({ state: "kept", files });
+const png = (size = 59_392) => ({ type: "image/png", size });
+const drawnWith = (over, opts = {}) => String(needItemHtml({ ...ITEM, more: { run: "gh-7b21", details: requestDetailsOf(IMAGES, { run: "gh-7b21", kept: over }), held: heldUnnamedOf(IMAGES) } }, { now: NOW, ...opts }));
+
+test("an image as the card draws it: its thumbnail from the kept-file route, opening full size, its caption, name, size and run; one held back is its caption, name and why (#1405)", () => {
+  const out = drawnWith(kept({ "report.png": png() }));
+  const at = "/api/artifact?id=gh-7b21&amp;name=report.png&amp;host=mini2";
+  assert.ok(out.includes(`<figure class="ny__fig"><a class="ny__img" href="${at}" target="_blank" rel="noopener noreferrer" aria-label="Open report.png full size, in a new tab"><img class="ny-img" src="${at}" alt="" loading="lazy"></a><figcaption>11 passed<span>report.png · 58 KB · kept by gh-7b21</span></figcaption></figure>`), out);
+  assert.match(out, /<figure class="ny__fig"><figcaption>The flow<span>flow\.svg<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>Held back: an SVG is not an image pi-dispatch draws\.<\/p><\/figure>/);
+  assert.match(out, /The diff<span>diff\.png<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>Held back: the run did not keep this file\. Its run page says what it kept\./);
+  assert.equal((out.match(/<img/g) ?? []).length, 1);
+  // What is shown is counted as a link is, and what was held back beside it, so a closed item never reads as if there
+  // had been no image: the one whose name held a secret is in no detail and still counted.
+  assert.match(out, /<b>Which tests are left<\/b><span>the agent · 1 image, 1 held back<\/span>/);
+  assert.match(out, /<b>The change<\/b><span>the agent, 1 held back<\/span>/);
+  assert.match(out, /<b>No picture<\/b><span>the agent<\/span>/);
+  assert.match(out, /<b>More from pi<\/b><span>3 details, 1 image, 3 images held back<\/span>/);
+  const source = "Images are files gh-7b21 kept, shown from the console&#39;s own address and not scrubbed. Each opens full size; a tall one shows only its top here.</p>";
+  for (const size of ["row", "full"]) assert.ok(drawnWith(kept({ "report.png": png() }), { size }).includes(source), `${size}: said where the words are said to be scrubbed`);
+  assert.match(drawnWith(kept({ "report.png": png() }), { size: "full" }), /<\/details><\/div><p class="ny__src">From the agent: [^<]*<\/p><\/div>$/, "under the accordion, on its task");
+  assert.match(drawnWith(kept({ "report.png": png() }), { size: "card" }), /More on its task: 3 details, 1 image, 3 images held back/, "the board's card counts them");
+  assert.doesNotMatch(drawnWith(kept({ "report.png": png() }), { size: "card" }), /<img|report\.png|11 passed/);
+  assert.match(drawnWith(kept({ "report.png": png() }), { size: "full" }), /<div class="ny__acc">[^]*<img class="ny-img"/, "a task's page draws them in full, by the same part");
+  for (const size of ["row", "card", "full"]) assert.doesNotMatch(drawnWith(kept({ "report.png": png() }), { size, viewer: true }), /<img|report\.png|11 passed|1 image/, `a viewer's ${size}`);
+  // A request without images draws as it did.
+  const plain = { details: [{ title: "Now", body: "It counts per key." }] };
+  assert.equal(requestDetailsOf(plain, { run: "gh-1" })[0], plain.details[0]);
+  assert.doesNotMatch(String(needItemHtml({ ...ITEM, more: { run: "gh-1", details: requestDetailsOf(plain, { run: "gh-1" }) } }, { now: NOW })), /ny__fig|Images are|image/);
+});
+
+test("an image whose file is not there now: its caption and name stay, and it says where it went; nothing read draws it and leaves the route to answer (#1405)", () => {
+  const gone = (state) => { const out = drawnWith(state); assert.ok(out.includes("11 passed<span>report.png</span>"), "its caption stays"); assert.ok(!out.includes("<img")); assert.match(out, /the agent · 1 image, 1 held back/); assert.ok(!out.includes("Images are files"), "nothing is shown, so nothing says it is"); return out.match(/report\.png<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>([^<]*)<\/p>/)[1].replaceAll("&#39;", "'"); };
+  assert.equal(gone({ state: "removed" }), "Removed: this run's files are past the days its machine keeps them.");
+  // The run's files are there and this one is not among them: it was kept again without it, so no day took it.
+  for (const without of [kept({}), kept({ "other.png": png() })]) assert.equal(gone(without), "No longer kept. Its run page says what the run kept.");
+  assert.equal(gone({ state: "away", host: "mini2" }), "Kept on mini2, which is not running now: it shows here once mini2 runs again.");
+  assert.equal(gone({ state: "closed" }), "Kept, but the machine that keeps it cannot open it now.");
+  // The store's word beats the request's: a file of that name that is no image now is not drawn as one.
+  assert.match(drawnWith(kept({ "report.png": { type: "text/plain", size: 9 } })), /report\.png<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>Held back: not an image/);
+  for (const unread of [null, undefined, { state: "other" }]) assert.match(drawnWith(unread), /<img class="ny-img"[^>]*>[^]*report\.png · 58 KB/);
+  assert.equal(requestDetailsOf({ details: [{ title: "t", body: "b", images: [{ file: "constructor", caption: "x", size: 1 }] }] }, { run: "gh-1", kept: kept({}) })[0].images[0].gone, true, "a name is looked up among the files alone");
+});
+
+test("what was held back is counted by reason under Checked by pi-dispatch, in words for each the worker gives (#1405)", () => {
+  assert.deepEqual(Object.keys(NEED_IMAGE_HELD), [...REQUEST_IMAGE_HELD]);
+  assert.equal(heldImagesText(IMAGES), "3 images: 1 the run did not keep, 1 is an SVG, 1 had a secret in its name");
+  assert.equal(heldImagesText({ held: { secrets: 2, links: 1, images: { off: 2 } } }), "2 images: 2 on a machine that keeps no files");
+  assert.equal(heldImagesText({ held: { secrets: 0, links: 0, images: { "not-image": 1 } } }), "1 image: 1 is not an image pi-dispatch draws");
+  assert.equal(heldImagesText({ held: { secrets: 0, links: 0, images: { svg: 2, "not-image": 2, secret: 2 } } }), "6 images: 2 are SVGs, 2 are not images pi-dispatch draws, 2 had a secret in their names");
+  for (const none of [null, undefined, {}, { held: { secrets: 1, links: 0 } }, { held: { images: { other: 3, svg: 0 } } }]) assert.equal(heldImagesText(none), null);
+  const later = requestDetailsOf({ details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x", held: "a-later-word" }] }] }, { run: "gh-1" })[0].images[0];
+  assert.equal(later.why, NEED_IMAGE_HELD["not-kept"], "a word of a newer worker still holds it back");
+  for (const said of Object.values(NEED_IMAGE_HELD)) assert.match(said, /^Held back: /);
+});
+
+test("a page reads which runs' files its images are once their words are read, an operator's load alone; a live tick asks no other host (#1405)", async () => {
+  const snapshot = { parked: [{ jobId: "gh-1", question: { id: QID, state: "open" } }, { jobId: "gh-2", reason: "awaiting-approval", approval: { requestId: AID } }, { jobId: "gh-3", question: { id: "c".repeat(64), state: "open" } }] };
+  const texts = { [QID]: { request: IMAGES }, [AID]: { request: { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x", held: "off" }] }] } } };
+  assert.deepEqual(needsYouImageRuns(snapshot, texts), [{ runId: "gh-1", host: "mini2" }], "a request that shows none names no run");
+  assert.deepEqual(needsYouImageRuns(snapshot, null), []);
+  const calls = [];
+  const fleet = { ...FLEET, requestImages: async (runs, opts) => { calls.push([runs, opts.ask]); return { "gh-2f6a": { state: "removed" } }; } };
+  const load = (who) => loadPageData("overview", { rows: null, zoom: null, project: null }, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, who);
+  const data = await load({ role: "operator" });
+  assert.deepEqual(calls, [[[{ runId: "gh-2f6a", host: null }], true]]);
+  assert.deepEqual(data.requestImages, { "gh-2f6a": { state: "removed" } });
+  await load({ live: true });
+  assert.equal(calls[1][1], false);
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { live: true, role: "viewer" }]) assert.equal((await load(who)).requestImages, undefined);
+  assert.equal(calls.length, 2);
 });
 
 test("a question's choice keyed approve or decline is its own, never an approval's Approve or Decline", async () => {

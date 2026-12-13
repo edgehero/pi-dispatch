@@ -18,7 +18,7 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
 /** The design's bundle.css waiting to be pasted, or null when the paste is current. */
-const DESIGN_CSS_WAITING_SHA256 = "f5dc742d60f953d985c6ba1ddca256f9b03dc8ece8a879e56506ecf48c0e19e8";
+const DESIGN_CSS_WAITING_SHA256 = null;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

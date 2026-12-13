@@ -1633,13 +1633,14 @@ as a failed job.
 **Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
 
 **A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
-what happens now; for a task that needs you what it needs, whole: the question with every choice and what pi says
-beside it, the approval, what to do about the setup, or the pull request; **Merge on GitHub** for one that is ready; then
-its status, project, who works on it, the trigger that started it, its pull request, checks, review and follow-ups, what it cost so
-far and its place on the roadmap; the steps of its skill, done, now and next; **Message pi** (to
-[its run's chat](#steering-a-running-job)) and **Cancel**, the run page's own; its story, the newest eight lines; and
-under the hood its run, machine, model and session. The board opens on that task's lane. On a phone the panel stands
-under the board. Cancel and Start now move the task within a second or two.
+what happens now; for a task that needs you what it needs, whole: the question with every choice and what pi says beside
+it, its [images](#the-needs-you-item) drawn where its card says how many there are, the approval, what to do about the
+setup, or the pull request; **Merge on GitHub** for one that is ready; then its status, project, who works on it, the
+trigger that started it, its pull request, checks, review and follow-ups, what it cost so far and its place on the
+roadmap; the steps of its skill, done, now and next; **Message pi** (to [its run's chat](#steering-a-running-job)) and
+**Cancel**, the run page's own; its story, the newest eight lines; and under the hood its run, machine, model and
+session. The board opens on that task's lane. On a phone the panel stands under the board. Cancel and Start now move the
+task within a second or two.
 
 The board keeps your place: an update leaves the lanes, and the page, where you scrolled them.
 

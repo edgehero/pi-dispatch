@@ -10,7 +10,9 @@
  * it began waiting (null when not known, which sorts it last), `since` the verb its hover time takes where the kind's own
  * does not fit; `prio` the request's priority word (#1238) or null; `lead` the text it says first, `quote` whether that
  * text is the agent's own (drawn quoted, with `by` under it); `unread` a sentence where the agent's words could not be
- * read; `more` the request's own fields an operator reads folded (`{ summary?, details?, links?, effects?, change? }`),
+ * read; `more` the request's own fields an operator reads folded (`{ summary?, details?, links?, effects?, change?, run?, held? }`,
+ * a detail's `images` as `requestDetailsOf` makes them, `run` the run that kept their files, `held` how many were held back
+ * that no detail lists, `heldUnnamedOf`),
  * `checked` pi-dispatch's own facts beside them (`[[term, value]]`); `answer` the answer row (`kit.needAnswerForms`'
  * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
@@ -24,6 +26,8 @@
  * suggestion, blocks' reasons or choices. The panel builds a viewer's items without them; `needItemHtml` draws a
  * request a viewer reads with `NEED_VIEWER_TEXT` alone, whatever it is handed.
  */
+import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { artifactFileHref } from "../artifact-links.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { ageText } from "./panels/common.mjs";
@@ -85,6 +89,35 @@ export const NEED_UNSUGGESTED = "pi has no suggestion";
 
 /** Under More from pi: who wrote it and what was done to it. */
 export const NEED_MORE_SOURCE = "From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.";
+/**
+ * Issue #1405: the same of its images, where it shows any: whose files they are, that nobody cleaned what is in them, and
+ * that a tall one is not whole here, since a person must not decide on the half of a picture that fits.
+ */
+export const needImagesSource = (run) => `Images are files ${run ?? "the run"} kept, shown from the console's own address and not scrubbed. Each opens full size; a tall one shows only its top here.`;
+
+/** Issue #1405: what an operator reads in place of an image held back, by the worker's word for why (`REQUEST_IMAGE_HELD`). */
+export const NEED_IMAGE_HELD = Object.freeze({
+  off: "Held back: files not kept. The machine that ran it keeps none (PI_ARTIFACTS_MAX_FILES is 0).",
+  "not-kept": "Held back: the run did not keep this file. Its run page says what it kept.",
+  svg: "Held back: an SVG is not an image pi-dispatch draws.",
+  "not-image": "Held back: not an image pi-dispatch draws (png, jpeg, gif or webp).",
+  secret: "Held back: its file's name held one of the job's secrets.",
+});
+/** The same by number, as Checked by pi-dispatch counts what was held back. */
+const HELD_COUNTS = Object.freeze({
+  off: (n) => `${n} on a machine that keeps no files`,
+  "not-kept": (n) => `${n} the run did not keep`,
+  svg: (n) => (n === 1 ? "1 is an SVG" : `${n} are SVGs`),
+  "not-image": (n) => (n === 1 ? "1 is not an image pi-dispatch draws" : `${n} are not images pi-dispatch draws`),
+  secret: (n) => `${n} had a secret in ${n === 1 ? "its name" : "their names"}`,
+});
+/** What it reads where the image was shown and its file is not there now, by the read's word (`requestImages`). */
+export const NEED_IMAGE_GONE = Object.freeze({
+  removed: () => "Removed: this run's files are past the days its machine keeps them.",
+  replaced: () => "No longer kept. Its run page says what the run kept.",
+  away: (host) => `Kept on ${host}, which is not running now: it shows here once ${host} runs again.`,
+  closed: () => "Kept, but the machine that keeps it cannot open it now.",
+});
 
 /** The marks' words, as their `aria-label` and `title` say them. */
 const MARK_WORDS = Object.freeze({ ask: "Asks you", decide: "Yours to decide", fix: "Needs a fix" });
@@ -124,6 +157,59 @@ export function needsYouRequestIds(snapshot) {
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
   return { questions: [...new Set(questions)], approvals: [...new Set(approvals)] };
 }
+
+/** Whether an image of a request's detail is one to draw (issue #1405): the worker kept its file and judged it an image. */
+const shownImage = (image) => typeof image?.file === "string" && image.held === undefined;
+
+/**
+ * Issue #1405: the runs whose kept files the images of these requests are, `[{ runId, host }]`, for the read of whether each
+ * is still kept (`requestImages`): a request that shows no image names none.
+ */
+export function needsYouImageRuns(snapshot, texts) {
+  const out = [];
+  for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
+    const id = p?.reason === "awaiting-approval" ? p.approval?.requestId : p?.question?.id;
+    const request = texts !== null && typeof texts === "object" && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id]?.request : null;
+    const shows = (Array.isArray(request?.details) ? request.details : []).some((d) => Array.isArray(d?.images) && d.images.some(shownImage));
+    if (shows && typeof p.jobId === "string" && !out.some((r) => r.runId === p.jobId)) out.push({ runId: p.jobId, host: typeof request.imagesHost === "string" ? request.imagesHost : null });
+  }
+  return out;
+}
+
+/**
+ * A request's details with their images as this console draws them (issue #1405): each image `{ file, caption, size, href }`
+ * where it is drawn, its address the console's own kept-file route and never one the agent wrote, or `{ file, caption, why,
+ * gone? }`, the sentence in its place (`gone` where it was shown and its file is not there now). `run` is the run that
+ * asked and `kept` what `requestImages` read of its files; with nothing read, an image is drawn and the route answers for
+ * its file. What the worker judged an image is drawn only while the store still says so of a file of that name.
+ */
+export function requestDetailsOf(request, { run = null, kept = null } = {}) {
+  if (!Array.isArray(request?.details)) return request?.details;
+  const host = typeof request.imagesHost === "string" ? request.imagesHost : null;
+  const imageOf = (image) => {
+    const { file, caption } = image;
+    if (image.held !== undefined) return { file, caption, why: NEED_IMAGE_HELD[Object.hasOwn(NEED_IMAGE_HELD, image.held) ? image.held : "not-kept"] };
+    const now = kept?.state === "kept" ? (Object.hasOwn(kept.files ?? {}, file) ? kept.files[file] : null) : undefined;
+    if (now === null) return { file, caption, why: NEED_IMAGE_GONE.replaced(), gone: true };
+    if (kept?.state === "removed") return { file, caption, why: NEED_IMAGE_GONE.removed(), gone: true };
+    if (kept?.state === "away") return { file, caption, why: NEED_IMAGE_GONE.away(kept.host ?? host), gone: true };
+    if (kept?.state === "closed") return { file, caption, why: NEED_IMAGE_GONE.closed(), gone: true };
+    if (now !== undefined && !ARTIFACT_IMAGE_TYPES.includes(now.type)) return { file, caption, why: NEED_IMAGE_HELD["not-image"] };
+    return { file, caption, size: now?.size ?? image.size, href: artifactFileHref({ id: run }, file, host) };
+  };
+  return request.details.map((d) => (Array.isArray(d?.images) ? { ...d, images: d.images.filter((i) => typeof i?.file === "string").map(imageOf) } : d));
+}
+
+/** Issue #1405: how many of a request's images were held back and why ("2 images: 1 the run did not keep, 1 is an SVG"), or null. */
+export function heldImagesText(request) {
+  const held = request?.held?.images;
+  const rows = held !== null && typeof held === "object" ? Object.keys(HELD_COUNTS).filter((why) => Number.isSafeInteger(held[why]) && held[why] > 0) : [];
+  const n = rows.reduce((sum, why) => sum + held[why], 0);
+  return n === 0 ? null : `${imagesText(n)}: ${rows.map((why) => HELD_COUNTS[why](held[why])).join(", ")}`;
+}
+
+/** Issue #1405: how many images were held back that no detail lists, their names being what could not be said. */
+export const heldUnnamedOf = (request) => (Number.isSafeInteger(request?.held?.images?.secret) ? request.held.images.secret : 0);
 
 /** An item's mark: its shape says the kind, its colour repeats it (the WorkShell card's marks). */
 function markHtml(kind) {
@@ -192,6 +278,27 @@ function foldHtml(title, body, { open = false, sub = null } = {}) {
   return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub ? html`<span>${sub}</span>` : null}</summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
+const imagesText = (n) => `${n} image${n === 1 ? "" : "s"}`;
+/** How many images a detail draws, or would where its file is there, and how many of it were held back. A load that may not
+ * hold them says the numbers alone (`imageCount`, `heldCount`, pages.mjs `withoutImages`). */
+const imagesIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href !== undefined || i.gone === true).length : d?.imageCount ?? 0);
+const heldIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href === undefined && i.gone !== true).length : d?.heldCount ?? 0);
+/** Who wrote a detail, with its images: "the agent · 1 image, 1 held back", "the agent, 2 held back". */
+const detailSub = (d) => `the agent${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
+
+/**
+ * A detail's images (issue #1405, the card's figures): each in a frame of 320 by 240 at most, opening full size in a new
+ * tab, with its caption, its name, its size and the run that kept it; or, where it is not drawn, the caption, the name and
+ * why. The caption is the figure's, so a screen reader hears it once: the picture has no text of its own beside it, and the
+ * link's name says what it opens and where.
+ */
+function figuresHtml(list, run) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  return html`<div class="ny__figs">${list.map((i) => i.href === undefined
+    ? html`<figure class="ny__fig"><figcaption>${i.caption}<span>${i.file}</span></figcaption><p class="ny__s">${ui.icon(i.gone === true ? "info" : "attention", { size: "sm" })}${i.why}</p></figure>`
+    : html`<figure class="ny__fig"><a class="ny__img" href="${i.href}" target="_blank" rel="noopener noreferrer" aria-label="Open ${i.file} full size, in a new tab"><img class="ny-img" src="${i.href}" alt="" loading="lazy"></a><figcaption>${i.caption}<span>${[i.file, artifactSizeText(i.size), ...(typeof run === "string" ? [`kept by ${run}`] : [])].join(" · ")}</span></figcaption></figure>`)}</div>`;
+}
+
 /**
  * In short and the request's own fields, each a fold of the accordion, then what pi-dispatch checked (`checked`); null
  * when the request carries none of its own, since a request of an older runner, or one whose words were not read, is
@@ -204,7 +311,7 @@ function moreParts(more, checked = null) {
   const links = Array.isArray(more.links) ? more.links : [];
   const effects = Array.isArray(more.effects) ? more.effects : [];
   const acc = [
-    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${d.body}</p>`, { open: i === 0, sub: "the agent" })),
+    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${d.body}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d) })),
     ...(effects.length > 0 ? [foldHtml("What each choice does", html`<ul class="ny__list">${effects.map((e) => html`<li><b>${e.label}</b>: ${e.effect}</li>`)}</ul>`, { sub: "the agent" })] : []),
     ...(typeof more.change === "string" ? [foldHtml("What would change pi's mind", html`<p class="ny__body">If ${more.change}</p>`, { sub: "the agent" })] : []),
     ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul>`, { sub: `the agent · ${links.length}` })] : []),
@@ -212,8 +319,10 @@ function moreParts(more, checked = null) {
   ];
   const short = typeof more.summary === "string" && more.summary !== "" ? html`<p class="ny__short"><b>In short</b> ${more.summary}</p>` : null;
   if (short === null && acc.length === (own === null ? 0 : 1)) return null;
-  const said = [short ? "In short" : null, details.length > 0 ? `${details.length} detail${details.length === 1 ? "" : "s"}` : null, links.length > 0 ? `${links.length} link${links.length === 1 ? "" : "s"}` : null].filter(Boolean);
-  return { short, acc: acc.length > 0 ? html`<div class="ny__acc">${acc}</div>` : null, count: said.length > 0 ? said.join(", ") : null };
+  const images = details.reduce((n, d) => n + imagesIn(d), 0);
+  const held = details.reduce((n, d) => n + heldIn(d), more.held ?? 0);
+  const said = [short ? "In short" : null, details.length > 0 ? `${details.length} detail${details.length === 1 ? "" : "s"}` : null, images > 0 ? imagesText(images) : null, held > 0 ? `${imagesText(held)} held back` : null, links.length > 0 ? `${links.length} link${links.length === 1 ? "" : "s"}` : null].filter(Boolean);
+  return { short, acc: acc.length > 0 ? html`<div class="ny__acc">${acc}</div>` : null, count: said.length > 0 ? said.join(", ") : null, drawn: details.some((d) => Array.isArray(d?.images) && d.images.some((i) => i.href !== undefined)) };
 }
 
 /** A link the agent gave, opened in a new tab and never fetched; its label alone where the kit will not draw its address. */
@@ -233,11 +342,14 @@ const hostOf = (url) => {
   }
 };
 
+/** Under what the agent wrote, folded or in full: who wrote it, what was done to it and, of its images, what was not. */
+const sourceHtml = (item, parts) => html`<p class="ny__src">${NEED_MORE_SOURCE}${parts.drawn ? ` ${needImagesSource(item.more.run)}` : ""}</p>`;
+
 /** More from pi, folded under a row: what the agent wrote beyond the ask. */
 function moreHtml(item) {
   const parts = moreParts(item.more, item.checked);
   if (parts === null) return null;
-  return html`<div class="ny__more">${foldHtml("More from pi", html`${parts.short}${parts.acc}<p class="ny__src">${NEED_MORE_SOURCE}</p>`, { sub: parts.count })}</div>`;
+  return html`<div class="ny__more">${foldHtml("More from pi", html`${parts.short}${parts.acc}${sourceHtml(item, parts)}`, { sub: parts.count })}</div>`;
 }
 
 /** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
@@ -293,7 +405,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (size === "full") {
     const parts = moreParts(item.more, item.checked);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${parts?.acc ?? null}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${parts?.acc ?? null}${parts === null ? null : sourceHtml(item, parts)}</div>`;
   }
   return html`<li class="ny">${topHtml(item, now)}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

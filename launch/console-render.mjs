@@ -41,6 +41,18 @@ export function transcriptFrames(transcriptEntryHtml, runId) {
 	return CONSOLE_TRANSCRIPT[runId].map((entry) => `id: ${entry.id}\nevent: entry\ndata: ${JSON.stringify({ html: String(transcriptEntryHtml(entry)) })}\n\n`).join("");
 }
 
+/**
+ * A kept picture, where a golden links one (issue #1405): the goldens hold a file's address and no store holds the file, so
+ * the route answered 404 and every page with one was drawn with a broken image. A drawing of a page with the file's own name
+ * on it, saying that it is a sample: a phone's, taller than it is wide, where the name says so, so a thumbnail's cut shows.
+ */
+export function samplePicture(name) {
+	const label = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name ?? "") ? name : "picture";
+	const [width, height] = /phone/.test(label) ? [390, 1200] : [640, 320];
+	const rows = Array.from({ length: Math.floor((height - 96) / 48) }, (_, i) => `<circle cx="32" cy="${92 + 48 * i}" r="8" fill="${i % 3 === 1 ? "#c2362b" : "#1f8a4c"}"/><rect x="56" y="${84 + 48 * i}" width="${(width - 120) * [0.62, 0.8, 0.5, 0.72][i % 4]}" height="16" rx="8" fill="#d5d9e4"/>`).join("");
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#ffffff"/><rect width="${width}" height="52" fill="#e8eaf0"/><text x="24" y="33" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#1d2233">${label}</text>${rows}<text x="24" y="${height - 14}" font-family="system-ui, sans-serif" font-size="16" fill="#667085">A sample picture</text></svg>`;
+}
+
 /** The golden pages over http, with the console's headers; the stream holds open, and for `frames` first sends them. */
 export function servePages({ docs, css, script, applyHeaders, frames }) {
 	const byPath = new Map(docs.map((doc) => [doc.path, doc]));
@@ -56,6 +68,7 @@ export function servePages({ docs, css, script, applyHeaders, frames }) {
 		else if (url.pathname === "/static/timeline.css") res.writeHead(200, { "content-type": "text/css; charset=utf-8" }).end(TIMELINE_CSS);
 		// The golden's metadata seed is the sample history. No other archive exists in this renderer.
 		else if (url.pathname === "/api/timeline") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [], next: null, partial: false, olderAt: null, unavailable: [] }));
+		else if (url.pathname === "/api/artifact") res.writeHead(200, { "content-type": "image/svg+xml; charset=utf-8" }).end(samplePicture(url.searchParams.get("name")));
 		else if (url.pathname === "/api/whoami") res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		else if (url.pathname === "/api/events") {
 			res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });

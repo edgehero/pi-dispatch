@@ -5525,6 +5525,8 @@ export function createFleetReader(
     openHostArtifactTransferFn = openHostArtifactTransfer,
     artifactsWaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     artifactsSlotWaitMs = HOST_ARTIFACT_SLOT_WAIT_MS,
+    // Issue #1405: how long one read of whether a request's images are still kept waits for other hosts, in all.
+    requestImagesWaitMs = REQUEST_IMAGES_WAIT_MS,
     // Issue #1078: the deployment's allowed-model list as the worker reads it, for the trigger skew read's pool check
     // (`workerAllowedModelsOf`: the list, null where it is unset, undefined where it cannot be read). Asked at each
     // check, since the `.env` can change under a running console. None by default, so a reader that passes none judges
@@ -5790,7 +5792,7 @@ export function createFleetReader(
     return { state: "unreadable", counts, host };
   };
 
-  // Run `jobId`'s kept files, for the run page (`artifacts`, where each state is told).
+  // Run `jobId`'s kept files, for the run page (`artifacts`, where each state is told) and for a request's images below.
   const keptFilesOf = async (jobId, record, { within = null, ask = true } = {}) => {
     const counts = recordedArtifacts(record?.artifacts);
     if (counts === null) return null;
@@ -5815,6 +5817,9 @@ export function createFleetReader(
       return { state: "unreadable", counts };
     }
   };
+
+  // Issue #1405: what `requestImages` heard of each run from another host, `{ at, value }`, the newest last.
+  const requestImagesHeard = new Map();
 
   // A resident's pages manifest on this host's disk (issue #1162): `{ manifest }`, `{ absent: true }` (no store, no
   // folder or no manifest), or `{ unreadable: true }`. The store's folder and the resident's are each `lstat`ed and must be
@@ -7415,6 +7420,50 @@ export function createFleetReader(
       const asked = (wantQ.length > 0 ? 1 : 0) + (wantA.length > 0 ? 1 : 0);
       if (asked > 0 && partial.length === asked && Object.keys(texts).length === 0) return { unreachable: true };
       return partial.length > 0 ? { texts, partial } : { texts };
+    },
+    /**
+     * Issue #1405: whether the files the images of open requests show are still kept, for `runs` (`[{ runId, host }]`, the
+     * runs that asked and the workers that kept their files): run id to `{ state }`, `kept` with `files` (name to type and
+     * size, the ones a request named alone), `removed` (its host no longer keeps them), `away` (`host` is not running) or
+     * `closed` (its host cannot read them). A run this answers nothing for is one nobody could say it of: its image is drawn
+     * and its file is the route's to find. Read through `keptFilesOf`, so this host's store comes first.
+     *
+     * Another host is asked by a page's load alone, and the whole read waits REQUEST_IMAGES_WAIT_MS for all of them at most,
+     * whatever each step of asking one may take (the registry, a host that is busy and then silent). What a host said is
+     * used for REQUEST_IMAGES_KEEP_MS, that it said nothing too, so a silent one slows one load a minute and not each. A
+     * live tick (`ask: false`) asks nobody and answers what was last heard, whenever that was, so a page that stays open
+     * does not change its mind with every tick. An operator's read only. Never throws.
+     */
+    async requestImages(runs, { within = null, ask = true } = {}) {
+      const out = {};
+      const soon = (ms) => { const own = Math.min(ms, requestImagesWaitMs); return typeof within === "function" ? within(own) : own; };
+      const late = { late: true };
+      await Promise.all((Array.isArray(runs) ? runs : []).slice(0, 2 * REQUEST_TEXTS_MAX).map(async ({ runId, host }) => {
+        if (typeof runId !== "string" || !RUN_ID_RE.test(runId)) return;
+        const t = nowFn();
+        const heard = requestImagesHeard.get(runId);
+        const fresh = heard !== undefined && t - heard.at < REQUEST_IMAGES_KEEP_MS;
+        const known = typeof host === "string" && WORKER_NAME_RE.test(host);
+        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh });
+        const got = await withTimeout(asking, soon(requestImagesWaitMs), late);
+        if (got?.unasked === true) {
+          if (heard !== undefined && heard.value !== null) out[runId] = heard.value;
+          return;
+        }
+        const value = got?.state === "kept" ? { state: "kept", files: Object.fromEntries(got.requestFiles.map((f) => [f.name, { type: f.type, size: f.size }])) }
+          // Nothing here, and no word of which worker kept them: not known, rather than gone.
+          : got?.state === "expired" ? (known ? { state: "removed" } : null)
+          : got?.state === "unreadable" ? { state: "closed" }
+          : got?.state === "elsewhere" && got.why === "not-running" ? { state: "away", host: got.host } : null;
+        // This host's own answer names no host and is read again each time: its disk is the truth, and costs nothing.
+        if (got === late || typeof got?.host === "string") {
+          requestImagesHeard.delete(runId);
+          requestImagesHeard.set(runId, { at: t, value });
+          while (requestImagesHeard.size > REQUEST_IMAGES_HEARD_MAX) requestImagesHeard.delete(requestImagesHeard.keys().next().value);
+        }
+        if (value !== null) out[runId] = value;
+      }));
+      return out;
     },
     /**
      * Issue #1292: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say they
@@ -9668,6 +9717,11 @@ export const REQUEST_TEXTS_MAX = 40;
 
 /** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
 export const REQUEST_TEXTS_KEEP_MS = 10_000;
+/** Issue #1405: how long a page waits for other hosts, in all, to say whether its requests' images are still kept, how long
+ * what one said, or that it said nothing, is used before it is asked again, and for how many runs. */
+export const REQUEST_IMAGES_WAIT_MS = 1_500;
+export const REQUEST_IMAGES_KEEP_MS = 60_000;
+export const REQUEST_IMAGES_HEARD_MAX = 64;
 /**
  * The most open questions residents asked that the console reads beside them (issue #1166), off the residents' own
  * index, so a resident's full page never takes a skill's place on Parked, nor the other way: two residents at their cap

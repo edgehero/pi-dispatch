@@ -15,6 +15,8 @@ import { PIN_ACTIONS } from "../src/console/pin-actions.mjs";
 import * as pages from "../src/console/pages.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
+import { pageForChat, parkedForChat } from "../src/chat-reads.mjs";
+import { readWorkLanes } from "../src/work-view.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -28,7 +30,8 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * this process); and the answers are a served console's, over HTTP, to three signed-in sessions.
  *
  * The ways, one test each: the bare file, the frame, another host's file over the channel, the run page (a request's load
- * and the live stream's, which one load serves to every role), the Kept file page, the pins and a resident's pages.
+ * and the live stream's, which one load serves to every role), the Kept file page, the pins, a resident's pages, the
+ * state and run documents, the Needs you item, and the fleet chat, which reads a person's page for a model.
  */
 
 const { loadPageData, renderPage } = pages;
@@ -81,6 +84,9 @@ const PARKED = [{ target: "acme/api#131", kind: "github", jobId: RUN, project: "
 const SNAPSHOT = { parked: PARKED, failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, hostBudgets: [], queue: { workers: 1, counts: {} } };
 const REQUEST = { details: [{ title: "Which tests are left", body: "The 14 left all time out.", images: [{ file: "request-shot.png", caption: CAPTION, size: PNG.length }, { file: "request-flow.svg", caption: "CAPTION-OF-THE-REQUEST two", held: "svg" }] }], imagesHost: "mini1", held: { secrets: 0, links: 0, images: { svg: 1 } } };
 
+/** The board's lanes over that question: a park puts its task in Needs you, with nothing else known of it (issue #1357). */
+const LANES = await readWorkLanes({ redis: { zrange: async () => [], mget: async (...keys) => keys.map(() => null) }, active: [], parked: PARKED, waiting: { at: NOW, rows: [], byQueue: [], truncated: false }, pending: async () => ({ byKey: new Map(), complete: true }), now: NOW });
+
 /** This console is mini1's; mini2 keeps `FAR`'s files and answers on its channel. */
 async function world() {
   const here = join(tempDir("pi-request-images-"), "artifacts");
@@ -98,7 +104,7 @@ async function world() {
   const records = { [RUN]: recordOf(RUN, "mini1"), [FAR]: recordOf(FAR, "mini2") };
   const fleet = {
     ...reader,
-    snapshot: async () => SNAPSHOT,
+    snapshot: async () => ({ ...SNAPSHOT, work: LANES }),
     runById: async (id) => (records[id] ? { record: records[id], source: "local" } : { missing: true }),
     requestTexts: async () => ({ texts: { [QID]: { text: "Merge now?", request: REQUEST } } }),
     jobStatus: async () => ({ found: false, state: null, continuesAs: null }),
@@ -297,6 +303,86 @@ test("a resident's pages: its manifest has no mark and its address reaches no ru
       holdsNothing(got.text, `${role} ${path}`);
     }
   }
+});
+
+test("/api/state and /api/run say how many images a request shows, to every role, and nothing of them", async () => {
+  const c = await served();
+  for (const role of ["operator", "viewer", "agent"]) {
+    const state = await c.get("/api/state", role);
+    assert.equal(state.status, 200, state.text);
+    holdsNothing(state.text, `state ${role}`);
+    assert.equal(JSON.parse(state.text).parked[0].request?.images, 1, `state ${role}`);
+    const run = await c.get(`/api/run?id=${RUN}`, role);
+    assert.equal(run.status, 200, run.text);
+    holdsNothing(run.text, `run ${role}`);
+  }
+});
+
+test("Home: the image and its caption are in an operator's Needs you alone, in a request's load and in the live stream's", async () => {
+  const c = await served();
+  const op = await c.get("/", "operator");
+  assert.equal(op.status, 200);
+  assert.ok(op.text.includes(`src="/api/artifact?id=${RUN}&amp;name=request-shot.png`), "drawn from the console's own route");
+  assert.ok(op.text.includes("CAPTION-OF-THE-REQUEST: 11 passed"));
+  assert.ok(!op.text.includes('src="/api/artifact?id=gh-2f6a&amp;name=request-flow.svg'), "an SVG is held back, never drawn");
+  for (const role of ["viewer", "agent"]) {
+    const page = await c.get("/", role);
+    assert.equal(page.status, 200, role);
+    holdsNothing(page.text, `home ${role}`);
+  }
+  const query = { rows: null, zoom: null, project: null };
+  const data = await loadPageData("overview", query, { fleet: c.fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { live: true });
+  for (const role of ["viewer", "agent"]) holdsNothing(String((await renderPage("overview", { query, session: { name: "x", role }, data, readOnly: false })).html), `live home ${role}`);
+});
+
+test("Tasks: the image is in the panel of the open task for an operator alone, its card counts it, and no other role, live tab or chat holds any of it", async () => {
+  const c = await served();
+  const path = `/tasks?open=${encodeURIComponent("github:acme/api#131")}`;
+  const op = await c.get(path, "operator");
+  assert.equal(op.status, 200);
+  assert.equal(op.text.split(`src="/api/artifact?id=${RUN}&amp;name=request-shot.png`).length, 2, "drawn once, in the panel and not on the card");
+  assert.ok(op.text.includes("CAPTION-OF-THE-REQUEST: 11 passed"));
+  assert.match(op.text, /More on its task: 1 detail, 1 image, 1 image held back/);
+  for (const role of ["viewer", "agent"]) {
+    const page = await c.get(path, role);
+    assert.equal(page.status, 200, role);
+    assert.ok(page.text.includes("acme/api#131"), `${role}: the task is there`);
+    holdsNothing(page.text, `tasks ${role}`);
+  }
+  const query = pages.parsePageQuery("tasks", new URLSearchParams(path.split("?")[1])).query;
+  const deps = { fleet: c.fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } };
+  const live = await loadPageData("tasks", query, deps, { live: true });
+  for (const role of ["viewer", "agent"]) holdsNothing(String((await renderPage("tasks", { query, session: { name: "x", role }, data: live, readOnly: false })).html), `live tasks ${role}`);
+  const d = { pages, readOnly: () => false, pageDeps: { ...deps, env: {}, selfHost: () => "mini1" } };
+  for (const role of ["operator", "viewer", "agent"]) {
+    const got = await pageForChat({ path }, d, { role, person: "ops" });
+    assert.equal(typeof got.text, "string", `${role}: ${JSON.stringify(got).slice(0, 200)}`);
+    holdsNothing(JSON.stringify(got), `chat tasks ${role}`);
+  }
+});
+
+test("the fleet chat reads a page as its person, an operator too, and no name or caption of a request's images reaches the model: how many, as for any agent", async () => {
+  const w = await world();
+  closers.push(w.close);
+  const d = { pages, readOnly: () => false, pageDeps: { fleet: w.fleet, env: {}, now: () => NOW, deployment: { folder: "pi-dispatch" }, selfHost: () => "mini1", artifactSettings: () => ({ renderHtml: false, scripts: false }) } };
+  for (const role of ["operator", "viewer", "agent"]) {
+    for (const path of ["/", `/run?id=${RUN}`, `/run?id=${FAR}`, "/parked"]) {
+      const got = await pageForChat({ path }, d, { role, person: "ops" });
+      assert.equal(typeof got.text, "string", `${role} ${path}: ${JSON.stringify(got).slice(0, 200)}`);
+      holdsNothing(JSON.stringify(got), `chat ${role} ${path}`);
+    }
+    holdsNothing(JSON.stringify(await parkedForChat({}, d, { role, person: "ops" })), `chat parked ${role}`);
+    // The one page whose address names the file: what the model wrote is all it gets back.
+    const keptPage = JSON.stringify(await pageForChat({ path: `/runs/kept?id=${RUN}&name=request-shot.png` }, d, { role, person: "ops" }));
+    holdsNothing(keptPage, `chat ${role} kept page`, { but: ["request-shot.png"] });
+    assert.ok(!keptPage.includes("/api/artifact"), `${role}: no address of its bytes`);
+  }
+  const home = await pageForChat({ path: "/" }, d, { role: "operator", person: "ops" });
+  assert.match(home.text, /1 detail, 1 image, 1 image held back/, "an operator's chat reads how many, where the words it may read are");
+  assert.match(home.text, /the agent · 1 image, 1 held back/);
+  assert.match(home.text, /1 image: 1 is an SVG/, "and why one was held back, a closed word's count");
+  assert.match(home.text, /The 14 left all time out/);
+  assert.match((await pageForChat({ path: `/run?id=${RUN}` }, d, { role: "operator", person: "ops" })).text, /2 more files are part of this run's request/);
 });
 
 test("a run whose request could not be read: every file is an operator's, and each page, refusal and pin says that and not that the file is part of a request", async () => {
