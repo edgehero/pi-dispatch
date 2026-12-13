@@ -5127,7 +5127,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Put in shadow, Turn off and the project's switch turned off are the second kind of change whose preview the page confirms
   itself, after a roadmap's moves: only where the server's answer carries `atOnce: true`, which it does for a change that does
   nothing but stop paid runs, and only for a press that asked so (`data-at-once`). Every check, the ticket, the audit row and the
-  Undo are as for any action. Acceptance: `admin/test/console-follow-ups.test.mjs`, `console-actions.test.mjs`.
+  Undo are as for any action. The script has one way for every such press: nothing opens or scrolls on its way, and the page read
+  again after it has its done banner in view, at any width, with the focus on its title. Where another form of the page holds a
+  change not applied, which the reload would drop, the press shows its preview, says so and waits for a Confirm. A refusal, no
+  change, more than a stop, or a confirm that failed or got no answer opens the slot as for any action, and Preview again there
+  waits for a Confirm. An opt-out that ends another way, a `project-edit` after which an opted-out project's member is in no project
+  that opts out, or a `project-delete` of one, an Undo's among them, is previewed as the switch turned on is: the members, the
+  automations, what each may cost, a paid Confirm; and it is a person's alone, so a tool, the fleet chat and a kept page are refused
+  it while any other edit stays theirs to propose. No writer of the file ends one without naming the members (`writeProjects`), and
+  a starter's Undo keeps a project that opted out since. Acceptance: `admin/test/console-follow-ups.test.mjs`,
+  `console-actions.test.mjs`, `starter-apply.test.mjs`, `worker/test/projects.test.mjs`.
 
 - **AMENDED 2026-12-13 (#1357), an answer says what is true, and can be taken back.** `answer-withdraw` (fields `jobId` and
   `queue`, a person's alone, free, not destructive, no Undo of its own) is `REQ-ANSWER-WITHDRAW`'s. The preview of
@@ -6045,10 +6054,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
+    `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`), and for `host-restart` where its preview
-    is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
+    is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since

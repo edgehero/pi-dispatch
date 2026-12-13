@@ -238,6 +238,18 @@ export function followUpsOptedOut(job, projects) {
 }
 
 /**
+ * The members that `before`'s projects opted out of follow-ups and no project of `after` does (issue #1309): where they go back to
+ * their jobs, paid, once `after` is the file. Read by the same rule as `followUpsOptedOut`, without case. The one answer to
+ * whether a write ends an opt-out, for every writer of the file: a member dropped, moved or spelled as another, a project
+ * deleted, the switch itself.
+ */
+export function followUpsBackOn(before, after) {
+	const optedOut = (projects) => (Array.isArray(projects) ? projects : []).filter((p) => p?.followUps === false && Array.isArray(p.members)).flatMap((p) => p.members.map(String));
+	const still = new Set(optedOut(after).map((member) => member.toLowerCase()));
+	return optedOut(before).filter((member) => !still.has(member.toLowerCase()));
+}
+
+/**
  * A project's roadmap settings (issue #1254, `INT-PROJECTS-FILE-CONTRACT`): `mode` (off, advise, keep or drive),
  * `goals` (the person's own words, at most 600 characters, new lines allowed and no other control character), `hour`
  * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves between Next and

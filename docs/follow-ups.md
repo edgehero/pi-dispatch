@@ -68,6 +68,8 @@ costs.
   `"followUp": { "mode": "off" }`, or `"shadow"`.
 - **For a project:** the Follow-ups switch in its [Settings](console.md#one-project). In the file: `"followUps": false` on the project in
   [projects.json](projects.md#the-file), on every host. It wins over whatever a trigger says.
+  It ends for a repository that leaves the project, and for all of them when the project is deleted. The console says so
+  first, with what each follow-up may cost, and lets only a person do it.
 
 Both are read again before each start and at each pickup, so a follow-up still in line ends
 [`follow-up-off`](reasons.md#follow-up-off), free.

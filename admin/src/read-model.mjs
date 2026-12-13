@@ -69,7 +69,7 @@ export { coreRecordOf, fromNewerRelease, NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_S
 import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, parseScopedLimits, scopeDollarKeyPrefix, scopedLimitsVersionFor, scopeKeyPrefix, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, parseProjects, projectOf, projectsVersionFor, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -1817,7 +1817,8 @@ export function readProjects({ projectsPath, fs = nodeFs }) {
  * `writeScopedLimits` uses, because the admin cannot see what the worker has live. When the scoped-limits file cannot
  * be read or parsed and the write removes an id, the row cannot be checked, so it is refused.
  *
- * Returns `{ text, projects, pending? }` or `{ invalid, blocker? }`. Optional typed blocker facts let a person page
+ * Returns `{ text, projects, optOutEnds, pending? }` or `{ invalid, blocker? }`, `optOutEnds` the members whose project opted out of
+ * follow-ups and that no project opts out after this write (issue #1309, `followUpsBackOn`). Optional typed blocker facts let a person page
  * name the actual bundle, row, floor or unread source without parsing or repeating the tool's diagnostic. No message
  * quotes a `name`.
  */
@@ -1924,6 +1925,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   let envelopeBlocker = null;
   const broken = envelope ? envelopeRefusal({ envelopeFile: envelope.file, projectsPath, scopedLimitsPath, maxCostMicros: envelope.maxCostMicros, next: { projects: written }, fs, onRefusal: (facts) => { envelopeBlocker = facts; } }) : null;
   if (broken) return { invalid: broken, ...(envelopeBlocker ? { blocker: envelopeBlocker } : {}) };
+  const optOutEnds = followUpsBackOn(current, written);
   const dangling = danglingProjectRows(limits, written);
   const blocking = dangling.filter((d) => removed.includes(d.id));
   if (blocking.length > 0) {
@@ -1932,9 +1934,9 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   if (dangling.length > 0) {
     const ids = [...new Set(dangling.map((d) => d.id))].join(", ");
-    return { text: finalText, projects: written, inputs, pending: `${dangling.map((d) => `project:${d.id}`).join(", ")} in ${scopedLimitsPath} names a project that is not in this file; the worker applies this once its live scoped limits no longer name ${ids}; if they do, it keeps its last good projects. Run pi-dispatch doctor` };
+    return { text: finalText, projects: written, inputs, optOutEnds, pending: `${dangling.map((d) => `project:${d.id}`).join(", ")} in ${scopedLimitsPath} names a project that is not in this file; the worker applies this once its live scoped limits no longer name ${ids}; if they do, it keeps its last good projects. Run pi-dispatch doctor` };
   }
-  return { text: finalText, projects: written, inputs };
+  return { text: finalText, projects: written, inputs, optOutEnds };
 }
 
 /**
@@ -1942,10 +1944,16 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
  * a tmp file of its own, the mode and owner kept, both judged files re-checked before the rename against `expect`, the
  * tool's pre-confirm plan's `inputs`), so the worker's live-reload watcher never reads half a file. Reached only from
  * the confirm-gated `dispatch_project_*` tools. Returns `{ ok, pending? }` or `{ invalid }`.
+ *
+ * NO WRITE ENDS AN OPT-OUT OF FOLLOW-UPS WITHOUT SAYING SO (issue #1309): where a member would stop being opted out, so that paid
+ * runs start for it by themselves, the write is refused unless its caller names that member in `optOutEnds`, which the plans a
+ * person confirms with the cost beside it do. Every other writer, and the next one, is refused here.
  */
-export function writeProjects({ projectsPath, scopedLimitsPath = null, triggersPath = null, mutate, expect = null, envelope = null, fs = nodeFs }) {
+export function writeProjects({ projectsPath, scopedLimitsPath = null, triggersPath = null, mutate, expect = null, envelope = null, optOutEnds = [], fs = nodeFs }) {
   const plan = planProjectsWrite({ projectsPath, scopedLimitsPath, triggersPath, mutate, envelope, fs });
   if (plan.invalid) return { invalid: plan.invalid };
+  const unsaid = plan.optOutEnds.filter((member) => !optOutEnds.includes(member));
+  if (unsaid.length > 0) return { invalid: `this would turn follow-ups on again for ${unsaid.join(", ")}, whose project opted out of them; a person does that on the project's page. Nothing was written` };
   const replaced = replaceFile({ path: projectsPath, text: plan.text, inputs: plan.inputs, expect, envName: "PI_PROJECTS_FILE", fs });
   if (replaced.invalid) return replaced;
   return plan.pending ? { ok: true, pending: plan.pending } : { ok: true };

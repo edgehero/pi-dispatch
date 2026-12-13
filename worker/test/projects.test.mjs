@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
+import { followUpsBackOn, EMPTY_PROJECTS_FINGERPRINT, escapeControls, PROJECTS_VERSION, PROJECT_ID_RE, isProjectId, loadProjects, parseProjects, projectOf, projectsFingerprint, projectsFingerprintInput } from "../src/projects.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const wrap = (projects, version = 1) => JSON.stringify({ version, projects });
@@ -204,4 +204,15 @@ test("a refusal escapes C1, bidi and zero-width characters a folder member may h
 	);
 	assert.equal(escapeControls("a\u2066b\u{e0041}c"), "a\\u{2066}b\\u{E0041}c");
 	assert.equal(escapeControls("plain /srv/caf\u00e9 \u05d0"), "plain /srv/caf\u00e9 \u05d0", "letters of any script are kept");
+});
+
+test("followUpsBackOn: the members no project opts out any more, read without case as the opt-out itself is (issue #1309)", () => {
+	const web = { id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false };
+	assert.deepEqual(followUpsBackOn([web], [web]), []);
+	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:Acme/Web"] }]), ["github:acme/api"]);
+	assert.deepEqual(followUpsBackOn([web], [{ id: "web", members: web.members }]), web.members, "the switch itself");
+	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/api"] }]), ["github:acme/api"], "moved to one that has them");
+	assert.deepEqual(followUpsBackOn([web], [{ ...web, members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/api"], followUps: false }]), [], "moved to one that opted out too");
+	assert.deepEqual(followUpsBackOn([{ id: "web", members: ["github:acme/web"] }], []), [], "a project that never opted out ends nothing");
+	for (const nothing of [null, undefined, [{}], [{ followUps: false }]]) assert.deepEqual(followUpsBackOn(nothing, nothing), []);
 });

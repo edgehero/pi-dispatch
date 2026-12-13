@@ -78,6 +78,9 @@ is refused when no one is there to answer it.
   delete `shop`. The row's count starts over under the new id.
 - Removing a member from a capped project widens what that member may spend, because the project row no longer
   counts it. The confirm says so.
+- The tools refuse to remove a member from a project that [turned follow-ups off](follow-ups.md), and to delete such a
+  project: follow-ups, which are paid runs, would be on again there. Do it on the project's page in the console, which
+  says what they may cost before you confirm.
 - If a scoped-limits row already names a project that is not in the file, a write that does not touch that id
   still goes through. It says `pending`: the worker applies it once its live limits no longer name that id.
   Run `pi-dispatch doctor` to see the row.

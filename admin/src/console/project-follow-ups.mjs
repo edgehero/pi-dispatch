@@ -5,11 +5,18 @@
  *
  * OFF APPLIES AT ONCE, ON NEEDS A CONFIRM. Off only stops paid runs, so the switch confirms its own preview (`atOnce`). On may
  * start paid runs nobody asks for one by one, so its preview names the automations that would send them and what each may cost.
+ *
+ * AN OPT-OUT ENDS ANOTHER WAY TOO: a project that loses a member, or is deleted, no longer keeps follow-ups off there, also where
+ * the member goes to a project that has them, and where the change is an Undo. Those are `project-edit` and `project-delete`, whose
+ * previews then say the same, paid, and are a person's alone (`optOutEndAction`; the funnel refuses any writer that says nothing,
+ * `writeProjects`).
  */
+import { OPT_OUT_END_REASON } from "../action-policy.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { followUpCostText, followUpTriesText } from "../follow-up-words.mjs";
+import { escapeInterpreted } from "../panel.mjs";
 import { eachCostLabel } from "./file-form-actions.mjs";
 
 export const PROJECT_FOLLOW_UPS_ACTION = "project-follow-ups";
@@ -34,6 +41,54 @@ function triggerLines(found) {
   return [`${found.length === 1 ? "1 automation sends" : `${found.length} automations send`} them: ${said.join("; ")}${found.length > SHOWN ? `; and ${found.length - SHOWN} more` : ""}`];
 }
 
+const LOOKS = "For pull requests looked at from now on, one look every 5 to 30 minutes";
+
+/** What follow-ups on for `members` starts and may cost: a preview's fields, and the lines that name the automations. */
+function startsFor(members, ctx) {
+  const deployment = deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
+  const found = followUpTriggersOf(ctx.a.rm.readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), members, deployment);
+  const most = found?.[0]?.settings ?? null;
+  return {
+    free: found !== null && most === null,
+    costNote: most === null ? null : followUpCostText(most),
+    each: found === null ? { micros: null, from: null, unread: true } : most?.each ?? null,
+    lines: [...triggerLines(found), LOOKS],
+  };
+}
+
+const MEMBERS_SHOWN = 6;
+/**
+ * `project-edit` or `project-delete` as the table has it, and where it ends an opt-out (the plan's `optOutEnds`) also what that
+ * starts: the members, the automations, the cost, and a paid Confirm. Asked by a kept page or the fleet chat it is refused; a tool
+ * is refused by its policy. `danger` is the action's own, for a change that starts nothing.
+ */
+export function optOutEndAction(base, { danger = false } = {}) {
+  return {
+    ...base,
+    paid: true,
+    mayBeFree: true,
+    async preview(body, ctx) {
+      const out = await base.preview(body, ctx);
+      if (!out.plan) return out;
+      const ends = out.plan.optOutEnds ?? [];
+      if (ends.length === 0) return { ...out, free: true, danger };
+      if (ctx.asked !== null && ctx.asked !== undefined) return { refusal: `${OPT_OUT_END_REASON.replace(/\.$/, "")}; nothing was changed`, status: 403 };
+      const { free, costNote, each, lines } = startsFor(ends, ctx);
+      const named = ends.slice(0, MEMBERS_SHOWN).map((m) => escapeInterpreted(m)).join(", ");
+      return {
+        ...out,
+        free,
+        danger: free && danger,
+        costNote,
+        plan: { ...out.plan, each },
+        summary: [...out.summary, `Follow-ups are on again for ${named}${ends.length > MEMBERS_SHOWN ? ` and ${ends.length - MEMBERS_SHOWN} more` : ""}: the project opted out of them`, ...lines],
+      };
+    },
+  };
+}
+/** The Confirm of such a change: `word` where it starts nothing, else with what each may cost. */
+export const optOutEndLabel = (word, act) => (out) => (out.free === true || !out.plan?.each ? word(out) : `${act}, follow-ups on ${eachCostLabel(out.plan.each)}`);
+
 /** The action, from the table's own file action (`fileAction`), whose preview and write it keeps. */
 export function projectFollowUpsAction({ fileAction, write, text, BadRequest }) {
   const base = fileAction({
@@ -57,17 +112,8 @@ export function projectFollowUpsAction({ fileAction, write, text, BadRequest }) 
       const { on, members } = out.plan;
       const reach = "It applies from the next read of the file, on each host whose worker reads this projects file; a fleet whose hosts keep their own copies needs it on each";
       if (!on) return { ...out, free: true, extra: { atOnce: true }, summary: [...out.summary, reach] };
-      const deployment = deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
-      const found = followUpTriggersOf(ctx.a.rm.readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), members, deployment);
-      const most = found?.[0]?.settings ?? null;
-      return {
-        ...out,
-        free: found !== null && most === null,
-        extra: { atOnce: false },
-        costNote: most === null ? null : followUpCostText(most),
-        plan: { ...out.plan, each: found === null ? { micros: null, from: null, unread: true } : most?.each ?? null },
-        summary: [...out.summary, ...triggerLines(found), "For pull requests looked at from now on, one look every 5 to 30 minutes", reach],
-      };
+      const { free, costNote, each, lines } = startsFor(members, ctx);
+      return { ...out, free, extra: { atOnce: false }, costNote, plan: { ...out.plan, each }, summary: [...out.summary, ...lines, reach] };
     },
   };
 }

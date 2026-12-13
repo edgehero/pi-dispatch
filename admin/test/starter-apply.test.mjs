@@ -117,6 +117,22 @@ test("a starter's apply refuses before it writes: roles not mapped, a comment tr
   assert.equal(fs.existsSync(join(plain.deploy, "starters")), false);
 });
 
+test("a starter's Undo keeps the project a person opted out of follow-ups since, and its cap: without it they would be on again, paid (#1309)", async () => {
+  const d = deployment();
+  const a = d.actions();
+  await confirm(a, "starter-apply", { starters: [{ name: "dev-light" }], forge: "github", repo: "acme/web", folder: d.work });
+  const file = d.read(d.paths.projectsFile);
+  const mine = file.projects.find((p) => p.members.includes("github:acme/web"));
+  mine.followUps = false;
+  fs.writeFileSync(d.paths.projectsFile, `${JSON.stringify({ ...file, version: 3 }, null, 2)}\n`);
+  const limits = d.read(d.paths.scopedLimitsPath).limits;
+  const { out, res } = await confirm(a, "starter-undo", { names: ["dev-light"] });
+  assert.match(out.summary.join(" "), new RegExp(`Kept: [^.]*the project ${mine.id}[^.]*since it opted out of follow-ups and without it they would be on again`));
+  assert.equal(res.ok, true);
+  assert.equal(d.read(d.paths.projectsFile).projects.find((p) => p.id === mine.id).followUps, false);
+  assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, limits);
+});
+
 test("two starters on one folder share one project and the larger cap, and a folder already in a project shares that project (#1193)", async () => {
   const d = deployment();
   const { out } = await confirm(d.actions(), "starter-apply", { starters: [{ name: "docs" }, { name: "research", capUsd: "1" }], folder: d.work });

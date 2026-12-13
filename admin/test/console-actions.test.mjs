@@ -432,7 +432,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -499,7 +499,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -997,7 +997,9 @@ for (const [name, body, field, holds] of FILE_CASES) {
     const head = /<div class="diff__h">([^]*?)<\/div>/.exec(pj.html)?.[1] ?? "";
     assert.ok(head.endsWith(`>${file.split("/").at(-1)}`) && !HOST_PATH_RE.test(head), `the diff names the file by its name alone, never this host's path: ${head}`);
     assert.ok(!pj.html.includes("op://") && !p.text.includes("op://"), "a secret reference never reaches the preview");
-    assert.equal(pj.danger, action.danger);
+    // A project's delete says it itself: it is paid instead where it ends an opt-out of follow-ups (issue #1309).
+    assert.equal(pj.danger, action.danger || name === "project-delete");
+    assert.equal(pj.paid, false);
     // Issue #737: one inline run after the icon, "Undo: <b>the act</b>", or "No undo: <sentence>" with nothing bold.
     const undoLine = /<p class="confirm__undo"><svg[^>]*><use href="#i-rerun"><\/use><\/svg><span>((?:Undo: <b>|No undo: )[^]*?)<\/span><\/p>/.exec(pj.html)?.[1] ?? "";
     assert.ok(undoLine !== "", `the bar says how to undo it: ${pj.html}`);
@@ -3798,7 +3800,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-follow-ups", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -7580,6 +7582,22 @@ test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's
   assert.deepEqual([again.preview.atOnce, again.confirm.status], [false, 200]);
   assert.equal(Object.hasOwn(JSON.parse(read(paths.projectsFile)).projects[0], "followUps"), false, "on is what no field says");
   assert.equal((await c.act("project-follow-ups", { project: "web", on: "yes" })).status, 400);
+  // An opt-out ends another way: the project loses a member, or goes. Paid, in the real pipeline, and a person's alone.
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ ...entry, run: { ...entry.run, followUp: { mode: "on" } } }] }, null, 2)}\n`);
+  const kept = read(paths.projectsFile), told = [];
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body, label] of [["project-edit", { id: "web", members: ["github:acme/api"] }, "Change it, follow-ups on for up to $2.00 each"], ["project-delete", { id: "web" }, "Delete it, follow-ups on for up to $2.00 each"]]) {
+    const ends = await c.act(name, body);
+    assert.deepEqual([ends.status, ends.json().paid, ends.json().danger, ends.json().confirmLabel], [200, true, false, label], ends.text);
+    assert.match(ends.json().html, /class="confirm confirm--paid"/);
+    const asked = await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+    assert.equal(asked.status, 403, asked.text);
+    await assert.rejects(executeToolAction(name === "project-edit" ? "dispatch_project_edit" : "dispatch_project_delete", body, { hasUI: true, ui: { confirm: async () => true } }, { paths, env: {}, audit: { append: (row) => { told.push(row.outcome); return { seq: told.length }; } } }), new RegExp(`${name} is person: It turns follow-ups on again`), "an approved dialog is no person at the console");
+    assert.equal(read(paths.projectsFile), kept);
+  }
+  const gone = await c.both("project-edit", { id: "web", members: ["github:acme/api"] });
+  assert.deepEqual([gone.confirm.status, JSON.parse(read(paths.projectsFile)).projects[0].members], [200, ["github:acme/api"]]);
 });
 
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {

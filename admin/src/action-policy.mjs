@@ -251,6 +251,9 @@ function onlyRowChanged(before, after, key, index) {
 }
 const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
+/** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
+export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
+
 /** Evidence comes from the planner's validated dry-run output, never request claims or context text. */
 export function evaluateAgentAction(name, { before, after, plan = null, payload = null } = {}) {
   const base = actionAgentPolicy(name);
@@ -269,6 +272,9 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
       if (changes.length > 0 && changes.every((key) => FLAGS.has(key) && a.run[key] === true && b.run[key] === false)) return unattended(base, "Only existing execution flags are turned off.");
     }
   }
+  // Issue #1309: a write of the projects file after which follow-ups are on again for a member whose project had opted out: paid
+  // runs nobody asks for one by one, a person's alone, as the switch itself is (`project-follow-ups`).
+  if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.
   const dated = payload?.plan ?? plan;

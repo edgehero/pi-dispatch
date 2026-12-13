@@ -422,16 +422,18 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const projectId = ledger.project?.id ?? null;
       const siblings = projectId === null ? [] : listApplied().filter((a) => !body.names.includes(a.name) && a.ledger?.projectId === projectId).map((a) => a.name);
       const residentsUse = projectId !== null && Object.entries(residents).some(([rname, e]) => e?.project === projectId && !removeResidents.includes(rname));
-      const inUse = siblings.length > 0 || residentsUse;
+      // Issue #1309: nor a project a person opted out of follow-ups since, which its removal would turn on again, paid.
+      const optedOut = projects.find((x) => x.id === projectId)?.followUps === false;
+      const inUse = siblings.length > 0 || residentsUse || optedOut;
       // The row as the file holds it, never as parsed: the parser fills in what the row leaves out.
-      if (ledger.limit && inUse) kept.push(`the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
+      if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since it opted out of follow-ups and without it they would be on again` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
       else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && starterEntryDigestOf(l) === ledger.limit.digest)) dropLimits.push(ledger.limit.scope);
       else if (ledger.limit) kept.push(`the scoped limit ${ledger.limit.scope} (changed since ${name} added it)`);
       if (ledger.project) {
         const p = projects.find((x) => x.id === ledger.project.id);
         const limitStays = limits.some((l) => l.scope === `project:${ledger.project.id}` && !dropLimits.includes(l.scope));
         if (p && starterEntryDigestOf({ id: p.id, name: p.name ?? null, members: p.members }) === ledger.project.digest && !inUse && !limitStays) dropProjects.push(p.id);
-        else if (p && !(ledger.limit && inUse)) kept.push(`the project ${p.id} (changed since, or still in use)`);
+        else if (p && !(ledger.limit && inUse)) kept.push(optedOut ? `the project ${p.id}, since it opted out of follow-ups and without it they would be on again` : `the project ${p.id} (changed since, or still in use)`);
       }
     }
     if (removeTriggers.size === 0 && removeResidents.length === 0 && dropProjects.length === 0 && dropLimits.length === 0 && dropFolders.length === 0) return { unchanged: `Nothing of ${body.names.join(", ")} is left to undo.` };

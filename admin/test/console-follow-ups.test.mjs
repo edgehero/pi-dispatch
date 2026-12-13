@@ -7,7 +7,7 @@ import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { NOW } from "../../launch/fixture-deployment.mjs";
-import { actionAgentPolicy } from "../src/action-policy.mjs";
+import { actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
 import { AT_ONCE_WAITS, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
@@ -251,6 +251,80 @@ test("settings: the worker's defaults where the file says nothing, and why one c
   assert.equal(followUpSettingsOf({ ...t, type: "cron" }), null);
   assert.equal(followUpSettingsOf({ ...t, forge: "gitlab" }).why, "forge-not-measured");
   assert.equal(followUpEachText(followUpSettingsOf(t, { deployment: undefined }).each), "not known: this deployment's limit could not be read");
+});
+
+// ---- an opt-out that ends another way ------------------------------------------------------------------------------------------
+
+test("an opted-out project that loses a member, or is deleted, says which automations then go back there and what each may cost, as a paid Confirm", async () => {
+  const projects = [{ id: "web", members: ["github:acme/web", "github:acme/api", "/srv/web"], followUps: false }, { id: "ops", members: ["github:acme/ops"] }];
+  const w = world(FOLLOW_ENTRY, { projects });
+  const edit = (members, id = "web") => actionNamed("project-edit").preview({ id, members }, w.ctx);
+  const out = await edit(["github:acme/web", "/srv/web"]);
+  assert.deepEqual([out.free, out.danger], [false, false]);
+  assert.equal(out.costNote, (await w.project(true)).costNote, "the switch's own sum");
+  const text = out.summary.join("\n");
+  assert.match(text, /^Edit project web\n[^]*\nFollow-ups are on again for github:acme\/api: the project opted out of them\n1 automation sends them: row 1 \(3 tries a pull request, up to \$2\.00 each\)/);
+  assert.equal(button("project-edit", out), "Change it, follow-ups on for up to $2.00 each");
+  assert.equal((await w.confirm("project-edit", out)).ok, true);
+  const loaded = () => parseProjects(fs.readFileSync(w.paths.projectsFile, "utf8"), "projects.json").map((p) => [p.id, p.members, p.followUps]);
+  assert.deepEqual(loaded(), [["web", ["github:acme/web", "/srv/web"], false], ["ops", ["github:acme/ops"], undefined]]);
+  // On to the project that has them: the opt-out ended before, so this starts nothing more and is free as it always was.
+  const moved = await edit(["github:acme/ops", "github:acme/api"], "ops");
+  assert.deepEqual([moved.free, moved.plan.optOutEnds], [true, undefined]);
+  const gone = await actionNamed("project-delete").preview({ id: "web" }, w.ctx);
+  assert.deepEqual([gone.free, gone.danger, button("project-delete", gone)], [false, false, "Delete it, follow-ups on for up to $2.00 each"]);
+  assert.match(gone.summary.join("\n"), /Follow-ups are on again for github:acme\/web, \/srv\/web: the project opted out of them/);
+  assert.equal((await w.confirm("project-delete", gone)).ok, true);
+  assert.deepEqual(loaded(), [["ops", ["github:acme/ops"], undefined]]);
+});
+
+test("a change of an opted-out project that keeps every member out of them is the edit it was; a member that stays spelled another way stays out", async () => {
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web"], followUps: false }] });
+  for (const body of [{ id: "web", name: "Web" }, { id: "web", members: ["github:acme/web", "github:acme/new"] }, { id: "web", members: ["github:Acme/Web"] }]) {
+    const out = await actionNamed("project-edit").preview(body, w.ctx);
+    assert.deepEqual([out.free, out.plan.optOutEnds, out.costNote ?? null], [true, undefined, null], JSON.stringify(body));
+    assert.ok(!out.summary.join(" ").includes("Follow-ups"));
+  }
+  // The way back of an edit that took a repository in: it goes out of the project, and so out of the opt-out.
+  const inverse = actionNamed("project-edit").inverse(await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web", "github:acme/new"] }, w.ctx));
+  assert.equal((await w.confirm("project-edit", await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web", "github:acme/new"] }, w.ctx))).ok, true);
+  const back = await actionNamed(inverse.action).preview(inverse.body, w.ctx);
+  assert.deepEqual([back.free, back.plan.optOutEnds], [false, ["github:acme/new"]]);
+  // A plain project's delete is destructive and free, as ever.
+  const plain = world(FOLLOW_ENTRY);
+  const out = await actionNamed("project-delete").preview({ id: "web" }, plain.ctx);
+  assert.deepEqual([out.free, out.danger, button("project-delete", out)], [true, true, "Delete project web"]);
+});
+
+test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the fleet chat, a kept page and a tool are refused it either way", async () => {
+  const projects = [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }];
+  const off = world(followEntry({}, { mode: "off" }), { projects });
+  const none = await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web"] }, off.ctx);
+  assert.deepEqual([none.free, none.costNote], [true, null]);
+  assert.match(none.summary.join("\n"), /No automation sends follow-ups on its forges now, so none starts until one does/);
+  for (const asked of [{ chat: "c1" }, { id: "gh-1", name: "report.html" }]) {
+    const refused = await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web"] }, { ...off.ctx, asked });
+    assert.deepEqual([refused.status, refused.plan], [403, undefined]);
+    assert.match(refused.refusal, /only a person does that, on the project's own page; nothing was changed/);
+    assert.equal((await actionNamed("project-edit").preview({ id: "web", name: "Web" }, { ...off.ctx, asked })).free, true, "its name may still be asked for");
+  }
+  for (const name of ["project-edit", "project-delete"]) {
+    assert.equal(evaluateAgentAction(name, { plan: none.plan }).mode, "person", name);
+    assert.equal(evaluateAgentAction(name, { plan: { before: {}, after: {} } }).mode, "confirm", name);
+    for (const interactive of [true, false]) assert.equal(authorizeTransition({ actor: { role: interactive ? "operator" : "agent" }, action: name, transition: { plan: none.plan }, surface: "tool", granted: true, interactive }).ok, false);
+  }
+});
+
+test("the projects funnel refuses any writer that would end an opt-out and does not say so", () => {
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }] });
+  const before = fs.readFileSync(w.paths.projectsFile, "utf8");
+  const write = (mutate, optOutEnds) => rm.writeProjects({ projectsPath: w.paths.projectsFile, scopedLimitsPath: w.paths.scopedLimitsPath, triggersPath: w.paths.triggersPath, mutate, ...(optOutEnds ? { optOutEnds } : {}) });
+  for (const mutate of [() => [], (list) => list.map((p) => ({ ...p, members: ["github:acme/web"] })), (list) => list.map(({ followUps, ...p }) => p)]) {
+    assert.match(write(mutate).invalid, /^this would turn follow-ups on again for github:acme\/(?:web, github:acme\/)?api, whose project opted out of them/);
+    assert.equal(fs.readFileSync(w.paths.projectsFile, "utf8"), before);
+  }
+  assert.match(write(() => [], ["github:acme/web"]).invalid, /again for github:acme\/api,/, "the one it left out is named");
+  assert.equal(write((list) => list.map((p) => ({ ...p, members: ["github:acme/web"] })), ["github:acme/api"]).ok, true);
 });
 
 // ---- a press in the browser --------------------------------------------------------------------------------------------------

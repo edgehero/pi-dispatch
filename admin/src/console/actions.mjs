@@ -101,7 +101,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
 import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES } from "./file-form-actions.mjs";
-import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, projectFollowUpsAction } from "./project-follow-ups.mjs";
+import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
@@ -1108,7 +1108,7 @@ const configActions = [
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
-  fileAction({
+  optOutEndAction(fileAction({
     name: "project-edit",
     kind: "project-edit",
     build: (body, ctx) => {
@@ -1118,7 +1118,7 @@ const configActions = [
     },
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  })),
   // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
   projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings).
@@ -1139,13 +1139,13 @@ const configActions = [
       if (read?.drive?.real) await ctx.a.roadmap.driveSwitch("off", { project, by: typeof ctx.session?.name === "string" ? ctx.session.name : "console", role: ctx.session?.role === "agent" ? "agent" : "person" });
     },
   }),
-  fileAction({
+  optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
     build: (body, ctx) => ctx.a.plans.planProjectDelete({ id: str(body, "id", { required: true, max: 64 }), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  }), { danger: true }),
   {
     name: "envelope-set",
     kind: "envelope-set",
@@ -3279,11 +3279,12 @@ const WRITE_RULES = {
     undo: (out) => `Edit project ${out.plan.before.id} back to what it said`,
     // An empty name is what removes one (the tool's rule), so a project that had none gets "" back, never its new name.
     inverse: (out) => ({ action: "project-edit", body: { id: out.plan.before.id, name: out.plan.before.name ?? "", members: [...out.plan.before.members] } }),
-    confirmLabel: confirmWord,
+    confirmLabel: optOutEndLabel(confirmWord, "Change it"),
     done: (out) => `Edited project ${out.plan.before.id}`,
   },
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
-  "project-delete": { fields: ["id"], danger: true, undo: say(DELETED), inverse: none, confirmLabel: (out) => `Delete project ${out.plan?.deleted}`, done: (out) => `Deleted project ${out.plan.deleted}` },
+  // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
+  "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
   "envelope-set": { fields: ["envelope"], danger: false, undo: say(twice(UNDO_SENTENCES.envelope, UNDO_SENTENCES.envelopeAfter)), inverse: none, confirmLabel: confirmWord, done: say("Changed the allocation envelope") },
   "priorities-set": { fields: ["projects", "validDays"], danger: false, undo: say(UNDO_SENTENCES.allocation), inverse: none, confirmLabel: confirmWord, done: say("Applied a priorities plan") },
   "allocation-revert": { fields: ["index"], danger: false, undo: (out) => out.payload.previousPlanId ? `Restore plan ${out.payload.previousPlanId} from Budget split history; find it by plan id because row numbers change.` : UNDO_SENTENCES.allocation, inverse: none, confirmLabel: confirmWord, done: (out) => `Reverted the allocation to ${`row ${out.payload.index + 1}`}` },
@@ -3889,7 +3890,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !action.paid), done: action.bulk ? null : String(action.done(out, body)) };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)) };
 }
 
 /**
