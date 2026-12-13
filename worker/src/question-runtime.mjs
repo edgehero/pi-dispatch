@@ -468,8 +468,9 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		 * AN ANSWERED RECORD (issue #917): its continuation is queued again on the same schedule, under the record's own job
 		 * id, which BullMQ keeps once (a no-op while the job waits, runs, or is kept failed; a new job only where it was
 		 * lost or never added, since a cancel ends the question before its job goes, issue #1436), so the continuation still
-		 * runs at most once: it must claim the record, and only an answered record can be claimed. At `answer.claimBy` (QUESTION_EXPIRY_MS after the answer) `expire` ends it
-		 * `unclaimed` with the finished TTL, and a later ask under its key opens a new question.
+		 * runs at most once: it must claim the record, and only an answered record can be claimed. At `answer.claimBy`
+		 * (QUESTION_EXPIRY_MS after the answer) `expire` ends it `unclaimed` with the finished TTL, and a later ask under its
+		 * key opens a new question.
 		 */
 		async sweep() {
 			const counts = { expired: 0, unclaimed: 0, closed: 0, withdrawn: 0, checked: 0, requeued: 0, failures: 0 };

@@ -243,6 +243,32 @@ test("issue #1436: a cancel ends the question its job carries the answer of: an 
 	assert.deepEqual(await store.cancel({ id: closed, jobId: "job-a", open: true, removed: true }), { refused: "question-closed" });
 });
 
+test("issue #1357: an operator withdraws a claimed question whose new run's job is gone, judged in the step that ends it, and never one whose job exists", { skip }, async () => {
+	const { store, repo } = await setup();
+	const { record } = await store.publish(ask(repo, { queue: "pi-jobs@q-lost" }));
+	const id = record.id, run = `cont-${randomBytes(6).toString("hex")}`, job = `bull:pi-jobs@q-lost:${run}`;
+	const withdraw = (over = {}) => store.withdraw({ id, cause: "operator", by: "h", generation: 1, lost: run, ...over });
+	await store.answer({ id, generation: 1, decisionId: "job-a", actor: { kind: "operator", id: "h" }, text: "ok", continuation: run });
+	assert.equal((await store.claim({ id, generation: 1, jobId: run })).ok, true);
+	const claimed = (await store.read(id)).record;
+	// On the queue its record names, or on the shared one.
+	for (const at of [job, `bull:pi-jobs:${run}`]) {
+		await redis.hset(at, "name", "github");
+		assert.deepEqual(await store.taken(claimed), { ok: true, gone: false }, at);
+		assert.deepEqual(await withdraw(), { refused: "job-exists" }, at);
+		await redis.del(at);
+	}
+	assert.deepEqual(await store.taken(claimed), { ok: true, gone: true });
+	assert.deepEqual(await store.withdraw({ id, cause: "operator", by: "h", generation: 1 }), { refused: "question-already-answered" }, "only where the caller says its run is lost");
+	assert.deepEqual(await withdraw({ lost: "another-run" }), { refused: "question-already-answered" });
+	for (const cause of ["policy", "flow"]) assert.deepEqual(await withdraw({ cause, flow: "review", startedAt: AT }), { refused: "withdraw-invalid" }, cause);
+	assert.deepEqual((await store.read(id)).record, claimed, "nothing of it changed");
+	const ended = await withdraw();
+	assert.deepEqual([ended.record.state, ended.record.closed.cause, ended.record.answer.text], ["withdrawn", "operator", "ok"]);
+	assert.deepEqual(await store.taken(ended.record), { ok: true, gone: false }, "an ended question has no run to lose");
+	assert.equal((await store.publish(ask(repo, { runId: "run-2" }))).role, "reopened", "and its flow asks again");
+});
+
 test("close and expire end an open question, and neither touches an answered one", { skip }, async () => {
 	const { store, clock, repo } = await setup();
 	const { record } = await store.publish(ask(repo));

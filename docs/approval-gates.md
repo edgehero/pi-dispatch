@@ -139,6 +139,11 @@ again." The audit log keeps it as `approval-end` with your token's name, the tas
 has no undo: the task asks again if its next run needs an approval. A request that still follows its trigger cannot be ended
 this way; approve or decline it. To decide one after all, put its trigger back as it was and where it was.
 
+**When the job that took the answer is gone.** Cancel a run that already took your answer while Valkey stops answering, and the
+run can be gone while its request still stands as taken. Nothing would go on with it, and no other run on the task starts. The
+console sees that: the request is back in Needs you, says that the job that took its answer is gone, and **End this request**
+ends it the same way. It never ends a request whose job still exists, whether that waits, runs or has finished.
+
 A reply on the forge that was queued before the end finds the request gone and starts nothing. An `/approve` written after it
 is an ordinary comment: it approves nothing, and it can start a new run of the comment trigger, which spends. The console
 writes nothing on the forge, so the comment that says "Reply /approve" and the waiting label stay on the issue.

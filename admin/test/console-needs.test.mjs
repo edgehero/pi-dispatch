@@ -15,7 +15,8 @@ import { answerLimitsOf } from "../src/read-model.mjs";
 import { makeRoadmapService, ROADMAP_NOW_KEEP_MS } from "../src/roadmap-view.mjs";
 import { NEEDS_NOW, MANY_ASKED, drawNeeds, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { CHECKS, MOVED, TASK_IMAGES, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
-import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
+import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
+import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Tasks > Needs you (issue #1357, the WorkRequests card) at the address the Parked page had: one list of everything a person
@@ -521,6 +522,25 @@ test("an approval its trigger left behind is ended by a person wherever it is dr
   assert.ok(ends(stands) === 0 && answers(stands));
 });
 
+test("an approval whose answer's job is gone says so wherever it is drawn, with End this request in place of every answer, and never that its automation changed (issue #1357)", async () => {
+  const s = await needsSnapshot();
+  const requestId = s.parked.find((p) => p.jobId === "gh-7b21").approval.requestId;
+  const checks = { ...CHECKS, "gh-7b21": { refusal: APPROVAL_JOB_GONE, ends: requestId, lost: true } };
+  const { data } = await needsData({ snapshot: s, fleet: needsFleet(s, { checks }) });
+  const only = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") };
+  const open = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: (await tasksData({ snapshot: s, query: "open=github%3Aacme%2Fweb%23415", fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } })).data };
+  const row = rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks }) })).find((r) => r.includes(">web#415<"));
+  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  for (const [where, markup, words] of [["the list", row, [APPROVAL_LOST_SHORT]], ["Home", home, [APPROVAL_LOST_SHORT]], ["the open task", String(taskPanel(open)), [APPROVAL_LOST_TITLE, APPROVAL_LOST_SAYS]]]) {
+    for (const said of words) assert.ok(text(markup).includes(said), `${where}: ${text(markup)}`);
+    assert.equal([...markup.matchAll(/data-action="approval-end"/g)].length, 1, where);
+    assert.ok(!/data-action="parked-answer"/.test(markup) && !text(markup).includes("automation changed"), where);
+  }
+  const checked = text(needsChecked({ ...viewOf(only), data: { ...data, snapshot: only } }));
+  assert.match(checked, /Answering holds nothing: the job that took its answer is gone/);
+  assert.match(checked, /never by itself: the job that could end it is gone/);
+});
+
 test("the story of a task says that a person ended its approval request, to every role, with the run for an operator", async () => {
   const s = await needsSnapshot();
   const ended = (over) => ({ ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21"), approvalsEnded: [{ jobId: "gh-7b21", kind: "github", target: "acme/web#415", at: NOW - 2 * MIN, ...over }] });
@@ -528,6 +548,9 @@ test("the story of a task says that a person ended its approval request, to ever
   assert.match(await story(ended()), /A person ended the approval request of gh-7b21 ?: nothing was approved/);
   const viewer = await story(ended(), "viewer");
   assert.match(viewer, /A person ended its approval request: nothing was approved/);
+  // One that was answered and whose answer's job was gone: an approval may have been said, so "nothing was approved" is not.
+  assert.match(await story(ended({ released: true })), /A person ended the approval request of gh-7b21 ?: the job that took its answer was gone/);
+  assert.match(await story(ended({ released: true }), "viewer"), /A person ended its approval request: the job that took its answer was gone/);
   assert.doesNotMatch(await story(ended({ target: "acme/web#416" })), /ended/, "another task's");
 });
 

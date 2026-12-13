@@ -159,7 +159,9 @@ the flow may ask again under the same key.
 card of the run page says that a cancel ended it. Withdrawing the question on that card does the same, and a new run still
 queued is then refused when it is picked up, and spends nothing. Cancelling an answer given on the console that no worker
 has taken yet ends the question it was given to, whichever flow asked it, and no other question of the item; to answer again instead, withdraw the answer, which leaves the question open
-([Answering a parked run](console.md#answering-a-parked-run)). Where a worker takes the run at the same moment, one of the two
+([Answering a parked run](console.md#answering-a-parked-run)). Where Valkey stops answering in the middle of a cancel, the run
+can be gone while its question still says that a run took the answer: the Question card then says so and offers **Withdraw the
+question**, which is refused while that run's job still exists. Where a worker takes the run at the same moment, one of the two
 wins: either the run goes on and the cancel says it started, or it starts nothing. A run on the item can start afterwards,
 and its flow can ask again. A reply on the forge that no worker has taken is an ordinary comment until then: cancelling its
 job leaves the question open.

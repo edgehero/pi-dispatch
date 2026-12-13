@@ -64,7 +64,7 @@ import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, 
 import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -742,7 +742,7 @@ export function needsItemsOf(need, view, projects) {
     } else if (act && operator && moved) {
       // Issue #1357: nothing can decide it any more, so a person ends it, here as on its task.
       acts = approvalEndForm(endsOf(check));
-      after = APPROVAL_MOVED_SHORT;
+      after = endWords(check).short;
     } else if (act && operator) {
       // Issue #1357: its task has the whole request and every way to answer it; an always-on automation's question is
       // answered on its page. Where the planner's check could not be read, the item says so.

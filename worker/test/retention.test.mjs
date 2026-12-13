@@ -66,7 +66,7 @@ test("the approval's finished mark is a day past a forge job's retention, 32 day
 	});
 	assert.deepEqual(await store.finish({ requestId: "request-1", jobId: "job-1" }), { refused: "not-claimed" });
 	assert.equal(scripts.length, 1);
-	assert.ok(scripts[0].includes("if op == 'finish' or op == 'cancel' then redis.call('PEXPIRE', KEYS[1], 2764800000) end"), "the PEXPIRE line, byte for byte");
+	assert.ok(scripts[0].includes("if op == 'finish' or op == 'cancel' or op == 'release' then redis.call('PEXPIRE', KEYS[1], 2764800000) end"), "the PEXPIRE line, byte for byte");
 });
 
 test("a finished job's model attempt key lives a day past a forge job's retention, 32 days, past every finished job the queue keeps", () => {

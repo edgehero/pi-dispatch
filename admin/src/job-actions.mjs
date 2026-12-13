@@ -2251,6 +2251,9 @@ function commentTriggerFor(triggersPath, kind, fs) {
  */
 export const APPROVAL_POLICY_MOVED = "its automation changed or moved since pi asked; putting it back lets you decide (until then nothing can approve or decline it, approval-policy-changed, and no other run on its item starts), or end this request, and the task can run again; nothing was queued";
 
+/** Issue #1357: an approval whose decision a worker took and whose job is gone since: nothing goes on with it, and a person ends it. */
+export const APPROVAL_JOB_GONE = "the job that took its answer is gone, so pi does not go on; end this request, and the task can run again (until then no other run on its item starts); nothing was queued";
+
 /**
  * Whether a parked run's RETAINED JOB can take an answer typed into the console (issues #642, #647): `{ kind, delivery,
  * rule }` or `{ refusal }`. The planner's refusals that the job's data and the triggers file decide, in its order: the
@@ -2430,9 +2433,14 @@ export async function planParkedAnswer({
     let approvalDecision = null;
     let approvalKept = null;
     if (approval) {
-      const current = await within(makeApprovalStore({ redis, now }).read(record.approval.requestId), timeoutMs, () => ({ error: "timeout" }));
+      const store = makeApprovalStore({ redis, now });
+      const current = await within(store.read(record.approval.requestId), timeoutMs, () => ({ error: "timeout" }));
       if (!current.ok) return { refusal: APPROVAL_UNREAD };
-      if (!current.request || current.request.state !== "pending" || current.request.runId !== jobId) return { refusal: APPROVAL_NOT_PENDING };
+      if (!current.request || current.request.state !== "pending" || current.request.runId !== jobId) {
+        // Issue #1357: one whose answer's job is gone is still listed as asking, so why it takes no answer is said.
+        const taken = current.request?.runId === jobId ? await within(store.taken(current.request), timeoutMs, () => null) : null;
+        return { refusal: taken?.gone === true ? APPROVAL_JOB_GONE : APPROVAL_NOT_PENDING };
+      }
       approvalKept = current.request;
       ask = oneLine(current.request.summary);
       // Issue #1238: a named choice is one the request itself offers, read now from its private state, and it is sent as
@@ -2650,11 +2658,27 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
 }
 
 /**
+ * Whether the new run of a claimed question never went on (issue #1357): its job is on no queue although a job that ended
+ * would still be kept there, and no record of it is kept; null where either could not be read. A cancel whose removal landed
+ * and whose rest Valkey did not answer leaves that, and only a person can end it.
+ */
+export async function questionRunLost(record, { redis, logsDir, fs = nodeFs, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  const claimedAt = record?.state === "claimed" ? record.answer?.claimedAt : null;
+  if (!Number.isSafeInteger(claimedAt) || now() - claimedAt >= FORGE_JOB_RETENTION_MS) return false;
+  const job = await within(makeQuestionStore({ redis, now }).taken(record), timeoutMs, () => ({ error: "timeout" }));
+  if (!job.ok) return null;
+  if (!job.gone) return false;
+  const run = await readRunById(redis, { logsDir, jobId: record.answer.continuation, fs, timeoutMs });
+  return run.missing === true ? true : run.record || run.invalid ? false : null;
+}
+
+/**
  * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
  * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, forge, target, askedRunId, cue } }` or
- * `{ refusal }`. A resident's question (issue #1166) is refused: it goes when it leaves its page.
+ * `{ refusal }`, the plan with `lost` (its run's id) for a claimed one whose run never went on (`questionRunLost`). A
+ * resident's question (issue #1166) is refused: it goes when it leaves its page.
  */
-export async function planQuestionWithdraw({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planQuestionWithdraw({ url, id, generation, logsDir, fs = nodeFs, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
   const redis = boundedClient(redisFn, url);
   try {
@@ -2663,11 +2687,14 @@ export async function planQuestionWithdraw({ url, id, generation, redisFn = make
     if (!got.record) return { refusal: "this question's record is gone; there is nothing to withdraw" };
     if (got.record.mode === "page") return { refusal: "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed" };
     // Open, or answered and not yet claimed (issue #917): withdrawing an answered question stops its continuation, as a
-    // cancel of that run does (issue #1436). A claimed one ran, and stays.
-    if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };
-    if (got.record.state !== "open" && got.record.state !== "answered") return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
+    // cancel of that run does (issue #1436). A claimed one ran, and stays, unless its run's job is gone and left no record
+    // (issue #1357: a cancel removed it and Valkey did not answer the rest): its flow never went on with the answer.
+    const lost = got.record.state === "claimed" && got.record.generation === generation ? await questionRunLost(got.record, { redis, logsDir, fs, now, timeoutMs }) : false;
+    if (lost === null) return { refusal: QUESTION_UNREAD };
+    if (got.record.state === "claimed" && !lost) return { refusal: "this question's answer already started its new run; nothing was changed" };
+    if (got.record.state !== "open" && got.record.state !== "answered" && !lost) return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
     if (got.record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
-    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
+    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}), ...(lost ? { lost: got.record.answer.continuation } : {}) } };
   } finally {
     try {
       redis.disconnect?.();
@@ -2686,7 +2713,7 @@ export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClien
   if (plan?.kind !== "question-withdraw" || typeof by !== "string" || by === "") return { refusal: "not a question-withdraw plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await within(makeQuestionStore({ redis, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation }), timeoutMs, () => ({ error: "timeout" }));
+    const out = await within(makeQuestionStore({ redis, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}) }), timeoutMs, () => ({ error: "timeout" }));
     if (out.ok) return { ok: true };
     if (out.error) return { unreachable: "the question store did not answer; whether the question was withdrawn is not known, reload the page" };
     return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
@@ -2715,33 +2742,36 @@ const endRefusal = (out) => (out.error ? "the approval request could not be read
 /**
  * Whether the approval request `requestId` can be decided (issue #1357), by the worker's own rule over its own record and
  * this console's triggers file: `{ state }` (`pending`, `decided`, `claimed`, `finished`, or null for one that is gone) with
- * `moved: true` where its trigger's policy changed since it asked, so that a person ends it, or `{ unreachable: true }`.
+ * `moved: true` where its trigger's policy changed since it asked, or `lost: true` where the job that took its decision is
+ * gone, so that a person ends it, or `{ unreachable: true }`.
  */
 export async function approvalStandingOf(requestId, { redis, triggersPath, fs = nodeFs, now = () => Date.now() } = {}) {
-  const read = await makeApprovalStore({ redis, now }).read(requestId);
+  const store = makeApprovalStore({ redis, now });
+  const read = await store.read(requestId);
   if (!read.ok) return { unreachable: true };
   if (!read.request) return { state: null };
-  const judged = typeof triggersPath === "string" && triggersPath !== "" ? await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs) }) : {};
-  return { state: read.request.state, ...(judged.ok === true ? { moved: true } : {}) };
+  const judged = typeof triggersPath === "string" && triggersPath !== "" ? await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs), taken: store.taken }) : {};
+  return { state: read.request.state, ...(judged.ok !== true ? {} : judged.lost === undefined ? { moved: true } : { lost: true }) };
 }
 
 /**
  * Plan a person's end of an approval request nothing can decide any more (issue #1357, the `approval-end` action,
- * person-only and audited): `{ plan: { kind, requestId, jobId, forge, target, action } }` or `{ refusal }`. Refused while the
- * request follows its trigger (it is approved or declined), once it ended or a job carries its decision out, and where the
- * triggers file cannot be judged. Reads alone.
+ * person-only and audited): `{ plan: { kind, requestId, jobId, forge, target, action, lost? } }` or `{ refusal }`. Refused while
+ * the request follows its trigger (it is approved or declined), once it ended or a job carries its decision out, and where the
+ * triggers file cannot be judged; `lost` where the job that took its decision is gone. Reads alone.
  */
 export async function planApprovalEnd({ url, requestId, triggersPath, fs = nodeFs, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (typeof requestId !== "string" || !/^[a-f0-9]{64}$/.test(requestId)) return { refusal: "an approval request is named by its record's id; nothing was changed" };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: APPROVAL_END_UNJUDGED };
   const redis = boundedClient(redisFn, url);
   try {
-    const read = await within(makeApprovalStore({ redis, now }).read(requestId), timeoutMs, () => ({ error: "timeout" }));
+    const store = makeApprovalStore({ redis, now });
+    const read = await within(store.read(requestId), timeoutMs, () => ({ error: "timeout" }));
     if (!read.ok) return { refusal: endRefusal({ error: true }) };
-    const judged = await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs) });
+    const judged = await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs), taken: (request) => within(store.taken(request), timeoutMs, () => ({ error: "timeout" })) });
     if (!judged.ok) return { refusal: endRefusal(judged) };
     const r = read.request;
-    return { plan: { kind: "approval-end", requestId, jobId: r.runId, forge: r.kind, target: targetFor(r.kind, r), action: r.action } };
+    return { plan: { kind: "approval-end", requestId, jobId: r.runId, forge: r.kind, target: targetFor(r.kind, r), action: r.action, ...(judged.lost === undefined ? {} : { lost: true }) } };
   } finally {
     try {
       redis.disconnect?.();

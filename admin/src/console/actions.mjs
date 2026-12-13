@@ -1702,6 +1702,7 @@ const jobActions = [
     paid: false,
     bulk: false,
     movesTask: true,
+    forgetsQuestions: true,
     needs: [...JOB_NEEDS, "fleet"],
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
@@ -1722,6 +1723,7 @@ const jobActions = [
     paid: false,
     bulk: true,
     movesTask: true,
+    forgetsQuestions: true,
     needs: [...JOB_NEEDS, "fleet"],
     async preview(body, ctx) {
       const s = await snapshotOf(ctx);
@@ -1760,6 +1762,7 @@ const jobActions = [
     paid: false,
     bulk: false,
     movesTask: true,
+    forgetsQuestions: true,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
@@ -2129,10 +2132,12 @@ const jobActions = [
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
-      const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, now: ctx.now }));
+      const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, logsDir: ctx.a.paths.logsDir, now: ctx.now }));
       if (!got.plan) return got;
-      return { target: got.plan.id, payload: { plan: got.plan }, summary: got.plan.answered === true
-        ? [`Withdraw the answered question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "The new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.", "The flow can ask it again; asking again opens it again."]
+      return { target: got.plan.id, payload: { plan: got.plan }, summary: typeof got.plan.lost === "string"
+        ? [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), `It was answered, and ${got.plan.lost}, the run that took the answer, is on no queue and left no record: pi does not go on with it.`, "The flow can ask it again; asking again opens it again."]
+        : got.plan.answered === true
+        ? [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "The new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.", "The flow can ask it again; asking again opens it again."]
         : [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "It stops showing as waiting, and no answer to it can start a run.", "The flow can ask it again; asking again opens it again."] };
     },
     async apply(entry, ctx) {
@@ -2156,7 +2161,7 @@ const jobActions = [
       const got = planned(await rm.planApprovalEnd({ url: paths.valkeyUrl, requestId: str(body, "requestId", { required: true, max: 64 }), triggersPath: paths.triggersPath ?? null, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
-      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), "This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`, "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
+      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), ...(p.lost === true ? ["This ends the request. Nothing starts. The task can run again.", `It asked to approve ${p.action}. The job that took its answer is gone, so pi does not go on with it.`] : ["This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`]), "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
     },
     async apply(entry, ctx) {
       return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, now: ctx.now }), {});
@@ -4264,10 +4269,11 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   // Issue #1293 (PR 5): a value only this answer carries (Generate secret's, where the write may have landed) goes back to
   // the confirm that made it on a partial refusal too, never to the audit row, the flash or a log.
   const once = action.answersOnce === true && result?.partial === true && result?.secretShown && typeof result.secretShown === "object" ? { secretShown: result.secretShown } : null;
-  if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
-  // not known ("whether the answer was taken is not known"), which may have landed.
-  if (action.forgetsQuestions === true) forgetKept(deps, "forgetQuestions");
+  // not known ("whether the answer was taken is not known"), which may have landed; a partial refusal is one too, as where
+  // a cancel ended the question or the approval its run carried and its own removal is not known (issue #1357).
+  if (action.forgetsQuestions === true && (typeof result?.invalid !== "string" || result.partial === true)) forgetKept(deps, "forgetQuestions");
+  if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
   // Issue #1357: which audit row an answer's job has, for the page that says the answer while it waits.

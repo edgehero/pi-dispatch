@@ -1399,7 +1399,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -7363,7 +7363,9 @@ export function createFleetReader(
         const choices = withText ? questionChoicesOf(got.record) : null;
         // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
-        return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
+        // Issue #1357: an operator's read says where its new run never went on, since a person can withdraw it then.
+        const lost = withText && got.record.state === "claimed" ? await questionRunLost(got.record, { redis, logsDir: paths.logsDir, fs, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS }) : false;
+        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
       } catch {
         return { unreachable: true };
       }
@@ -7644,6 +7646,7 @@ export function createFleetReader(
           const standing = await withTimeout(approvalStandingOf(lookup.requestId, { redis, triggersPath: paths.triggersPath ?? null, fs, now: nowFn }), FLEET_READ_TIMEOUT_MS, { unreachable: true });
           if (standing.unreachable) return { unreachable: true };
           if (standing.moved) return { refusal: APPROVAL_POLICY_MOVED, ends: lookup.requestId };
+          if (standing.lost) return { refusal: APPROVAL_JOB_GONE, ends: lookup.requestId, lost: true };
           if (standing.state !== null && standing.state !== "pending") return { refusal: APPROVAL_NOT_PENDING };
         }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
@@ -10017,27 +10020,29 @@ export function questionViewOf(record, asked = null) {
 }
 
 /**
- * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person }`, `at` when it was
- * decided or ended and `person` true where a person ended it (`APPROVAL_END_PREFIX`), or `{ unreachable }` where the store
- * did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
+ * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person, released?, lost? }`, `at` when it was
+ * decided or ended, `person` true where a person ended it (`APPROVAL_END_PREFIX`), `released` that its answer's job was gone then, and `lost` true where the job that took its
+ * decision is gone, so that it waits for a person again, or `{ unreachable }` where the store did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
  * of a request. Never throws.
  */
 export async function readApprovalStandings({ redis, ids, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   try {
     const store = makeApprovalStore({ redis });
-    const got = await withTimeout(Promise.all(ids.map((id) => store.read(id))), timeoutMs, null);
-    if (got === null || got.some((read) => read?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: Number.isSafeInteger(read.request.decision?.at) ? read.request.decision.at : null, person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX) }]] : []))) };
+    const one = async (id) => { const read = await store.read(id); return read.ok && read.request ? { ...read, taken: await store.taken(read.request) } : read; };
+    const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
+    if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
+    const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
+    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))) };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
 }
 
-/** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at }]`. */
+/** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at, released? }]`. */
 export function endedApprovalsOf(runs, approvals) {
   return (Array.isArray(runs) ? runs : []).flatMap((r) => {
     const standing = r?.reason === "awaiting-approval" ? approvals?.standings?.get(approvalRecordOf(r.approval)?.requestId) ?? null : null;
-    return standing?.person === true && typeof r.kind === "string" && typeof r.target === "string" ? [{ jobId: r.jobId ?? null, kind: r.kind, target: r.target, at: standing.at }] : [];
+    return standing?.person === true && typeof r.kind === "string" && typeof r.target === "string" ? [{ jobId: r.jobId ?? null, kind: r.kind, target: r.target, at: standing.at, ...(standing.released === true ? { released: true } : {}) }] : [];
   });
 }
 
@@ -10106,10 +10111,11 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     } else {
       answered = known && Number.isFinite(at) && latest.get(targetKeyOf(r.kind, r.target)) > at;
       // Issue #1357: an approval follows its request. While that is pending, no later run on the item answered it: each was
-      // refused over it. Once it finished, nobody is waited on, whether or not a run came after.
+      // refused over it, and so each is over one whose answer's job is gone. Once it finished, nobody is waited on, whether or
+      // not a run came after.
       const requestId = r.reason === "awaiting-approval" ? approvalRecordOf(r.approval)?.requestId ?? null : null;
       const standing = approvals?.standings instanceof Map && requestId !== null ? approvals.standings.get(requestId) ?? null : null;
-      if (standing?.state === "pending") answered = false;
+      if (standing?.state === "pending" || standing?.lost === true) answered = false;
       else if (standing?.state === "finished") answered = true;
       else if (answered && requestId !== null && approvals?.unreachable) answered = null;
     }

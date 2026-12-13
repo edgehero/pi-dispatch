@@ -5585,7 +5585,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-13 (#1357)**: a person-only action on an approval request its trigger left behind, `approval-end`
   (`requestId`; free, no undo, audited with the asking run as its target): its preview shall say "This ends the request.
   Nothing is approved and nothing starts. The task can run again.", its banner which request ended, and the task's story that
-  a person ended it. Not a viewer's, an agent's, the fleet chat's (no card) or a read-only console's (`REQ-APPROVAL-GATES`).
+  a person ended it. One whose answer's job is gone reads "This ends the request. Nothing starts. The task can run again.",
+  since what was answered may have been an approval. Not a viewer's, an agent's, the fleet chat's (no card) or a read-only
+  console's (`REQ-APPROVAL-GATES`).
+- **AMENDED 2026-12-13 (#1357)**: a cancel of a queued or held job shall drop what the console keeps of its requests before
+  it redraws (`forgetsQuestions`), also where only part of it is known to have landed, so a request the cancel ended is on no
+  list as one that asks.
 
 - **ADOPTED AND IMPLEMENTED 2026-11-02 (#754)**: sandbox browser launch and step-up are person-only
   actions under `REQ-SANDBOX-BROWSER-GATEWAY`. They cannot enable a gateway, start a container or bypass fresh
@@ -9512,7 +9517,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   the finished TTL; a later ask under its key opens a new question.
 - **Who may change a record, the complete list**: (1) a bound answer; (2) in resume mode, the run that resumed the asking
   run's own transcript; (3) `withdraw_question` from a completed run of the same item and flow that started after the
-  ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (its queued continuation then refuses at pickup, `question-superseded`, with no spend); (5) the sweep: expiry a fixed 30 days after the latest ask,
+  ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (its queued continuation then refuses at pickup, `question-superseded`, with no spend), and, AMENDED 2026-12-13 (#1357), of a claimed one whose continuation never went on: its job is on no queue, inside the days a finished job is kept, and no record of it is kept; judged again in the step that ends it, never one whose job exists; (5) the sweep: expiry a fixed 30 days after the latest ask,
   the item merged, closed or gone (read at most once per 30 minutes per question and 20 reads a tick, claimed across the
   fleet; Azure work items are not read, `OQ-060`), and a trigger change; (6) the cap; (7) the cancel of a waiting job that
   carries its answer (issue #1436). No other run can clear a question.
@@ -12055,6 +12060,14 @@ instead of drifting.
   approves nothing and may start a run of the comment trigger. Tests: `worker/test/approval-runtime.test.mjs`, `admin/test/job-actions.test.mjs`,
   `admin/test/console-actions.test.mjs`, `admin/test/console-run-outcome.test.mjs`, `admin/test/console-needs.test.mjs`,
   `admin/test/read-model-pages.test.mjs` (`approvalEnds`, and that a request still waits after a refused run).
+  AMENDED 2026-12-13 (#1357): End this request shall also end a request whose decision a job took, claimed or only decided,
+  where that job is gone: a cancel removed it and Valkey did not answer the rest, and the job alone could finish it, so its
+  item would take no run for good. Whether it is gone is read at the preview and judged in the step that ends it
+  (the store's `release`: the taker is still the one read, and neither queue its host drains holds its job), so a request whose job
+  exists, waiting, running or finished, is never ended this way. Such a request waits for a person again on every surface, a
+  later run on its item or not, says that the job that took its answer is gone, and never that nothing was approved. Tests:
+  `worker/test/approval-runtime.test.mjs`, `admin/test/job-actions.test.mjs`, `admin/test/console-needs.test.mjs`,
+  `admin/test/console-task-page.test.mjs`.
   AMENDED 2026-12-13 (#1357): a console's decision may be withdrawn while its job waits (`REQ-ANSWER-WITHDRAW`). The
   decision is applied at pickup and never before, so a withdrawn approval approved nothing and leaves the request `pending`
   with its deadline; one a pickup applied stands, also where that pickup then had to wait, and cannot be withdrawn.
@@ -14025,3 +14038,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1357, a cancelled answer) | **`REQ-APPROVAL-GATES` AMENDED**: removing a queued job that had taken an approval's decision ends the request, through every door; until now it stayed `claimed` for good and its item took no run and no answer. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview of the cancel says which. `INT-APPROVAL-STATE-CONTRACT` UNCHANGED, checked: the store's own `cancel`. Tests: `worker/test/cancel-queued.integration.test.mjs`, `admin/test/cancel-queued.test.mjs`. |
 | 2026-12-13 (#1357, #1239, #1355, a task's page) | **`REQ-ANSWER-WITHDRAW` NEW**: an answer, a decline, a question back or an approval given at a console is taken back while its run has not started, and the request waits again as before. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullets "a task's page" (`/tasks/<item>`, the WorkTask card: the request whole with every way to answer, its states, steps, story and facts, how requests work) and "the answer rules' page"; the board's card says an issue closed while pi works. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `answer-withdraw`; the previews of an answer say what is posted, held and undone, and the banner's Withdraw. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: what the page shows whom, who opened a task and what was answered among it an operator's. **`REQ-QUESTION-LIFECYCLE` AMENDED**: own words on a resume-mode choice question, the open request on its task and run page. **`REQ-APPROVAL-GATES` AMENDED**: a decision withdrawn before pickup. **`REQ-PARKED-ANSWERER` AMENDED**: its card. **`REQ-WORK-ITEMS` AMENDED**: the closed-while-working state, the title's second reader. **`REQ-RUN-PROGRESS` AMENDED**: pi's note and phase names on a task's page. UNCHANGED, checked: `REQ-FLEET-CHAT` (a withdraw has no card and no tool), `REQ-AWAIT-INPUT`, `REQ-FOLLOW-UPS`, `REQ-ZERO-TOUCH-RATE`'s counting (an answer withdrawn is no touch of a run that never started). |
 | 2026-12-13 (#1436, a cancel holds) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A cancel holds"; cancelling a waiting or held job that carries a question's answer ends the question, through the console, the panel and `pi-dispatch cancel`, where the sweep queued its run again until then; writer (7) added, and writer (4)'s reason ("a cancelled one is queued again") gone with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview and the confirm say what becomes of the question. `REQ-ANSWER-WITHDRAW` UNCHANGED, checked: taking an answer back ends nothing. Tests: `worker/test/cancel-queued.integration.test.mjs` (the sweep after a cancel, a worker taking the job at that moment, held, twice), `worker/test/question-record.test.mjs`, `worker/test/processor-console-answer.test.mjs`, `admin/test/cancel-queued.test.mjs`, `admin/test/job-actions.test.mjs` (a question another flow asked, by the console, the panel and the command), `admin/test/console-questions.test.mjs`. |
+| 2026-12-13 (#1357, a request whose job is gone) | **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose decision a job took, where that job is gone, judged in one step, never one whose job exists; until now a cancel that Valkey answered in part left it `claimed` for good, with no run on its item and nothing to end it. **`REQ-QUESTION-LIFECYCLE` AMENDED**, writer (4): an operator's withdraw takes a claimed question whose run never went on. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview's words for it, and a cancel drops what is kept of the requests it ended. Tests: `worker/test/approval-runtime.test.mjs`, `worker/test/question-record.test.mjs`, `admin/test/job-actions.test.mjs`, `admin/test/job-actions-question.test.mjs`, `admin/test/cancel-queued.test.mjs` (the list after a cancel), `admin/test/console-actions.test.mjs`, `admin/test/console-needs.test.mjs`, `admin/test/console-questions.test.mjs`. |

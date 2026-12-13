@@ -266,7 +266,7 @@ test("issue #1436: the run page says a cancel of the run that carried its answer
 });
 
 test("the run page offers an operator Withdraw on an answered question, beside what a cancel of its queued run does", async () => {
-  const { QUESTION_ANSWERED_STOP } = await import("../src/console/panels/run.mjs");
+  const { QUESTION_ANSWERED_STOP, QUESTION_LOST_STOP } = await import("../src/console/panels/run.mjs");
   const view = (role, state, readOnly = false) => ({ page: "run", role, readOnly, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: { ...questionViewOf(record({ state, answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } } } });
   const operator = String(runQuestion(view("operator", "answered")));
   assert.match(operator, /<form class="act qform" data-action="question-withdraw"[^]*name="questionId" value="e{64}"[^]*name="generation" value="2"/);
@@ -274,6 +274,12 @@ test("the run page offers an operator Withdraw on an answered question, beside w
   assert.ok(!String(runQuestion(view("viewer", "answered"))).includes('data-action="question-withdraw"'), "never for a viewer");
   assert.ok(!String(runQuestion(view("operator", "answered", true))).includes('data-action="question-withdraw"'), "nor on a read-only console");
   assert.ok(!String(runQuestion(view("operator", "claimed"))).includes('data-action="question-withdraw"'), "a claimed question ran");
+  // Issue #1357: unless the run that took its answer is gone, which the reader says (`lost`).
+  const gone = (role, over) => { const v = view(role, "claimed"); return String(runQuestion({ ...v, data: { ...v.data, question: { question: { ...v.data.question.question, lost: true } } }, ...over })); };
+  assert.match(gone("operator"), /data-action="question-withdraw"[^]*name="questionId" value="e{64}"[^]*name="generation" value="2"/);
+  assert.ok(gone("operator").includes(QUESTION_LOST_STOP) && !gone("operator").includes("its flow continued"), gone("operator"));
+  assert.ok(gone("operator").includes("answered, but the run that took the answer is gone"));
+  for (const [role, over] of [["viewer", {}], ["operator", { readOnly: true }]]) assert.ok(!gone(role, over).includes('data-action="question-withdraw"'), role);
 });
 
 // ---- issue #1165: a choice question on the console ----

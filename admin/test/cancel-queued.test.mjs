@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { cancelHeldJob, cancelQueuedJob, cancelQueuedRefusal, planCancelQueued } from "../src/read-model.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { cancelHeldJob, cancelQueuedJob, cancelQueuedRefusal, createFleetReader, planCancelQueued } from "../src/read-model.mjs";
 import { heldClearedAnswer } from "../src/job-actions.mjs";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
@@ -11,6 +13,7 @@ import { approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/appr
 import { makeQuestionStore, questionId, questionKeys } from "@edgehero/pi-dispatch/question-record";
 import { sessionKeyFor } from "@edgehero/pi-dispatch/session-key";
 import { ACTIONS } from "../src/console/actions.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
  * Issue #737: the console's `cancel-queued` planner and funnel against a LIVE Valkey and the pinned BullMQ (5.80.4): a
@@ -158,18 +161,35 @@ test("issue #1357: cancelling a job that had taken an approval's decision says t
   const v = await setup();
   const store = makeApprovalStore({ redis: v.redis });
   const keys = [];
+  // What Needs you and the board read, off the runs that asked: an approval a cancel ended is asked by nobody (issue #1357).
+  const logsDir = tempDir("pd-cq-asking-");
+  const asks = new Set();
+  const asking = async () => {
+    const reader = createFleetReader({ valkeyUrl: URL_, logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { readOnly: true });
+    try {
+      const snap = await reader.snapshot();
+      assert.equal(snap.parkedUnreachable, null);
+      return snap.parked.map((p) => p.jobId).filter((id) => asks.has(id));
+    } finally {
+      await reader.dispose();
+    }
+  };
   const preview = async (jobId) => (await ACTIONS.find((a) => a.name === "cancel-queued").preview({ jobId, queue: v.name }, { a: { paths: { valkeyUrl: URL_ }, rm: { planCancelQueued } } })).summary.at(-1);
   const asked = async (jobId, n) => {
     const requestId = randomBytes(32).toString("hex");
     const item = { kind: "github", repo: `acme/cq-${tail()}`, target: { type: "issue", number: n } };
     keys.push(`run:approval:request:${requestId}`, approvalTargetKey(item));
-    assert.equal((await store.publish({ requestId, runId: "gh-asked", ...item, action: "deploy:staging", toolCallId: "c1", configDigest: "d", sessionKey: "s", host: "mini1", createdAt: Date.now() })).ok, true);
+    const runId = v.id("asked");
+    asks.add(runId);
+    writeFileSync(join(logsDir, `${runId}.json`), JSON.stringify({ jobId: runId, kind: "github", target: `${item.repo}#${n}`, outcome: "completed", reason: "awaiting-approval", approval: { requestId, action: "deploy:staging" }, startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date(Date.now() - 30_000).toISOString() }));
+    assert.equal((await store.publish({ requestId, runId, ...item, action: "deploy:staging", toolCallId: "c1", configDigest: "d", sessionKey: "s", host: v.name.slice("pi-jobs@".length), createdAt: Date.now() })).ok, true);
     await v.queue.add("github", { ...forgeData(n, item), approvalRequestId: requestId }, { jobId, delay: 60_000 });
-    return requestId;
+    assert.ok((await asking()).includes(runId), "asking, until its answer is taken or it ends");
+    return { requestId, runId };
   };
   try {
     const taken = v.id("taken");
-    const requestId = await asked(taken, 5);
+    const { requestId, runId } = await asked(taken, 5);
     for (const op of [() => store.decide({ requestId, decisionId: taken, decision: "approved", actor: { kind: "operator", id: "a".repeat(64) } }), () => store.claim({ requestId, jobId: taken })]) {
       assert.equal((await op()).ok, true);
       assert.equal((await planCancelQueued({ url: URL_, jobId: taken, queue: v.name })).plan.approval, "ends", "decided or claimed, only its own job can end it");
@@ -178,11 +198,13 @@ test("issue #1357: cancelling a job that had taken an approval's decision says t
     const expect = { queue: v.name, attemptsMade: 0, stalledCounter: 0 };
     assert.deepEqual(await cancelQueuedJob({ url: URL_, jobId: taken, expect }), { ok: true, jobId: taken, queue: v.name, held: false, approval: "ended" });
     assert.equal((await store.read(requestId)).request.state, "finished");
+    assert.deepEqual(await asking(), [], `${runId}: a cancel ended it, and no run came after`);
     const waits = v.id("waits");
-    const open = await asked(waits, 6);
+    const { requestId: open, runId: stillAsks } = await asked(waits, 6);
     assert.match(await preview(waits), /waits for a person again/);
     assert.deepEqual(await cancelQueuedJob({ url: URL_, jobId: waits, expect }), { ok: true, jobId: waits, queue: v.name, held: false });
     assert.equal((await store.read(open)).request.state, "pending");
+    assert.deepEqual(await asking(), [stillAsks], "its request waits, so it still asks");
   } finally {
     await v.redis.del(...keys).catch(() => {});
     await v.done();

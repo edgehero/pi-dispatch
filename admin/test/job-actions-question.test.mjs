@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { answerResidentQuestion, enqueueQuestionAnswer, planQuestionAnswer, planQuestionWithdraw, QUESTION_UNREAD, withdrawQuestion } from "../src/job-actions.mjs";
+import { createFleetReader } from "../src/read-model.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
  * Issue #917: the console's plans for a question a skill asked. An answer names the record and the generation the page
@@ -81,6 +85,41 @@ test("the operator's withdraw ends an open question on the store, keeping the to
     assert.equal(JSON.stringify(after).includes("\"ops\""), false);
     assert.deepEqual(await withdrawQuestion({ kind: "question-withdraw", id, generation: 1 }, { url, by: "ops", now: () => T0 + 2 }), { ok: true }, "the same operator's withdraw again is the same withdraw");
     assert.match((await withdrawQuestion({ kind: "question-withdraw", id, generation: 1 }, { url, by: "ada", now: () => T0 + 3 })).invalid, /changed since the preview/);
+
+    // Issue #1357: answered, taken, and its run gone without a record (a cancel whose end Valkey did not answer).
+    const run = `gh-lost-${randomBytes(6).toString("hex")}`;
+    const asked = async () => { const r = await store.publish({ kind: "github", repo, target: { type: "issue", number: 7 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", mode: "fresh", runId: "gh-ask-2", at: T0, text: "Q?", continueJob: { kind: "github" } }); assert.ok(r.ok, JSON.stringify(r)); return r.record.generation; };
+    const generation = await asked();
+    assert.equal((await store.answer({ id, generation, decisionId: "gh-c-2", actor: { kind: "operator", id: "h" }, decision: "approved", text: "/approve", continuation: run })).ok, true);
+    assert.equal((await store.claim({ id, generation, jobId: run })).ok, true);
+    const logsDir = tempDir("pd-1357-lost-");
+    const planned = (over = {}) => planQuestionWithdraw({ url, id, generation, logsDir, now: () => T0 + 10, ...over });
+    await redis.hset(`bull:pi-jobs:${run}`, "name", "github");
+    assert.match((await planned()).refusal, /already started its new run/, "its job exists");
+    const stale = await withdrawQuestion({ kind: "question-withdraw", id, generation, lost: run }, { url, by: "ops", now: () => T0 + 11 });
+    assert.match(stale.invalid, /./, "judged again where it is ended");
+    assert.equal((await store.read(id)).record.state, "claimed");
+    await redis.del(`bull:pi-jobs:${run}`);
+    // A run whose record is kept went on, and one whose record cannot be read is not called lost.
+    writeFileSync(join(logsDir, `${run}.json`), JSON.stringify({ jobId: run, kind: "github", target: `${repo}#7`, outcome: "completed", startedAt: new Date(T0).toISOString(), endedAt: new Date(T0 + 5).toISOString() }));
+    assert.match((await planned()).refusal, /already started its new run/, "it ran");
+    rmSync(join(logsDir, `${run}.json`));
+    mkdirSync(join(logsDir, `${run}.json`));
+    assert.notEqual((await planned()).plan?.lost, run, "a record there that cannot be read");
+    rmSync(join(logsDir, `${run}.json`), { recursive: true });
+    assert.match((await planned({ now: () => T0 + 32 * 86_400_000 })).refusal, /already started its new run/, "past the days a job is kept, a job that is gone says nothing");
+    // The run page's Question card, which offers it: an operator's read says so, and a page anyone polls does not ask.
+    const fleet = createFleetReader({ valkeyUrl: url, logsDir, triggersPath: join(logsDir, "none.json") }, { nowFn: () => T0 + 10, readOnly: true });
+    try {
+      assert.deepEqual([(await fleet.question(id, { withText: true })).question.lost, (await fleet.question(id)).question.lost], [true, undefined]);
+    } finally {
+      await fleet.dispose();
+    }
+    const got = await planned();
+    assert.deepEqual([got.plan?.lost, got.plan?.kind, got.plan?.generation], [run, "question-withdraw", generation], JSON.stringify(got));
+    assert.deepEqual(await withdrawQuestion(got.plan, { url, by: "ops", now: () => T0 + 12 }), { ok: true });
+    assert.deepEqual([(await store.read(id)).record.state, (await store.read(id)).record.closed.cause], ["withdrawn", "operator"]);
+    assert.equal(await asked(), generation + 1, "and its flow can ask again");
   } finally {
     // By name, never by matching the stored JSON (its codec writes `/` as `\/`): this record's key, its item set and
     // its entries in the deployment prefix's indexes.

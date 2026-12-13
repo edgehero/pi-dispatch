@@ -3814,6 +3814,12 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "End this request", false]);
   for (const said of ["End the request of web#415 (gh-7b21), as alice</p>", "<li>That is acme/web#415 on GitHub.</li>", "<li>This ends the request. Nothing is approved and nothing starts. The task can run again.</li>", "Its automation changed or moved since pi asked; putting it back lets you decide instead.", `<li>${esc("Nothing is written on the forge: the request's comment and its waiting label stay on the issue.")}</li>`, `No undo: ${esc(UNDO_SENTENCES.approvalEnded)}`]) assert.ok(preview.html.includes(said), `${said} in ${preview.html}`);
   assert.deepEqual(calls.splice(0), [["plan", requestId, paths.triggersPath]], "a preview ends nothing");
+  planned = { plan: { ...plan, lost: true } };
+  const lostJob = (await c.act("approval-end", { requestId })).json();
+  for (const said of ["<li>This ends the request. Nothing starts. The task can run again.</li>", "The job that took its answer is gone, so pi does not go on with it."]) assert.ok(lostJob.html.includes(said), lostJob.html);
+  for (const never of ["Nothing is approved", "automation changed"]) assert.ok(!lostJob.html.includes(never), `its answer may have been an approval: ${never}`);
+  planned = { plan };
+  calls.length = 0;
   const done = await c.confirm("approval-end", preview.ticket);
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(calls.splice(0), [["end", requestId, "alice", paths.triggersPath]], "judged again on the live file, by the session's person");
@@ -3871,7 +3877,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw"], "the actions that answer or end what a run asked, or take an answer back");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -3960,7 +3966,8 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
   const seen = [];
   let ack = { ack: "build3" };
   const fleet = { snapshot: async () => ({}), cancelActive: async () => ack, forgetLanes: () => seen.push("forget"), forgetQuestions: () => seen.push("questions") };
-  const rm = { ...RM, planStartNow: async () => startPlan("gh-s1"), startNowJob: async () => ({ ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" }), planFailedBulk: async () => ({ jobs: [{ jobId: "gh-f1", queue: "pi-jobs", attemptsMade: 1, finishedOn: 5 }], more: 0, examinedAll: true }), retryFailedJob: async () => ({ ok: true, queue: "pi-jobs" }), retryFailedJobs: async () => ({ results: [{ jobId: "gh-f1", ok: true }] }) };
+  let removed = { ok: true, jobId: "gh-q1", queue: "pi-jobs@build3", held: false, question: "ended" };
+  const rm = { ...RM, planCancelQueued: async () => queuedPlan("gh-q1"), cancelQueuedJob: async () => removed, planStartNow: async () => startPlan("gh-s1"), startNowJob: async () => ({ ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" }), planFailedBulk: async () => ({ jobs: [{ jobId: "gh-f1", queue: "pi-jobs", attemptsMade: 1, finishedOn: 5 }], more: 0, examinedAll: true }), retryFailedJob: async () => ({ ok: true, queue: "pi-jobs" }), retryFailedJobs: async () => ({ results: [{ jobId: "gh-f1", ok: true }] }) };
   const c = await start({ paths, a: { rm, fleet, readJobsData: async () => new Map() }, hub: { tick: () => seen.push("tick"), forget: () => seen.push("hub-forget"), endSession() {} } });
   const both = async (name, body) => { const p = (await c.act(name, body)).json(); return (await c.confirm(name, p.ticket)).status; };
   assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 200);
@@ -3970,6 +3977,15 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
   ack = { timeout: true };
   assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 409);
   assert.deepEqual(seen.splice(0), ["forget", "hub-forget"], "the cancel may still land");
+  // A queued run's cancel ends what the run carried an answer to, so what is kept of those goes with it (issue #1357).
+  assert.equal(await both("cancel-queued", { jobId: "gh-q1" }), 200);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "questions", "hub-forget", "tick"]);
+  removed = { invalid: "its question ended; whether the job went is not known", partial: true };
+  assert.equal(await both("cancel-queued", { jobId: "gh-q1" }), 409);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "questions", "hub-forget"], "the cancel may have landed in part");
+  removed = { invalid: "gh-q1 started since the preview; nothing was changed" };
+  assert.equal(await both("cancel-queued", { jobId: "gh-q1" }), 409);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget"], "refused before anything was written: no question ended");
   // A retried job is no failure any more: kept, its task would say it failed for a while after the retry.
   for (const [name, body] of [["retry-failed", { jobId: "gh-f1" }], ["retry-all-failed", {}]]) {
     assert.equal(await both(name, body), 200, name);

@@ -25,7 +25,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE, NEED_WHY, approvalEndForm, byAgent, endsOf, foldHtml, needItemHtml } from "../needs-you.mjs";
+import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml } from "../needs-you.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
 import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, utcText } from "./common.mjs";
@@ -371,8 +371,8 @@ function waysOf(p, item, view, { id, at }) {
   const verdict = parkedVerdictOf(p.pendingScan);
   if (verdict.mode !== "reply") return html`<p class="ny__s">${verdict.says}</p>${withdraw}`;
   const check = own(view.data?.parkedChecks, p.jobId);
-  // Nothing decides an approval its trigger left behind, here or on the forge: a person ends it, as on Needs you.
-  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${APPROVAL_MOVED_TITLE}</h3><p class="ny__s">${APPROVAL_MOVED_SAYS}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
+  // Nothing decides an approval its trigger left behind, or one whose answer's job is gone: a person ends it, as on Needs you.
+  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${endWords(check).title}</h3><p class="ny__s">${endWords(check).says}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
   if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
   // A check that could not be read stops no one: the planner judges the answer again at its preview.
   const unread = check?.unreachable === undefined && check?.unread !== true ? null : html`<p class="ny__s">${REQUEST_WORDS.checkUnread}</p>`;

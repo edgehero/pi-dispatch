@@ -640,7 +640,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   }
   // Issue #1357: a request a person ended, which no row says any more.
   const own = new Set([card?.item ?? record?.item, ...(Number.isSafeInteger(pr?.number) ? [pullItemOf(card?.item ?? record?.item, pr.number)] : [])]);
-  for (const e of view.data.snapshot?.approvalsEnded ?? []) if (own.has(workItemOfRun(e))) add(e.at, operatorOf(view) ? html`A person ended the approval request of <span class="code">${e.jobId}</span>: nothing was approved` : "A person ended its approval request: nothing was approved", "cancel");
+  for (const e of view.data.snapshot?.approvalsEnded ?? []) if (own.has(workItemOfRun(e))) { const why = e.released === true ? "the job that took its answer was gone" : "nothing was approved"; add(e.at, operatorOf(view) ? html`A person ended the approval request of <span class="code">${e.jobId}</span>: ${why}` : `A person ended its approval request: ${why}`, "cancel"); }
   const inLine = new Set(card?.waits ?? []);
   for (const a of answers) if (a.at !== null) add(a.at, `${a.by} answered${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");
   const answeredBy = new Set(answers.filter((a) => a.at !== null).map((a) => a.jobId));

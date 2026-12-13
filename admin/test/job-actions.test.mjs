@@ -39,7 +39,7 @@ import {
   planQuestionAnswer,
   withdrawAnswer,
 } from "../src/read-model.mjs";
-import { APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
+import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
@@ -769,7 +769,7 @@ for (const targetType of ["issue", "pull_request"]) {
     assert.equal(queued.queue, "pi-jobs@worker", "confirmation reports the actual destination even when an older preview selected shared");
     assert.equal((await owner.getJob(queued.jobIds[0])).data.approvalRequestId, "a".repeat(64));
     assert.equal(await shared.getJob(queued.jobIds[0]), undefined);
-    assert.equal((await store.decide({ requestId: "a".repeat(64), decisionId: "decision-1", decision: "approved", actor: { kind: "operator", id: "b".repeat(64) } })).ok, true);
+    assert.equal((await store.decide({ requestId: "a".repeat(64), decisionId: queued.jobIds[0], decision: "approved", actor: { kind: "operator", id: "b".repeat(64) } })).ok, true);
     const decided = await planParkedAnswer({ url: URL12, logsDir, jobId, text: "/decline", by: "alice", triggersPath, runsFn: async () => [], now: () => Date.parse("2026-10-15T11:00:00Z") });
     assert.match(decided.refusal, /approval request is no longer pending/);
   } finally {
@@ -2334,6 +2334,26 @@ test("an answer that decided nothing is never said to be pi's: the deadline pass
       await s.done();
     }
   }
+  // A council's decision (issue #1240), which a later release writes: first too, and no reader here calls it a person's or lost.
+  {
+    const { s } = await approvalScene();
+    const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath, schedulerStallMax: 2 }, { nowFn: withdrawNow, readOnly: true });
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const key = `run:approval:request:${WITHDRAW_REQ}`;
+      const raw = JSON.parse(await s.redis.get(key));
+      await s.redis.set(key, JSON.stringify({ ...raw, state: "decided", decision: { decisionId: "council-1", decision: "approved", actor: { kind: "council", id: "c".repeat(64) }, text: "", at: withdrawNow() } }));
+      const got = await s.plan(sent);
+      assert.deepEqual([got.why, got.refusal], ["first", ANSWER_WITHDRAW_REFUSALS.first]);
+      assert.doesNotMatch(got.refusal, /person/);
+      assert.equal((await fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ })).lost, undefined, "its id names no job that could be gone");
+      assert.equal((await s.answer({ text: "/decline" })).refusal, APPROVAL_NOT_PENDING, "nor does an answer's refusal say so");
+      assert.deepEqual((await fleet.snapshot()).approvalsEnded ?? [], [], "and its task's story says no person ended it");
+    } finally {
+      await fleet.dispose();
+      await s.done();
+    }
+  }
   // Two people press Withdraw: the second's job is gone, which is all that is known of it.
   {
     const { s } = await approvalScene();
@@ -2584,6 +2604,45 @@ test("an approval is judged on the terms pi asked under: its amounts are the ask
     assert.ok((await s.answer({ text: "/approve" })).plan, "put back, it is decided as before");
   } finally {
     await fleet.dispose();
+    await s.done();
+  }
+});
+
+test("an approval whose answer's job is gone waits for a person again: it is listed, its check names the request to end, and ending it frees the task; one whose job exists is none of these", live, async () => {
+  const { s, a } = await approvalScene();
+  const read = async (fn) => { const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath, schedulerStallMax: 2 }, { nowFn: withdrawNow, readOnly: true }); try { return await fn(fleet); } finally { await fleet.dispose(); } };
+  const asking = () => read(async (fleet) => (await fleet.snapshot()).parked.filter((p) => p.jobId === s.jobId).length);
+  const plan = () => planApprovalEnd({ url: URL12, requestId: WITHDRAW_REQ, triggersPath: s.triggersPath, now: withdrawNow });
+  // The run that could do the work again: refused while the request stands, whatever became of its answer.
+  const again = () => a.runtime.before({ id: "gh-again", ...WITHDRAW_ITEM, flow: "fix", resume: true, ...WITHDRAW_GATES, trigger: { matched: { index: 0, type: "label", label: "pi" } } });
+  try {
+    assert.equal(await asking(), 1);
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    assert.equal((await a.pickup(sent)).ok, true);
+    // Taken, and its job still there: it carries the answer out, so nobody ends it and no check names it.
+    assert.match((await plan()).refusal, /a decision on this request is being carried out; nothing was changed/);
+    const during = await read((fleet) => fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ }));
+    assert.deepEqual([during.refusal, during.ends, during.lost], [APPROVAL_NOT_PENDING, undefined, undefined]);
+    assert.deepEqual(await s.answer({ text: "/approve" }), { refusal: APPROVAL_NOT_PENDING });
+    assert.deepEqual(await endApproval({ kind: "approval-end", requestId: WITHDRAW_REQ }, { url: URL12, by: "alice", triggersPath: s.triggersPath, now: withdrawNow }), { invalid: (await plan()).refusal });
+    // What a cancel leaves when Valkey stops answering after the removal: no job, and a request only that job could finish.
+    await (await s.queues[sent.queue].getJob(sent.jobId)).remove();
+    assert.equal((await a.store.read(WITHDRAW_REQ)).request.state, "claimed");
+    assert.deepEqual(await again(), { refused: "approval-pending" });
+    writeRecord(s.logsDir, { jobId: "gh-again", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: new Date(withdrawNow() - 60_000).toISOString() });
+    assert.equal(await asking(), 1, "a person is waited on, whatever was refused over it since");
+    assert.deepEqual(await read((fleet) => fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ })), { refusal: APPROVAL_JOB_GONE, ends: WITHDRAW_REQ, lost: true });
+    assert.deepEqual(await s.answer({ text: "/approve" }), { refusal: APPROVAL_JOB_GONE }, "an answer is told why, here and in the panel");
+    const got = await plan();
+    assert.deepEqual(got.plan, { kind: "approval-end", requestId: WITHDRAW_REQ, jobId: s.jobId, forge: "github", target: "org/repo#7", action: "budget-raise", lost: true });
+    assert.deepEqual(await endApproval(got.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, now: withdrawNow }), { ok: true });
+    const ended = (await a.store.read(WITHDRAW_REQ)).request;
+    assert.deepEqual([ended.state, ended.decision.decision, ended.endedAt], ["finished", "approved", withdrawNow()]);
+    assert.equal(await asking(), 0, "and then no more");
+    assert.deepEqual(await read(async (fleet) => (await fleet.snapshot()).approvalsEnded), [{ jobId: s.jobId, kind: "github", target: "org/repo#7", at: withdrawNow(), released: true }], "its task's story");
+    assert.equal((await again()).ok, true, "the task can run again");
+    assert.match((await plan()).refusal, /has already ended/);
+  } finally {
     await s.done();
   }
 });

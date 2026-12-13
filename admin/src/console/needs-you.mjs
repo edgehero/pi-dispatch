@@ -104,6 +104,13 @@ export const APPROVAL_MOVED_TITLE = "Its automation changed or moved since pi as
 export const APPROVAL_MOVED_SAYS = "Putting it back lets you decide. Until then nobody can approve or decline this request, and no other run on this task starts. End it, and the task can run again.";
 export const APPROVAL_MOVED_SHORT = "Its automation changed or moved since pi asked; putting it back lets you decide. Or end it, and the task can run again.";
 
+/** Issue #1357: the same for an approval a worker took the answer of and whose job is gone since, so that nothing goes on with it. */
+export const APPROVAL_LOST_TITLE = "The job that took its answer is gone";
+export const APPROVAL_LOST_SAYS = "pi does not go on with the answer. Until the request ends, no other run on this task starts. End it, and the task can run again.";
+export const APPROVAL_LOST_SHORT = "The job that took its answer is gone, so pi does not go on. End it, and the task can run again.";
+/** What stands in place of the answers of a request a person ends, by its check: its heading, its sentences, and a row's line. */
+export const endWords = (check) => (check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
+
 /** The request a check says a person ends (`parkedAnswerCheck`'s `ends`, issue #1357), or null. */
 export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? check.ends : null);
 /** End this request, for an approval nothing can decide any more: the one way on wherever it is drawn. */

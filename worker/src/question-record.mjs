@@ -42,6 +42,7 @@
  * `{ newer: true }`: shown, never changed.
  */
 import { createHash } from "node:crypto";
+import { queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
@@ -531,7 +532,10 @@ elseif op == 'withdraw' then
  if p.cause == 'policy' or p.cause == 'operator' then
   -- A changed trigger, or an operator, also ends an ANSWERED record its continuation has not claimed: the sweep then
   -- queues nothing again, and a continuation still queued refuses at its pickup. A claimed record ran: it stays.
-  if r.state ~= 'open' and r.state ~= 'answered' then return {'refused', r.state == 'claimed' and 'question-already-answered' or 'question-closed'} end
+  -- Issue #1357: but one whose run's job is gone (KEYS[6] on) never went on, which only the job could: judged in this step.
+  local lost = r.state == 'claimed' and r.mode == 'fresh' and type(p.lost) == 'string' and r.answer and r.answer.continuation == p.lost and #KEYS >= 6
+  if lost then for i = 6, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'job-exists'} end end end
+  if r.state ~= 'open' and r.state ~= 'answered' and not lost then return {'refused', r.state == 'claimed' and 'question-already-answered' or 'question-closed'} end
  else
   if r.state ~= 'open' then return {'refused', r.state == 'answered' and 'question-already-answered' or 'question-closed'} end
  end
@@ -705,6 +709,9 @@ export function fenceOf(fence) {
 	return fence && typeof fence.key === "string" && fence.key !== "" && fence.key.length <= 200 && typeof fence.value === "string" && fence.value !== "" && fence.value.length <= 200 ? { key: fence.key, value: fence.value } : null;
 }
 
+/** Where an answered question's new run is while it exists: its BullMQ hash, on the queue the record names or the shared one, where a name nobody runs goes. */
+const takerKeys = (record) => [...new Set([record.queue ?? "pi-jobs", "pi-jobs"])].map((queue) => queueKey(queue, record.answer?.continuation));
+
 /** Methods return `{ ok, ... }`, `{ refused }` or `{ error }` (a code only, never a value). */
 export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUESTION_PREFIX } = {}) {
 	const keys = questionKeys(prefix);
@@ -725,10 +732,11 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 	// Issue #1166: a resident's holder hands its lease's fence (`fenceOf`), checked in the same script as the move. A
 	// resident's record (`item` a resident's ask or record) comes with eight keys: the lease's, or its own key where none is
 	// handed, then its resident's hash and the residents' open index.
-	const run = (op, id, item, payload, fence = null) => {
+	const run = (op, id, item, payload, fence = null, job = null) => {
 		const subject = questionResidentOf(item);
 		const list = [recordKey(id), keys.item(item), keys.open, keys.due, keys.check];
-		if (fence || subject) list.push(fence ? fence.key : recordKey(id));
+		if (job !== null) list.push(...job);
+		else if (fence || subject) list.push(fence ? fence.key : recordKey(id));
 		if (subject) list.push(keys.resident(subject.resident), keys.residentOpen);
 		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS));
 	};
@@ -746,16 +754,19 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		return record ? { ok: true, record } : { refused: "state-invalid" };
 	});
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
-	const move = (op, id, payload, fence = null) => safe(async () => {
+	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
+	const move = (op, id, payload, fence = null, { job = false } = {}) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
-		return decode(await run(op, id, got.record, payload, fence));
+		return decode(await run(op, id, got.record, payload, fence, job && got.record.mode === "fresh" ? takerKeys(got.record) : null));
 	});
 	return {
 		read,
+		/** Issue #1357: whether the job of a claimed question's new run is gone from its queue, `{ ok, gone }`. A read alone. */
+		taken: (record) => safe(async () => ({ ok: true, gone: record?.state === "claimed" && record.mode === "fresh" && (await redis.exists(...takerKeys(record))) === 0 })),
 		/**
 		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept. A
 		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
@@ -812,11 +823,15 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		claim: ({ id, generation, jobId } = {}) => Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") ? move("claim", id, { generation, jobId }) : Promise.resolve({ refused: "job-invalid" }),
 		resumed: ({ id, askedRunId, runId } = {}) => RUN_ID.test(askedRunId ?? "") && RUN_ID.test(runId ?? "") ? move("resumed", id, { askedRunId, runId }) : Promise.resolve({ refused: "job-invalid" }),
-		/** `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. */
-		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null } = {}) => {
+		/**
+		 * `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. `lost` (issue
+		 * #1357): the job a claimed question's new run had, for an operator's withdraw of one whose job is gone (`taken`).
+		 */
+		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null } = {}) => {
 			if (!QUESTION_CLOSE_CAUSES.withdrawn.includes(cause) || cause === "cancel" || typeof by !== "string" || by.length > 200 || (cause === "flow" && (!word(flow, 200) || !instant(startedAt))) || (generation !== null && !Number.isSafeInteger(generation))) return Promise.resolve({ refused: "withdraw-invalid" });
 			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
-			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}) }, fenceOf(fence));
+			if (lost !== null && (cause !== "operator" || !RUN_ID.test(lost))) return Promise.resolve({ refused: "withdraw-invalid" });
+			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}) }, fenceOf(fence), { job: lost !== null });
 		},
 		/**
 		 * Issue #1436: end the question whose answer the waiting job `jobId` carries, as that job is cancelled: an answered

@@ -16,7 +16,8 @@ import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { answerFlashNow } from "../src/console/server.mjs";
 import { UNDO_SENTENCES } from "../src/console/actions.mjs";
-import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
+import { APPROVAL_LOST_SAYS, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
+import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { requestsOf } from "../src/console/task-board.mjs";
 import { TASKS_NOW, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
 import { ANSWER_JOB, APPROVED, ASK, ASK_TEXT, DRAFT, DRAFTED, FRESH, GATE, GIVEN_IN_CHAT, MOVED_CHECK, PLAN, STUCK, TEXTS, answerer, draftRow, drawTask, gh, inLine, only, recordOf, run, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
@@ -453,6 +454,10 @@ test("an approval whose automation changed or moved since pi asked has End this 
   assert.deepEqual(formsOf(moved).map((f) => [f.action, posted(f)]), [["approval-end", { requestId: MOVED_CHECK.ends }]]);
   for (const other of ["Other reasons it says this", "Open its run", "Answer on GitHub", "Approve <span", "Approving holds"]) assert.ok(!moved.includes(other), other);
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!section(await drawTask(WEB415, { ...opts, fleet: (s) => taskFleet(s, { checks: { "gh-7b21": MOVED_CHECK } }) }), "p-wt-ask").includes("approval-end"), JSON.stringify(opts));
+  // The same way on, for another reason: the job that took its answer is gone.
+  const lost = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: APPROVAL_JOB_GONE, ends: MOVED_CHECK.ends, lost: true } } }) }), "p-wt-ask");
+  assert.ok(lost.includes(APPROVAL_LOST_TITLE) && lost.includes(APPROVAL_LOST_SAYS) && !lost.includes("automation changed"), lost);
+  assert.deepEqual(formsOf(lost).map((f) => [f.action, posted(f)]), [["approval-end", { requestId: MOVED_CHECK.ends }]]);
   // Another reason names no file, and no other reason it gives is one of the other kind of request's.
   const gone = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: "the queue no longer holds gh-7b21's data (forge jobs are kept 31 days), so the reply cannot be built; answer on the forge instead" } } }) }), "p-wt-ask");
   for (const other of ["It asked on a pull request.", "No comment automation.", "triggers.json", "triggers file"]) assert.ok(!gone.includes(other), other);
