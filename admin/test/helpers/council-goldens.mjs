@@ -49,7 +49,7 @@ export const CARD_VOTES = Object.freeze([
   vote(0, 1, "per-key", "likely", 15_000), vote(1, 1, "per-account", "unsure", 9000), vote(2, 1, "per-account", "likely", 2000),
   vote(0, 2, "per-key", "likely", 16_000), vote(1, 2, "per-account", "unsure", 9000), vote(2, 2, "per-key", "likely", 2000),
 ]);
-const CARD_REASONS = Object.freeze([
+export const CARD_REASONS = Object.freeze([
   { member: 0, round: 1, text: "Both the limiter and the meter count by key." }, { member: 1, round: 1, text: "sam asks for per account on the issue." }, { member: 2, round: 1, text: "One counter per account is the smaller change." },
   { member: 0, round: 2, text: "The limiter and the billing meter both count by key. Per account needs a migration, which is hard to take back." },
   { member: 1, round: 2, text: "sam asks for per account on the issue. The docs say per key. I cannot tell which one the project wants." },
@@ -58,9 +58,9 @@ const CARD_REASONS = Object.freeze([
 /** Three votes a round for one choice, as sure as `sure`. */
 export const agreed = (choice, sure = "sure") => [1, 2].flatMap((round) => [0, 1, 2].map((member) => vote(member, round, choice, sure, [15_000, 9000, 2000][member])));
 
-/** A council's record as its worker opened it, before anyone voted. `name` its request's, `over` any field. */
-export function opened({ name = "api-131", kind = "question", generation = 1, item = "github:acme/api#131", runId = "gh-2f6a", gate = null, raiseMicros = null, choices = ["per-key", "per-account"], counts = { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, council = API_COUNCIL, project = "api", at = ago(26 * MIN), knows = {}, ...over } = {}) {
-  const request = { kind, id: hex(name), generation: kind === "approval" ? 0 : generation, runId, item, gate, raiseMicros, declaredMicros: raiseMicros, choices, counts };
+/** A council's record as its worker opened it, before anyone voted. `name` its request's, or `requestId` one's own, `over` any field. */
+export function opened({ name = "api-131", requestId = hex(name), kind = "question", generation = 1, item = "github:acme/api#131", runId = "gh-2f6a", gate = null, raiseMicros = null, choices = ["per-key", "per-account"], counts = { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, council = API_COUNCIL, project = "api", at = ago(26 * MIN), knows = {}, ...over } = {}) {
+  const request = { kind, id: requestId, generation: kind === "approval" ? 0 : generation, runId, item, gate, raiseMicros, declaredMicros: raiseMicros, choices, counts };
   const id = councilId(request);
   const micros = (usd) => Math.round(Number(usd) * 1e6);
   return {
@@ -69,7 +69,7 @@ export function opened({ name = "api-131", kind = "question", generation = 1, it
     at, jobId: councilJobId(id), votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null, ...over,
   };
 }
-const voting = (record, over = {}) => ({ ...record, state: "voting", startedAt: record.at + 20_000, deadlineAt: record.at + 20_000 + record.minutes * MIN, read: READ, asked: true, knows: { ...record.knows, files: 2 }, ...over });
+export const voting = (record, over = {}) => ({ ...record, state: "voting", startedAt: record.at + 20_000, deadlineAt: record.at + 20_000 + record.minutes * MIN, read: READ, asked: true, knows: { ...record.knows, files: 2 }, ...over });
 /** The same, its votes in and counted. */
 export function ended(record, { votes = [], classed: kinds = null, stop = null, race = null, costMicros = votes.reduce((n, v) => n + v.costMicros, 0), took = 160_000, why = null, ...over } = {}) {
   const started = record.state === "voting";
@@ -86,7 +86,7 @@ const DECISIONS = Object.freeze([
 /** The card's own council: it split, the maintainer was unsure, and what it is about is the product's. */
 export const CARD = () => ({ record: ended(voting(opened()), { votes: CARD_VOTES, classed: PRODUCT }), text: { ...ASK, reasons: CARD_REASONS } });
 const RAISE = Object.freeze({ name: "api-118", kind: "approval", item: "github:acme/api#118", runId: "gh-7b21", gate: "budget-raise", raiseMicros: 8_000_000, choices: ["approve", "decline"], counts: { priority: "high", blocks: 1, choices: 2, details: 0, links: 0 }, at: ago(12 * MIN) });
-const RAISE_TEXT = Object.freeze({ ask: "14 tests left fail the same way, so one more run should finish them.", summary: null, choices: [{ key: "approve", label: "Approve", effect: "raises this run's cap to $8.00" }, { key: "decline", label: "Decline", effect: null }], reasons: [0, 1, 2].flatMap((member) => [1, 2].map((round) => ({ member, round, text: ["The raise stays inside what its automation allows.", "Its notes say: raise a budget once.", "One run is cheaper than starting over."][member] }))) });
+export const RAISE_TEXT = Object.freeze({ ask: "14 tests left fail the same way, so one more run should finish them.", summary: null, choices: [{ key: "approve", label: "Approve", effect: "raises this run's cap to $8.00" }, { key: "decline", label: "Decline", effect: null }], reasons: [0, 1, 2].flatMap((member) => [1, 2].map((round) => ({ member, round, text: ["The raise stays inside what its automation allows.", "Its notes say: raise a budget once.", "One run is cheaper than starting over."][member] }))) });
 /** An approval all three would give, in shadow. */
 export const WOULD = (over = {}) => ({ record: ended(voting(opened(RAISE)), { votes: agreed("approve", "likely"), classed: classed("money", 0.94), ...over }), text: RAISE_TEXT });
 export const VOTING = (over = {}) => ({ record: voting(opened({ at: ago(MIN) }), { voted: 2, ...over }), text: { ...ASK, reasons: [] } });

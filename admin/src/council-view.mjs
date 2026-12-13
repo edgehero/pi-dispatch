@@ -17,6 +17,9 @@ import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
 export const COUNCILS_SHOWN = 30;
 /** How long a project's list is kept, so that a page left open asks Valkey for up to 200 records this often and no more. */
 export const COUNCILS_KEPT_MS = 5000;
+/** What a council settled, or would have, shows on Needs you for this long after it ended, and how many of them, the newest. */
+export const COUNCIL_SETTLED_MS = 7 * 86_400_000;
+export const COUNCILS_SETTLED_SHOWN = 10;
 /** How many earlier choices on requests like this one a council's page names. */
 export const COUNCIL_ALIKE_SHOWN = 3;
 /** A council's id, its request's digest: what `?run=` names. */
@@ -54,6 +57,17 @@ export function councilIdOfRow(row) {
   return Number.isSafeInteger(row.question?.generation) ? councilId({ kind: "question", id: row.question.id, generation: row.question.generation }) : null;
 }
 
+/** How long a council that has not started keeps its request off a person's list, and how long past its own end one that votes does:
+ * a full queue, or a worker that died, must not hide what only a person can clear now. */
+export const COUNCIL_LINE_MS = 10 * 60_000;
+export const COUNCIL_OVERDUE_MS = 15 * 60_000;
+/** Whether a council has the request now, so that it is not a person's yet: it votes, or it was asked a moment ago and waits to start. */
+export function councilHas(record, now) {
+  if (record === null || typeof record !== "object" || record.taken || record.person) return false;
+  if (record.state === "voting") return !(Number.isFinite(now) && Number.isSafeInteger(record.deadlineAt) && now > record.deadlineAt + COUNCIL_OVERDUE_MS);
+  return ["pending", "queued"].includes(record.state) && Number.isFinite(now) && Number.isSafeInteger(record.at) && now - record.at < COUNCIL_LINE_MS;
+}
+
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
 
@@ -69,21 +83,39 @@ function alikeOf(decisions, record) {
  * The reader. `ofProject(project)` answers `{ rows, more, unreadable, day, tallies }`, `tallies` how often each council the project
  * had, by its setup's digest, would have settled a request and the person chose the same; `one(project, id, { texts })` `{ council, day, text, alike }`, or
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
- * `ofRows(rows)` the records of the parked rows' requests by council id. Each throws on a client fault, which its callers say.
+ * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
+ * `ofRows(rows)` the records of the parked rows' requests by council id, and `textsOf(ids)` the private halves of councils by id, an
+ * operator's read alone. Each throws on a client fault, which its callers say.
  */
 export function makeCouncilReads({ redis, now = Date.now }) {
   const store = makeCouncilStore({ redis, now });
   const lists = new Map();
   /** A day's money, or null once its key may be gone, three days after its last change: an empty day and a forgotten one read alike. */
   const dayOf = async (project, at) => (now() - Date.parse(`${utcDay(at)}T00:00:00Z`) < COUNCIL_DAY_KEPT_MS ? { at: utcDay(at), ...(await store.day(project, utcDay(at))) } : null);
+  /** A project's newest records, its day and its tallies, as read at most `COUNCILS_KEPT_MS` ago. */
+  const listOf = async (project) => {
+    const t = now();
+    const kept = lists.get(project);
+    if (kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS) return kept.got;
+    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: 200 }), store.day(project)]);
+    const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
+    const got = { records, unreadable, day, tallies };
+    lists.delete(project);
+    lists.set(project, { at: t, got });
+    if (lists.size > 50) lists.delete(lists.keys().next().value);
+    return got;
+  };
   return {
+    async settledOf(projects) {
+      const since = now() - COUNCIL_SETTLED_MS;
+      const read = await Promise.all([...new Set(projects)].map(listOf));
+      const rows = read.flatMap(({ records, tallies }) => records.filter((r) => Number.isSafeInteger(r.endedAt) && r.endedAt >= since && ["settled", "would-settle"].some((word) => r.outcomes.includes(word))).map((record) => ({ record, tally: tallies[record.setup] ?? null }))).sort((a, b) => b.record.endedAt - a.record.endedAt);
+      const shown = rows.slice(0, COUNCILS_SETTLED_SHOWN);
+      return { rows: shown.map(({ record }) => record), more: rows.length - shown.length, unreadable: read.reduce((n, r) => n + r.unreadable, 0), tallies: Object.fromEntries(shown.map(({ record, tally }) => [record.id, tally])) };
+    },
     async ofProject(project) {
       const t = now();
-      const kept = lists.get(project);
-      const got = kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS ? kept.got : await Promise.all([store.list(project, { limit: 200 }), store.day(project)]);
-      if (got !== kept?.got) { lists.delete(project); lists.set(project, { at: t, got }); if (lists.size > 50) lists.delete(lists.keys().next().value); }
-      const [{ records, unreadable }, day] = got;
-      const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
+      const { records, unreadable, day, tallies } = await listOf(project);
       return { rows: records.slice(0, COUNCILS_SHOWN), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day }, tallies };
     },
     async one(project, id, { texts = false } = {}) {
@@ -97,6 +129,11 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     async ofRows(rows) {
       const ids = (Array.isArray(rows) ? rows : []).map(councilIdOfRow).filter((id) => id !== null);
       return ids.length === 0 ? new Map() : store.readMany(ids);
+    },
+    async textsOf(ids) {
+      const all = [...new Set(ids)];
+      const texts = await Promise.all(all.map((id) => store.readText(id)));
+      return Object.fromEntries(all.map((id, i) => [id, texts[i] ?? null]));
     },
     /** A person took a request over, or decided one: the next look at any list reads it again. */
     forget() { lists.clear(); },
@@ -119,7 +156,9 @@ export function agentCouncil(record) {
   return {
     id: record.id, ...(councilStateOf(record) ?? { state: null, outcomes: [] }),
     request: requestRecordOf(record.request?.counts ?? record.request),
-    at: at(record.at), startedAt: at(record.startedAt), endedAt: at(record.endedAt),
+    at: at(record.at), startedAt: at(record.startedAt), endedAt: at(record.endedAt), deadlineAt: at(record.deadlineAt),
+    // When a person took the request over, so that a copy's lists hold what a person's do.
+    taken: Number.isSafeInteger(record.taken?.at) ? { at: record.taken.at } : null,
   };
 }
 

@@ -83,7 +83,7 @@ import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
 import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere, triggerSteps } from "./panels/skills.mjs";
-import { COUNCIL_ID_RE, councilsForAgent } from "../council-view.mjs";
+import { COUNCIL_ID_RE, councilIdOfRow, councilsForAgent } from "../council-view.mjs";
 import { councilCount, councilCrumb, councilEnd, councilHeadline, councilJob, councilKnew, councilList, councilNow, councilRecords, councilRequest, councilTitle, councilVotes } from "./panels/council.mjs";
 import { projectSkillsView, skillMembersOf, skillsForAgent, triggerMembers } from "../skills-view.mjs";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
@@ -1089,7 +1089,7 @@ export const PAGE_READS = Object.freeze({
   task: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
   // whether it can be answered here, and what each waiting roadmap asks.
-  parked: ["snapshot", "waiting", "workCards", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting"],
+  parked: ["snapshot", "waiting", "workCards", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting", "councilsSettled"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
   "insights-budget-split": ["insights", "parkedCount"],
@@ -2019,12 +2019,28 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const runs = needsYouImageRuns({ parked }, got?.texts ?? null);
     if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
   };
+  // Issue #1240: why each member chose what it chose, for the Council fold of a request drawn whole: an operator's load alone, and
+  // never one made for the fleet chat, whose model is given no stranger's text.
+  const councilReasonsRead = async (records) => {
+    const ids = records.map((record) => record?.id).filter((id) => COUNCIL_ID_RE.test(id ?? ""));
+    if (ids.length === 0 || who?.chat === true || who?.readOnly === true || typeof deps.fleet?.councils?.textsOf !== "function") return;
+    const texts = await askedOr(() => deps.fleet.councils.textsOf(ids).catch(() => null), null);
+    data.councilReasons = texts === null ? null : Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, text?.reasons ?? []]));
+  };
   // Issue #1239: the words and the choices of the request a run waits on (`requestOfRun`), which its own page draws whole as
   // its task's does: for an operator alone, by the Needs you reads' rules.
   const runRequestRead = async () => {
-    if (name !== "run" || fromNewerRelease(data.run?.record) || !(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    if (name !== "run" || fromNewerRelease(data.run?.record)) return;
     const p = requestOfRun(data);
     if (p === null) return;
+    // Issue #1240: what its project's council made of it, for every role: a record holds no word of the request.
+    if (typeof deps.fleet?.councils?.ofRows === "function" && councilIdOfRow(p) !== null) {
+      const got = await askedOr(() => deps.fleet.councils.ofRows([p]).catch(() => null), null);
+      if (got === null) data.councilsUnreachable = true;
+      else if (got.has(councilIdOfRow(p))) data.council = got.get(councilIdOfRow(p));
+    }
+    if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    await councilReasonsRead([data.council ?? null]);
     const question = p.question ?? null;
     const ids = p.reason === "awaiting-approval" ? { questions: [], approvals: [p.approval?.requestId].filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")) } : { questions: question === null ? [] : [question.id], approvals: [] };
     if (typeof deps.fleet?.requestTexts === "function" && ids.questions.length + ids.approvals.length > 0) await requestWordsRead(ids, [p]);
@@ -2159,7 +2175,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words;
     // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
     const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
-    const shown = name === "overview" ? needsYouRequestIds(data.snapshot).questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
+    const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now).questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
     const ids = list !== null ? list.residents : asksOnly ? parkedResidentIds(data.snapshot) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(name === "tasks" ? parkedResidentIds(data.snapshot) : [])])];
     if (ids.length === 0) return;
     const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
@@ -2187,7 +2203,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
     if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot);
+    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot, now);
     if (ids.questions.length + ids.approvals.length === 0) return;
     // Issue #1405: on the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so
     // its run's files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by
@@ -2298,7 +2314,24 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => (q.run ? councils.one(q.id, q.run, { texts }) : councils.ofProject(q.id)).catch(() => gone), gone);
     const record = got.council ?? null;
     const ran = record !== null && record.startedAt !== null && record.endedAt !== null && typeof deps.fleet?.runById === "function" ? await runByIdOf(record.jobId).then((run) => runFactsOf(run?.record)).catch(() => null) : null;
-    data.councils = ran === null ? got : { ...got, run: { host: ran.host, backend: ran.backend } };
+    // A read-only console carries no choice of a request, its labels and effects among them (REQ-CONSOLE-SECURITY (l)): the votes
+    // stand as the choices' keys there, as a viewer reads them.
+    const shown = who?.readOnly === true && got.text ? { ...got, text: { ...got.text, choices: [] } } : got;
+    data.councils = ran === null ? shown : { ...shown, run: { host: ran.host, backend: ran.backend } };
+  };
+  // Issue #1240: what the councils of the projects that have one settled lately, or would have, on Needs you. What each was asked and
+  // its choices in words are an operator's, and a read-only console's hold no choice: its votes stand as keys there.
+  const councilsSettledRead = async () => {
+    if (!reads.includes("councilsSettled") || !data.snapshot) return;
+    const councils = deps.fleet?.councils;
+    const projects = (Array.isArray(data.snapshot.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p?.council).map((p) => p.id);
+    if (projects.length === 0) return;
+    const gone = { unreachable: true };
+    const got = typeof councils?.settledOf !== "function" ? gone : await askedOr(() => councils.settledOf(projects).catch(() => gone), gone);
+    const operatorRead = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+    const texts = got.unreachable || got.rows.length === 0 || !operatorRead || who?.chat === true ? null : await askedOr(() => councils.textsOf(got.rows.map((r) => r.id)).catch(() => null), null);
+    const said = (text) => ({ words: typeof text?.ask === "string" ? text.ask : null, choices: who?.readOnly === true || !Array.isArray(text?.choices) ? [] : text.choices });
+    data.councilsSettled = texts === null ? got : { ...got, texts: Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, said(text)])) };
   };
   const projectSkillsRead = async () => {
     if (!reads.includes("projectSkills")) return;
@@ -2360,6 +2393,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.answerer = await drawn(() => deps.answerer.read({ role: operatorRead ? "operator" : "viewer", ...(operatorRead && first !== null ? { runId: first.jobId } : {}), within })); } catch { data.answerer = { state: "unavailable", partial: true, rows: [] }; }
     };
     if (!operatorRead) return draftRead();
+    await councilReasonsRead(rows.map((p) => p.council ?? null));
     data.requestAnswers = {};
     data.requestGiven = {};
     data.requestTails = {};
@@ -2398,7 +2432,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
     await taskRequestsRead();
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -2671,7 +2705,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // places from it read two keys it was never handed as two reads that failed: an agent's unknown run id answered
   // 503 where an operator's answers 404.
   if (name === "run") data.runPlaces = runPlaces(runPlacesOf(data));
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...(Object.hasOwn(data, "councils") ? { councils: councilsForAgent(data.councils) } : {}) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** An agent's copy of a page's data, its snapshot with what the one number stands on and the copy would lose (`needsForAgent`). */

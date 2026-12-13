@@ -12,6 +12,7 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
+import { councilHas } from "../../council-view.mjs";
 import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -22,6 +23,7 @@ import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { cardOf, raisedKindOf, requestsOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
+import { DECIDE_NOW_TEXT, decideNowForm, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
@@ -128,6 +130,8 @@ export function taskStates(view) {
   const said = [];
   const asking = requests.filter((p) => answeringJobOf(p, view) === null);
   for (const p of asking) {
+    // Issue #1240: its project's council has it now. A person may decide it all the same, and Decide now gives them the votes so far.
+    if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
     const d = draftStateOf(p, view);
     if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
   }
@@ -224,7 +228,7 @@ export function taskAsk(view) {
   const time = card.lane === "done" ? null : laneTime(card, at);
   const line = (text, tail = null) => html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${tail}${time === null ? null : ` · ${time}`}</span></p>`;
   if (card.lane === "you") {
-    const need = needOf(card, at, needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s)));
+    const need = needOf(card, at, needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)));
     if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
     return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, needItemHtml({ ...need.item, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: item.replace(/^[a-z]+:/, ""), refHref: null, at: need.item.at ?? card.since, title: operator ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: true }));
   }
@@ -289,13 +293,13 @@ export const REQUEST_PARTS = Object.freeze([
   ["Priority", "the agent", "blocking, high, normal or low", "everyone"],
   ["The ask", "the agent", "the question, or the gate and what it asks for", "operators"],
   ["In short", "the agent", "the request in one paragraph", "operators"],
-  ["Why you", "pi-dispatch, or the council (#1240)", "why a person decides, naming who disagreed and why", "operators; a viewer reads the outcome"],
+  ["Why you", "the council, or pi-dispatch", "why a person decides, naming who disagreed and why", "operators; a viewer reads the outcome"],
   ["pi suggests", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
   ["Blocks", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
   ["Choices", "the agent", "each with what happens if you choose it; Approve and Decline are the gate's own", "operators; a viewer reads how many"],
   ["Details and images", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
   ["Links", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
-  ["Council", "the council (#1240)", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
+  ["Council", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
   ["Checked by pi-dispatch", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
   ["A draft", "the answer rule's job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
 ].map((r) => Object.freeze(r)));
@@ -339,7 +343,7 @@ export function taskParts(view) {
  */
 export const ANSWER_JOURNEY = Object.freeze([
   ["parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"],
-  ["fleet", "Others look first", "The answer rule drafts an answer in words. A council's votes on named choices come with #1240.", "pi-dispatch"],
+  ["fleet", "Others look first", "A project's council votes on named choices. The answer rule drafts an answer in words.", "pi-dispatch"],
   ["flag", "It reaches you", "On Home, the board and Needs you, the most urgent first.", "You open it", "It reaches a person", "On Home, the board and Needs you, the most urgent first.", "An operator opens it"],
   ["comment", "You answer", "A choice, your own words, or the draft.", "You preview it", "A person answers", "A choice, their own words, or the draft.", "An operator previews it"],
   ["done", "It is sent", "Your Confirm puts the run back in line; once it passes its checks, your answer is posted on the issue.", "You confirm it", "It is sent", "Their Confirm puts the run back in line; once it passes its checks, the answer is posted on the issue.", "An operator confirms it"],
@@ -348,14 +352,14 @@ export const ANSWER_JOURNEY = Object.freeze([
 
 export const JOURNEY_OTHERS = Object.freeze({
   approval: Object.freeze({
-    1: ["fleet", "Others look first", "A council's vote comes with #1240. No rule drafts a decision.", "pi-dispatch"],
+    1: ["fleet", "Others look first", "A project's council votes on it. No rule drafts a decision.", "pi-dispatch"],
     3: ["comment", "You decide", "Approve, decline, one of pi's choices, or a question back.", "You preview it", "A person decides", "Approve, decline, one of pi's choices, or a question back.", "An operator previews it"],
     4: ["done", "It is sent", "Your Confirm puts the run back in line. A worker applies your decision when it picks the run up, and not before.", "You confirm it", "It is sent", "Their Confirm puts the run back in line. A worker applies the decision when it picks the run up, and not before.", "An operator confirms it"],
     5: ["running", "pi goes on", "In a new container, in the same session, with your decision. Zero touch counts that it asked.", "pi-dispatch", "pi goes on", "In a new container, in the same session, with the decision. Zero touch counts that it asked.", "pi-dispatch"],
   }),
   fresh: Object.freeze({
     0: ["parked", "pi asks", "Its run ends and keeps no conversation. The question waits on its own record.", "pi-dispatch"],
-    1: ["fleet", "Others look first", "A council's votes on named choices come with #1240. No rule drafts an answer to this kind.", "pi-dispatch"],
+    1: ["fleet", "Others look first", "A project's council votes on named choices. No rule drafts an answer to this kind.", "pi-dispatch"],
     3: ["comment", "You answer", "One of its choices, approve or decline, or your own words, as it asks.", "You preview it", "A person answers", "One of its choices, approve or decline, or their own words, as it asks.", "An operator previews it"],
     4: ["done", "It is sent", "Your Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "You confirm it", "It is sent", "Their Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "An operator confirms it"],
     5: ["running", "A new run starts", "Of the flow that asked, with the question and your answer. Zero touch counts that it asked.", "pi-dispatch", "A new run starts", "Of the flow that asked, with the question and the answer. Zero touch counts that it asked.", "pi-dispatch"],

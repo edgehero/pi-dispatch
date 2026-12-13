@@ -7,8 +7,9 @@
  * The list reads the snapshot: the projects file, the parked runs (each carries its project) and the jobs in line. A
  * project's Overview reads what its settings page reads (`projectView`). Goals, Now, the path to a goal date, the
  * roadmap's and the council's modes join these pages with the roadmap (#1254) and the council (#1242); until then they
- * are not drawn, rather than drawn empty.
+ * are not drawn, rather than drawn empty. What a project's council came to has its own page (#1240), which Settings links.
  */
+import { councilHas } from "../../council-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
@@ -100,7 +101,7 @@ export function projectWaiting(view) {
   const body = mine.length === 0
     // Only what is asked: the board beside it counts failed checks and the rest of Needs you too (issue #1309).
     ? html`<p class="muted">No question or approval of ${id} waits.</p>`
-    : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : "asks a question"}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
+    : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : "asks a question"}${councilHas(p.council, view.now) ? ", and its council has it now" : ""}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
   return ui.card({ title: "What waits for you", sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
 }
 
@@ -109,8 +110,12 @@ export function projectSettingsSummary(view) {
   const p = projectData(view);
   if (p?.state !== "ready") return null;
   const members = Array.isArray(p.members) ? p.members : [];
+  const declared = view.data?.snapshot?.projects?.projects;
+  const council = Array.isArray(declared) ? declared.find((row) => row?.id === p.id)?.council ?? null : undefined;
   return ui.card({ title: "Settings", body: html`${ui.facts([
     ["Members", members.length === 0 ? "none" : html`${members.slice(0, 4).map((m, i) => html`${i ? ", " : null}<span class="code">${typeof m?.label === "string" ? m.label : "a member"}</span>`)}${members.length > 4 ? ` and ${members.length - 4} more` : null}`],
     ["Scoped limits", Array.isArray(p.limits) ? String(p.limits.length) : "not known"],
+    // Issue #1240: whether a council votes on its requests first, and the way to what its councils came to.
+    ["Council", html`${council === undefined ? "not known" : council === null ? "none" : council.mode === "off" ? "off" : `${council.mode} mode, ${council.members.length} members`}, <a class="link" href="${hrefOf("council", { id: p.id })}">its councils</a>`],
   ], { cols: 1 })}<p><a class="link" href="${hrefOf("project", { id: p.id })}">Open its settings</a></p>` });
 }

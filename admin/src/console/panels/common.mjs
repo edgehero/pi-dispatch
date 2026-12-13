@@ -50,6 +50,17 @@ export function ageText(ms) {
   return `${Math.floor(ms / DAY)}d ${Math.floor((ms % DAY) / HOUR)}h`;
 }
 
+/** A duration to the second under an hour ("1m 48s"), else `ageText`'s ("2h 14m"). */
+export function durText(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "unknown";
+  if (ms < 60_000) return `${Math.floor(ms / 1000)}s`;
+  if (ms < 3_600_000) {
+    const s = Math.floor((ms % 60_000) / 1000);
+    return s === 0 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 60_000)}m ${s}s`;
+  }
+  return ageText(ms);
+}
+
 /**
  * An instant as `YYYY-MM-DD HH:MM UTC` (never the reader's zone, so a page is the same bytes everywhere). Only from 0 to
  * the defer leaf's `DEFER_TIME_MAX_MS`, the year 9999's last instant: outside it the ISO string's year is not four
@@ -633,6 +644,8 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *     repositories, the triggers file, which says what starts each skill, and the registry, which says whose overlay and
  *     packages count. A forge that gave a worker no answer is the repository's, not this page's, and is said in other words.
  *
+ *   - overview, parked, and to an operator the task and run pages of a request (issue #1240): the councils of the requests that wait,
+ *     without which no row says what one made of it; parked also what the councils settled lately.
  *   - council (issue #1240): the councils, the projects file, and the parked runs where a council's request may still wait for
  *     a person. What a council could not read of its request is the council's, said in other words.
  *
@@ -657,12 +670,12 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   tasks: (d, operator) => lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
-  task: (d, operator) => draftsUnread(d.answerer) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
+  task: (d, operator) => draftsUnread(d.answerer) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
@@ -681,6 +694,7 @@ const PAGE_UNREAD = Object.freeze({
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes and the
     // roadmaps), each said under the list where it was not read, and an operator's read of the requests' words.
     if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable)) return true;
+    if (d.snapshot?.councilsUnreachable === true || d.councilsSettled?.unreachable === true) return true;
     if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
     if (draftsUnread(d.answerer) || checksUnread(d.parkedChecks)) return true;
     const rows = Array.isArray(d.snapshot?.parked) ? d.snapshot.parked : [];
@@ -690,6 +704,7 @@ const PAGE_UNREAD = Object.freeze({
   run: (d, operator) => {
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
     if (operator && d.waiting !== undefined && d.run?.record && lineUnread(d.waiting)) return true;
+    if (operator && d.councilsUnreachable === true) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
     // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
     // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a

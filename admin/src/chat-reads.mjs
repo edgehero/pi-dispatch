@@ -30,6 +30,7 @@ import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispa
 import { agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { needsYouOrder } from "./console/needs-you.mjs";
+import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
 import { refOfTarget } from "./console/roadmap-status.mjs";
 import { sourceSummaries } from "./console/watch.mjs";
@@ -326,6 +327,9 @@ export async function parkedForChat(_input, d, who) {
       // `ask`, never `question`: a field of that name is text from outside to the chat's marks (`holdsOutsideText`).
       ...(q ? { ask: { state: id(q.state), mode: id(q.mode), options: id(q.options), cue: id(q.cue), times: count(q.askCount), expiresAt: ms(q.expiresAt) } } : {}),
       ...(kind === "approval" ? { approval: { action: id(p.approval?.action) } } : {}),
+      // Issue #1240: its project's council: where it stands, what it came to, and whether it has the request now, so that it is
+      // not a person's yet. Closed words alone: no vote, no choice and no reason.
+      ...(councilStateOf(p.council ?? null) !== null ? { council: { ...councilStateOf(p.council), hasIt: councilHas(p.council, data.now ?? null) } } : {}),
       answering: typeof p.answering === "string" ? id(p.answering) : null,
       holdsUp,
       page: resident !== null ? `/automation/residents/${encodeURIComponent(resident)}` : run !== null ? `/run?id=${encodeURIComponent(run)}` : "/parked",
@@ -339,6 +343,7 @@ export async function parkedForChat(_input, d, who) {
     order: "as Needs you lists them: blocking first, then high, then the longest waiting; the ones a run is answering now last",
     total: items.length,
     more: count(s.parkedQuestionsMore) ?? 0,
+    ...(s.councilsUnreachable ? { councilsUnread: true } : {}),
     items,
     roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),

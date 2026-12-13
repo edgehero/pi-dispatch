@@ -2399,7 +2399,7 @@ What to do: Check that each member's model in the project's `council` is a chat 
 One member's vote, beside reading what the request is about, could cost more than the whole council may, so no member was asked
 and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
 
-What to do: Raise the council's `maxCostUsd` in projects.json: the job's log says what one vote needs (`council_over_cap`,
+What to do: Raise `maxCostUsd` in the project's `council`: the job's log says what one vote needs (`council_over_cap`,
 `needsMicros`, in millionths of a dollar). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's
 own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can
 write. See [councils](council.md#what-it-costs).

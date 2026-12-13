@@ -26,10 +26,11 @@ import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml } from "../needs-you.mjs";
+import { councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
 import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, utcText } from "./common.mjs";
-import { hrefTo, needsItemsOf } from "./overview.mjs";
+import { COUNCILS_UNREAD_TEXT, hrefTo, needsItemsOf } from "./overview.mjs";
 
 /** The page's words for a request, the WorkTask card's, for the ledger and the tests. */
 export const REQUEST_WORDS = Object.freeze({
@@ -128,7 +129,7 @@ export function requestOfRun(data) {
   const approval = !fresh && record.reason === "awaiting-approval";
   if (!fresh && !(data.chat?.mode === "reply" && (approval || record.reason === "awaiting-input"))) return null;
   const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
-  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
+  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(data.council ? { council: data.council } : {}), ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
 }
 
 // ---- the form ---------------------------------------------------------------------------------------------------------------
@@ -154,6 +155,9 @@ function optionsOf(p, item, view, limits) {
   ];
 }
 
+/** Who marked the recommended choice: pi, or its project's council in advise mode (#1240). */
+const suggestedBy = (item) => (item.asked.advised === true ? "the council advises" : "pi suggests");
+
 /** The answer form of a request the planner says can be answered here, with a draft's words in it where the person opened one. */
 function formOf(p, item, view, { id, draft = null }) {
   const approval = p.reason === "awaiting-approval";
@@ -165,12 +169,12 @@ function formOf(p, item, view, { id, draft = null }) {
   const suggested = item.asked.suggested;
   let form;
   if (approval) {
-    form = ui.requestForm({ id, hidden, options: rows, suggested, submit: REQUEST_WORDS.decide, after: REQUEST_WORDS.resume, words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why should pi change course?" }, { with: OWN_WORDS, label: REQUEST_WORDS.back, placeholder: "What do you want to know?" }] });
+    form = ui.requestForm({ id, hidden, options: rows, suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.decide, after: REQUEST_WORDS.resume, words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why should pi change course?" }, { with: OWN_WORDS, label: REQUEST_WORDS.back, placeholder: "What do you want to know?" }] });
   } else {
     const after = html`Opens a preview first. pi goes on in ${code(p.jobId)} where it stopped.`;
     const unread = p.question?.options === "choice" && rows.length === 0 ? html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>` : null;
     form = rows.length > 0 && draft === null
-      ? ui.requestForm({ id, hidden, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested, submit: REQUEST_WORDS.send, after, extra, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] })
+      ? ui.requestForm({ id, hidden, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send, after, extra, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] })
       : html`${unread}${ui.requestForm({ id, hidden, submit: draft === null ? REQUEST_WORDS.send : REQUEST_WORDS.preview, after, extra, words: [{ label: draft === null ? REQUEST_WORDS.answer : REQUEST_WORDS.opened, placeholder: "Write your answer", value: draft?.draft ?? "", rows: 3, required: true }] })}`;
   }
   const editor = keeps ? standingAnswerEditor({ id: `${id}-standing`, projects: [p.project], runId: p.jobId, repo: `${p.kind}:${String(p.target ?? "").split("#")[0]}` }) : null;
@@ -185,11 +189,11 @@ function freshForm(p, item, view, id) {
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);
     // Its record takes one of its choices and nothing else, on the forge too: no row for other words is drawn.
-    return rows.length === 0 ? html`<p class="ny__s">Its choices could not be read here. Reload the page, or answer on its item with the comment phrase, /choose and a key.</p>` : ui.requestForm({ ...base, hidden: [...hidden, ["decision", "choice"]], options: rows, suggested: item.asked.suggested, submit: REQUEST_WORDS.send });
+    return rows.length === 0 ? html`<p class="ny__s">Its choices could not be read here. Reload the page, or answer on its item with the comment phrase, /choose and a key.</p>` : ui.requestForm({ ...base, hidden: [...hidden, ["decision", "choice"]], options: rows, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send });
   }
   if (q.options === "approve-decline") {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
-    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? "A new run of its flow starts with your yes." }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? "A new run of its flow starts with your no." }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
+    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? "A new run of its flow starts with your yes." }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? "A new run of its flow starts with your no." }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
   }
   return ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
 }
@@ -423,9 +427,9 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     title: operator && typeof facts.title === "string" ? facts.title : approval ? item.title : null,
     by: operator ? html`pi asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
-    counts: operator ? null : requestCountsText(p.request),
+    counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council),
     ...(facts.beside === null ? { beside: null } : {}),
-    ...(p.question?.mode === "fresh" ? { why: NEED_WHY["question-fresh"] } : {}),
+    ...(p.question?.mode === "fresh" && !item.council ? { why: NEED_WHY["question-fresh"] } : {}),
     detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };
   if (operator) {
@@ -441,7 +445,13 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
     const decided = draftOf(p, view);
     const jev = canAct(view) && decided !== null && decided.draft ? draftDecidedHtml(decided.row, decided.rule) : null;
-    shown.folds = { council: [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">Each member's vote and its reason show here once a project has a council, which is #1240's. Until then every request comes to a person.</p>`, { sub: "waits for #1240" })], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
+    // Issue #1240: each member's vote and why, and the way to the council's own page. A console that takes no change draws no vote,
+    // as it draws no choice; where the councils were not read it says so, and never that there was none.
+    const council = item.council;
+    const votes = !canAct(view) ? null : councilFold(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf, now: view.now });
+    const unread = council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
+    if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wco-votes`}">Their reasons</a>`;
+    shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
   }
   // Once answered, the question stays to be read and what was answered stands under it, in place of the ways to.
   if (answered) Object.assign(shown, { answered: true, why: null, gate: null, suggest: null, todo: null, blocks: null, spent: null, more: null, checked: null, folds: null, readOnly: false, ways: answeredHtml(p, view) });

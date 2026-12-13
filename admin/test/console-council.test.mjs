@@ -9,7 +9,7 @@ import { COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, councilOutcomeWords, 
 import { stateOf } from "../src/console/live.mjs";
 import { pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { councilHref, NO_CLASS_WORDS, votedText } from "../src/console/panels/council.mjs";
+import { councilHref, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
 import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, opened, parkedOf, PRODUCT, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
@@ -92,7 +92,7 @@ test("an agent reads the request's priority, how much it holds and the outcome, 
   const row = { ...parkedOf(CARD().record), council: CARD().record };
   const snapshot = { parked: [row, { ...parkedOf(WAITING().record), jobId: "gh-x", council: undefined }] };
   const copy = agentReadProjection(snapshot).parked[0];
-  assert.deepEqual(copy.council, { id: row.council.id, state: "finished", outcomes: ["split", "unsure", "outside-mandate"], request: { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, at: row.council.at, startedAt: row.council.startedAt, endedAt: row.council.endedAt });
+  assert.deepEqual(copy.council, { id: row.council.id, state: "finished", outcomes: ["split", "unsure", "outside-mandate"], request: { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, at: row.council.at, startedAt: row.council.startedAt, endedAt: row.council.endedAt, deadlineAt: row.council.deadlineAt, taken: null });
   for (const role of ["viewer", "operator", "agent"]) {
     const [first, second] = stateOf(snapshot, role, { now: COUNCIL_NOW }).parked;
     assert.deepEqual([first.council.state, first.council.outcomes, second.council], ["finished", ["split", "unsure", "outside-mandate"], undefined], role);

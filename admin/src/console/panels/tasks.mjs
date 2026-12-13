@@ -34,6 +34,7 @@ import { draftPart } from "./answerer.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
+import { standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
@@ -65,6 +66,7 @@ export const TASK_WORDS = Object.freeze({
   gateNote: "its merge gate merges it when its wait ends",
   asksUnread: "What it asks could not be read. The next refresh tries again.",
   answering: "Its answer is being worked on. The task moves in a moment.",
+  withCouncil: "With the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
@@ -499,11 +501,15 @@ export function needOf(card, view, items, solid = true) {
 /** What a task cost, under its Needs you card: nothing only where its record says nothing, and no word where none was read. */
 const needSpent = (card) => (spentHtml(card) !== null ? html`<span>${spentHtml(card)}${Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null} spent</span>` : card.spentMicros === 0 ? html`<span>nothing spent</span>` : null);
 
-/** A task's card in Needs you: the Needs you item at lane size, under the task's own project, reference and title. */
+/**
+ * A task's card in Needs you: the Needs you item at lane size, under the task's own project, reference and title. One whose
+ * request its project's council has now stays in its lane, since a person may still decide it, and says so in place of asking.
+ */
 function needCard(card, view, items) {
   const s = view.data.snapshot;
   const operator = operatorOf(view);
   const need = needOf(card, view, items);
+  if (need.item?.withCouncil === true) return taskCard(card, view, { icon: "fleet", tone: "fleet", text: html`<b>${TASK_WORDS.withCouncil}</b> · ${standsText(need.item.council, view.now)}`, mark: NO_MARK, meta: [laneTime(card, view), spentHtml(card)] });
   if (need.said !== undefined) return taskCard(card, view, { icon: "hourglass", tone: HOME_LANES.you.tone, text: need.said, mark: NO_MARK, meta: [laneTime(card, view), spentHtml(card)] });
   const open = openHref(view, card.item);
   const spent = needSpent(card);
@@ -525,9 +531,9 @@ function besideNeeds(view, items, board) {
   const onBoard = new Set(WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []).flatMap((card) => card.asks));
   const need = needsOf(view.data.snapshot, { now: view.now });
   const { count: inAll = null, atLeast: unread = true } = needsCountOf(need) ?? {};
-  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && !onBoard.has(it.jobId)).length
+  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && it.withCouncil !== true && !onBoard.has(it.jobId)).length
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
-    + Math.max(0, (inAll ?? items.length) - items.length);
+    + Math.max(0, (inAll ?? 0) - items.filter((it) => it.withCouncil !== true).length);
   const all = hrefTo(view, "parked");
   return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
@@ -566,6 +572,7 @@ function listSay(card, view, items) {
   const need = needOf(card, view, items, false);
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
+  if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
   if (card.asks.length === 0) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const word = approval ? "Approval" : "Question";
@@ -595,7 +602,7 @@ export function tasksBoard(view) {
   if (!s) return html`<div class="wf-card"><p class="wf-sys__l">${snapshotMissingText(view)}</p></div>`;
   const board = boardOf(s, view.query);
   if (board === null) return html`<div class="wf-card"><p class="wf-sys__l">${TASK_WORDS.unread}</p></div>`;
-  const need = needsOf(s, { now: view.now });
+  const need = needsOf(s, { now: view.now, held: true });
   const items = needsItemsOf(need, view, projectsByJob(s));
   const partial = board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partial}</p>` : null;
   // Over lanes read in part there is no "no task" sentence: the part not read may hold some.
@@ -801,7 +808,7 @@ export function taskPanel(view) {
       const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
       now = html`<b>${wait.text}</b>${time === null ? null : ` · ${time}`}${more}`;
     } else if (card.lane === "you") {
-      const items = needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s));
+      const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
       const need = needOf(card, view, items, waiting.length === 0);
       now = html`<b>${need.said ?? askWords(need.item.kind, operator) ?? RAISED_WORDS[need.item.kind][operator ? 0 : 1]}</b>${time === null ? null : ` · ${time}`}`;
       // The item itself, in full, so the question, its choices and what a person does about it are where the task is open:
@@ -813,9 +820,9 @@ export function taskPanel(view) {
     }
     // A request asked since the lanes were read, which are kept a while: the task still stands where it was, and what Needs
     // you opened it for is here all the same, over what the lane says of it.
-    if (waiting.length > 0 && !(card.lane === "you" && card.asks.length > 0)) ask = html`${requestsHtml(waiting, view, needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s)), { head: true })}${ask}`;
+    if (waiting.length > 0 && !(card.lane === "you" && card.asks.length > 0)) ask = html`${requestsHtml(waiting, view, needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)), { head: true })}${ask}`;
   } else if (requests.length > 0) {
-    const items = needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s));
+    const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
     const first = items.find((it) => requests.includes(it.request)) ?? null;
     now = html`<b>${first === null ? TASK_WORDS.answering : askWords(first.kind, operator)}</b>`;
     ask = requestsHtml(requests, view, items);

@@ -46,6 +46,8 @@ import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../.
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefTo } from "./overview.mjs";
+import { COUNCIL_ID_RE } from "../../council-view.mjs";
+import { councilHref } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -1124,6 +1126,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ...skipRows(r, view),
 
     ["Project", cell(r.project)],
+    ["Council", councilLink(r)],
 
     ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
     ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
@@ -1377,10 +1380,13 @@ export function runHeadline(view) {
   return html`${badge} ${facts.project ? ui.ptag(facts.project) : null} ${facts.target ? targetLink(facts, view.env) : null} ${facts.flow ?? ""} ${facts.host ? `on ${facts.host}` : ""} ${facts.endedAt ? timeHtml(msOf(facts.endedAt)) : facts.startedAt ? timeHtml(msOf(facts.startedAt)) : null}${cancel}`;
 }
 
+/** Issue #1240: for a run that was a council's, its council's own page, where its votes and their count are; null for any other. */
+const councilLink = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") && typeof r.project === "string" && r.project !== "" ? html`<a class="link" href="${councilHref(r.project, r.council.id)}">Its votes and the count</a>` : null);
+
 export function runSummary(view) {
   if (recordOf(view)) {
     if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source);
-    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
+    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
     return recordSummary(view);
   }
   const a = view.data?.activeRun;

@@ -16,13 +16,13 @@ import { utcDay } from "@edgehero/pi-dispatch/council-record";
 import { councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
 import { councilIdOfRow, councilOutcomeWords, councilStarted } from "../../council-view.mjs";
 import { docsHref, listed, shortRef } from "../../words.mjs";
-import { hrefOf } from "../addresses.mjs";
+import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, decideNowForm, mandateText, modelOf, noClassText, roleOf, shortText, votedText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { shortUtc } from "../needs-you.mjs";
-import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, snapshotMissingText, usdText } from "./common.mjs";
+import { RUN_ID_RE, ageText, canAct, count, durText, moneyHtml, plural, snapshotMissingText, usdText } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
-import { askHref, durText, hrefTo, projectSlot } from "./overview.mjs";
+import { askHref, hrefTo, projectSlot } from "./overview.mjs";
 
 /** The page's own words, the WorkCouncil card's, for its ledger and its tests. */
 export const COUNCIL_WORDS = Object.freeze({
@@ -41,7 +41,6 @@ export const COUNCIL_WORDS = Object.freeze({
   noToken: "its one output is the votes",
   viewer: "Votes as the choices' keys, the count, the job and its cost. No request text, no reasons, no notes.",
   agent: "An agent reads the request's priority, how much it holds, and what the council recorded. The votes are on a person's page.",
-  decide: "Decide now",
   stops: "Decide now stops the job; the votes so far stay as advice.",
   waits: "Decide now drops it, free.",
   unread: "The councils could not be read (is Valkey reachable?). The next refresh tries again.",
@@ -85,9 +84,6 @@ const DONE_MARK = html`<span class="mk mk--ready" role="img" aria-label="Decided
 
 const refText = (record) => (record.request.item === null ? "a run's request" : shortRef(record.request.item));
 const runLink = (view, id) => (typeof id === "string" && RUN_ID_RE.test(id) ? html`<a class="link code" href="${hrefTo(view, "run", { id })}">${id}</a>` : typeof id === "string" ? code(id) : "not known");
-/** The address of one council, and of its project's latest. */
-export const councilHref = (project, id = null) => hrefOf("council", { id: project, run: id });
-
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const sameDay = (a, b) => utcDay(a) === utcDay(b);
 /** `15:13 to 15:16 UTC` today, with the day before it on any other. */
@@ -100,33 +96,12 @@ const agoHtml = (ms, now) => html`<time datetime="${new Date(ms).toISOString()}"
 
 // ---- words for what a record holds ---------------------------------------------------------------------------------------------
 
+/** A choice in the request's own words, an operator's; null where this page holds none. */
+const labelOf = (view, key) => textOf(view)?.choices?.find((c) => c.key === key)?.label ?? null;
 /** A choice as its reader may see it: the request's own label to an operator, its key to a viewer, `person` in words to both. */
 function choiceOf(view, record, key) {
   if (key === COUNCIL_PERSON) return "a person decides";
-  const label = textOf(view)?.choices?.find((c) => c.key === key)?.label ?? null;
-  return label === null ? code(key) : label;
-}
-const roleOf = (record, member) => record.members[member]?.role ?? `member ${member + 1}`;
-const modelOf = (model) => model.slice(model.indexOf("/") + 1);
-
-/** What a decision model can call a request, as a sentence says it. */
-const CLASS_WORDS = Object.freeze({ convention: "a convention", "how-to": "a how-to", decided: "something already decided", product: "a product decision", security: "security", money: "money", scope: "a question of scope", approval: "an approval", uncovered: "unclear" });
-const classWord = (name) => CLASS_WORDS[name] ?? name;
-/** Why a request has no class, by the record's own word (`read.classed`), after "no class: ". */
-export const NO_CLASS_WORDS = Object.freeze({
-  elsewhere: "it points at something that is not in it: an address, another issue, a commit or a file that says what to do",
-  long: "its question, or its choices together, are over 600 characters",
-  images: "it shows a picture, which the members are not given",
-  unread: "its issue did not open",
-  "as-of-now": "its issue was read as it stood then, since its run was given no text of it",
-  changed: "its issue was changed since its run was given it",
-  commented: "somebody commented on its issue after pi asked",
-  cut: "it, or its issue, was too long to be read whole",
-});
-function noClassText(record) {
-  if (record.read === null) return "its council never started";
-  if (record.read.classed !== "whole") return NO_CLASS_WORDS[record.read.classed] ?? "it could not be classed";
-  return record.asked === true ? "the decision model left a reading without an answer" : "the project names no decision model its council can ask";
+  return labelOf(view, key) ?? code(key);
 }
 const READINGS = Object.freeze([["question", "the question"], ["request", "the whole request"], ["issue", "the request with its issue"]]);
 const share = (p) => p.toFixed(2);
@@ -200,44 +175,7 @@ export function councilEnd(view) {
 
 // ---- where the council stands ----------------------------------------------------------------------------------------------------
 
-const decideForm = (record) => html`<div class="tk__acts">${ui.actForm({ action: "council-take-over", hidden: [["council", record.id]], label: COUNCIL_WORDS.decide, kind: ["sm"], icon: "steer" })}</div>`;
-
-/** `2 of 3 voted, 40s of 5m`, the round named where there are two; the time alone where the count of votes is not known. */
-export function votedText(record, now) {
-  const time = `${durText(Math.max(0, now - record.startedAt))} of ${record.minutes}m`;
-  const n = record.members.length;
-  if (record.voted === null) return `No vote in yet, ${time}`;
-  const round = Math.min(record.rounds, Math.floor(record.voted / n) + 1);
-  const said = `${count(record.voted - (round - 1) * n)} of ${count(n)} voted`;
-  return `${record.rounds === 2 ? `Round ${round}: ` : ""}${said}, ${time}`;
-}
-
-/** Why a council that started got no further, after its stop. */
-const STOPPED = Object.freeze({
-  time: (record) => `A model gave no answer within ${plural(record.minutes, "minute")}.`,
-  unanswered: () => "A member gave no vote that could be read.",
-  cost: (record) => html`Its votes met its cap of ${moneyHtml(record.capMicros)} halfway.`,
-  lost: () => "Its job ended without a word of its votes.",
-});
-/** Why a council's job was refused before a member was asked, where there is something to do about it. */
-const REFUSED = Object.freeze({
-  "council-late": "It waited more than 6 hours for a machine with room, so it was not held.",
-  "council-refused": "A member's model is not one its job can ask.",
-  "job-image-council-unsupported": "The job image cannot hold a council. Build the image of this release.",
-});
-/** What was missing for a council to know enough, one clause each (the count's `short`). */
-const SHORT = Object.freeze({
-  notes: (record) => `${record.project} has no decision notes`,
-  decisions: (record, n) => `${plural(n, "earlier decision")} of the ${COUNCIL_DECISIONS_MIN} it needs`,
-  request: () => "the request is too long to be read whole",
-  files: (record) => `nothing of ${record.project}'s AGENTS.md or README.md could be read`,
-  member: (record) => `${listed(record.members.map((m, i) => (record.votes.some((v) => v.member === i && !v.enough) ? m.role : null)).filter(Boolean))} said it was not enough`,
-});
-const conditionOf = (record, name) => record.conditions.find((c) => c.name === name) ?? null;
-const shortText = (record) => { const c = conditionOf(record, "context"); return listed((c?.short ?? []).map((word) => SHORT[word](record, c.decisions))); };
-
-/** Why a request ended with no person's choice (`person.ended`). */
-const ENDED = Object.freeze({ expired: "it expired", withdrawn: "it was withdrawn", closed: "its issue or pull request closed", "asked-again": "pi asked it again", answered: "a reply answered it", gone: "its record is gone", council: "a later release's council settled it" });
+const decideForm = (record) => html`<div class="tk__acts">${decideNowForm(record)}</div>`;
 
 /** `p-wco-states`: what this council does now, or what stopped it, and the one thing to do about it. Nothing where the count says it all. */
 export function councilNow(view) {
@@ -299,7 +237,7 @@ export function councilRequest(view) {
   const rows = text.choices.map((c) => html`<tr><td><b>${c.label}</b> ${code(c.key)}</td>${effects ? html`<td>${c.effect ?? html`<span class="muted">pi did not say</span>`}</td>` : null}</tr>`);
   return card({
     title: COUNCIL_WORDS.request, sub: COUNCIL_WORDS.requestSub,
-    body: html`<div class="ny ny--full"><blockquote class="ny__q"><p>“${text.ask}”</p>${footer}</blockquote>${text.summary ? html`<p class="ny__short"><b>In short</b> ${text.summary}</p>` : null}</div>${table([["Its choices"], ...(effects ? [["What each does"]] : [])], rows, "Its choices and what each does")}${props([priority, holds, classed])}`,
+    body: html`<div class="ny ny--full"><blockquote class="ny__q"><p>“${text.ask}”</p>${footer}</blockquote>${text.summary ? html`<p class="ny__short"><b>In short</b> ${text.summary}</p>` : null}</div>${rows.length === 0 ? null : table([["Its choices"], ...(effects ? [["What each does"]] : [])], rows, "Its choices and what each does")}${props([priority, holds, classed])}`,
   });
 }
 /** The request's issue or pull request: its task beside the board, where it is answered and followed. */
@@ -356,15 +294,6 @@ function reasonFolds(view, record) {
 
 // ---- the count ------------------------------------------------------------------------------------------------------------------
 
-/** Why a request is on the floor (the count's `why`). */
-const FLOOR = Object.freeze({
-  security: "it is about security, which is always a person's",
-  money: "it is about money, which is always a person's",
-  gate: "its gate is one only a person decides",
-  "named-choice": "it offers a choice of its own beside approve and decline",
-  "over-cap": "it asks for more than its automation may raise",
-  "no-choices": "it has no named choices",
-});
 const ICON_OF = (ok) => (ok === true ? "done" : ok === false ? "refused" : "info");
 
 /** The seven conditions as the card says them, each `[ok, title, its fact]`, in the order worker code reads them. */
@@ -376,17 +305,7 @@ function conditionsOf(view, record) {
   const day = dataOf(view)?.day ?? null;
   const dayText = day === null ? null : html`; ${record.project} ${day.at === utcDay(view.now) ? "today" : "that day"} ${moneyHtml(day.spent + day.held, { spent: true })} of ${moneyHtml(record.dayMicros)}`;
   const roles = (list) => listed(list.map((i) => roleOf(record, i)));
-  const last = record.members.map((_, i) => record.votes.filter((v) => v.member === i).at(-1)).filter(Boolean);
-  const people = (key) => last.filter((v) => v.choice === key).map((v) => v.member);
-  const picked = agree.choices ?? [];
-  const most = record.lean ?? picked[0]?.[0] ?? null;
-  const others = picked.filter(([key]) => key !== most);
-  // Who chose another, and who was unsure, each said once: "the maintainer chose per account, unsure".
-  const unsure = (key) => last.filter((v) => v.choice === key && v.sure === "unsure").map((v) => v.member);
-  const doubted = unsure(most);
-  const left = people(COUNCIL_PERSON);
-  const chose = picked.length === 0 ? (last.length === 0 ? "no vote to compare" : "every vote leaves it to a person")
-    : html`${count(people(most).length)} for ${choiceOf(view, record, most)}${doubted.length > 0 ? `, ${roles(doubted)} unsure` : null}${others.map(([key]) => html`; ${roles(people(key))} chose ${choiceOf(view, record, key)}${unsure(key).length > 0 ? (unsure(key).length === people(key).length ? ", unsure" : `, ${roles(unsure(key))} unsure`) : null}`)}${left.length > 0 ? `; ${roles(left)} left it to a person` : null}`;
+  const chose = chosenHtml(record, (key) => labelOf(view, key));
   const unsaid = started ? "not every member said" : "no member was asked";
   return [
     [answered.ok, answered.ok === null ? "No member was asked" : answered.ok ? "Every member answered" : "Not every member answered", answered.ok === null ? "it never started" : html`${count(answered.answered ?? 0)} of ${count(n)}${answered.ok ? html`, in ${plural(record.rounds, "round")}${tookOf(record) === null ? null : ` and ${tookOf(record)}`}` : " answered in every round"}`],
@@ -397,19 +316,6 @@ function conditionsOf(view, record) {
     [agree.ok, agree.ok === false ? "Not all agree" : agree.ok ? "All agree" : "No agreement to count", chose],
     [mandate.ok, mandate.ok === false ? "Outside the mandate" : mandate.ok ? "Inside the mandate" : "Its mandate was not looked at", mandateText(record, mandate.ok)],
   ];
-}
-
-/** What the project's council may decide, against what this request is. */
-function mandateText(record, ok) {
-  const may = (yes) => `${record.project}'s council ${yes ? "may" : "may not"} decide those`;
-  if (ok === null) return "it never started";
-  if (record.request.kind === "approval" && !record.mandate.gates.includes(record.request.gate)) return html`approvals of ${code(record.request.gate)}; ${may(false)}`;
-  if (record.classed === null) return `it has no class, so it is in no mandate: ${noClassText(record)}`;
-  const one = councilClass(record.classed);
-  if (ok) return record.request.kind === "approval" ? `a raise of a run's limit; ${may(true)}` : `${classWord(one)}; ${may(true)}`;
-  if (one === null) return "its three readings are not of one class, so it is in no mandate";
-  if (record.mandate.classes.includes(one)) return `${classWord(one)}, but the decision model was less than 0.80 sure of it`;
-  return `${classWord(one)}; ${may(false)}`;
 }
 
 /** What it came to for the person: what they chose, or that it is theirs, with the council's lean. */
@@ -541,7 +447,7 @@ export function councilList(view) {
   const heads = agentOf(view) ? [["Asked"], ["Outcome"], ["Priority"]] : [["Request"], ["What it came to"], ["A person"], ["Cost", true]];
   const now = council === null || council.mode === "off" ? null : got.tallies?.[councilSetupDigest(council)] ?? null;
   const tally = now !== null && now.would > 0 ? line(`Of ${plural(now.would, "request")} its present council would have settled and a person then decided, they chose the same on ${count(now.agreed)}.`) : null;
-  const short = [got.more > 0 ? `${plural(got.more, "older council")} ${got.more === 1 ? "is" : "are"} not listed.` : null, got.unreadable > 0 ? `${plural(got.unreadable, "council")} could not be read: a newer release wrote ${got.unreadable === 1 ? "it" : "them"}, or ${got.unreadable === 1 ? "its record is" : "their records are"} damaged.` : null].filter(Boolean).join(" ");
+  const short = [got.more > 0 ? `${plural(got.more, "older council")} ${got.more === 1 ? "is" : "are"} not listed.` : null, got.unreadable > 0 ? unshownText(got.unreadable) : null].filter(Boolean).join(" ");
   return card({ title: COUNCIL_WORDS.latest, sub: rows.length === 0 ? null : "newest first", body: html`${setup}${trouble}${rows.length === 0 ? (got.unreadable > 0 ? null : line(COUNCIL_WORDS.none)) : table(heads, rows, COUNCIL_WORDS.latest)}${tally}${short === "" ? null : line(short)}` });
 }
 /** What a council leaned to, by key: the list reads no request's words, whoever looks. */

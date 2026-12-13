@@ -149,6 +149,21 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
   }
 });
 
+test("dispatch_parked: what its project's council made of a request and whether it has it now, in closed words for every role; councils not read are said", async () => {
+  const [voting, came] = [{ state: "voting", outcomes: [], deadlineAt: NOW + H }, { state: "finished", outcomes: ["split", "unsure"], lean: "ship-it", members: [{ role: "risk", model: "a/b" }] }].map((council, i) => ({ ...snapshot().parked[i], council }));
+  for (const role of ["viewer", "operator", "agent"]) {
+    const answer = await parkedForChat({}, fixture({ parked: [voting, came] }), { role });
+    assert.deepEqual(answer.items.map((i) => [i.run, i.council]), [["gh-q1", { state: "voting", outcomes: [], hasIt: true }], ["gh-a1", { state: "finished", outcomes: ["split", "unsure"], hasIt: false }]], role);
+    assert.ok(!JSON.stringify(answer).includes("ship-it"));
+    assert.equal(Object.hasOwn(answer, "councilsUnread"), false);
+  }
+  const d = fixture({ parked: [came] });
+  const read = d.fleet.snapshot;
+  d.fleet.snapshot = async () => ({ ...(await read()), councilsUnreachable: true });
+  assert.equal((await parkedForChat({}, d, { role: "viewer" })).councilsUnread, true);
+  assert.equal(Object.hasOwn((await parkedForChat({}, fixture(), { role: "viewer" })).items[0], "council"), false, "and nothing where a project has no council");
+});
+
 test("dispatch_parked: an operator reads what the operator's page shows of a resident's question and a request's choices, and what each says it blocks, all as text from outside; a viewer and an agent read none of it", async () => {
   const operator = await parkedForChat({}, fixture(), { role: "operator" });
   const text = await pageText("/parked", "operator");

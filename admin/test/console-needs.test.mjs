@@ -600,10 +600,9 @@ test("a read of what waits begun before a person's change is never kept after it
   assert.deepEqual(await service.waitingNow(["web"]), { rows: [] }, "asked again");
 });
 
-test("the fifteen states a request can be in, in the card's order; a council's say what they wait for", () => {
+test("the fifteen states a request can be in, in the card's order; what a council alone may settle says what it waits for", () => {
   assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "With the council", "Settled by the council", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
-  const council = NEED_STATES.filter(([, , said]) => said.includes("#1240")).map(([, title]) => title);
-  assert.deepEqual(council, ["With the council", "Settled by the council", "Advised", "Flagged", "Too little context", "The council did not run"]);
+  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title, said]) => [title, /#\d+/.exec(said)[0]]), [["Settled by the council", "#1241"]]);
   const drawn = String(needsStates(viewOf(null)));
   assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 15);
   assert.ok(!drawn.includes("<button") && !drawn.includes("<a "), "nothing to press on a state that is not there");
