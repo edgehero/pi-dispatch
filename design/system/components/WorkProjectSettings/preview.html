@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=2380 width=1440 subtitle="A project&#x27;s Settings: council, health, size, loads, members, limits" -->
+<!-- @dsCard group="Projects" height=3880 width=1440 subtitle="A project&#x27;s Settings: council, health, size, loads, members, limits" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -10,20 +10,6 @@
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
 
-/* panel */
-.wf-panel { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 22px 28px; border-left: 1px solid var(--line); background: var(--surface); }
-.wf-panel__top { display: flex; align-items: center; gap: 8px; }
-.wf-panel__top .btn { margin-left: auto; }
-.wf-x { width: 32px; height: 32px; background: var(--surface-2); }
-.wf-panel__t { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -.015em; }
-.wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
-.wf-now .ic { flex: none; margin-top: 2px; }
-.wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
-.wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
-.wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
-
-@media (max-width: 760px) { .wf-panel { padding: 16px; } }
 
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 
@@ -41,39 +27,7 @@
 .wf-choice small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
 .wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); }
 
-.wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
-.wf-main:has(.wf-scrim) { grid-template-rows: auto auto; }
-.wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
-.wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
-.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.wf-dlg__h .wf-x { margin-left: auto; }
-.wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
-.wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
-.wf-dlg__in, .wf-dlg__draft { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.wf-dlg__draft { padding: 16px; border-radius: 16px; background: var(--surface-2); }
-.wf-dlg__draft .wf-props { grid-template-columns: minmax(0, 1fr); }
-.wf-box { padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.wf-hint { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; }
-.wf-h3 .wf-pi { vertical-align: middle; margin-left: 4px; }
-.wf-h4 { margin-bottom: 6px; font-size: 13px; font-weight: 750; }
-.wf-dw { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 19px; }
-.wf-next2 { display: grid; gap: 10px; }
-.wf-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-flow li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; align-items: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 18px; }
-.wf-flow .ic { margin-top: 1px; color: var(--ink-muted); }
-.wf-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
-.wf-dlg__f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
-.wf-dlg__f > .btn:first-of-type { margin-left: auto; }
-.wf-check { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
-.wf-check input { accent-color: var(--ink); }
-@media (max-width: 1180px) { .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) {
-  .wf-dlg { padding: 16px; }
-  .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
-  .wf-dlg__f > .btn:first-of-type { margin-left: 0; }
-}
 
 .as { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
 .as-h { display: flex; gap: 10px; align-items: center; }
@@ -90,7 +44,7 @@
 .as-pi small { color: var(--ink-faint); font-size: 11.5px; }
 .as-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .as-mini li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
-.as-mini li > span { display: grid; font-size: 13px; line-height: 18px; }
+.as-mini li > span:last-child { display: grid; font-size: 13px; line-height: 18px; }
 .as-mini small { color: var(--ink-muted); font-size: 12px; }
 .as-acts, .as-card__a { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .as-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
@@ -111,10 +65,6 @@
 .wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .wf-auto__m p b { color: var(--ink); }
 .wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--line-strong); }
-.wf-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); }
-.wf-sw--on { background: var(--ok); }
-.wf-sw--on::after { left: 19px; }
 .wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
 .wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
@@ -229,22 +179,6 @@
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
-.wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.wf-stat { display: grid; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
-.wf-main > .wf-stats .wf-stat { background: var(--surface); }
-.wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
-.wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
-.wf-stat.tone-ok b { color: var(--ok-ink); }
-.wf-stat small { color: var(--ink-faint); font-size: 12px; }
-.wt-wrap { overflow-x: auto; }
-.wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
-.wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.wt td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; }
-.wt .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.wt td:first-child, .wt th:first-child { padding-left: 0; }
-.wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
-.wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
 .pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
 .pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
@@ -286,14 +220,6 @@
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .vw li > span { display: grid; font-size: 13.5px; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
-.chs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: ch; }
-.ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
-.ch .ic { color: var(--running-ink); }
-.ch b { font-size: 14px; }
-.ch small { color: var(--ink-muted); }
-.ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
-.ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
-.ch--off .ic { color: var(--ink-faint); }
 .ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
 .ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ins__h .ic { color: var(--running-ink); }
@@ -330,24 +256,17 @@
 .st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-.setl { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.setr { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
-.setr:first-child { border-top: 0; }
-.setr > span { display: grid; gap: 2px; font-size: 14px; min-width: 0; }
-.setr small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
   .wl2 > span:last-child { grid-column: 2; }
-  .setr { flex-wrap: wrap; }
 }
 
 .gt-wrap { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
@@ -437,7 +356,6 @@
 .ae-st--off b { color: var(--ink-muted); }
 .ae-add { color: var(--ok-ink); }
 .ae-kinds { flex-wrap: wrap; height: auto; }
-.wf-side2 .code { overflow-wrap: anywhere; }
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -495,11 +413,12 @@
 .fm__t small { grid-column: 2; }
 .fm__f { border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .fm__f--bad { box-shadow: inset 0 0 0 1.5px var(--failed); color: var(--failed-ink); }
+.fm__f--maybe { box-shadow: none; border: 1.5px dashed var(--line-strong); padding: 6.5px 8.5px; }
+.fm__key { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
 .fm__t small, .fm__f small { color: var(--ink-muted); font-size: 11.5px; font-weight: 500; }
 @media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fm { grid-template-columns: minmax(0, 1fr); } .fm__arrow { display: none; } }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
 
-.wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
 </style>
 <style data-ds-status>
 .ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
@@ -518,8 +437,8 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="4 need you">4</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
-  <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>1 problem</a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="9 need you">9</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
     <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
@@ -538,12 +457,11 @@
   
 </div><nav class="wf-views" aria-label="Project views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-layers"/></svg>Board</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Roadmap</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Timeline</a><a href="#">Exports migration</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg>Knowledge</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg>Skills</a><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wps-council" data-panel>
   <div class="wf-card__h"><h2>Council</h2></div>
-  <dl class="wf-props"><div><dt>Mode</dt><dd>shadow: it records what it would settle; you decide</dd></div><div><dt>Members</dt><dd>risk, maintainer, cost: three models, each with what it looks for</dd></div><div><dt>Quorum</dt><dd>all members choose the same</dd></div><div><dt>Rounds</dt><dd>2: in the second, each sees the others&#39; first votes</dd></div><div><dt>Caps</dt><dd>$0.30 a council, $3.00 a day, 5 minutes; past any, to you</dd></div><div><dt>Used by</dt><dd>every api automation; Docs nightly turns it off</dd></div></dl><h4 class="wf-h4">What it may decide</h4>
-  <ul class="setl"><li class="setr"><span><b>Conventions and how-to</b><small>how this repository does things</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-    <li class="setr"><span><b>Scope</b><small>how much of an issue to do in one run</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-    <li class="setr"><span><b>Product</b><small>what customers get or pay for</small></span><span class="wf-sw" role="switch" aria-checked="false"></span></li>
-    <li class="setr"><span><b>Security, and money over a cap</b><small>never: the deployment&#39;s floor</small></span><span class="muted">locked</span></li></ul>
-  <p class="wf-sys__l">Narrowing applies at once. Widening, and Let the council decide, need your Confirm. Shadow: 9 of 10 agreed, bar 10.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview changes</a><a class="btn btn--sm" href="#">Let the council decide</a></div>
+  <div class="tk__acts"><div class="seg" role="group" aria-label="Mode"><button type="button" aria-pressed="false">Off</button><button type="button" aria-pressed="false">Advise</button><button type="button" aria-pressed="true">Shadow</button><button type="button" aria-pressed="false" disabled><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot-held"/></svg>Decide</button></div></div><p class="wf-sys__l">Shadow: it records what it would settle, and you decide. Advise: its vote marks the recommended choice. Decide is locked until the bar below is met.</p><h3 class="wf-h4">Its members</h3><ul class="setl"><li class="setr"><span><b>risk</b><small>what could go wrong, and what cannot be undone</small></span><div class="tk__acts"><span class="wf-box wf-box--sm">claude-opus-5-5</span><a class="btn btn--sm btn--ghost" href="#">Remove</a></div></li><li class="setr"><span><b>maintainer</b><small>what the repository and earlier answers already decide</small></span><div class="tk__acts"><span class="wf-box wf-box--sm">gpt-5.2</span><a class="btn btn--sm btn--ghost" href="#">Remove</a></div></li><li class="setr"><span><b>cost</b><small>what each choice spends</small></span><div class="tk__acts"><span class="wf-box wf-box--sm">claude-haiku-5-5</span><a class="btn btn--sm btn--ghost" href="#">Remove</a></div></li></ul><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Add a member</a></div><p class="wf-sys__l">2 to 5, each with a model and what it looks for.</p><dl class="wf-props"><div><dt>Quorum</dt><dd><span class="wf-box wf-box--sm">all members choose the same</span></dd></div><div><dt>Rounds</dt><dd><div class="seg" role="group" aria-label="Rounds"><button type="button" aria-pressed="false">1</button><button type="button" aria-pressed="true">2</button></div></dd></div><div><dt>A council may cost</dt><dd><span class="wf-box wf-box--sm">$0.30</span></dd></div><div><dt>All of them, a day</dt><dd><span class="wf-box wf-box--sm">$3.00</span></dd></div><div><dt>A council may take</dt><dd><span class="wf-box wf-box--sm">5 minutes</span></dd></div><div><dt>Used by</dt><dd>every api automation; Docs nightly turns it off</dd></div></dl><p class="wf-sys__l">Past any cap, the request comes to you. In round 2 each member sees the others&#39; first votes.</p><h3 class="wf-h4">What it may decide</h3>
+  <ul class="setl"><li class="setr"><span><b>Conventions</b><small>how this repository does things: commands, names, layout</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Conventions"></span></li><li class="setr"><span><b>How-to</b><small>what the docs or the code already show</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="How-to"></span></li><li class="setr"><span><b>Already decided</b><small>what an earlier decision or a standing answer settles</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Already decided"></span></li><li class="setr"><span><b>Scope</b><small>how much of an issue to do in one run</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Scope"></span></li><li class="setr"><span><b>A raise within the cap</b><small>more money, up to what the automation declares</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="A raise within the cap"></span></li><li class="setr"><span><b>Roadmap</b><small>a move into or out of Now, dropping an item, a change of goals</small></span><span class="wf-sw" role="switch" aria-checked="false" aria-label="Roadmap"></span></li><li class="setr"><span><b>Product</b><small>what customers get or pay for</small></span><span class="wf-sw" role="switch" aria-checked="false" aria-label="Product"></span></li><li class="setr"><span><b>Security, and money over a cap</b><small>the deployment&#39;s floor</small></span><span class="muted">never</span></li></ul>
+  <div class="field"><label for="wps-notes">Your decision notes</label><textarea class="textarea" id="wps-notes" rows="3">Keep API behaviour stable and documented. Ask me about anything customers pay for. A raise under $5 is fine when tests are the reason.</textarea></div>
+  <p class="wf-sys__l">Members read these as how you decide. Without notes, or with fewer than 5 earlier decisions, a request comes to you as too little context.</p><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview changes</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Draft notes with pi</a></div><h3 class="wf-h4">Let the council decide</h3><div class="tk__prog"><svg class="pbar tone-idle" height="8" role="img" aria-label="9 of the 10 requests it needs"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/><rect class="pbar__fill" width="90.0%" height="8" rx="4.0"/></svg><small>9 of 10 requests, 8 agreed</small></div><p class="wf-say"><span><b>Closed: 1 more request to go.</b> It opens once 10 requests it would have settled are in, and you chose the same on at least 9. The next one has to agree.</span></p><div class="tk__acts"><button class="btn btn--sm" type="button" disabled>Let the council decide</button></div><details class="wf-fold" open><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Shadow record</b><span>9 requests it would have settled, 8 agreed</span></summary><div class="wf-fold__b"><div class="wf-stats"><div class="wf-stat"><span>Agreed</span><b>8 of 9</b><small>you chose what it would have</small></div><div class="wf-stat"><span>Came to you</span><b>7</b><small>outside the mandate, split or thin context</small></div><div class="wf-stat"><span>Councils</span><b>16</b><small>30 days, $0.87</small></div></div><p>The miss: <a class="link" href="#">api#122</a>. It would have kept the v1 client; you dropped it.</p></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>What it knows</b><span>the project and you</span></summary><div class="wf-fold__b"><ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg><span><b>About api</b><small>AGENTS.md, README.md and docs/ at each run&#39;s base, 14 standing answers, and 23 earlier decisions by you or the council</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><span><b>About you</b><small>your decision notes above, and what you chose on similar requests</small></span></li></ul></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Never decided by a council</b><span>the floor</span></summary><div class="wf-fold__b"><ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation&#39;s declared cap, and a gate pi-dispatch cannot enforce.</li>
+    <li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p></div></details>
 </section><section class="wf-card" id="p-wps-health" data-panel>
   <div class="wf-card__h"><h2>Health targets</h2></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Target</th><th scope="col">At most</th><th scope="col">Now</th></tr></thead><tbody><tr><td>CI on main red</td><td>4h</td><td>6h: filed as api#171</td></tr><tr><td>Open security issues</td><td>0</td><td>0</td></tr><tr><td>Oldest open bug</td><td>14 days</td><td>9 days</td></tr></tbody></table></div><p class="wf-sys__l">Measured without a model every 30 minutes. A target that is off becomes one issue, closed when it is met.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Change targets</a></div>
@@ -574,7 +492,29 @@
 </section><section class="wf-card" id="p-wps-delete" data-panel>
   <div class="wf-card__h"><h2>Delete api</h2></div>
   <p class="wf-say tone-attention"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span>Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.</span></p><div class="tk__acts"><a class="btn btn--sm btn--danger" href="#">Delete</a></div>
-</section></div></div>
+</section></div></div><section class="wf-card" id="p-wps-council-states" data-panel>
+  <div class="wf-card__h"><h2>The council&#39;s changes, and when it may decide</h2></div>
+  <div class="cards-2"><div class="wf-stack">
+  <div class="stt"><span class="mk" aria-hidden="true"></span><div><b>Preview changes opens this</b><p>One bar for the mode, members, rounds, caps, the mandate and your notes.</p></div></div><div class="confirm" role="region" aria-live="polite" aria-label="Preview">
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Change api&#39;s council</p>
+  <ul class="confirm__list"><li>It may decide roadmap requests too: this widens its mandate</li><li>A day&#39;s cap goes from $3.00 to $2.00: this narrows it</li><li>For requests asked from now on. Kept in projects.json, audited with your name</li></ul>
+  
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Set them back, from the banner</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm" type="button">Change the council</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+</div>
+  <div class="stt"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><div><b>Open: the bar is met</b><p>10 of 10 requests, 9 agreed. Let the council decide becomes a button, and opens this.</p></div></div><div class="confirm confirm--danger" role="region" aria-live="polite" aria-label="Preview">
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Let api&#39;s council decide</p>
+  <ul class="confirm__list"><li>When all 3 members choose the same choice inside the mandate, each with enough context, the run goes on with it and no person</li><li>Each one is audited as the council of api, never as you, with a fixed comment on its issue; a reply there steers the run</li><li>Settled requests stay on Needs you for 7 days, each with its council run</li><li>For requests asked from now on. Audited as council-decide-on, with your name</li></ul>
+  
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Back to shadow, at once and without a Confirm</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm-danger" type="button">Let the council decide</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+</div></div>
+<div class="wf-stack">
+  <article class="stt"><span class="mk mk--ready" role="img" aria-label="Ready" title="Ready"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></span><div><b>Deciding</b><p>Since 9 Dec, 14:20, by ops. This week it settled 4 requests and sent you 3; each is on Needs you for 7 days with its votes.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Back to shadow</a></div><p>Back to shadow needs no Confirm, and holds for every request asked after it.</p></div></article>
+  <article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Refused: an older release</b><p>mini2 runs 5.6.0, which cannot read a council&#39;s decision. The council cannot decide until every machine runs this release. <a class="link" href="#">Upgrade</a></p></div></article>
+  <article class="stt"><span class="mk" aria-hidden="true"></span><div><b>No council</b><p>Mode Off, or no entry yet: every request of api comes straight to you. Choosing Advise or Shadow starts it with three members and the caps above.</p></div></article>
+  <article class="stt"><span class="mk" aria-hidden="true"></span><div><b>As a viewer, or on a read-only console</b><p>The mode, the caps, the classes it may decide and the counts. A viewer reads no decision notes. No control, and no button.</p></div></article></div></div>
+</section>
 </main>
 
 <nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>

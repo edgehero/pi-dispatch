@@ -4,6 +4,8 @@ The owner decided on 9 Dec (#1352) that no feature is removed. Each item below e
 
 The eight largest items got their own cards on 9 Dec and left this list: WorkConfirm, WorkLive, WorkRunTimeline, WorkRunActions, WorkSettingsEdit, WorkModelsEdit, WorkResidentEdit and WorkSetup. A second audit the same day checked hosts, every action, every command, the docs and recent pull requests; WorkHostAdd, WorkHostSettings, WorkHostRetire, WorkUpgrade and WorkConnectionsEdit draw the largest of those, and the rest is below. On 10 Dec WorkMerging (#1315) and WorkLocks (#1394) took the merge items.
 
+Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Council fold, #1242's two items, #1309's Follow-up settings and #1355's Possible calls; each card's README says what was added and which old words a newer decision changed. Their boxes stay open until their pages are built.
+
 ## #1356: Shell, Home and the map
 
 - [x] **Shell marks and controls.** WorkShell: draw the viewer shell (no Audit log, no actions), the read-only and remembered marks in the top bar, Sign out and the theme switch. Source: Shell, `shell.mjs`, AccessStates, DevicesScreen.

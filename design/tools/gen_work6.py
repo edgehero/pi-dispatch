@@ -150,7 +150,7 @@ def runtimeline_page():
         state_tile(None, "As a viewer", "Every run&#39;s bar, reference, project, machine, outcome and times; no titles.", ""),
         state_tile(None, "An empty window", "No run in this window. Earlier goes back; the chart keeps its rows.", "")), id_="p-wrt-states")
     inner = (head("Home", "What ran, what runs and what waits, on one timeline.") + chart + f'<div class="wf-cols"><div class="wf-stack">{states}</div><div class="wf-stack">{hover}</div></div>')
-    return wshell("Home", ["Home", "Timeline"], inner, needs=8, health=("attention", "3 problems"))
+    return wshell("Home", ["Home", "Timeline"], inner)
 
 
 # ---------------------------------------------------------------- WorkRunActions
@@ -166,7 +166,7 @@ def runactions_page():
         meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "142 B", "64 KiB") +
         note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. A message over 8 KiB is refused with its size."), id_="p-wra-inbox")
     question = wcard("Its question", props([("Asked", "&#34;Keep page size 100, or make it a setting?&#34;, twice, at 14:02 and 14:20"), ("State", "answered by sam: a setting, default 100; run re-queued as gh-91c3-r1")]) +
-                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw is the only way to stop an answered question&#39;s re-queued run."), id_="p-wra-question")
+                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-91c3-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
     rerun = wcard("Run again", props([("Starts", "a new attempt on api#147 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
                                       ("Reserves", "up to $2.00, against today&#39;s $25.00 ($15.04 used)"), ("Undo", "cancels the new run")]) +
                    acts(btn("Run again for up to $2.00", "primary", "rerun")), id_="p-wra-rerun")
@@ -329,7 +329,7 @@ README6 = {
                           "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
                           "It keeps the Overview's run timeline whole, opened from Home.", P6),
     "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
-                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom; Withdraw.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason.",
+                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason.",
                          ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
                          "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
                          "It keeps RunChatStates and ForkRun whole on a run's page.", P6),

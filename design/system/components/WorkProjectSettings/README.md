@@ -3,7 +3,8 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 **Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed.
 
 **How a person uses it.**
-- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.
+- **Council** (#1242, #1241): every setting is a control a person sets here: the mode (Off, Advise, Shadow; Decide locked until its bar is met), 2 to 5 members with their model and what each looks for, the quorum, rounds and caps, what it may decide, a switch a class with roadmap among them and the floor locked, and the decision notes, which pi can draft. Preview changes opens one bar for all of them. Under it, Let the council decide, closed, with how far to go; then the shadow record with the miss and what councils cost, what it knows about the project and you, and what no council decides.
+- **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with Back to shadow, which needs no Confirm; refused while a machine runs an older release; no council; a viewer.
 - **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.
 - **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.
 - **Health targets** (#1316): each target, its limit and now; Change targets.
@@ -11,10 +12,12 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 - **What its runs load**, per machine, where machines differ.
 - **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.
 
-**Panels.** `p-wps-council`, `p-wps-defaults`, `p-wps-network`, `p-wps-health`, `p-wps-size`, `p-wps-loads`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`.
+**Panels.** `p-wps-council`, `p-wps-defaults`, `p-wps-network`, `p-wps-health`, `p-wps-size`, `p-wps-loads`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`, `p-wps-council-states`.
 
 **The server provides.** projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, health targets, each host's loads.
 
 **Why it works this way.** It keeps ProjectDetail, ProjectCouncil and ProjectLoads whole as a project's Settings.
+
+**Added for #1242 and #1241.** What ProjectCouncil had and this panel lacked: each member with what it looks for, every class of the mandate with roadmap among them, what it knows, the decision notes and their draft, the shadow record with its miss and cost, the floor, and switching to decide and back.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -5,12 +5,15 @@ The assistant beside the board: it says what is going on, and turns a sentence i
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
 - **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. **Confirm** writes it; **Change** edits it.
-- **Try** suggests questions. The foot says each change is a preview first.
+- **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap.
+- **Try** suggests questions. The foot says each change is a preview first, and that one that only sends the person more applies at once.
 
-**Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`.
+**Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`, `p-wa-mandate`.
 
 **The server provides.** What the fleet chat reads today (#1292): every section, the page in view, and the console's actions it writes through, each with its preview.
 
 **Why it works this way.** A person who does not know where something lives can say it. The preview teaches where it lives.
+
+**Added for #1242.** The mandate changed from the chat, from the carry-over list.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data. Trigger 13 is sample data.

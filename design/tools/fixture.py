@@ -92,6 +92,12 @@ OTHER_RUNS = {
     "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # RunWorkspaceStates, out of memory
     "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # proposed: LoadedStates, linear did not answer, retried
     "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # proposed: LoadedStates, linear could not be used, not retried
+    "gh-6f0d": (None, "acme/api#152", "fix", "mini2", "local", "awaiting"),   # planned: WorkTask, the answer rule drafted an answer
+    "gh-a41c": (None, "acme/api#152", "draft-answer", "mini2", "local", "completed"),   # planned: WorkTask, the draft job
+    "gh-5e02": (None, "acme/api#118", "triage", None, None, "awaiting"),         # planned: WorkTask, a question that cannot be answered here
+    "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTask, answered from an edited draft
+    "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
+    "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-3c90": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it

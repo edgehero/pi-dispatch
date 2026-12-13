@@ -1,7 +1,7 @@
 {
   "card": "WorkRun",
   "pr": 1309,
-  "words": "184f5e2b804c61f8e5cc31bcde03b3e2e6d9cf931bfbf1a8f436103d721a5497",
+  "words": "2f7b7339707191dfd7cc0a14b9969108650798fcc96d2dfd084f499f0b8466db",
   "elements": [
     {"el":"p-wr-outcome","kind":"panel","status":"illustrative","reason":"the attempt's outcome from its outcome record, which #1308 builds; today's run page says how a run ended in its own outcome card (the RunEnded ledger)"},
     {"el":"p-wr-work","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runWork","golden":["panels/run-work.operator","panels/run-work-unmeasured.viewer"],"shows":"This work","reason":"built on today's run page after its outcome card, the question card a run that asked keeps right under it, and the workspace (the card has neither, and places This work after Outcome); the page it sits in is #1360's to redraw, so its frame is the run page's card (`card__head`), with the card's own facts, list and line inside (`wf-props`, `wf-att`, `wf-sys__l`)"},
@@ -16,6 +16,7 @@
     {"el":"A work record a newer release wrote says so","kind":"readme","status":"new","panel":"p-wr-work","source":"admin/src/work-view.mjs#WORK_NEWER","golden":["panels/run-work-newer.operator"],"shows":"written by a newer release of pi-dispatch, so this console could not read it","reason":"a state the console says in the panel's place; the card draws a record this release reads"},
     {"el":"A viewer sees it as an operator does; the checks' names are never shown","kind":"readme","status":"new","panel":"p-wr-work","source":"admin/src/work-view.mjs#workShown","holds":"checks.state","golden":["panels/run-work-unmeasured.viewer"],"shows":"This work"},
     {"el":"What pi did (#1355): the declared steps with pi's notes, the transcript folded","kind":"readme","status":"illustrative","reason":"#1355's"},
+    {"el":"When a skill declares no steps: the phases pi names, to operators only, and the calls guessed from its text, marked possible","kind":"readme","status":"illustrative","reason":"#1355's"},
     {"el":"What the agent could read (#1311): the model key's custody, the forge token's scope and end, other secrets","kind":"readme","status":"illustrative","reason":"#1311's"},
     {"el":"The side: the task, the attempt, what started it, time and cost, follow-ups; Under the hood","kind":"readme","status":"illustrative","reason":"#1360 draws the side when it redraws the page; follow-ups are #1309 part 3's"},
     {"el":"The run record","kind":"provides","status":"real","source":"admin/src/console/pages.mjs#RUN_VIEWER_PANELS","reason":"the run page's record read, which every one of its cards draws from"},

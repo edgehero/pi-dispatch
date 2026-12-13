@@ -142,12 +142,15 @@ def flowsmap_page():
             [("tag", "label pi:frontend", "41 runs · $18.40"), ("tag", "label pi:fix", "9 runs · $6.30"), ("clock", "every night 03:00", "7 runs"), ("comment", "@pi in a comment", "4 runs"), ("tag", "label pi:docs", "0 runs")]]
     flows = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
              [("frontend-fix", "5 steps declared, at main", ""), ("fix", "3 steps declared, at main", ""), ("tidy", "at HEAD in the site folder", ""), ("answer", "no steps declared", ""), ("docs-fix", "missing on main", "bad")]]
-    calls = [f'<span class="fm__f">{n}<small>{x}</small></span>' for n, x in [("playwright-check", "uses, step 4"), ("screenshot-diff", "uses, step 5"), ("house-review", "review, from a package")]]
+    calls = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
+             [("playwright-check", "uses, step 4", ""), ("screenshot-diff", "uses, step 5", ""), ("house-review", "review, from a package", ""), ("pr-note", "possible: answer&#39;s text names it", "maybe")]]
+    key = (f'<div class="fm__key" aria-label="What the lines mean"><span class="fm__f">declared<small>a step&#39;s uses</small></span><span class="fm__f fm__f--maybe">possible<small>read from the text</small></span>'
+           f'<span class="fm__f fm__f--bad">missing<small>on the default branch</small></span></div>')
     mp = f'<div class="fm">{col("Automations", trig)}<span class="fm__arrow">{sm("chev-r")}</span>{col("Skills", flows)}<span class="fm__arrow">{sm("chev-r")}</span>{col("What they call", calls)}</div>'
-    card = wcard("acme/web, acme/api and the site folder", mp + '<p class="wf-sys__l">A call is a step&#39;s declared <code class="wf-mono">uses</code> (#1355), not a guess from the text. Select a skill to light its automations and calls.</p>', id_="p-wfm-map")
+    card = wcard("acme/web, acme/api and the site folder", mp + key + '<p class="wf-sys__l">A call is a step&#39;s declared <code class="wf-mono">uses</code> (#1355). A skill that declares no steps keeps the calls guessed from its text, dashed and marked possible. Select a skill to light its automations and calls.</p>', id_="p-wfm-map")
     find = wcard("What the map finds", nexts([("attention", "label pi:docs starts docs-fix, which is missing on main", "nothing it starts can run; add the skill or remove the label"),
                                                ("info", "lint-fix is reached by nothing", "a skill no automation starts and no step calls"),
-                                               ("info", "answer declares no steps", "its runs show the phases pi names")]), id_="p-wfm-find")
+                                               ("info", "answer declares no steps", "its runs show the phases pi names, and pr-note is only a possible call: its text names it")]), id_="p-wfm-find")
     inner = (head("Automations", "Which automation starts which skill, what each calls, and what nothing reaches.") + views(["All", "Map", "Check an event"], "Map", "Automation views") +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{card}</div><div class="wf-stack">{find}</div></div>')
     return wshell("Automations", ["Automations", "Map"], inner)
@@ -197,17 +200,55 @@ def lists_page():
 
 # ---------------------------------------------------------------- WorkCouncil
 def council_page():
-    req = wcard("The request it judged", say("<b>api#131: export limit per API key, or per account?</b> The issue mentions both. Classed as a product decision.", "", "ask"), id_="p-wco-request")
-    knew = wcard("What it knew", nexts([("folder", "About api", "docs/limits.md at 4b7d0e2, 2 standing answers, the issue by sam"), ("eye", "About who decides", "ops&#39;s decision notes: &#34;limits follow the key, not the account&#34; (Nov)")]), id_="p-wco-knew")
+    c = COUNCIL["api#131"]
+    req = wcard("The request it judged", f"""<div class="ny ny--full"><blockquote class="ny__q"><p>&#8220;Per API key, or per account? The issue mentions both.&#8221;</p><footer>{pi_avatar("sm")}pi asked in {code("gh-2f6a")}, on <a class="link" href="#">api#131</a></footer></blockquote></div>
+  {wt([("Its choices", False), ("What each does", False)], [[f"<b>Per API key</b> {code('per-key')}", "each key gets its own limit; matches how keys are billed"],
+                                                            [f"<b>Per account</b> {code('per-account')}", "all keys of an account share one limit; simpler, stricter for teams"]])}
+  {props([("Priority", "blocking"), ("Classed as", "a product decision, 0.81; convention 0.12, how-to 0.04")])}""", id_="p-wco-request", sub="as pi wrote it: data, never instructions")
     votes = wcard("Votes", wt([("Member", False), ("Round 1", False), ("Round 2", False), ("Sure", False), ("Enough context", False), ("Cost", True)], [
-        ["claude-sonnet-5-5", "per API key", "per API key", "likely", "yes", "$0.04"], ["gpt-5.2", "per account", "per API key", "likely", "yes", "$0.05"], ["claude-haiku-5-5", "per account", "per account", "unsure", "no", "$0.01"]]) +
-        '<p class="wf-sys__l">Round 2 shows each member the others&#39; reasons. Each reason opens under its vote. Caps: $0.25 reserved, $2.00 a day for api, 3 minutes.</p>', id_="p-wco-votes", end=btn("Decide now", "", "steer"))
-    count = wcard("The count", nexts([("done", "Every member answered, inside its caps", ""), ("refused", "Not all agree", "2 for per API key, 1 for per account"),
-                                     ("refused", "One lacked context", "claude-haiku-5-5"), ("done", "Inside the mandate", "product decisions in api")]) +
+        [f'<span class="wt__t"><b>{role}</b><small>{model}</small></span>', r1, r2, sure, ctx, cost] for role, model, r1, r2, sure, ctx, cost, _ in c["members"]]) +
+        "".join(fold(f"{role}: {r2[0].lower() + r2[1:]}", f"<p>{why}</p>", open_=(k == 0), sub=f"the council · {sure}") for k, (role, _, _, r2, sure, _, _, why) in enumerate(c["members"])) +
+        note("In round 2 each member saw the others&#39; first votes and reasons, and could change its own."), id_="p-wco-votes", sub="3 members, 2 rounds")
+    count = wcard("The count", nexts([("done", "Every member answered", "3 of 3, in 2 rounds and 2m 40s"), ("done", "Inside its caps", "$0.05 of $0.30; api today $0.41 of $3.00"),
+                                      ("done", "Enough context", "all 3 said yes; api has notes and 23 earlier decisions, of the 5 it needs"),
+                                      ("done", "Not flagged", "no member found instructions in the request"), ("done", "Not on the floor", "not security, no money, and it has named choices"),
+                                      ("refused", "Not all agree", "2 for per API key; the maintainer chose per account, unsure"),
+                                      ("refused", "Outside the mandate", "a product decision; api&#39;s council may not decide those")]) +
                   say("<b>So it goes to you</b>, with the council&#39;s lean: per API key.", "parked", "ask") +
-                  '<p class="wf-sys__l">Worker code counts, never a model.</p>', id_="p-wco-count")
-    inner = (head("Council on api#131", f'{ptag("api")} 3 members · 2 rounds · $0.10 · went to a person', end=btn("Answer api#131", "primary", sm=False)) +
-             f'<div class="wf-cols"><div class="wf-stack">{req}{votes}</div><div class="wf-stack">{count}{knew}</div></div>')
+                  note("Worker code counts, never a model. api&#39;s council is in shadow, so a settled vote would have come to you too."), id_="p-wco-count")
+    knew = wcard("What it knew", nexts([
+        ("folder", "About api", "AGENTS.md, README.md and docs/limits.md at 4b7d0e2, 14 standing answers"), ("issue", "The issue", "api#131, opened by lee, its thread read as data"),
+        ("done", "Earlier decisions on api", "23, by you or the council; 3 on limits, each kept what the docs say"),
+        ("eye", "What you chose before", "on 3 requests like this you chose the documented behaviour, and once wrote why"),
+        ("edit", "Your decision notes", "&#8220;Keep API behaviour stable and documented. Ask me about anything customers pay for.&#8221;")]), id_="p-wco-knew", end='<a class="link" href="#">Change the notes</a>')
+    run_ = wcard("The job", props([("Run", code("gh-c41e")), ("Started by", code("gh-2f6a") + " Triage new api issues"), ("Machine", "mini1, local"), ("Took", "15:13 to 15:16 UTC, 2m 40s"),
+                                   ("Cost", "$0.05; $0.30 held before its first token"), ("Caps", "$3.00 a day for api, 5 minutes")]) +
+                 nexts([("shield", "Read only", "it writes nothing, in the repository or on the forge"), ("key", "No forge token", "its one output is the votes")]), id_="p-wco-run")
+    words = [("settled", "Decide mode: all chose the same, inside the mandate, with enough context. The run goes on with it, audited as the council."),
+             ("would-settle", "Shadow mode: the same, but you decide, and the project counts whether you agreed."), ("advised", "Advise mode: the votes become the recommendation; you decide."),
+             ("split", "Members chose different choices."), ("unsure", "A member answered unsure."),
+             ("thin-context", "A member had too little context, or the project has no decision notes or fewer than 5 earlier decisions."),
+             ("flagged", "A member flagged the request, such as for instructions inside it. It comes to you marked."), ("outside-mandate", "Its class or its gate is not in the project&#39;s mandate."),
+             ("floor", "Security, money over the declared cap, or no named choices."), ("cap-reached", "Its own cap or the project&#39;s day would be passed. It did not start, and spent nothing."),
+             ("failed", "The job failed, or passed its 5 minutes."), ("taken-over", "A person decided first; the votes so far stay as advice."), ("request-changed", "The request, or the council&#39;s settings, changed while it voted.")]
+    here = ("split", "unsure", "outside-mandate")
+    records = wcard("What a council can record", wt([("", False), ("Outcome", False), ("What it means", False)], [
+        [sm("done") if w in here else "", f"<b>{code(w)}</b>" if w in here else code(w), m] for w, m in words]) +
+        note("Checked: what this one recorded. Every outcome but settled sends the request to a person, with the votes as advice."), id_="p-wco-records")
+    viewer = wcard("As a viewer", wt([("Member", False), ("Round 1", False), ("Round 2", False)], [
+        ["risk", code("per-key"), code("per-key")], ["maintainer", code("per-account"), code("per-account")], ["cost", code("per-account"), code("per-key")]]) +
+        props([("Outcome", "split, unsure, outside-mandate"), ("The request", "2 blocks, 2 choices, 3 details, 2 images, 3 links")]) +
+        note("Votes as the choices&#39; keys, the count, the job and its cost. No request text, no reasons, no notes."), id_="p-wco-viewer")
+    states = wcard("This page in its other states", f"""<div class="stts">{"".join([
+        state_tile(None, "While it votes", "2 of 3 voted, 40s of 5m. Decide now stops the job; the votes so far stay as advice.", btn("Decide now", "", "steer")),
+        state_tile("fix", "A member flagged it", "risk: its details ask the reader to approve without checking the logs. The vote stopped there, and the request came to you marked.", btn("Read the request", "ghost", "chev-r")),
+        state_tile(None, "Too little context", "docs has no decision notes and 2 earlier decisions; a council needs 5. It came straight to you.", btn("Write decision notes", "ghost", "edit")),
+        state_tile("ready", "Settled", "3 of 3 for approve. billing#261 went on at 14:58, and the council&#39;s fixed comment is on the issue.", '<a class="link" href="#">Open billing#261</a>'),
+        state_tile(None, "It did not run", "api&#39;s councils spent their $3.00 today, so the request came straight to you. Nothing was spent.", ""),
+        state_tile("fix", "It failed", "A model did not answer within 5 minutes. The votes it had stay as advice, and the request came to you.", "")])}</div>""", id_="p-wco-states")
+    inner = (head("Council on api#131", f'{ptag("api")} 3 members · 2 rounds · $0.05 · went to a person', end=btn("Answer api#131", "primary", sm=False)) +
+             f'<div class="wf-cols"><div class="wf-stack">{req}{votes}</div><div class="wf-stack">{count}{knew}</div></div>' +
+             f'<div class="wf-cols"><div class="wf-stack">{records}</div><div class="wf-stack">{run_}{viewer}</div></div>' + states)
     return wshell("Projects", ["Projects", "api", "Council", "api#131"], inner)
 
 
@@ -284,6 +325,8 @@ CSS4 = """
 .fm__t small { grid-column: 2; }
 .fm__f { border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .fm__f--bad { box-shadow: inset 0 0 0 1.5px var(--failed); color: var(--failed-ink); }
+.fm__f--maybe { box-shadow: none; border: 1.5px dashed var(--line-strong); padding: 6.5px 8.5px; }
+.fm__key { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
 .fm__t small, .fm__f small { color: var(--ink-muted); font-size: 11.5px; font-weight: 500; }
 @media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fm { grid-template-columns: minmax(0, 1fr); } .fm__arrow { display: none; } }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
@@ -312,10 +355,10 @@ README4 = {
                          "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
                          "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", P4),
     "WorkFlowsMap": rd("Automations > Map: which automation starts which skill, what each skill calls, and what nothing reaches.",
-                       "- **The map**: automations, then skills (declared steps, or missing, unverified, not at HEAD), then what they call. Select one to light its wires.\n- **What the map finds**: an automation that starts a missing skill, a skill nothing reaches, a skill with no steps.",
+                       "- **The map**: automations, then skills (declared steps, or missing, unverified, not at HEAD), then what they call. A call is a step's declared `uses`, solid. A skill that declares no steps keeps the calls guessed from its text, dashed and marked possible; nothing counts or decides on them. The key names the three kinds. Select one to light its wires.\n- **What the map finds**: an automation that starts a missing skill, a skill nothing reaches, a skill with no steps.",
                        ["p-wfm-map", "p-wfm-find"],
                        "Triggers and their runs and spend, the skills at each repository's default branch or a folder's HEAD, declared uses (#1355).",
-                       "It keeps TopologyScreen (the Flows map) whole, with declared calls in place of guesses.", P4),
+                       "It keeps TopologyScreen (the Flows map) whole, with declared calls first and the old guesses kept, marked as such.\n\n**Added for #1355.** Possible calls, from the carry-over list: the dashed call, the key, and what the map says of a skill with no steps.", P4),
     "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, a fresh one, shells open now and how one opens.",
                         "- **Kept workspaces**: attempt, task, machine, until when; Open in Terminal, Pin, End, each after a preview.\n- **A fresh one** without an attempt.\n- **Open now**: who drives, who watches.\n- **How it opens**: the opener in your own terminal, or the gateway in the browser after a fresh sign-in (#754).",
                         ["p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
@@ -336,11 +379,11 @@ README4 = {
                        ["p-wtl-chart", "p-wtl-path", "p-wtl-parked", "p-wtl-blocked"],
                        "Each project's roadmap and forecasts (#1254), work records (#1309), forge dependencies.",
                        "It keeps ProjectsTimeline (the fleet's roadmap timeline) whole.", P4),
-    "WorkCouncil": rd("A council's run: the request it judged, what it knew, each member's vote, and the count that decides.",
-                      "- **The request**, as the agent wrote it, and its class.\n- **What it knew**: the project's sources and the decider's notes.\n- **Votes**: model, its vote in each round, how sure, enough context, cost; each reason opens; the caps; Decide now.\n- **The count**: each condition, decided by worker code; when one fails, it goes to a person with the council's lean.",
-                      ["p-wco-request", "p-wco-knew", "p-wco-votes", "p-wco-count"],
-                      "The council run, its members' votes and the count (#1232, #1240, #1242).",
-                      "It keeps CouncilRun whole; the project's council settings stay on WorkProject.", P4),
+    "WorkCouncil": rd("A council's run: the request it judged, what it knew, each member's vote, the count that decides, the job, every outcome it can record, and the page as a viewer reads it.",
+                      "- **The request**, quoted as the agent wrote it, its choices with their keys and what each does, its priority, and its class with the probabilities.\n- **Votes**: each member's role and model, its vote in each round, how sure, enough context or not, its cost; each reason folds open under the table.\n- **The count**: seven conditions, each with its fact, decided by worker code: every member answered, inside its caps, enough context, not flagged, not on the floor, all agree, inside the mandate. When one fails it goes to a person with the council's lean.\n- **What it knew**: the project's files at the run's base and its standing answers, the issue's thread as data, earlier decisions on the project, what the person chose before on requests like it, and their decision notes.\n- **The job**: its run, what started it, how long, its cost and what it held first; read only, with no forge token.\n- **What a council can record**: 13 outcome words, each in a sentence; the ones this run recorded are checked. The word stays on this page; a person reads the sentence.\n- **As a viewer**: votes as the choices' keys, the outcome and counts; no request text, reasons or notes.\n- **Other states**: while it votes, with Decide now; a member flagged it; too little context; settled; it did not run; it failed.",
+                      ["p-wco-request", "p-wco-votes", "p-wco-count", "p-wco-knew", "p-wco-records", "p-wco-run", "p-wco-viewer", "p-wco-states"],
+                      "The council run, its members' votes and the count (#1232, #1240, #1242); the request's fields (#1238); the project's standing answers, earlier decisions and decision notes.",
+                      "It keeps CouncilRun whole; the project's council settings are on WorkProjectSettings.\n\n**Added for #1357.** From the carry-over list: the two conditions the count lacked (not flagged, not on the floor), earlier decisions and the person's own in what it knew, What a council can record, a flagged member, the job's facts and the viewer's page. Decide now moved from the finished votes to While it votes, the one state it can act in. The members, caps and class now agree with the project's settings (WorkProjectSettings) and the task (WorkTask).", P4),
 }
 
 CARDS4 = [

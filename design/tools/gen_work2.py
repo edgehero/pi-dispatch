@@ -19,21 +19,6 @@ Cards:
 from gen_work import *
 
 # ---------------------------------------------------------------- shared
-def wt(headers, rows, cls=""):
-    th = "".join(f'<th scope="col"{" class=num" if n else ""}>{h}</th>' for h, n in headers)
-    tr = "".join("<tr>" + "".join(f'<td{" class=num" if headers[i][1] else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
-    return f'<div class="wt-wrap"><table class="wt{(" " + cls) if cls else ""}"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
-
-
-def stat(label, value, sub="", tone=""):
-    return f'<div class="wf-stat{(" tone-" + tone) if tone else ""}"><span>{label}</span><b>{value}</b>{f"<small>{sub}</small>" if sub else ""}</div>'
-
-
-def stats(items, id_=""):
-    i = f' id="{id_}" data-panel' if id_ else ""
-    return f'<div class="wf-stats"{i}>' + "".join(stat(*x) for x in items) + "</div>"
-
-
 def lanebar(counts):
     """A project's tasks by lane: one segment per task, then the counts."""
     seg = "".join(f'<span class="lb__s tone-{t}"></span>' * n for t, n in counts)
@@ -118,7 +103,7 @@ def project_page():
     <p>Run the export tests with <code class="wf-mono">EXPORT_FAKE=1</code>; the real exporter needs the staging key.</p>
     <span class="kn__s">Source: <code class="wf-mono">test/exports/README.md</code></span>
     <div class="tk__acts">{btn("Adopt", "primary", "done")}{btn("Edit, then adopt", "")}{btn("Dismiss", "ghost")}</div></div>""", id_="p-wp-knowledge", end='<a class="link" href="#">All 14</a>')
-    council = wcard("Council", f"""{props([("Mode", "shadow: 9 of 10 toward its bar"), ("May decide", "convention, how-to"), ("Today", "1 it would have settled, 1 it split on"), ("Decision notes", "3, written by you")])}""",
+    council = wcard("Council", f"""{props([("Mode", "shadow: 9 of 10 toward its bar"), ("May decide", "conventions, how-to, already decided, scope, raises within the cap"), ("Today", "1 it would have settled, 1 it split on"), ("Decision notes", "3, written by you")])}""",
                     id_="p-wp-council", end=btn("Settings", "ghost", "config"))
     chains = [("Fix api issues", "label pi:fix", ["fix: 3 steps", "checks", "review", "a person merges"], "fix declares 3 steps: reproduce, fix, test"),
               ("Triage new api issues", "label pi:triage", ["triage"], "triage declares no steps: its runs show the phases pi names"),
@@ -207,12 +192,12 @@ ai-trigger: allow
 
 # ---------------------------------------------------------------- WorkRuns
 RUNS_W = [
-    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "$0.38", "14m ago"),
-    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "$0.06", "3m ago"),
+    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "limit $2.00", "14m ago"),
+    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "limit $1.00", "3m ago"),
     ("ask", "gh-2f6a", "api", "Export limit: per API key or per account?", "Triage new api issues", "mini1", "asked after 11m", "$0.12", "26m ago"),
     ("fix", "gh-e9a0", "billing", "Round refunds to the cent", "Fix billing issues", "build3", "could not start", "$0.00", "47m ago"),
     ("ready", "gh-4c2e", "web", "Sort exports by date", "Fix frontend issues", "mini1", "18m", "$0.71", "52m ago"),
-    ("decide", "gh-7b21", "web", "Finish the browser tests", "Fix frontend issues", "mini2", "asked after 38m", "$4.62", "1h ago"),
+    ("decide", "gh-7b21", "web", "Finish the browser tests", "Fix frontend issues", "mini2", "asked after 38m", "$4.71", "1h ago"),
     ("ready", "gh-a40b", "api", "Rotate the staging key", "Fix api issues", "mini2", "22m", "$0.54", "3h ago"),
     ("ready", "gh-91c3", "api", "Bump the SDK pin", "Fix api issues", "mini1", "9m", "$0.22", "4h ago"),
 ]
@@ -221,7 +206,7 @@ RUNS_W = [
 def runs_page():
     rows = [[mark(m), code(r), f'{ptag(p)} <b>{t}</b>', a, h, took, c, w] for m, r, p, t, a, h, took, c, w in RUNS_W]
     table = wcard("Every attempt", wt([("", 0), ("Run", 0), ("Task", 0), ("Started by", 0), ("Machine", 0), ("Took", 0), ("Cost", 1), ("When", 0)], rows),
-                  sub="today, newest first", id_="p-wrs-list",
+                  sub="today, newest first; a running one shows its limit, and its cost once it ends", id_="p-wrs-list",
                   end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Needs you</button><button aria-pressed="false">Failed</button></div>')
     delivered = wcard("Delivered, last 7 days", stats([("Pull requests", "31", "opened"), ("Merged", "24", "of 27 closed"), ("First pass", "19", "of 24"),
                                                       ("Per merged change", "$1.31", "")]) + '<a class="link" href="#">Outcomes</a>', id_="p-wrs-delivered")
@@ -254,7 +239,11 @@ def run_page():
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
     did = steps_list([f'{n}<small class="wf-stepnote">{x}</small>' for n, x in zip(STEPS_WEB, notes)], 5)
-    what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Under each, pi&#39;s note.</p>' + did + fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") , id_="p-wr-did")
+    none = ("<p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p>"
+            f"<p>{sm('chain')} <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p>")
+    what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p>' + did +
+                 fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") +
+                 fold("When a skill declares no steps", none, sub="as in a run of answer"), id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
   <li>{sm("key")}<span><b>Your model key: no</b><small>it held a job token that worked only through this host&#39;s relay, and died with the job</small></span></li>
   <li>{sm("git")}<span><b>A forge token for acme/web</b><small>one repository, one hour, revoked when the job ended</small></span></li>
@@ -274,12 +263,17 @@ def run_page():
 
 
 # ---------------------------------------------------------------- WorkAutomation (one automation)
+# Why follow-ups stop and hand the task to a person (#1309 part 3), each with the word its record keeps.
+FOLLOW_STOPS = [("After 3 tries", "on one pull request, checks and conflicts together.", "follow-up-cap"), ("The same checks fail again.", "The same failures are never sent twice.", "follow-up-repeat"),
+                ("The task&#39;s limit.", "The next try would pass what one task may cost.", "follow-up-item-spend"), ("Someone else pushed", "to its branch: a person took over.", "follow-up-head-taken")]
+
+
 def automation_page():
     stages = [("flag", "Plan", "the label pi:frontend, added by a person or the assistant", "41 tasks", True),
               ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, $2.00 a run", "41 started · 2 went to you", True),
               ("done", "Checks", "the repository&#39;s own", "36 passed first time", True),
               ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · 1 sent to you", True),
-              ("rerun", "Repair", "follow-ups: shadow, at most 3", "would have sent 3", False),
+              ("rerun", "Repair", "follow-ups: at most 3 a pull request", "3 sent · 2 turned green", True),
               ("pr", "Land", "a person merges; merge grant in shadow", "33 merged", True)]
     ch = "".join(f'<li class="ch{"" if on else " ch--off"}">{sm(i)}<b>{n}</b><small>{d}</small><span>{c}</span></li>' for i, n, d, c, on in stages)
     sk = "".join(f'<li><span class="wf-n">{i + 1}</span><span class="ins__t"><span>{n}</span><code class="wf-mono">{k}</code>'
@@ -289,7 +283,7 @@ def automation_page():
   <ol class="ins__s">{sk}</ol>
   <p class="wf-sys__l">From <code class="wf-mono">steps:</code> in <code class="wf-mono">.pi/skills/frontend-fix/SKILL.md</code>, acme/web&#39;s main at 9c1e2f4 (#1355). Each job reads them at the commit it pins, before pi runs. They are labels: they add no tool, stage or permission.</p>
 </div>"""
-    chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; Repair is dashed because it is in shadow. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>',
+    chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; one that does nothing yet is dashed, and here none is. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>',
                   sub="boxes set here, steps from the repository", id_="p-wa1-chain")
     applies = [("Job limit", "$2.00 a run, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 today", "Spend"),
                ("Project web", "3 at a time, $30.00 a week", "Projects > web"), ("Models", "claude-sonnet-5-5, then claude-haiku-5-5", "Models"),
@@ -303,9 +297,16 @@ def automation_page():
   <li class="tone-attention"><span class="dot"></span><span><b>normal: the rest of src/**</b><small>checks and the reviewer&#39;s approval · in shadow, 1 more decision to the bar</small></span></li>
   <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
 </ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
+    stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
+    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out.") +
+                   props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00, the automation&#39;s limit"), ("One task in all", "$6.00"),
+                          ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", "1, after the same checks failed again")]) +
+                   fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
+                   acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost")) +
+                   note("On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing."), id_="p-wa1-follow")
     side = f"""<div class="wf-stack">
   {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Per merged change", "$1.12")]), id_="p-wa1-delivered")}
-  {wcard("Follow-ups", f'<p class="wf-say">When a pull request it opened goes red or stops merging, pi could fix it, at most 3 times. <b>In shadow:</b> it would have sent 3 this week.</p><div>{btn("Turn on", "")}</div>', id_="p-wa1-follow")}
+  {follow}
   {wcard("What its jobs hold", props([("Model key", "a job token through the relay"), ("Forge", "acme/web, one hour, revoked at the end"), ("Secrets", "none"), ("Agent", "pi 1.8.0, every guarantee")]), id_="p-wa1-hold")}
 </div>"""
     inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
@@ -430,9 +431,9 @@ def settings_page():
 ISSUES = [
     (1232, "Requests that say what they block and recommend, a council first", "WorkTask, WorkHome, WorkBoard"),
     (1239, "Show the whole request to the person who decides", "WorkNeedsYou, WorkTask, WorkRequests"),
-    (1240, "A project council: advise and shadow", "WorkTask (the council split), WorkRequests, WorkCouncil, WorkProject"),
-    (1241, "Council decide mode after a proven shadow", "WorkProject (9 of 10 toward its bar), WorkAutomations"),
-    (1242, "Council settings per project, with decision notes", "WorkProjectSettings (Council), WorkProject"),
+    (1240, "A project council: advise and shadow", "WorkCouncil, WorkTask (Council), WorkRequests (With the council, Settled)"),
+    (1241, "Council decide mode after a proven shadow", "WorkProjectSettings (Let the council decide), WorkCouncil (Settled)"),
+    (1242, "Council settings per project, with decision notes", "WorkProjectSettings (Council), WorkAssistant (its mandate), WorkAutomationEdit (When it asks)"),
     (1263, "A starter's desk reads issue text, read only", "WorkResident (What it gets: Forge read)"),
     (1264, "OAuth-only MCP servers through a broker on the host", "WorkSettings (Integrations: HubSpot)"),
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
@@ -444,7 +445,7 @@ ISSUES = [
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
     (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
-    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkShell (lanes), WorkAutomation (Follow-ups)"),
+    (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkShell (lanes), WorkAutomation and WorkAutomationEdit (Follow-ups)"),
     (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoal, WorkAutomation and WorkAutomationEdit (The chain)"),
     (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
@@ -470,7 +471,7 @@ ISSUES = [
     (1338, "size-never-fits: the size and the limit", "WorkFleet (In line)"),
     (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
     (1352, "Work first", "Every card"),
-    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkProject"),
+    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTask, WorkRun, WorkFlowsMap (possible calls), WorkProject"),
     (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirm, WorkLive, WorkNeedsYou, WorkHome, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
@@ -521,22 +522,6 @@ CSS2 = """
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
-.wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.wf-stat { display: grid; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
-.wf-main > .wf-stats .wf-stat { background: var(--surface); }
-.wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
-.wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
-.wf-stat.tone-ok b { color: var(--ok-ink); }
-.wf-stat small { color: var(--ink-faint); font-size: 12px; }
-.wt-wrap { overflow-x: auto; }
-.wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
-.wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.wt td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; }
-.wt .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.wt td:first-child, .wt th:first-child { padding-left: 0; }
-.wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
-.wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
 .pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
 .pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
@@ -578,14 +563,6 @@ CSS2 = """
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .vw li > span { display: grid; font-size: 13.5px; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
-.chs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: ch; }
-.ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
-.ch .ic { color: var(--running-ink); }
-.ch b { font-size: 14px; }
-.ch small { color: var(--ink-muted); }
-.ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
-.ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
-.ch--off .ic { color: var(--ink-faint); }
 .ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
 .ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ins__h .ic { color: var(--running-ink); }
@@ -622,24 +599,17 @@ CSS2 = """
 .st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-.setl { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.setr { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
-.setr:first-child { border-top: 0; }
-.setr > span { display: grid; gap: 2px; font-size: 14px; min-width: 0; }
-.setr small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.setr__t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-  .chs, .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ins__s { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .minis, .chs, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minis, .ins__s { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
   .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
   .wl2 > span:last-child { grid-column: 2; }
-  .setr { flex-wrap: wrap; }
 }
 """
 
@@ -692,7 +662,7 @@ README2 = {
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
-- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost and a relative time. Filter to what needs you or what failed.
+- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost (a running one shows its limit, and what it spent once it ends) and a relative time. Filter to what needs you or what failed.
 - **Delivered, last 7 days** (#1308).
 - **Questions runs keep asking** (#1314): a group a person named, how often, a sentence drafted by a run for the automation's instructions, Try on kept runs, Add to instructions.
 
@@ -711,7 +681,7 @@ README2 = {
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, a comment, a follow-up, a merge review, the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
-- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with pi's note, and the transcript folded.
+- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), which everyone reads, each with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
@@ -728,17 +698,20 @@ README2 = {
 {P2}
 
 **How a person uses it.**
-- **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step in shadow or unset is dashed. Another automation has another chain.
+- **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step that is off, unset or in shadow, so does nothing yet, is dashed. Another automation has another chain.
 - **Inside Build** (#1355): the steps frontend-fix declares under `steps:` in its SKILL.md on acme/web's main, each with its id and the skill it calls. They are the repository's, read at the commit each job pins; Skills in web opens the project's Skills view.
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
-- **Delivered** (#1308), **Follow-ups** in shadow (#1309), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
+- **Delivered** (#1308), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
+- **Follow-ups** (#1309): on unless the project opts out in its Settings. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
 
 **Panels.** `p-wa1-chain`, `p-wa1-applies`, `p-wa1-merge`, `p-wa1-delivered`, `p-wa1-follow`, `p-wa1-hold`.
 
 **The server provides.** The trigger, its work records and outcomes, the bounds the worker checks (triggers, scoped limits, windows, models, pause windows), the merge grant's classes and shadow record, and which live hosts can run it (#1321).
 
 **Why it works this way.** A person reads an automation as a sentence first, then what it delivers, then what limits it.
+
+**Added for #1309.** The follow-up settings and their stop reasons, from the carry-over list. Follow-ups read On, as the owner decided on 9 Dec; the card drew them in shadow before.
 
 {FIX}
 """,

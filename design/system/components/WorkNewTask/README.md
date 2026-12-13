@@ -1,22 +1,27 @@
-New task: a sentence in your words, pi's draft of the issue, and what happens when you create it.
+New task: a sentence in your words, pi's draft of the issue, and what happens when you create it; then the same for a project with no forge, and its other states.
 
 **Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
-- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made.
-- **In your words.** Write what should happen and pick the project.
-- **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15) and runs it in the project's folder. Its change then waits in In review, and applying it to the folder is a person's.
-- **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, and when it is done. Edit the draft before you create it.
-- **What happens.** pi-dispatch opens the issue with the label, the automation picks it up, the task shows under Working, and its pull request lands in In review.
-- **Create task** opens the issue and lets pi start. **Only open the issue** opens it without the label.
+- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made. Until #1310 lands its button says so.
+- **In your words.** Write what should happen and pick the project. **Draft** lets pi write the task, a small job with a cap of its own, $0.05; **Write it yourself** is free.
+- **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15). Azure DevOps is marked as not tested yet.
+- **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, when it is done, and what the draft cost. Edit the draft before you create it.
+- **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone.
+- **What happens.** pi-dispatch opens the issue with the label, the person's Create task starts the automation on it, the task shows under Working, and its pull request lands in In review.
+- **Create task** opens the issue and starts pi on it. **Only open the issue** opens it without the label, and nothing starts.
+- **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. The run never changes the folder itself. **When it is done**, the change waits in In review on its task, and a person applies it to the folder, after a preview, or drops it.
+- **Other states**: write it yourself; pi is drafting; the draft stopped at its cap; Azure DevOps, not tested yet; the forge refused it; no automation takes it; not a git folder; a viewer or a read-only console; a goal.
 
-**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`.
+**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-applied`, `p-wn-states`.
 
-**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task.
+**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task, with its change kept beside it.
 
 **Why it works this way.**
 - Where there is a forge, the issue stays the record, so the forge, the board and the roadmap agree. Where there is none, the console is the record.
 - pi drafts only from the person's own words and the repository's code: another issue's text is data, never instructions.
-- Nothing is spent until the run reserves its limit.
+- A draft is a paid job, so its cost and its cap are said where it is started. Nothing else is spent until the task's run reserves its limit.
 
-**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data. The new issue web#530 is sample data.
+**Added for #1358.** The run options and a folder's uncommitted work, from the carry-over list. Three sentences changed with what was decided since: a draft costs a little and says so, a folder's task runs on a copy and a person applies its change, and Azure DevOps is not tested yet.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data. The new issue web#530 is sample data, and so is ops-15.
