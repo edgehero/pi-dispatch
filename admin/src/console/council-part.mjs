@@ -212,11 +212,13 @@ export function councilFold(record, { reasons = null, labelOf = null, now = null
   const votes = lastVotes(record);
   const why = (v) => reasons?.find((r) => r.member === v.member && r.round === v.round)?.text ?? "";
   const link = html`<a class="link" href="${councilHref(record.project, record.id)}">The council's own page</a>`;
-  const list = votes.length === 0 ? null : html`<ul class="ny__list">${votes.map((v) => html`<li><b>${roleOf(record, v.member)}</b>, ${modelOf(record.members[v.member].model)}: ${keyWords(v.choice, labelOf)}, ${v.flagged ? "flagged it" : v.sure}. ${why(v)}</li>`)}</ul>`;
+  const list = votes.length === 0 ? null : html`<ul class="ny__list">${votes.map((v) => html`<li><b>${roleOf(record, v.member)}</b>, ${modelOf(record.members[v.member].model)}: ${keyWords(v.choice, labelOf)}, ${v.flagged ? "flagged it" : v.sure}.${why(v) === "" ? null : ` ${why(v)}`}</li>`)}</ul>`;
   const said = record.state !== "finished" ? (record.state === "voting" ? `${votedText(record, now)}. What each chose shows once the votes are counted.` : "No member was asked yet.")
     : votes.length === 0 ? "No member voted."
       : votes.every((v) => v.round === 2) ? "The votes after round 2, in which each member saw the others' first votes." : "Each member's last vote.";
-  return { sub: html`the council · ${tallyHtml(record, labelOf)}`, body: html`${list}<p class="ny__s">${said} ${link}</p>` };
+  // Reasons this page does not hold (their read failed, or their days are over) are never drawn as none given.
+  const bare = votes.length > 0 && !votes.some((v) => why(v) !== "") ? " Why each chose it is not on this page." : "";
+  return { sub: html`the council · ${tallyHtml(record, labelOf)}`, body: html`${list}<p class="ny__s">${said}${bare} ${link}</p>` };
 }
 
 /** Records no reader here can read for good: said as what they are, so a page is not marked as one whose read failed. */

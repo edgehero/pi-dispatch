@@ -190,8 +190,9 @@ as advice. It is free, asks you to confirm, and is in the audit log under your n
   ([A project's council](console.md#a-projects-council)).
 
 **A request a council has now is not yet yours.** Home and the count in the sidebar leave it out. It comes to you as soon as the
-council ends. A council that cannot start, because every machine is full, keeps a request from you for 10 minutes at most. One
-whose worker died keeps it until 15 minutes past its own end.
+council ends. A council that cannot start, because every machine is full, keeps a request from you for 10 minutes at most: after
+that it is yours, and only while the council votes after all it is with the council again. One whose worker died keeps it until 15
+minutes past its own end.
 
 Viewers read what it came to and the votes as the choices' keys. Reasons, and choices in words, are for operators.
 

@@ -90,6 +90,10 @@ test("the Council fold holds each member's last vote, how sure it was and why, i
   for (const words of ["Council the council · 2 Per API key, 1 Per account", `risk, claude-opus-5-5: Per API key, likely. ${CARD_REASONS[3].text}`, `maintainer, gpt-5.2: Per account, unsure. ${CARD_REASONS[4].text}`, `cost, claude-haiku-5-5: Per API key, likely. ${CARD_REASONS[5].text}`, "The votes after round 2, in which each member saw the others' first votes. The council's own page"]) assert.ok(own.includes(words), words);
   assert.ok(!own.includes(CARD_REASONS[0].text), "a first vote's reason is on the council's own page");
   assert.ok(panel(html, TASK.panel).includes(`<a class="link" href="/projects/api/council?run=${id}#p-wco-votes">Their reasons</a>`));
+  const bare = { ...world, councils: { ...world.councils, textsOf: async () => { throw new Error("ECONNREFUSED"); } } };
+  const lost = said((await drawWith(TASK.page, TASK.query, { world: bare })).html, TASK.panel);
+  assert.ok(lost.includes("maintainer, gpt-5.2: Per account, unsure. cost, claude") && lost.includes("first votes. Why each chose it is not on this page. The council's own page"), "votes with no reason read are not said to have none");
+  assert.ok(!own.includes("is not on this page"));
   // One that failed half way has first votes alone, and says so; one that asked nobody has none to fold.
   assert.ok(said((await task("failed")).html, TASK.panel).includes("Each member's last vote. The council's own page"));
   assert.ok(said((await task("capped")).html, TASK.panel).includes("Council the council · past a cap No member voted. The council's own page"));

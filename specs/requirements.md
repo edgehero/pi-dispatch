@@ -9917,7 +9917,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **Whose a request is meanwhile (2026-12-14)**: while its council waits or votes a request is not a person's yet. Home, Needs you's
   list and the count in the sidebar leave it out, and Needs you lists it under With the council. It is the person's again the
   moment the council ended, was taken over or the request was decided; ten minutes after it was asked where the council never
-  started (`COUNCIL_LINE_MS`: a full queue or a paused worker hides nothing for longer); and fifteen minutes past its own deadline
+  started (`COUNCIL_LINE_MS`: a full queue or a paused worker hides nothing for longer; one that starts later has it while it votes); and fifteen minutes past its own deadline
   where one that voted never ended (`COUNCIL_OVERDUE_MS`). One rule (`councilHas`) for every list and count. A person may answer it
   at any time, from its task, which the board keeps in Needs you, saying that the council has it.
 - **What a person is told (2026-12-14)**: Why you, wherever the request is, says what the council made of it in plain words
