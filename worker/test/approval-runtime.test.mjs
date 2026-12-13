@@ -473,7 +473,8 @@ async function parkedRequest(t, { gateTimeout } = {}) {
 	const base = { ...asking, ...(gateTimeout ? { gateTimeout } : {}) };
 	const trigger = (run, above = []) => { file = JSON.stringify({ triggers: [...above, { on: { type: "label", any: ["pi:go"] }, run: { ...run, ...(gateTimeout && run.gates ? { gateTimeout } : {}) } }] }); };
 	const checkPolicy = makeCheckApprovalPolicy({ triggersPath: "/t.json", parseTriggers, fs: { readFileSync: () => file } });
-	const host = "host-1";
+	// A host of its own: a sweep takes every due request of its host, and another test file parks its own on this database at the same time.
+	const host = runId;
 	const enqueued = [];
 	const runtime = makeApprovalRuntime({ store, now, host, checkPolicy, enqueueExpiry: async (r) => { enqueued.push(r.requestId); return { ok: true }; } });
 	const run = (extra = {}) => ({ ...base, id: runId, repo, target: { type: "issue", number: 415 }, trigger: { matched: { index: 0, type: "label", label: "pi:go" } }, ...extra });
@@ -579,9 +580,10 @@ test("a person ends a request whose decision's job is gone, and never one whose 
 	const { parseConnection } = await import("../src/connection.mjs");
 	const names = new Queue("pi-jobs", { connection: parseConnection(url), skipMetasUpdate: true });
 	t.after(() => names.close());
-	for (const decided of [false, true]) for (const queue of ["pi-jobs", "pi-jobs@host-1"]) {
-		const what = `${decided ? "decided" : "claimed"}, on ${queue}`;
+	for (const decided of [false, true]) for (const shared of [true, false]) {
+		const what = `${decided ? "decided" : "claimed"}, on ${shared ? "pi-jobs" : "its host's own queue"}`;
 		const p = await parkedRequest(t);
+		const queue = shared ? "pi-jobs" : `pi-jobs@${p.host}`;
 		const gone = await p.job("gh-taker", queue);
 		if (queue === "pi-jobs") assert.equal(await p.redis.exists(names.toKey("gh-taker")), 1, "the key BullMQ keeps a job at");
 		if (decided) assert.equal((await p.store.decide({ requestId: p.requestId, decisionId: "gh-taker", decision: "approved", actor: { kind: "operator", id: "x" } })).ok, true);
