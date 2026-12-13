@@ -19,10 +19,11 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 
 /**
  * The design's bundle.css waiting to be pasted, or null when the paste is current. Waiting: the rules of a task's pages
- * and of New task (#1357, #1358), moved from the Work cards' page style, which the console pastes when it builds the
- * Tasks board.
+ * and of New task (#1357, #1358), moved from the Work cards' page style, with what their cards needed beside them (a
+ * card's content never wider than the card, a fact's value right under its label, a switch that keeps its size and its
+ * place, a long Confirm that wraps on a phone). The console pastes it when it builds the Tasks board.
  */
-const DESIGN_CSS_WAITING_SHA256 = "d413aef25334236759e83df9c587e378dc3ec4303f50a9075e9cf7a92b421c04";
+const DESIGN_CSS_WAITING_SHA256 = "1e8e7971b130208b7d31e58ed125da992da9025491fdfbacb61b6889f0717374";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

@@ -24,7 +24,8 @@ from gen_roadmaps import sm
 
 ISSUE = "#1352"
 GROUP = "Work first"
-HEALTH = ("attention", "1 problem")   # build3's network proxy is down: billing#260 could not start
+HEALTH = ("attention", "3 problems")  # build3's proxy (billing#260 could not start), ops-desk's crash loop, claude-team's sign-in
+NEEDS = 9   # everything that waits for a person: the 4 tasks of the lane and the 5 of HOME_MORE; the badge on every card
 
 
 def readme(name, text_):
@@ -70,7 +71,7 @@ def person(initials, size=""):
     return f'<span class="wf-av{(" wf-av--" + size) if size else ""}" aria-label="{initials}">{initials}</span>'
 
 
-def sidebar(active, needs=4, health=HEALTH, first_run=False):
+def sidebar(active, needs=NEEDS, health=HEALTH, first_run=False):
     def item(icon, name, extra=""):
         cur = ' aria-current="page"' if name == active else ""
         return f'<a href="#"{cur}>{ic(icon)}<span>{name}</span>{extra}</a>'
@@ -134,7 +135,7 @@ def views(names, cur, label="Views"):
         for n in names) + "</nav>"
 
 
-def wshell(active, crumbs, inner, aside="", needs=4, health=HEALTH, first_run=False, tab="Home", ask=True):
+def wshell(active, crumbs, inner, aside="", needs=NEEDS, health=HEALTH, first_run=False, tab="Home", ask=True):
     cls = "wf wf--aside" if aside else "wf"
     return f"""<a class="skip" href="#main">Skip to content</a>
 <div class="{cls}">
@@ -192,10 +193,11 @@ T = {
         dict(ref="web#415", p="web", title="Finish the browser tests", mk="decide", kind="Approval", quote=True,
              ask="Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?", run="gh-7b21", auto="Fix frontend issues", host="mini2", at="15:27", since="12m",
              came="web&#39;s council is in shadow: it would approve, 3 of 3, and leaves the choice to you",
+             came_read_only="web&#39;s council is in shadow, and leaves the choice to you",
              suggest="Approve", sure="sure", reason="the 14 tests left fail the same way as the 11 it fixed",
              blocks="web#433, New checkout tests", blocks_short="web#433",
-             spent="$4.71 of its $5.00 limit; approving allows $3.00 more", spent_short="$4.71 of $5.00",
-             btns=[("Approve $8.00", "spend"), ("Decline", "")], after="Approve is paid, so its preview is yellow. Decline ends gh-7b21 and keeps its branch.",
+             spent="$4.71 of its $5.00 limit; each answer starts one more run, with a limit of its own", spent_short="$4.71 of $5.00",
+             btns=[("Approve $8.00", "spend"), ("Decline", "")], after="Each opens a preview first, and pi goes on after each. Approve holds up to $8.00, Decline up to $5.00.",
              prio="high"),
         dict(ref="docs#88", p="docs", title="Move the changelog", mk="ask", kind="Question", quote=True,
              ask="Which site should host the changelog, docs or the main site?", run="gh-6d3b", auto=None, host="mini1", at="15:20", since="19m",
@@ -255,13 +257,13 @@ NEED_MORE = {
         checked=[("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"), ("Waiting behind it", "1 run, gh-2f9b"),
                  ("Answering holds", "1 job slot and $1.00, its limit")]),
     "web#415": dict(
-        short="11 of the 25 flaky browser tests are fixed for $4.71. The other 14 fail the same way, so pi asks for $3.00 more to finish them in this run.",
+        short="11 of the 25 flaky browser tests are fixed for $4.71. The other 14 fail the same way, so pi asks for one run with a limit of $8.00 to finish them.",
         details=[("Which tests are left", "The 14 left all time out waiting for the checkout frame (checkout.spec.ts, payment.spec.ts). The 11 fixed had the same timeout: the fix waits for the frame to load instead of a fixed 2 seconds.",
                   [("test-report.png", "58 KB", "tests", "The last test run: 11 passed, 14 timed out on the checkout frame")])],
-        effects=[("Approve $8.00", "pi goes on in gh-7b21 with up to $3.00 more"), ("Decline", "gh-7b21 stops; its 11 fixes stay on its branch")],
+        effects=[("Approve $8.00", "pi goes on in a new run, with a limit of $8.00 for it"), ("Decline", "pi goes on with no raise, within $5.00: it opens a pull request with the 11 fixes")],
         change="the 14 fail for a different reason than the 11",
         links=[("The flaky test list", "github.com")],
-        checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "up to $3.00 more in each dollar window that applies")]),
+        checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "1 job slot and up to $8.00"), ("Declining holds", "1 job slot and up to $5.00, its usual limit")]),
     "docs#88": dict(
         short="The changelog moves out of the repository&#39;s root. pi needs to know which site hosts it before it moves the file and its links.",
         details=[("Where it could go", "docs.acme.dev builds from docs/ and has a release notes page. The main site builds from site/ and links to the changelog from its footer. Either is one move and a redirect.", [])],
@@ -270,6 +272,31 @@ NEED_MORE = {
 }
 for _t in T["you"]:
     _t.update(NEED_MORE.get(_t["ref"], {}))
+
+
+# What the council said of a request (#1240): its run, its tally, and each member's role, model, vote in each round, how
+# sure, whether it had enough context, cost and reason. WorkCouncil draws the whole run; a request in full (its task)
+# folds the votes and reasons under Council. Home's row says only why it came to you.
+COUNCIL = {
+    "api#131": dict(run="gh-c41e", tally="2 per API key, 1 per account", members=[
+        ("risk", "claude-opus-5-5", "Per API key", "Per API key", "likely", "yes", "$0.031",
+         "The limiter and the billing meter both count by key. Per account needs a migration, which is hard to take back."),
+        ("maintainer", "gpt-5.2", "Per account", "Per account", "unsure", "yes", "$0.018",
+         "sam asks for per account on the issue. The docs say per key. I cannot tell which one the project wants."),
+        ("cost", "claude-haiku-5-5", "Per account", "Per API key", "likely", "yes", "$0.004",
+         "Per key is 40 lines in this run. Per account is a second pull request.")]),
+    "web#415": dict(run="gh-c52a", tally="Approve, 3 of 3, in shadow", members=[
+        ("risk", "claude-opus-5-5", "Approve", "Approve", "likely", "yes", "$0.029", "The raise stays inside the $8.00 its automation allows."),
+        ("maintainer", "gpt-5.2", "Approve", "Approve", "sure", "yes", "$0.016", "11 of 25 tests are fixed, and the 14 left fail the same way."),
+        ("cost", "claude-haiku-5-5", "Decline", "Approve", "likely", "yes", "$0.004", "A second run would spend the $4.71 again.")]),
+}
+
+
+def council_fold(ref):
+    c = COUNCIL[ref]
+    votes = "".join(f"<li><b>{role}</b>, {model}: {r2[0].lower() + r2[1:]}, {sure}. {why}</li>" for role, model, _, r2, sure, _, _, why in c["members"])
+    return fold("Council", f'<ul class="ny__list">{votes}</ul><p class="ny__s">The votes after round 2, in which each member saw the others&#39; first votes. <a class="link" href="#">Council run {c["run"]}</a></p>',
+                sub=f'the council · {c["tally"]}')
 
 
 def shot_svg(kind, label):
@@ -294,8 +321,9 @@ def shot_svg(kind, label):
     return f'<svg class="ny-img" viewBox="0 0 320 160" role="img" aria-label="{label}"><rect class="bg" x="0" y="0" width="320" height="160"/>{body}</svg>'
 
 
-def need_more_parts(t, short=True, effects=True, change=True):
-    """In short and the accordion: the request's own fields, each saying who wrote it."""
+def need_more_parts(t, short=True, effects=True, change=True, full=False):
+    """In short and the accordion: the request's own fields, each saying who wrote it. In full (its task), a link carries
+    the mark of one that leaves the console, the council's votes have their fold, and an approval says what it cannot do."""
     acc = []
     for i, (title, body, imgs) in enumerate(t.get("details", [])):
         figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" aria-label="Open {f} full size">{shot_svg(kind, cap)}</a>
@@ -307,10 +335,16 @@ def need_more_parts(t, short=True, effects=True, change=True):
     if t.get("change") and change:
         acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub="the agent"))
     if t.get("links"):
-        acc.append(fold("Links", '<ul class="ny__list">' + "".join(f'<li><a class="link" href="#" rel="noopener noreferrer" target="_blank">{l}</a> <span class="ny__host">{h}</span></li>' for l, h in t["links"]) + "</ul>",
+        out = f' {sm("globe")}' if full else ""
+        acc.append(fold("Links", '<ul class="ny__list">' + "".join(f'<li><a class="link" href="#" rel="noopener noreferrer" target="_blank">{l}</a>{out} <span class="ny__host">{h}</span></li>' for l, h in t["links"]) + "</ul>" +
+                        ('<p class="ny__s">Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.</p>' if full else ""),
                         sub=f"the agent · {len(t['links'])}"))
+    if full and t["ref"] in COUNCIL:
+        acc.append(council_fold(t["ref"]))
     if t.get("checked"):
         acc.append(fold("Checked by pi-dispatch", '<dl class="ny__f">' + "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in t["checked"]) + "</dl>", sub="pi-dispatch"))
+    if full:
+        acc += [fold(title, body, sub=sub_) for title, body, sub_ in t.get("folds", [])]
     short = f'<p class="ny__short"><b>In short</b> {t["short"]}</p>' if t.get("short") and short else ""
     return short + f'<div class="ny__acc">{"".join(acc)}</div>'
 
@@ -367,21 +401,22 @@ def need_btns(t, solid, most=3):
 def need_full(t, top, lead):
     """The item in full, on its task: everything Home folds, open; the choices with what each does; one solid Send."""
     rec = t.get("suggest") or ""
+    cap = lambda e: e if re.match(r"(?:gh|gl)-|pi ", e) else e[0].upper() + e[1:]   # an id and pi keep their own case
     if t.get("setup") or not t.get("effects"):
         choose = f'<div class="ny__acts">{need_btns(t, True)}</div>'
     else:
         opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}"{' checked' if rec and c.startswith(rec) else ''}>
-  <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{e[0].upper() + e[1:]}.</small></span></label>""" for c, e in t["effects"])
+  <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{cap(e)}.</small></span></label>""" for c, e in t["effects"])
         send = "Send answer" if t["mk"] == "ask" else "Decide"
-        choose = (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>'
+        choose = (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>{t.get("fields", "")}'
                   f'<div class="ny__acts">{btn(send, "answer", "comment")}<span class="ny__after">{t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
     sug = (f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}.' + (f' It would change its mind if {t["change"]}.' if t.get("change") else "")
            if t.get("suggest") else f'nothing: {t["reason"]}.')
     why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
-    facts = [("Why you", why), ("What to do", t["fix"]) if t.get("fix") else ("pi suggests", sug), ("Blocks", t["blocks"]), ("Spent", t["spent"])]
+    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + [("What to do", t["fix"]) if t.get("fix") else ("pi suggests", sug), ("Blocks", t["blocks"]), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {t["short"]}</p>' if t.get("short") else ""
-    more = need_more_parts(t, short=False, effects=False, change=False) if (t.get("details") or t.get("links") or t.get("checked")) else ""
+    more = need_more_parts(t, short=False, effects=False, change=False, full=True) if (t.get("details") or t.get("links") or t.get("checked")) else ""
     return f"""<div class="ny ny--full">{top}
   <b class="ny__t">{t["title"]}</b>
   {lead}
@@ -392,8 +427,8 @@ def need_full(t, top, lead):
 </div>"""
 
 
-def need(t, size="row", solid=False):
-    """One Needs you item. size: "row" for a card's rows (Home), "card" for a lane (the board), "full" for its task."""
+def need_head(t, size="row"):
+    """An item's top line and its lead: what it is and how long it waited, then what it says first."""
     by = t.get("by") or pi_avatar("sm") + f'pi asked in {code(t["run"])}'
     by += f', {t["auto"]}' if t.get("auto") else ""
     by += f' on {t["host"]}' if t.get("host") else ""
@@ -404,10 +439,16 @@ def need(t, size="row", solid=False):
     kind = f'<span class="ny__kind">{t["kind"]}</span>' if size != "card" else ""   # a lane card is narrow: its mark names the kind
     top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"]) if t.get("p") else ""}<span class="ny__ref">{t["ref"]}</span>'
            f'{kind}{prio_tag(t.get("prio"))}{when(t)}</div>')
+    return top, lead
+
+
+def need(t, size="row", solid=False):
+    """One Needs you item. size: "row" for a card's rows (Home), "card" for a lane (the board), "full" for its task."""
+    top, lead = need_head(t, size)
     if size == "full":
         return need_full(t, top, lead)
     if size == "card":
-        if t.get("fix"):
+        if t.get("fix") or t.get("always"):   # a fix says what to do; an always-on automation suggests nothing
             sug = ""
         elif t.get("suggest"):
             sug = f'<p class="ny__s">pi suggests <b>{t["suggest"]}</b>, {t["sure"]}</p>'
@@ -440,6 +481,26 @@ def need(t, size="row", solid=False):
 </li>"""
 
 
+# What a viewer reads of a request in place of its words (needs-you.mjs NEED_VIEWER_TEXT), with how the council decided
+# once #1240 gives its outcome (#1239: the council's outcome, never its votes' words).
+VIEWER_OUTCOME = {"api#131": "The council split, so a person decides this.", "web#415": "The council is in shadow, so a person decides this.",
+                  "docs#88": "The council did not run, so a person decides this."}
+
+
+def viewer_line(t):
+    return VIEWER_OUTCOME.get(t["ref"], "A person decides this.") + " Only an operator sees the rest."
+
+
+def as_viewer(t):
+    """An item as a viewer reads it: what it is, how long it has waited, and the council's outcome."""
+    return f'<li class="ny">{need_head(t)[0]}<p class="ny__s">{viewer_line(t)}</p></li>'
+
+
+def limits_only(meta):
+    """A running task's numbers without its spend, which is said once the run ends (the owner's decision of 11 Dec)."""
+    return [re.sub(r"^\$[0-9.]+ of (\$[0-9.]+)$", r"limit \1", x) for x in meta]
+
+
 def task_card(t, lane, open_=False, compact=False):
     """One task on the board: project and reference, title, one sentence, and its numbers."""
     if lane == "you":
@@ -465,14 +526,14 @@ def task_card(t, lane, open_=False, compact=False):
         body += f'<div class="tk__acts">{btn(t["act"], "", "play")}<span class="tk__note">skips the date, not the limits</span></div>'
     if t.get("merge") and not compact:
         body += f'<div class="tk__acts">{btn("Merge on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge</span></div>'
-    meta = t.get("meta", [])
+    meta = limits_only(t.get("meta", [])) if lane == "work" else t.get("meta", [])
     if meta and not compact:
         body += '<div class="tk__meta">' + "".join(f"<span>{x}</span>" for x in meta) + "</div>"
     cls = "tk" + (" tk--open" if open_ else "")
     return f'<article class="{cls}">{top}{body}</article>'
 
 
-def lane_col(key, name, tone, glyph, hint, tasks, folded=False, open_ref=None):
+def lane_col(key, name, tone, glyph, hint, tasks, folded=False, open_ref=None, also=""):
     n = DONE_TODAY if key == "done" else len(tasks)
     if folded:
         return f"""<section class="ln" aria-label="{name}, {n}">
@@ -486,12 +547,12 @@ def lane_col(key, name, tone, glyph, hint, tasks, folded=False, open_ref=None):
     return f"""<section class="{cls}" aria-label="{name}, {n}">
   <div class="ln__h tone-{tone}">{sm(glyph)}<h3>{name}</h3><span class="ln__n">{n}</span></div>
   <p class="ln__hint">{hint}</p>
-  <div class="ln__cards">{cards}</div>{add}
+  <div class="ln__cards">{cards}</div>{also}{add}
 </section>"""
 
 
-def board(open_ref=None, id_="p-wb-board"):
-    cols = "".join(lane_col(k, n, t, g, h, T[k], folded=(k == "done"), open_ref=open_ref) for k, n, t, g, h in LANES)
+def board(open_ref=None, id_="p-wb-board", also_you=""):
+    cols = "".join(lane_col(k, n, t, g, h, T[k], folded=(k == "done"), open_ref=open_ref, also=also_you if k == "you" else "") for k, n, t, g, h in LANES)
     return f'<div class="lanes" id="{id_}" data-panel role="region" aria-label="The board, by lane">{cols}</div>'
 
 
@@ -504,6 +565,43 @@ def toolbar(new=True):
   {views(["Board", "List", "Timeline"], "Board")}
   <div class="wf-tools__f">{projs}{who}</div>
 </div>"""
+
+
+# ---------------------------------------------------------------- shared parts: a table, numbers, a list, a sentence, a note
+def wt(headers, rows, cls=""):
+    th = "".join(f'<th scope="col"{" class=num" if n else ""}>{h}</th>' for h, n in headers)
+    tr = "".join("<tr>" + "".join(f'<td{" class=num" if headers[i][1] else ""}>{c}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
+    return f'<div class="wt-wrap"><table class="wt{(" " + cls) if cls else ""}"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
+
+
+def stat(label, value, sub="", tone=""):
+    return f'<div class="wf-stat{(" tone-" + tone) if tone else ""}"><span>{label}</span><b>{value}</b>{f"<small>{sub}</small>" if sub else ""}</div>'
+
+
+def stats(items, id_=""):
+    i = f' id="{id_}" data-panel' if id_ else ""
+    return f'<div class="wf-stats"{i}>' + "".join(stat(*x) for x in items) + "</div>"
+
+
+def li(icon, title, small=""):
+    return f'<li>{sm(icon)}<span><b>{title}</b>{f"<small>{small}</small>" if small else ""}</span></li>'
+
+
+def nexts(items):
+    return '<ul class="wf-next">' + "".join(li(*x) for x in items) + "</ul>"
+
+
+def say(text, tone="", m=None):
+    lead = mark(m) + " " if m else ""
+    return f'<p class="wf-say{(" tone-" + tone) if tone else ""}">{lead}<span>{text}</span></p>'
+
+
+def acts(*b):
+    return f'<div class="tk__acts">{"".join(b)}</div>'
+
+
+def note(t):
+    return f'<p class="wf-sys__l">{t}</p>'
 
 
 # ---------------------------------------------------------------- the task panel (right side), as Stride and Linear have
@@ -540,7 +638,7 @@ def task_panel():
   <h2 class="wf-panel__t">Date format for exports</h2>
   <p class="wf-now tone-running">{sm("running")}<span><b>Change the code</b> · step 3 of 5 · 14m</span></p>
   {props([("Status", badge("running", "Working")), ("Project", ptag("web") + " acme/web"), ("Who", pi_avatar("sm") + " pi, flow fix"),
-          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit"), ("On the roadmap", "Now, in web")])}
+          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Limit", "$2.00 a run; what it spent shows when the run ends"), ("On the roadmap", "Now, in web")])}
   <h3 class="wf-h3">What pi is doing</h3>
   <p class="wf-hint">The steps web&#39;s frontend-fix skill declares in its SKILL.md, at 9c1e2f4 (#1355). pi says which one it is on. Another repository&#39;s skill declares its own.</p>
   {steps}
@@ -597,8 +695,8 @@ def you_row(t, full=True, solid=False):
 
 
 def meta_of(t):
-    """A running task's time and its limit: the spend is said once the run ends (the owner's decision of 11 Dec)."""
-    return [re.sub(r"^\$[0-9.]+ of (\$[0-9.]+)$", r"limit \1", x) for x in t["meta"]] + ["spent: shown when the run ends"]
+    """A running task's time and its limit, and that its spend comes when the run ends."""
+    return limits_only(t["meta"]) + ["spent: shown when the run ends"]
 
 
 def work_row(t):
@@ -651,7 +749,7 @@ def coming_up(id_="p-wh-next"):
 
 
 def system_card(id_="p-wh-system"):
-    return wcard("System", f"""<p class="wf-sys tone-attention"><span class="dot"></span><span><b>1 problem.</b> build3&#39;s network proxy is down, so billing#260 could not start.</span></p>
+    return wcard("System", f"""<p class="wf-sys tone-attention"><span class="dot"></span><span><b>3 problems.</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span></p>
   {meterrow("Spend today", "of $25.00", 0.6, "$15.04", "$25.00")}
   <p class="wf-sys__l">3 machines · 5 of 9 slots busy · 3 tasks in line, the longest 1h</p>""", id_=id_, end=btn("Open System", "ghost", "chev-r"))
 
@@ -659,8 +757,15 @@ def system_card(id_="p-wh-system"):
 # ---------------------------------------------------------------- WorkHome
 # Rows Home's Needs you draws beside the tasks' four (#1356's carry-over), in the console's words (panels/overview.mjs):
 # a failed job with Retry, an always-on automation in a crash loop, a wait only a person can clear and an always-on
-# automation's question. With the four tasks that is 8; Home shows the 5 most urgent (Blocking, then High, then the oldest).
+# automation's question. Then a project's roadmap that waits for a person (#1254, #1357). With the four tasks that is NEEDS;
+# Home shows the 5 most urgent (Blocking, then High, then the oldest).
 HOME_MORE = [
+    dict(ref="api&#39;s roadmap", p="api", title="One move waits for you", mk="decide", kind="Roadmap", quote=False, verb="Asked",
+         ask="api&#39;s roadmap asks to move api#170 into Now.", run="gh-06a1", host="mini1", at="06:02", since="9h 37m",
+         came="only a person moves an item into Now",
+         fix="<b>Decide</b>: move it, or keep things as they are. It is on the launch path, says the roadmap automation", blocks="nothing", blocks_short="nothing",
+         spent="$0.31 for this morning&#39;s update", spent_short="$0.31",
+         btns=[("Decide", "flag")], after="Decide opens it on the roadmap. Moving it starts no run.", prio="normal", setup=True),
     dict(ref="gh-7c21", p="web", title="Cache the export list", mk="fix", kind="Failed job", quote=False, verb="Failed",
          ask="Failed: gh-7c21 stopped on its second attempt.", run="gh-7c21", host="mini2", at="14:49", since="50m",
          came="a failed job stays in its queue until a person retries or removes it",
@@ -807,19 +912,19 @@ def pinned(id_="p-wh-pins", operator=True):
 
 
 def home_page():
-    # Blocking, then High, then the oldest: the 5 most urgent of the 8 (WorkNeedsYou's order).
+    # Blocking, then High, then the oldest: the 5 most urgent of them all (WorkNeedsYou's order).
     items = sorted(T["you"] + HOME_MORE, key=lambda t: ({"blocking": 0, "high": 1}.get(t.get("prio"), 2), -minutes(t["since"])))
     you = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(items[:5]))
     work = "".join(work_row(t) for t in T["work"])
     left = (composer() +
-            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub="5 of 8, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_="Needs you") +
+            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub=f"5 of {NEEDS}, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_="Needs you") +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
     right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
-    viewer = wcard("As a viewer", props([
-        ("The greeting", "8 things need you, 3 tasks are moving. No goal named."),
+    viewer = wcard("As a viewer", f'<ul class="nys">{as_viewer(T["you"][0])}{as_viewer(T["you"][1])}</ul>' + props([
+        ("The greeting", "9 things need you, 3 tasks are moving. No goal named."),
         ("Where the work is", "each lane&#39;s count and references, and the health line&#39;s counts"),
-        ("Needs you", "each item as WorkNeedsYou draws a viewer&#39;s row: its kind, project, reference, priority and how long it has waited"),
+        ("Needs you", "each item as above: its kind, project, reference, priority, how long it has waited and how the council decided"),
         ("pi is working on", "each task&#39;s reference, step, time and limit; no title and no sentence"),
         ("Pinned", "each pin with its frame or image and Open; no Unpin"),
         ("What pi did", "what happened to which reference, and Always on with each state, count and the state&#39;s sentence; no titles, no page words and no agent writes"),
@@ -840,14 +945,14 @@ def home_page():
         state_tile(None, "What should pi do next?", "Waits for #1358: the composer drafts a task once New task lands. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
-        state_tile(None, "The council in Why you", "Waits for #1240: until then Why you says why the request came to a person, without the council&#39;s count."),
+        state_tile(None, "The council in Why you", "Waits for #1240: until then Why you says why the request came to a person, and a viewer&#39;s row that a person decides it, without the council&#39;s outcome."),
         state_tile(None, "Images in More from pi", "Wait for #1405: until then a detail shows its words alone."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s goal date", "Waits for #1310: a goal and its slack show once goals land.")])}</div>""", id_="p-wh-states")
-    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 8 things need you; the first blocks the billing launch.") + flow_strip() +
+    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 9 things need you; the first blocks the billing launch.") + flow_strip() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>' +
              f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{waiting}</div></div>' + states)
-    return wshell("Home", ["Home"], inner, needs=8, health=("attention", "3 problems"))
+    return wshell("Home", ["Home"], inner)
 
 
 def minutes(since):
@@ -862,9 +967,45 @@ HOME_CSS = """
 
 
 # ---------------------------------------------------------------- WorkBoard
+def resident_ask():
+    """An always-on automation's question as an operator reads it (panels/parked.mjs, #1166): its own words, quoted, its
+    answer and its page. It is no task: the lane counts tasks, and draws it under them."""
+    t = dict(next(x for x in HOME_MORE if x["ref"] == "inbox-desk"), always=True, quote=True, by=f'{sm("bolt")} inbox-desk asked on its page',
+             title="inbox-desk asks", ask="Support issue 88 names two products. Which team owns it?")
+    t["btns"] = [("Answer", "comment"), ("Open its page", "chev-r")]
+    t["after"] = "Starts no run and spends nothing: the answer reaches its inbox."
+    return t
+
+
+def board_viewer(id_="p-wb-viewer"):
+    """The board as a viewer reads it (#1309, REQ-CONSOLE-SECURITY (l)): references, lanes and pi-dispatch's own facts."""
+    facts = {"line": ("hourglass", "waits for a free machine", ["4m in line"]), "work": ("running", "step 3 of 5: Change the code", ["14m", "limit $2.00"]),
+             "review": ("pr", "checks running, 4 of 9 done", ["18m"]), "merge": ("done", "approved, 9 of 9 checks passed", ["52m", "$0.71"]), "done": ("done", "merged 11:20", ["$0.22"])}
+    first = {k: T[k][1 if k == "review" else 0] for k, *_ in LANES}
+    cols = []
+    for k, name, tone, glyph, _ in LANES:
+        n, x = DONE_TODAY if k == "done" else len(T[k]), first[k]
+        if k == "you":
+            card_ = f'<article class="tk ny ny--card">{need_head(x, "card")[0]}<p class="ny__s">{viewer_line(x)}</p></article>'
+        else:
+            g, says, nums = facts[k]
+            card_ = (f'<article class="tk"><div class="tk__top">{mark("ready" if k in ("merge", "done") else None)}{ptag(x["p"])}<span class="tk__ref">{x["ref"]}</span></div>'
+                     f'<p class="tk__say tone-{tone}">{sm(g)}<span>{says}</span></p><div class="tk__meta">{"".join(f"<span>{v}</span>" for v in nums)}</div></article>')
+        more = f'<a class="link" href="#">{n - 1} more</a>' if n > 1 else ""
+        cols.append(f'<section class="ln{" ln--you" if k == "you" else ""}" aria-label="{name}, {n}"><div class="ln__h tone-{tone}">{sm(glyph)}<h3>{name}</h3><span class="ln__n">{n}</span></div>'
+                    f'<div class="ln__cards">{card_}</div>{more}</section>')
+    return f"""<section class="wf-stack" id="{id_}" data-panel aria-label="The board as a viewer reads it">
+  <div class="wf-card__h"><h2>As a viewer</h2><span class="wf-card__sub">the same lanes, here with the first task of each</span></div>
+  <div class="stts">{"".join(cols)}</div>
+  {note("References, lanes and pi-dispatch&#39;s own facts. No title, no words of pi&#39;s or a request&#39;s, no check names and no buttons. The side panel keeps its facts and the steps the skill declares. A question from an automation that is always on shows its name, its kind and how long it has waited.")}
+</section>"""
+
+
 def board_page():
+    also = f'<p class="ln__hint">And 1 question from an automation that is always on</p><div class="ln__cards">{need(resident_ask(), "card")}</div>'
     inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands",
-                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + views(["Board", "Needs you"], "Board", "Tasks views") + toolbar() + board(open_ref="web#520"))
+                  end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + views(["Board", "Needs you"], "Board", "Tasks views") + toolbar() +
+             board(open_ref="web#520", also_you=also) + board_viewer())
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=task_panel(), tab="Tasks")
 
 
@@ -874,7 +1015,7 @@ def task_page():
     ask = wcard("Needs you", need(t, "full"), id_="p-wt-ask", sub="the Needs you item in full (WorkNeedsYou)")
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
-             ("15:13", "parked", "pi asked; the council looked first"), ("15:14", "fleet", "the council split; it came to you")]
+             ("15:13", "parked", "pi asked; the council looked first"), ("15:16", "fleet", "the council split; it came to you")]
     st = "".join(f'<li><span>{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in story)
     story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order")
     hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")),
@@ -888,10 +1029,206 @@ def task_page():
   <p class="wf-sys__l">Looked at 6m ago.</p>
   {fold("Under the hood", hood, sub="run, machine, model")}
 </aside>"""
+    cols = lambda a, b: f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{a}</div><div class="wf-stack">{b}</div></div>'
     inner = (head(t["title"], f'{ptag("api")} <span class="tk__ref">api#131</span> · opened by lee · pi has been on it 26m',
                   end=btn("Open on GitHub", "ghost", "globe") + btn("Message pi", "", "steer")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{ask}{story_card}</div>{side}</div>' + task_states())
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{ask}{story_card}</div>{side}</div>' +
+             cols(task_approval(), task_preview()) + cols(task_draft(), task_cannot() + task_viewer()) +
+             cols(task_rule(), task_standing()) + task_parts() + task_journey() + task_states())
     return wshell("Tasks", ["Tasks", "api#131"], inner, tab="Tasks")
+
+
+def task_approval(id_="p-wt-approval"):
+    """An approval in the same place (ApprovalRequest, RequestElsewhere, #1239): the gate and what it asks for, the two
+    answers the gate owns, a question back that approves nothing, and what no approval can do."""
+    t = dict(T["you"][1])
+    t["gate"] = f'{code("budget-raise")}: $8.00 for the one run that goes on, the most its automation allows; the worker enforces it'
+    t["effects"] = t["effects"] + [("Ask a question back", "pi goes on with your question, within $5.00; nothing is approved")]
+    t["fields"] = """<div class="cards-2">
+    <div class="field"><label for="wt-why">Reason for declining, if you want to say</label><input class="input" id="wt-why" placeholder="Why should pi change course?"></div>
+    <div class="field"><label for="wt-back">Your question, if you ask one back</label><input class="input" id="wt-back" placeholder="What do you want to know?"></div>
+  </div>"""
+    t["after"] = "Opens a preview first. pi goes on after each answer, as a new run in the same session."
+    t["folds"] = [("What an approval cannot do", """<ul class="ny__list">
+  <li><b>Raise past a limit.</b> The raise is for one run, inside what its automation declares and every project, scoped and deployment limit.</li>
+  <li><b>Allow a deploy or another outside action.</b> Such a gate is advisory: pi reads your answer, and the worker enforces nothing and grants no permission.</li>
+  <li><b>Push to the default branch, or hold a pull request back.</b> A gate that asks for either is refused until pi-dispatch can enforce it.</li>
+  <li><b>Merge.</b> Merging is never a gate.</li></ul>""", "pi-dispatch")]
+    return wcard("An approval, in the same place", need(t, "full"), id_=id_, sub="web#415")
+
+
+def undo_answer(run):
+    """Withdraw (decided 13 Dec): it cancels the answer's queued job while that has not started, for an answer and an approval."""
+    return f"Withdraw, until {code(run)} starts again: your answer is taken back, and the request waits for you again"
+
+
+def answer_bar():
+    """What Send answer opens: the bar every write goes through (WorkConfirm), in the answer's own words."""
+    return confirm("paid", "Answer api#131: per API key", [
+        "Posts your answer on api#131 as a reply, with your name, once the run passes its checks",
+        f"{code('gh-2f6a')} goes on in the same session, on the next free slot",
+        "Audited as parked-answer, with your name"], undo_answer("gh-2f6a"), "Post and resume for up to $1.00",
+        extra='<p class="confirm__note">It holds 1 job slot and $1.00, its limit, in each dollar window that applies, until it settles.</p>')
+
+
+def approve_bar():
+    """What Decide opens with Approve picked: one more run, with a limit of its own (`estimateReserve` of the approved cap)."""
+    return confirm("paid", "Approve web#415&#39;s raise to $8.00", [
+        f"{code('gh-7b21')} goes on in a new container, with a limit of $8.00 for this one run",
+        "What it spent before, $4.71, stays spent",
+        "Counts in web&#39;s shadow record: its council would approve too",
+        "Audited as parked-answer, with your name"], undo_answer("gh-7b21"), "Approve and resume for up to $8.00",
+        extra='<p class="confirm__note">It holds 1 job slot and $8.00 in each dollar window that applies, until it settles.</p>')
+
+
+def answered_banners():
+    """After Confirm: Withdraw while the run has not started; after that no undo, in words that are true once it runs."""
+    a = code("gh-2f6a")
+    return (banner("ok", "done", "Answered api#131: per API key", f"{a} is in line on mini1. Audit row 45.", btn("Withdraw", "ghost"), small=True) +
+            banner("ok", "done", "Answered api#131: per API key", f"{a} started again at 15:42. No undo: pi has your answer and goes on with it.", small=True))
+
+
+def task_preview(id_="p-wt-preview"):
+    return wcard("Send answer opens its preview", answer_bar() +
+                 '<h3 class="wf-h4">After Confirm: before it starts again, and after</h3>' + answered_banners() +
+                 fold("Or answer from your own pi", f'<p class="wf-sys__l">{code("pi-dispatch chat gh-2f6a")} on a machine that keeps its session.</p>') +
+                 '<h3 class="wf-h4">Decide opens the same bar</h3>' + approve_bar() +
+                 note("Decline and a question back open it too. pi goes on with your answer and its usual limit, so each holds $5.00 instead."), id_=id_)
+
+
+# A question the answer rule drafted an answer for (#753, #772): free text, so no council votes on it.
+DRAFTED = dict(ref="api#152", p="api", title="Cover the CSV exporter with tests", mk="ask", kind="Question", quote=True,
+               ask="Which command runs the export tests?", run="gh-6f0d", auto="Fix api issues", host="mini2", at="15:35", since="4m", prio="normal")
+JEV = [("convention", "0.86"), ("how-to", "0.05"), ("decided", "0.03"), ("product", "0.02"), ("security", "0.01"), ("money", "0.01"), ("scope", "0.01"), ("approval", "0.00"), ("uncovered", "0.01")]
+
+
+def task_draft(id_="p-wt-draft"):
+    top, lead = need_head(DRAFTED)
+    jev = wt([("", False), ("Its class", False), ("Probability", True)], [[sm("done") if c == "convention" else "", f"<b>{c}</b>" if c == "convention" else c, p] for c, p in JEV])
+    src = f'From <a class="link" href="#">docs/CONTRIBUTING.md</a> at {code("4e1a9c2")}, <a class="link" href="#">your answer on api#109</a>, 2 Oct, and the standing answer <b>export tests</b>'
+    body = f"""<div class="ny ny--full">{top}
+  <b class="ny__t">{DRAFTED["title"]}</b>
+  {lead}
+  <h3 class="wf-h4">Drafted for you</h3>
+  <blockquote class="ny__q"><p>&#8220;Run npm run test:export. It uses the fake exporter, so the staging key is not needed.&#8221;</p><footer>{src}</footer></blockquote>
+  <dl class="ny__f"><div><dt>Why it may draft</dt><dd>a convention, 0.86, and answerable from its sources, 0.91: both reach the rule&#39;s 0.80</dd></div>
+    <div><dt>When you send it</dt><dd>it posts on api#152 as yours, naming the draft run it came from</dd></div>
+    <div><dt>Drafted</dt><dd>2m ago by {code("gh-a41c")}, for $0.004</dd></div></dl>
+  <div class="ny__acts">{btn("Open the draft", "answer", "edit")}{btn("Answer myself", "")}{btn("Drop the draft", "ghost")}{btn("Don&#39;t draft these", "ghost")}</div>
+  <div class="ny__acc">{fold("What Jev decided", jev + '<p class="ny__s">Is it answerable from its sources: yes 0.91, no 0.09. Two decisions, inside the draft job&#39;s $0.05.</p>', sub="pi-dispatch · convention 0.86")}</div>
+</div>
+<div class="field"><label for="wt-answer">Opened, the draft fills your answer</label><textarea class="textarea" id="wt-answer" rows="3">Run npm run test:export. It uses the fake exporter, so the staging key is not needed.</textarea></div>
+<label class="wf-check"><input type="checkbox"> Keep it as a standing answer, so the next draft can cite it</label>
+{acts(btn("Preview the answer", "", "comment"))}
+{note("Only you send it. Don&#39;t draft these proposes a narrower rule, without conventions, for you to confirm.")}"""
+    return wcard("pi drafted an answer", body, id_=id_, sub="the same page, on api#152")
+
+
+def task_cannot(id_="p-wt-cannot"):
+    """The planner's refusal where the answer box would be (panels/parked.mjs PARKED_ELSEWHERE_TITLE), in its words."""
+    tail = [("14:02", "terminal", "Searched the docs for rate limit"), ("14:03", "eye", "Read <code class='wf-mono'>docs/limits.md</code>"),
+            ("14:05", "comment", "pi: should old keys keep the 120 a minute they have today?")]
+    tl = "".join(f'<li><span class="wf-act__t">{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in tail)
+    return wcard("This question cannot be answered here", say("The queue no longer holds gh-5e02&#39;s data, which it keeps for 31 days, so the reply cannot be built here. Answer on the forge instead.", "", "fix") +
+                 acts(btn("Answer on GitHub", "primary", "globe")) +
+                 props([("Read it", "on api#118"), ("Resumed", "twice before")]) +
+                 fold("The end of its transcript", f'<ol class="wf-act">{tl}</ol><p class="wf-sys__l">Kept for 24 hours after the run; after that, read the question on its issue.</p>', open_=True, sub="3 of 41 entries") +
+                 fold("Other reasons it says this", """<ul class="ny__list">
+  <li><b>It asked on a pull request.</b> Its reply must carry the automation&#39;s phrase: answer on the pull request.</li>
+  <li><b>No comment automation.</b> Nothing on api watches comments, or it keeps no session, so a reply resumes nothing here or on the forge.</li>
+  <li><b>A newer release.</b> A newer pi-dispatch queued it: answer it from a console of that release.</li>
+  <li><b>The queue was not read.</b> Nothing was queued: try again.</li></ul>""", sub="4"), id_=id_, sub="api#118")
+
+
+def task_viewer(id_="p-wt-viewer"):
+    t = T["you"][0]
+    top, _ = need_head(t)
+    return wcard("As a viewer", f"""<div class="ny ny--full">{top}<p class="ny__s">{viewer_line(t)}</p></div>
+  {props([("The request", "2 blocks, 2 choices, 3 details, 2 images, 3 links"), ("Council", "split, so it went to a person")])}
+  <h3 class="wf-h4">Where there is a draft</h3>
+  <ul class="wf-att"><li><span class="tk__ref">api#152</span><span>a draft is ready: an operator reads and sends it</span></li>
+    <li><span class="tk__ref">web#498</span><span>answered by ops, from a draft</span><span class="muted">14:10</span></li></ul>""" +
+                 note("No title, words, choices, file names or check names, and no buttons. The story keeps its times and what happened; a skill&#39;s declared steps show (#1355)."), id_=id_)
+
+
+def task_rule(id_="p-wt-rule"):
+    """The answer rule (`/parked/rules`): what it drafts, how it did, how much it may do; a person's alone to change (#1293)."""
+    def level(p, cur):
+        names = ["Classify only", "Draft for me", "Send without me"]
+        seg = "".join(f'<button type="button" aria-pressed="{"true" if n == cur else "false"}"{" disabled" if n == names[2] else ""}>{sm("slot-held") if n == names[2] else ""}{n}</button>' for n in names)
+        return f'<li class="setr"><span>{ptag(p)}</span><div class="seg" role="group" aria-label="How much it may do in {p}">{seg}</div></li>'
+    sent = "".join(f'<li>{code(r)}<span>{w}</span><span class="muted">{a}</span></li>' for r, w, a in [
+        ("gh-5a02", "web#498, sent by ops as drafted", "14:10"), ("gh-03b7", "api#126, sent by sam after an edit", "09:26")])
+    row = diff("Row 11 of triggers.json, read only", [("ctx", '"answer": { "projects": ["api", "web"], "mode": "draft",'), ("ctx", '  "allow": ["convention", "how-to", "decided"], "minConfidence": 0.8 },'),
+                                                      ("ctx", '"run": { "flow": "draft-answer", "maxCostUsd": 0.05 }')])
+    return wcard("Answer rule", say("<b>Draft answers for api and web from what is already decided.</b> You send them.") +
+                 props([("When", "a question of api or web waits for you; never an approval, or one a council votes on"), ("Starts", "a draft job: draft-answer, claude-haiku-5-5, read only tools, $0.05 a job"),
+                        ("Classifies", "with Jev, inside the same $0.05"), ("Reads", "your standing answers, the default branch, earlier replies on the project&#39;s issues")]) +
+                 '<h3 class="wf-h4">Last 30 days</h3>' + stats([("Sent as drafted", "11", ""), ("Edited, then sent", "4", ""), ("Dropped", "2", "for your own words"), ("Passed to you", "9", "no draft")]) +
+                 note("26 draft jobs cost $0.38.") +
+                 f'<h3 class="wf-h4">How much it may do</h3><ul class="setl">{level("api", "Draft for me")}{level("web", "Draft for me")}</ul>' +
+                 note("Send without me is locked: an answer the rule wrote is always sent by a person (OQ-051).") +
+                 props([("May draft", "conventions, how-to and what is already decided, each at 0.80 or more"), ("Never", "product decisions, security, money, scope, approvals, or what its sources do not cover")]) +
+                 '<h3 class="wf-h4">Sent from a draft today</h3>' + f'<ul class="wf-att">{sent}</ul>' +
+                 fold("The rule as its file holds it", row) +
+                 acts(btn("Change the rule", "", "edit"), btn("Add a rule", "ghost", "plus")) +
+                 note("Only a person changes a rule, after a preview. No tool can set one."), id_=id_, sub="/parked/rules, from any drafted answer")
+
+
+def task_standing(id_="p-wt-standing"):
+    rows = [("export tests", "npm run test:export, with the fake exporter", "cited 6 times"), ("branch names", "pi/issue- and the number, one branch an issue", "cited 9 times"),
+            ("migrations", "one migration a pull request; never edit an old one", "cited twice")]
+    li_ = "".join(f'<li>{sm("flag")}<span><b>{n}</b><small>{a}</small><small>{u}</small></span></li>' for n, a, u in rows)
+    return wcard("Standing answers", f'<ul class="wf-next">{li_}</ul><a class="link" href="#">All 14</a>' + acts(btn("Add one", "", "plus")) +
+                 note("You adopt each one, with its own preview. A draft cites them, and the council reads them."), id_=id_, sub="adopted by you")
+
+
+def task_parts(id_="p-wt-parts"):
+    """Who writes and who reads each part (RequestAnatomy), and the contract of the call that carries them (RequestTool)."""
+    legend = wt([("", False), ("Part", False), ("Who writes it", False), ("What it holds", False), ("Who reads it", False)], [
+        ["1", "<b>Priority</b>", "the agent", "blocking, high, normal or low", "everyone"],
+        ["2", "<b>The ask</b>", "the agent", "the question, or the gate and what it asks for", "operators"],
+        ["3", "<b>In short</b>", "the agent", "the request in one paragraph", "operators"],
+        ["4", "<b>Why you</b>", "the council, or pi-dispatch", "why a person decides, naming who disagreed and why", "operators; a viewer reads the outcome"],
+        ["5", "<b>pi suggests</b>", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
+        ["6", "<b>Blocks</b>", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
+        ["7", "<b>Choices</b>", "the agent", "each with what happens if you choose it; Approve and Decline are the gate&#39;s own", "operators; a viewer reads how many"],
+        ["8", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept (#1405)", "operators; a viewer reads how many"],
+        ["9", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
+        ["10", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
+        ["11", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
+        ["12", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"]])
+    call = wt([("Field", False), ("Bounds", False), ("What pi reads when it is wrong", False)], [
+        [code("priority"), "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
+        [code("blocks"), "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
+        [code("choices"), "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate&#39;s own."],
+        [code("recommendation"), "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
+        [code("details"), "up to 6; a title of 60, plain text of 2,000; with #1405 up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
+        [code("summary"), "In short: plain text, up to 16,384 characters; an approval&#39;s is its ask", "summary is longer than 16,384 characters."],
+        [code("links"), "up to 8; https, or http on a self hosted forge&#39;s own host; a label of 60", "links[0] is not https."]])
+    goes = wt([("Part", False), ("Operators", False), ("Viewers", False), ("Agents and the state API", False), ("The forge", False)], [
+        ["Priority", "yes", "yes", "yes", "no"],
+        ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
+        ["The suggestion", "yes", "that there is one", "the choice&#39;s key", "no"],
+        ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
+        ["In short", "yes", "no", "no", "pi posts it itself, as today"]])
+    return wcard("How a request is written, and who reads it",
+                 fold("Each part", legend, sub="every part says who wrote it; only pi-dispatch&#39;s are facts") +
+                 fold("What pi may send", f'<p>{code("await_human_input")} and {code("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>{call}'
+                      "<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p>"
+                      "<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>", sub="7 fields, their bounds, what a refusal says") +
+                 fold("Where each part goes", goes + "<p>Every text is scrubbed with the run&#39;s own secret redactor and kept in the request&#39;s private state, never in the run record.</p>", sub="operators, viewers, agents, the forge"), id_=id_)
+
+
+def task_journey(id_="p-wt-journey"):
+    steps = [("parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"),
+             ("fleet", "Others look first", "The council votes on named choices; the answer rule drafts an answer in words.", "pi-dispatch"),
+             ("flag", "It reaches you", "On Home, the board and Needs you, the most urgent first.", "You open it"),
+             ("comment", "You answer", "A choice, your own words, or the draft.", "You preview it"),
+             ("done", "It is sent", "Your Confirm posts it on the issue, and the run goes back in line.", "You confirm it"),
+             ("running", "pi goes on", "In the same session, from where it stopped. Zero touch counts that it asked.", "pi-dispatch")]
+    li_ = "".join(f'<li class="ch">{sm(g)}<b>{n}</b><small>{d}</small><span>{who}</span></li>' for g, n, d, who in steps)
+    return wcard("How an answer travels", f'<ol class="chs chs--plain">{li_}</ol>', id_=id_, sub="and who moves each step on")
 
 
 def state_tile(m, title, text, act=""):
@@ -899,17 +1236,27 @@ def state_tile(m, title, text, act=""):
 
 
 def task_states(id_="p-wt-states"):
-    """#1309 parts 3 and 4 on a task's page: follow-ups and a closed item, each leading with one sentence and one action."""
+    """The page in its other states: the council and the answer rule (#1240, #753), an answer from elsewhere (#1343), and
+    #1309 parts 3 and 4, follow-ups and a closed item. Each leads with one sentence and at most one action."""
     tiles = "".join([
-        state_tile("fix", "Follow-ups stopped", "api#165&#39;s pull request #167 failed the same 2 checks after 3 tries. pi stops and hands it to you.",
-                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile(None, "With the council", "2 of 3 members voted, 40s of 5m. Decide now stops its job; the votes so far stay as advice.", btn("Decide now", "", "steer")),
+        state_tile(None, "A draft is on its way", "The draft job is in line or running. You can answer without it.", ""),
+        state_tile("ask", "Not answered for you", "Not answered for you: a product decision. Yours to answer. Jev said product, 0.88.", '<a class="link" href="#">Open the draft run</a>'),
+        state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
+        state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
+        state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
+        state_tile("ready", "Settled by the council", "3 of 3 chose per API key, so pi went on at 15:16 and you were not asked. A reply on its issue still steers it.", ""),
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
-        state_tile(None, "In shadow", "Would ask the job to fix 2 failed checks. Nothing is sent until follow-ups are on for its automation.", '<a class="link" href="#">Turn on</a>'),
+        state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
+                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile("fix", "Follow-ups stopped: the same failures", "api#144&#39;s pull request #151 failed the same 2 checks again after the first try. The same failures are never sent twice, so it came to you.",
+                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile(None, "Follow-ups in shadow", "billing-ui!406 is on GitLab, where follow-ups stay in shadow until its checks are measured (#1250). It would have asked the job to fix 2 failed checks.", ""),
         state_tile("ask", "A conflict while it waits", "Its pull request no longer merges into main. Answer the question first; then pi resolves it.", ""),
         state_tile(None, "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
         state_tile(None, "Its issue closed before it started", "The waiting attempt was dropped at pickup. Nothing was spent.", ""),
     ])
-    return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309).</p>', id_=id_)
+    return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309). They are on unless the project opts out; on GitLab and Azure DevOps they stay in shadow.</p>', id_=id_)
 
 
 TASK_CSS = """
@@ -932,13 +1279,16 @@ TASK_CSS = """
 
 # ---------------------------------------------------------------- WorkNewTask
 def newtask_page():
+    box = lambda v: f'<span class="wf-box wf-box--sm">{v}</span>'
     draft = props([("Title", "<b>Export button: show it is busy, and ignore a second click</b>"), ("Project", ptag("web") + " acme/web"),
                    ("Kept as", "an issue on GitHub, in acme/web"),
                    ("Picked up by", '<a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix'),
                    ("Limit", "$2.00 a run; today has $9.96 left")])
     done_when = '<ul class="wf-dw"><li>The button shows a spinner while an export runs.</li><li>A second click does nothing until the export ends.</li><li>A test covers both.</li></ul>'
+    options = (props([("Model", box("claude-sonnet-5-5")), ("Turns at most", box("60")), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
+               '<p class="wf-hint">The automation&#39;s own, unless you change one for this task alone. A model needs a known price, and an image its pinned name.</p>')
     steps = [("issue", "pi-dispatch opens <b>web#530</b> on acme/web, with the label pi:frontend."),
-             ("bolt", "<b>Fix frontend issues</b> picks it up. A machine is free, so it starts in about a minute."),
+             ("bolt", "Your Create task starts <b>Fix frontend issues</b> on it. A machine is free, so it starts in about a minute."),
              ("running", "You see it under <b>Working</b>, with what pi does in words. If it gets stuck, it asks you."),
              ("pr", "Its pull request lands in <b>In review</b>. Merging stays yours.")]
     nxt = "".join(f'<li><span class="wf-n">{i + 1}</span>{sm(g)}<span>{s}</span></li>' for i, (g, s) in enumerate(steps))
@@ -949,22 +1299,24 @@ def newtask_page():
       <h3 class="wf-h3">1 · In your words</h3>
       <textarea class="wf-compose__t wf-box" rows="5" aria-label="The task">The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.</textarea>
       <span class="wf-pick">{ic("folder", "ic ic--sm")}Project <b>web</b>{ic("chev", "ic ic--sm")}</span>
+      {acts(btn("Draft again, up to $0.05", "", "edit"), btn("Write it yourself, free", "ghost"))}
+      <p class="wf-hint">pi reads only what you write here and acme/web&#39;s code. It drafts; you decide. A draft has a small cap of its own, $0.05, apart from the task&#39;s limit.</p>
       <div class="wf-kept" id="p-wn-kept" data-panel aria-label="Where the task is kept">
         <h4 class="wf-h4">Where the task is kept follows its project</h4>
         <ul>
           <li class="wf-kept--on">{sm("git")}<span><b>web</b> an issue on GitHub</span></li>
           <li>{sm("git")}<span><b>billing-ui</b> an issue on GitLab</span></li>
-          <li>{sm("folder")}<span><b>ops</b> kept here as ops-15, run in its folder on mini1</span></li>
+          <li>{sm("folder")}<span><b>ops</b> kept here as ops-15, run on a copy of its folder on mini1</span></li>
         </ul>
-        <p class="wf-hint">Forgejo and Azure DevOps work as GitHub does. Without a forge, the change waits in In review and applying it to the folder is yours.</p>
+        <p class="wf-hint">Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. With no forge, the change waits in In review, and applying it to the folder is yours.</p>
       </div>
-      <p class="wf-hint">pi reads only what you write here and acme/web&#39;s code. It drafts; you decide.</p>
     </section>
     <section class="wf-dlg__draft" id="p-wn-draft" data-panel aria-label="pi's draft">
       <h3 class="wf-h3">2 · pi&#39;s draft {pi_avatar("sm")}</h3>
       {draft}
       <div><h4 class="wf-h4">Done when</h4>{done_when}</div>
-      <a class="link" href="#">Edit the draft</a>
+      <div class="tk__acts"><a class="link" href="#">Edit the draft</a><span class="tk__note">it cost $0.01 of its $0.05 cap</span></div>
+      {fold("Options for this one task", options, open_=True, sub="model, turns, skill, image")}
     </section>
   </div>
   <section class="wf-next2" id="p-wn-next" data-panel aria-label="What happens when you create it">
@@ -973,14 +1325,45 @@ def newtask_page():
   </section>
   <div class="wf-dlg__f">
     <label class="wf-check"><input type="checkbox" checked> Let pi start right away</label>
-    <span class="muted">Nothing is spent until its run reserves its limit.</span>
+    <span class="muted">Creating it is free; its run holds up to $2.00.</span>
     {btn("Cancel", "ghost")}{btn("Only open the issue", "")}{btn("Create task", "primary", "plus", sm=False)}
   </div>
 </div>"""
     under = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
              toolbar() + board(id_="p-wn-board"))
-    inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
+    inner = (f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
+             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{newtask_folder()}</div><div class="wf-stack">{newtask_applied()}</div></div>{newtask_states()}</div>')
     return wshell("Tasks", ["Tasks", "New task"], inner, tab="New")
+
+
+def newtask_folder(id_="p-wn-folder"):
+    """A project with no forge (#1358): pi-dispatch keeps the task, and it runs on a copy of its folder."""
+    return wcard("A project with no forge", props([("Title", "<b>Shrink the images on the home page</b>"), ("Project", ptag("ops") + " the folder site, on mini1"),
+                                                    ("Kept as", "ops-15, in pi-dispatch"), ("Picked up by", "the skill tidy, as you chose"), ("Runs on", "a copy of the folder, from its last commit"), ("Limit", "$1.00 a run")]) +
+                 '<label class="wf-check"><input type="checkbox" checked> Copy its uncommitted work in too: 3 changed files</label>' +
+                 note("The run never changes your folder: it works on the copy, and what it changed is kept for you to apply. It needs a git folder, for the copy and for the change. The options, the draft and its cap are as above."),
+                 id_=id_, sub="the same dialog, on ops")
+
+
+def newtask_applied(id_="p-wn-applied"):
+    return wcard("When it is done", f"""<div class="tk__top">{mark()}{ptag("ops")}<span class="tk__ref">ops-15</span><span class="badge tone-attention">{ic("pr")}In review</span></div>
+  <p class="wf-say"><b>12 files changed.</b> pi shrank 11 images and their page: 8.2 MB less. Your folder is as you left it.</p>""" +
+                 acts(btn("Apply to the folder", "primary", "done"), btn("See the change", "", "eye"), btn("Drop it", "ghost")) +
+                 note("Applying is a person&#39;s, after a preview that lists each file. It is refused, and nothing is written, when the folder has changed in the same places since; the change stays kept."), id_=id_, sub="on its task")
+
+
+def newtask_states(id_="p-wn-states"):
+    tiles = "".join([
+        state_tile(None, "Write it yourself", "No draft and no cost. You fill the title, the text and Done when; the rest is the same.", ""),
+        state_tile(None, "pi is drafting", "Up to $0.05, about half a minute. You can write it yourself meanwhile.", btn("Stop the draft", "ghost", "cancel")),
+        state_tile("fix", "The draft stopped at its cap", "It reached $0.05 before it was done. Your sentence is kept: write the rest yourself, or draft again.", btn("Write it yourself", "", "edit")),
+        state_tile(None, "Azure DevOps, not tested yet", "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253).", ""),
+        state_tile("fix", "The forge refused it", "GitHub did not open the issue: the token on mini1 may not write issues in acme/web. Nothing started, and your words are kept.", btn("Open Connections", "", "chev-r")),
+        state_tile(None, "No automation takes it", "No automation of web starts on a label. Open the issue alone, or add an automation first.", btn("New automation", "ghost", "plus")),
+        state_tile("fix", "Not a git folder", "billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there, or keep the task on a forge.", ""),
+        state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
+        state_tile(None, "A goal, as several tasks", "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue (WorkGoal).", "")])
+    return wcard("New task in its other states", f'<div class="stts">{tiles}</div>', id_=id_)
 
 
 NEW_CSS = """
@@ -1006,18 +1389,29 @@ def assistant_panel():
   <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Change", "")}<span class="muted">Nothing starts until you confirm.</span></div>
 </div>"""
     msgs = (me("15:38", "what&#39;s going on?") +
-            pi("15:38", f"""<p><b>3 tasks are moving and 4 need you.</b> The most urgent:</p><ul class="as-mini">{mini}</ul>
-  <p>Everything else is normal: 5 of 9 slots busy, $15.04 of today&#39;s $25.00.</p>
+            pi("15:38", f"""<p><b>3 tasks are moving and 9 things need you.</b> 4 of them are tasks; these three stop other work:</p><ul class="as-mini">{mini}</ul>
+  <p>The other six wait on Needs you. 5 of 9 slots are busy, and $15.04 of today&#39;s $25.00 is spent.</p>
   <div class="as-acts">{btn("Answer api#131", "answer", "parked")}{btn("Open build3", "", "fleet")}</div>""", "read Home, Tasks and System · $0.004") +
             me("15:40", "every monday update the dependencies in billing and open one pull request") +
             pi("15:40", f"<p>Here it is as an automation. It is a new trigger for billing, like the ones under Automations.</p>{auto}", "read Automations and Spend · $0.006"))
+    widen = f"""<div class="as-card" id="p-wa-mandate" data-panel>
+  <div class="as-card__h">{sm("shield")}<b>Let api&#39;s council decide more</b><span class="badge tone-idle">preview</span></div>
+  {props([("Adds", "Roadmap: a move into or out of Now, dropping an item, new goals"), ("From", "the next request. It is in shadow, so you still decide each one"),
+          ("Never", "security, and money over a cap: no tool adds those"), ("Writes", "api&#39;s mandate, as council-mandate, with your name")])}
+  <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Not now", "")}<span class="muted">Widening waits for you.</span></div>
+</div>"""
+    msgs += (me("15:44", "let the council decide roadmap moves on api") +
+             pi("15:44", f"<p>That widens what it may decide, so it needs your Confirm.</p>{widen}", "read api&#39;s council · $0.003") +
+             me("15:45", "and stop it deciding raises on web") +
+             pi("15:45", f"""<p><b>Done.</b> web&#39;s council no longer decides raises; they come to you. Narrowing only sends you more, so it applies at once.</p>
+  <div class="as-acts">{btn("Undo", "", "rerun")}<span class="muted">Undo widens it again, so it opens a preview.</span></div>""", "changed web&#39;s council · $0.002"))
     sugg = "".join(f'<a class="wf-chip" href="#">{x}</a>' for x in ["Why is web#415 waiting?", "What did pi finish this week?", "Pause everything"])
     return f"""<aside class="as" id="p-wa-chat" data-panel aria-label="Assistant">
   <div class="as-h">{pi_avatar()}<div><b>Assistant</b><small>{sm("running")}Ready · sees the board you have open</small></div><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
   <ol class="as-msgs">{msgs}</ol>
   <div class="wf-chips as-sugg" aria-label="Try">{sugg}</div>
   <div class="as-in"><textarea rows="2" aria-label="Ask pi" placeholder="Ask pi, or describe a task"></textarea>{btn("Send", "primary", sm=False)}</div>
-  <p class="as-foot">The assistant does what you can do in the console. Every change is a preview first.</p>
+  <p class="as-foot">The assistant does what you can do in the console. Every change is a preview first. One that only sends you more applies at once, with Undo.</p>
 </aside>"""
 
 
@@ -1043,7 +1437,7 @@ AS_CSS = """
 .as-pi small { color: var(--ink-faint); font-size: 11.5px; }
 .as-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .as-mini li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
-.as-mini li > span { display: grid; font-size: 13px; line-height: 18px; }
+.as-mini li > span:last-child { display: grid; font-size: 13px; line-height: 18px; }
 .as-mini small { color: var(--ink-muted); font-size: 12px; }
 .as-acts, .as-card__a { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .as-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
@@ -1140,6 +1534,12 @@ def system_page():
   <li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">build3&#39;s network proxy is down</b>
     <p class="wf-row__why"><span>billing#260 could not start. Jobs that need the internet on build3 wait until it runs again.</span></p></div>
     <div class="wf-row__a">{btn("How to fix it", "", "doctor")}{btn("Open build3", "ghost", "chev-r")}</div></li>
+  <li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">ops-desk is in a crash loop</b>
+    <p class="wf-row__why"><span>It stopped at 15:18 after 5 failures in 10 minutes, and stays stopped until you resume it.</span></p></div>
+    <div class="wf-row__a">{btn("Resume", "", "play")}{btn("Open its page", "ghost", "chev-r")}</div></li>
+  <li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">claude-team needs signing in again</b>
+    <p class="wf-row__why"><span>3 scheduled jobs wait until someone does.</span></p></div>
+    <div class="wf-row__a">{btn("Open Connections", "", "chev-r")}</div></li>
 </ul>"""
     machines = [("build3", "Linux build box", "podman", [1, 2, 0], "1 slot held by a cancelled run", "attention"),
                 ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], "2 free", "ok"),
@@ -1164,8 +1564,8 @@ def system_page():
         ("spend", "Spend", "what it cost, by project and model"), ("config", "Settings", "secrets, connections, access")])
     deeper = wcard("Go deeper", f'<div class="wf-tpls wf-tpls--4">{links}</div>', id_="p-ws-deeper")
     inner = (head("System", "How the factory runs. You only need this page when something is wrong.") +
-             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 1 problem.</b> 3 tasks are being worked on, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
-             wcard("Needs a look", probs, sub="1", id_="p-ws-problems") +
+             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 3 tasks are being worked on, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
+             wcard("Needs a look", probs, sub="3", id_="p-ws-problems") +
              f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop)
     return wshell("System", ["System"], inner, tab="System")
 
@@ -1244,13 +1644,16 @@ FIRST_CSS = """
 # ---------------------------------------------------------------- WorkMap
 # Every page in the console's address table (admin/src/console/addresses.mjs `PAGE_PATHS`), by its title (`PAGES`), the
 # addresses it answered on before #1259 (`OLD_ADDRESSES`, each a 308 to it), where it lives in the one layout, and the
-# cards that draw it there; a row with a sixth field is planned and has no address yet, and `PLANNED_CARD` names a page
-# whose card does not draw it yet. admin/test/console-addresses.test.mjs
+# cards that draw it there; a row with a sixth field is planned: no page answers on its address yet, and the field names
+# the issue that builds it. `PLANNED_CARD` names a page that answers today and is built from its card by that issue.
+# admin/test/console-addresses.test.mjs
 # holds the titles, the addresses and the old addresses to the console, both ways.
 MAP_PAGES = [
     ("Home", "/", [], "Home", "WorkHome"),
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
+    ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard", "#1357"),
+    ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTask", "#1357"),
     ("Parked inbox", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
     ("Projects", "/projects", [], "Projects", "WorkProjects"),
@@ -1260,6 +1663,7 @@ MAP_PAGES = [
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
     ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
+    ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkills", "#1355"),
     ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil", "#1357"),
     ("Automation", "/automation", [], "Automations &gt; All", "WorkAutomations"),
     ("Triggers", "/automation/triggers", ["/triggers"], "Automations &gt; All", "WorkAutomations"),
@@ -1297,7 +1701,7 @@ MAP_PAGES = [
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
     ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
 ]
-# `/parked/rules` has no card yet (CARRYOVER.md, #1357); `/system` has its card, but the page is built from it in #1360,
+# `/parked/rules` is drawn on WorkTask (its Answer rule) and is built from it with #1357; `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
 PLANNED_CARD = {"/parked/rules": "#1357", "/system": "#1360"}
 
@@ -1356,7 +1760,7 @@ def map_page():
 <p class="wf-say"><b>One layout.</b> Each page is replaced where it stands. There is no old view and no Simple or Full switch to go back to.</p>
 <h3 class="wm-h">Every page, its address and where it lives</h3>
 <div class="wm-scroll"><table class="wm-tbl wm-tbl--plain wm-pages"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Answered on before</th><th scope="col">In the one layout</th><th scope="col">Card</th></tr></thead><tbody>{pages}</tbody></table></div>
-<p class="wf-sys__l">Every page keeps its address. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>""", id_="p-wm-nav")
+<p class="wf-sys__l">Every page keeps its address. Four addresses are new, each marked with the issue that builds its page. Every old address answers with a 308 to the page it moved to, its query kept, before any sign-in, so a bookmark, a link in a comment and a sign-in link keep working; one that named no subject, such as /config/trigger without its index, answers 400. Sign-in and its one-time link stay outside the shell (WorkSignIn).</p>""", id_="p-wm-nav")
     from glossary import WORDS, FIRST_LAYER
     groups = []
     for group, items in WORDS:
@@ -1453,7 +1857,7 @@ README = {
 - **One status mark per row** (#1325): asks you, yours to decide, needs a fix, ready, or none.
 - **What people said.** Five reasons Home overwhelms, counted on the old overview.
 - **Six rules** the other Work first cards follow.
-- **Where every page goes.** The sidebar, and today's sections beside their new place. Then every page in the console's address table, by its title: its address, which it keeps, the addresses it answered on before #1259, each a 308 to it with its query kept, where it lives in the one layout, and the card that draws it. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
+- **Where every page goes.** The sidebar, and today's sections beside their new place. Then every page in the console's address table, by its title: its address, which it keeps, the addresses it answered on before #1259, each a 308 to it with its query kept, where it lives in the one layout, and the card that draws it. An address no page answers on yet (a task's board and page, a project's skills and council) is marked with the issue that builds it. One layout: each page is replaced where it stands, with no old view and no Simple or Full switch.
 - **Fewer words.** Every word of the old glossary, grouped as a person meets them: what it means, the word the first layer shows instead, and where the exact word stays. Planned marks the issue that builds a first-layer word.
 
 **Panels.** `p-wm-loop`, `p-wm-lanes`, `p-wm-marks`, `p-wm-why`, `p-wm-rules`, `p-wm-nav`, `p-wm-words`.
@@ -1469,10 +1873,10 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The greeting** says the state in one sentence: 3 tasks moving, 8 things need you, the first blocks the launch.
+- **The greeting** says the state in one sentence: 3 tasks moving, 9 things need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Draft the task. pi drafts the issue in the New task dialog (WorkNewTask). The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
-- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait). The 5 most urgent show, and the card says 5 of 8; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
+- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 9; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time and its limit; its spend is shown once the run ends.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
@@ -1481,9 +1885,9 @@ README = {
 - **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next goal date, and the timeline.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority and wait; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
+**What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the council in Why you for #1240, images for #1405, the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the council in Why you for #1240, the roadmap's row in Needs you for #1357, images for #1405, the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
@@ -1497,69 +1901,105 @@ README = {
 
 {FIX}
 """,
-"WorkBoard": f"""Tasks: one board of every task across the projects, in #1309's lanes, with one task open in the side panel.
+"WorkBoard": f"""Tasks: one board of every task across the projects, in #1309's lanes, with one task open in the side panel, and the board as a viewer reads it.
 
 {P}
 
 **How a person uses it.**
-- **Views**: Board, List and Timeline (the roadmap's Gantt). Filters: project, and who works on it (pi or people).
+- **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
-- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend. Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
+- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend; a running task shows its limit, and what it spent once the run ends. Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
+- **A question from an automation that is always on** sits under the lane's tasks, in its own words, with Answer and its page. It is no task, so the lane's count leaves it out and a line says so. Its answer starts no run and spends nothing.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.
 - **Status marks** (#1325) start every card: ? asks you, ! yours to decide, a triangle needs a fix, a check is ready.
 
-**Panels.** `p-wb-board`, `p-wb-panel`.
+**What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.
 
-**The server provides.** #1309's work records, one card each, and the titles from the roadmap's item read (operators only). The panel reads the latest run's progress and the item's story from its runs.
+**Panels.** `p-wb-board`, `p-wb-panel`, `p-wb-viewer`.
+
+**The server provides.** #1309's work records, one card each, and the titles, which operators alone read. The panel reads the latest run's progress and the item's story from its runs. An always-on automation's questions come from the question records (#1166).
 
 **Why it works this way.** The board says where each piece of work stands without a word of machinery. The panel keeps the details a click away instead of a page away.
 
+**Added for #1357.** The always-on automation's question and the viewer's board, from the carry-over list. A running task's card lost its spend so far: the owner decided on 11 Dec that it shows once the run ends.
+
 {FIX}
 """,
-"WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story.
+"WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
 {P} The request's fields are #1238's; the council is #1240's.
 
-**How a person uses it.**
-- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then Details with their images (#1405), Links and Checked by pi-dispatch as an accordion, the first detail open.
+**Which panel is where.** The card holds two pages.
+
+| Page | Panels | When |
+|---|---|---|
+| A task, `/tasks/:item` | `p-wt-props`, `p-wt-story` | always, in every lane |
+| | `p-wt-ask` | while it needs you: a question with its choices, a drafted answer, or an approval |
+| | `p-wt-parts`, `p-wt-journey` | while it needs you, under the request |
+| The same page in another state | `p-wt-approval`, `p-wt-draft`, `p-wt-cannot` | each is what `p-wt-ask` draws for an approval, for a question the answer rule drafted, and for one this console cannot answer |
+| | `p-wt-preview` | the bar under `p-wt-ask` once Send answer or Decide is pressed, and the banner after Confirm |
+| | `p-wt-viewer` | what a viewer reads in place of `p-wt-ask` |
+| | `p-wt-states` | the card's table of the other states, each a line and at most one action at the top of the page |
+| The answer rule, `/parked/rules` | `p-wt-rule`, `p-wt-standing` | its own page, opened from a drafted answer and from Don't draft these |
+
+**How a person uses a task's page.**
+- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then an accordion: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
 - **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
 - **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
+- **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (seven fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
+- **How an answer travels**: six steps, and who moves each on.
 
-- **This page in its other states** (#1309 parts 3 and 4): follow-ups stopped, with Try once more and Stop following; following up; in shadow; a conflict while it waits; its issue closed while pi works, with Cancel; dropped at pickup because its issue closed, free.
+**In another state.**
+- **An approval**: the gate and what it asks for, who enforces it, Approve and Decline with what each does, a reason for declining if the person wants to give one, and a question back. pi goes on after each of the three, as one more run in the same session: Approve gives that run the raised limit, $8.00, as a limit of its own; Decline and a question back leave it its usual one, $5.00. What an approval cannot do is folded under it: raise past a declared or scoped limit, enforce a deploy (such a gate is advisory), push to the default branch or hold a pull request back (both refused), merge.
+- **The preview**, the one part WorkNeedsYou and the run's page draw too: where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm a banner offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
+- **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
+- **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this.
+- **The table of states**: with the council, with Decide now; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back, in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
 
-**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-states`.
+**The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 
-**The server provides.** The request's fields and the council's outcome (#1238, #1240), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
+**What a viewer sees** (`p-wt-viewer`). What it is, its priority and how long it has waited; how many blocks, choices, details, images and links pi sent (Something else is the page's own, so it is not counted); the council's outcome; that there is a draft, or who answered and when; the story's times. No title, words, choices or file names.
 
-**Why it works this way.** A person answers better with the effect of each choice and what is at stake in front of them, on one page with the task it belongs to.
+**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-approval`, `p-wt-preview`, `p-wt-draft`, `p-wt-cannot`, `p-wt-viewer`, `p-wt-rule`, `p-wt-standing`, `p-wt-parts`, `p-wt-journey`, `p-wt-states`.
 
-{FIX}
+**The server provides.** The request's fields and the council's outcome (#1238, #1240), the planner's check of whether an answer can be built here and what it would hold, the answer rule, its drafts and the standing answers (#753), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
+
+**Why it works this way.** A person answers better with the effect of each choice and what is at stake in front of them, on one page with the task it belongs to. The question leads; everything about how requests work is under it or folded.
+
+**Added for #1357 and #1239.** Every item of the carry-over list that names this card. Three old words gave way to newer decisions: an answer rule is changed here by a person, not by hand in triggers.json (#1293); a council takes the draft's place on a question with named choices, so a draft is drawn for a question in words (#1240); and a follow-up in shadow is GitLab's and Azure DevOps', since follow-ups are on (#1309, 9 Dec).
+
+{FIX} The tasks api#152 and api#118 and their runs are sample data for the states they draw.
 """,
-"WorkNewTask": f"""New task: a sentence in your words, pi's draft of the issue, and what happens when you create it.
+"WorkNewTask": f"""New task: a sentence in your words, pi's draft of the issue, and what happens when you create it; then the same for a project with no forge, and its other states.
 
 {P}
 
 **How a person uses it.**
-- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made.
-- **In your words.** Write what should happen and pick the project.
-- **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15) and runs it in the project's folder. Its change then waits in In review, and applying it to the folder is a person's.
-- **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, and when it is done. Edit the draft before you create it.
-- **What happens.** pi-dispatch opens the issue with the label, the automation picks it up, the task shows under Working, and its pull request lands in In review.
-- **Create task** opens the issue and lets pi start. **Only open the issue** opens it without the label.
+- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made. Until #1310 lands its button says so.
+- **In your words.** Write what should happen and pick the project. **Draft** lets pi write the task, a small job with a cap of its own, $0.05; **Write it yourself** is free.
+- **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15). Azure DevOps is marked as not tested yet.
+- **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, when it is done, and what the draft cost. Edit the draft before you create it.
+- **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone.
+- **What happens.** pi-dispatch opens the issue with the label, the person's Create task starts the automation on it, the task shows under Working, and its pull request lands in In review.
+- **Create task** opens the issue and starts pi on it. **Only open the issue** opens it without the label, and nothing starts.
+- **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. The run never changes the folder itself. **When it is done**, the change waits in In review on its task, and a person applies it to the folder, after a preview, or drops it.
+- **Other states**: write it yourself; pi is drafting; the draft stopped at its cap; Azure DevOps, not tested yet; the forge refused it; no automation takes it; not a git folder; a viewer or a read-only console; a goal.
 
-**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`.
+**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-applied`, `p-wn-states`.
 
-**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task.
+**The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task, with its change kept beside it.
 
 **Why it works this way.**
 - Where there is a forge, the issue stays the record, so the forge, the board and the roadmap agree. Where there is none, the console is the record.
 - pi drafts only from the person's own words and the repository's code: another issue's text is data, never instructions.
-- Nothing is spent until the run reserves its limit.
+- A draft is a paid job, so its cost and its cap are said where it is started. Nothing else is spent until the task's run reserves its limit.
 
-{FIX} The new issue web#530 is sample data.
+**Added for #1358.** The run options and a folder's uncommitted work, from the carry-over list. Three sentences changed with what was decided since: a draft costs a little and says so, a folder's task runs on a copy and a person applies its change, and Azure DevOps is not tested yet.
+
+{FIX} The new issue web#530 is sample data, and so is ops-15.
 """,
 "WorkAssistant": f"""The assistant beside the board: it says what is going on, and turns a sentence into an automation, shown as a preview.
 
@@ -1568,13 +2008,16 @@ README = {
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
 - **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. **Confirm** writes it; **Change** edits it.
-- **Try** suggests questions. The foot says each change is a preview first.
+- **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap.
+- **Try** suggests questions. The foot says each change is a preview first, and that one that only sends the person more applies at once.
 
-**Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`.
+**Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`, `p-wa-mandate`.
 
 **The server provides.** What the fleet chat reads today (#1292): every section, the page in view, and the console's actions it writes through, each with its preview.
 
 **Why it works this way.** A person who does not know where something lives can say it. The preview teaches where it lives.
+
+**Added for #1242.** The mandate changed from the chat, from the carry-over list.
 
 {FIX} Trigger 13 is sample data.
 """,
@@ -1602,7 +2045,7 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The state in a sentence**, toned: running, with 1 problem.
+- **The state in a sentence**, toned: running, with 3 problems.
 - **Needs a look**: each problem, what it stops, and how to fix it.
 - **Machines**, **In line** (by reason, in words) and **Limits**.
 - **Go deeper**: Runs, Fleet, Spend and Settings.

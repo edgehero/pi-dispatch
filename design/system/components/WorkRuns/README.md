@@ -4,7 +4,7 @@ System > Runs: every attempt with one status mark, what was delivered, and the q
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
-- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost and a relative time. Filter to what needs you or what failed.
+- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost (a running one shows its limit, and what it spent once it ends) and a relative time. Filter to what needs you or what failed.
 - **Delivered, last 7 days** (#1308).
 - **Questions runs keep asking** (#1314): a group a person named, how often, a sentence drafted by a run for the automation's instructions, Try on kept runs, Add to instructions.
 

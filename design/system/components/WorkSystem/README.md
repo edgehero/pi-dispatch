@@ -3,7 +3,7 @@ System: how the factory runs, in one page, for when something is wrong or you wa
 **Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
-- **The state in a sentence**, toned: running, with 1 problem.
+- **The state in a sentence**, toned: running, with 3 problems.
 - **Needs a look**: each problem, what it stops, and how to fix it.
 - **Machines**, **In line** (by reason, in words) and **Limits**.
 - **Go deeper**: Runs, Fleet, Spend and Settings.

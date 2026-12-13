@@ -5,7 +5,7 @@ A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run
 **How a person uses it.**
 - **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.
 - **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.
-- **Its question**: asked how often, answered by whom; Withdraw.
+- **Its question**: asked how often, answered by whom; Withdraw until its run starts, which takes the answer back so the request waits for you again.
 - **Run again**: Run after, the reserve against today, Undo.
 - **Fork**: from a saved point, model, thinking, message; a separate branch.
 - **Not offered**: each reason.

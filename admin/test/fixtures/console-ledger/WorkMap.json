@@ -1,7 +1,7 @@
 {
   "card": "WorkMap",
   "pr": 1356,
-  "words": "5e121b01e0f97a4ea88e2b9ddf05cba775dae3ddbefa7622146f39c13af69c5f",
+  "words": "3f579e3545d560284c05bbbe478d02b2c1eb31923edd6ff6b82864a0a8857db3",
   "elements": [
     {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
     {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},
@@ -12,6 +12,7 @@
     {"el":"p-wm-words","kind":"panel","status":"illustrative","reason":"the old glossary's words (`design/tools/glossary.py`); each first-layer word lands with its page's issue"},
     {"el":"The sidebar, and today's sections beside their new place","kind":"readme","status":"new","source":"admin/src/console/sections.mjs#SIDEBAR","holds":"Automations","golden":["overview.operator"],"shows":"<nav class=\"wf-side\" aria-label=\"Console\">"},
     {"el":"Every page by its title: its address, which it keeps","kind":"readme","status":"real","source":"admin/src/console/addresses.mjs#PAGE_PATHS","reason":"#1259's addresses, unchanged by the one shell"},
+    {"el":"An address no page answers on yet (a task's board and page, a project's skills and council), marked with the issue that builds it","kind":"readme","status":"illustrative","reason":"#1357 builds the board, a task's page and the council's, and #1355 a project's skills; `console-addresses.test.mjs` holds that no page answers on a planned address"},
     {"el":"The addresses a page answered on before #1259, each a 308 to it with its query kept","kind":"readme","status":"real","source":"admin/src/console/addresses.mjs#OLD_ADDRESSES"},
     {"el":"One layout: each page replaced where it stands, no old view and no Simple or Full switch","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"sidebarHtml(","golden":["overview.operator"],"shows":"<div class=\"wf\">"},
     {"el":"The loop: four ways in, then the six lanes","kind":"readme","status":"illustrative","reason":"#1358's ways in and #1309's lanes"},

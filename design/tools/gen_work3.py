@@ -82,19 +82,6 @@ def setnav(cur):
         f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in SETTINGS_NAV) + "</nav>"
 
 
-def li(icon, title, small=""):
-    return f'<li>{sm(icon)}<span><b>{title}</b>{f"<small>{small}</small>" if small else ""}</span></li>'
-
-
-def nexts(items):
-    return '<ul class="wf-next">' + "".join(li(*x) for x in items) + "</ul>"
-
-
-def say(text, tone="", m=None):
-    lead = mark(m) + " " if m else ""
-    return f'<p class="wf-say{(" tone-" + tone) if tone else ""}">{lead}<span>{text}</span></p>'
-
-
 def yaml_block(text, label):
     return f'<pre class="sk-yaml" aria-label="{label}"><code>{text}</code></pre>'
 
@@ -167,11 +154,11 @@ def shell_page():
     lanes = "".join(f'<li class="tone-{t}">{sm(g)}<span><b>{n}</b><small>{h}</small></span></li>' for _, n, t, g, h in LANES)
     lanes_card = wcard("Lanes (#1309)", f'<ul class="wf-next sh-lanes">{lanes}</ul>', id_="p-wsh-lanes")
     task = task_card(T["you"][0], "you") + task_card(T["work"][0], "work")
-    task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, time and spend. A Needs you card is the Needs you item (WorkNeedsYou).</p>', id_="p-wsh-task")
+    task_card_ = wcard("A task card", f'<div class="sh-tasks">{task}</div><p class="wf-sys__l">Project, reference, title, one sentence of what happens now, its step, its time and its limit; its spend shows once the run ends. A Needs you card is the Needs you item (WorkNeedsYou).</p>', id_="p-wsh-task")
     acts = wcard("Actions", f"""<div class="tk__acts">{btn("Create task", "primary", "plus", sm=False)}{btn("Message pi", "", "steer")}{btn("Not now", "ghost")}{btn("Cancel the attempt", "", "cancel")}</div>
   {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Retry, Pause and every write too"),
           ("info", "Words, not codes", "a reason sentence and its next step, never raw JSON")])}""", id_="p-wsh-actions")
-    facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Spent", "$0.38 of its $2.00 limit")]) +
+    facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Limit", "$2.00 a run")]) +
                   steps_list(STEPS_WEB, 2) + fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5"))]), sub="machine, model"),
                   id_="p-wsh-facts")
     rules = wcard("Rules for building a page", f"""<ol class="sh-rules">
@@ -204,8 +191,7 @@ def runlive_page():
   <div class="tk__acts">{btn("Send", "primary", "steer")}<span class="muted">pi reads it before its next step. A message cannot change what the job may do.</span></div>""", id_="p-wrl-steer")
     side = f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="Attempt gh-8d14">
   {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Spent", "$0.38 of its $2.00 limit")])}
-  <div class="pbar" role="img" aria-label="19% of the limit"><span class="pbar__f pb19"></span></div>
+          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Limit", "$2.00 a run; what it spent shows when the run ends")])}
   <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
   {fold("Or follow it from your own pi", code("pi-dispatch chat gh-8d14"), sub="")}
   {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
@@ -219,10 +205,13 @@ def runlive_page():
         state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
         state_tile("ready", "At the merge gate", "Class normal. Checks at 4f2a1c0: 3 of 3 passed, review approved. Its grant is in shadow, so merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
     ])
+    asked = dict(T["you"][0], details=[], links=[], checked=[])
+    answer = f"""<div class="wf-cols wf-cols--task"><div class="wf-stack">{wcard("When it needs you", need(asked, "full") + note("The same request as on its task (WorkTask), and the same preview. Its details, links, the council&#39;s votes and pi-dispatch&#39;s checks follow here too, under the choices."), id_="p-wrl-answer", sub="the page of gh-2f6a")}</div>
+  <div class="wf-stack">{wcard("Send answer opens its preview", answer_bar() + fold("Or answer from your own pi", f'<p class="wf-sys__l">{code("pi-dispatch chat gh-2f6a")} on a machine that keeps its session.</p>'), id_="p-wrl-confirm")}</div></div>"""
     states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
     inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
                   end=btn("Cancel", "ghost", "cancel")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + answer + states)
     return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
 
 
@@ -265,25 +254,43 @@ def autoedit_page():
                                 ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("Limit", "$2.00 a run, 3 at a time"), ("One at a time with", "no lock " + btn("Add a lock", "ghost", "plus"))]), id_="p-wae-runs")
     chain = "".join(f'<li class="ae-st{" ae-st--off" if not on else ""}"><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span><span><b>{n}</b><small>{d}</small></span></li>'
                     for n, d, on in [("Plan", "split a big issue into tasks first", False), ("Build", "the fix skill", True), ("Checks", "the repository&#39;s CI must pass", True),
-                                     ("Review", "house-review, a different model", True), ("Repair", "fix failed checks itself, in shadow first", True), ("Land", "a person merges", True)])
+                                     ("Review", "house-review, a different model", True), ("Repair", "fix failed checks and conflicts itself, up to 3 tries", True), ("Land", "a person merges", True)])
     chain_card = wcard("Its chain (#1310)", f'<ul class="ae-sts">{chain}</ul>', id_="p-wae-chain")
+    box = lambda v: f'<span class="wf-box wf-box--sm">{v}</span>'
+    stops = "".join(f"<li><b>{a}</b> {b}</li>" for a, b, _ in FOLLOW_STOPS)
+    follow = wcard("Follow-ups (#1309)", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.") +
+                   """<div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups"><button type="button" aria-pressed="true">On</button><button type="button" aria-pressed="false">Shadow</button></div>
+  <label class="wf-check"><input type="checkbox" checked> Failed checks</label><label class="wf-check"><input type="checkbox" checked> Merge conflicts</label></div>""" +
+                   props([("Tries a pull request", box("3")), ("Each may cost", box("$2.00, the automation&#39;s")), ("One task in all", box("$6.00")), ("Its session", "kept, which follow-ups need")]) +
+                   fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
+                   fold("The preview, when only this changes", confirm("paid", "Turn follow-ups on for Fix billing issues", [
+                       "From shadow to on, for failed checks and merge conflicts, at most 3 tries a pull request",
+                       "In shadow it would have sent 3 this week: 2 for failed checks, 1 for a conflict",
+                       "For pull requests looked at from now on. Audited as trigger-edit, with your name"], "Back to shadow", "Turn on for up to $2.00 each",
+                       extra='<p class="confirm__note">Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies. One task stops at $6.00.</p>'), sub="on an automation you have") +
+                   note("On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now (#1250, #1253)."), id_="p-wae-follow")
+    council = wcard("When it asks", """<ul class="setl"><li class="setr"><span><b>billing&#39;s council looks first</b><small>it votes on this automation&#39;s requests with named choices before they reach you</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="The council looks first"></span></li></ul>""" +
+                    note("Off: every request of this automation comes straight to you. What the council may decide is the project&#39;s, under its Settings (#1242)."), id_="p-wae-council")
     get = wcard("What its jobs get", props([("Secrets", "the bundle " + code("billing-test") + ": 3 names"), ("May reach", "everyone&#39;s and billing&#39;s lists, and " + code("api.stripe.com") + " " + btn("Change", "ghost", "edit")), ("Tools", "none beyond the skill&#39;s")]) +
                 say("<b>No write key for Stripe.</b> The bundle billing-test holds read keys only. A person adds a write key to it on Secrets, after a preview.", "", "fix"), id_="p-wae-get")
     diff = """<span class="ae-add">+ { "on": { "type": "label", "any": ["pi:fix"] },
 +   "run": { "kind": "github", "flow": "fix",
 +            "provider": "anthropic", "model": "claude-sonnet-5-5",
 +            "fallbackModels": ["anthropic/claude-haiku-5-5"],
-+            "maxCostUsd": "2.00", "secretBundle": "billing-test" } }</span>
-The review (#1310), follow-ups (#1309) and machine labels (#1321)
-add their fields when those issues land."""
++            "maxCostUsd": "2.00", "secretBundle": "billing-test",
++            "resume": true, "followUp": { "mode": "on",
++              "on": ["checks", "conflict"], "maxTries": 3,
++              "maxItemUsd": "6.00" } } }</span>
+The review (#1310) and machine labels (#1321) add their fields
+when those issues land."""
     preview = f"""<aside class="wf-card wf-side2" id="p-wae-preview" data-panel aria-label="The change">
   <div class="wf-panel__top"><b>The change</b><span class="muted">triggers.json on mini1</span></div>
   {yaml_block(diff, "Lines added to triggers.json")}
-  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("info", "Writes to Stripe: none", "the bundle holds read keys only"), ("audit", "Saved with your name", "in the audit log")])}
+  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("info", "Writes to Stripe: none", "the bundle holds read keys only"), ("rerun", "Follow-ups on", "up to 3 more jobs a pull request, $2.00 each"), ("audit", "Saved with your name", "in the audit log")])}
   <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Save automation", "primary", "done", sm=False)}</div>
 </aside>"""
     inner = (head("New automation", "Say it in a sentence; pi fills the fields; you see the change before it is saved.") +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{sentence}{start}{runs}{chain_card}{get}</div>{preview}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{sentence}{start}{runs}{chain_card}{follow}{council}{get}</div>{preview}</div>')
     return wshell("Automations", ["Automations", "New automation"], inner)
 
 
@@ -604,7 +611,6 @@ CSS3 = GT_CSS + """
 .ae-st--off b { color: var(--ink-muted); }
 .ae-add { color: var(--ok-ink); }
 .ae-kinds { flex-wrap: wrap; height: auto; }
-.wf-side2 .code { overflow-wrap: anywhere; }
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -658,20 +664,20 @@ README3 = {
                     "Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot.",
                     "One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew."),
     "WorkRunLive": rd("An attempt while it runs: its declared steps, what pi does live, a message to pi, and its facts; then the same page in each other state.",
-                      "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time, spend against its limit; Open a terminal (operators) and Under the hood, folded.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",
-                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-states"],
+                      "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time and its limit (what it spent shows when the run ends); Open a terminal (operators) and Under the hood, folded.\n- **When it needs you**: the request leads the page, the same Needs you item its task draws, with the choices, and Send answer opens its preview: what it posts, that the session goes on, what it holds before the first token, Post and resume for up to its limit, and Withdraw until it starts again, which takes the answer back so the request waits for you again. The same part as on the task (WorkTask). The terminal route is folded under it.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",
+                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-answer", "p-wrl-confirm", "p-wrl-states"],
                       "The run record and its progress (#644, #1355), the live transcript the run page reads today, steering, the attach command, the recovery track, the sandbox's cost floor, the kept workspace and the merge gate (#834).",
-                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page."),
+                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before."),
     "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
                    "- **Now** leads: the problem in a sentence, the fix as a button the machine's worker carries out (#1293), Check again; the command folded.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory and CPU promised against the machine's budget. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause its own queue** (shared jobs still come), **Run the doctor**, each with a preview; the **Settings** tab is WorkHostSettings.",
                    ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],
                    "The host registry row, its queue consumers, slots and budget, venues and their checks, the doctor's results, labels (#1321).",
                    "It replaces HostDetail and VenueDetail: a person opens a machine because something is wrong, so the fix comes first."),
     "WorkAutomationEdit": rd("A new automation: the sentence, the fields pi fills from it, its chain, what its jobs get, and the change to the host's file before it is saved.",
-                             "- **In a sentence**: write it; pi fills the fields; either stays in step with the other.\n- **Starts when**: on the forge, on a schedule, always on, or watching something; each forge's own words (merge request on GitLab).\n- **Runs**: the skill and its declared steps, models, machine labels, limit.\n- **Its chain** (#1310): plan, build, checks, review, repair, land, each on or off; repair in shadow first.\n- **What its jobs get**: secret bundles by name, hosts it may reach (its own list on top of its project's and everyone's, as Fleet > Network draws them, #1416), tools. What the host's files decide is refused here with who can change it.\n- **The change**: the lines added to triggers.json, what was refused, then Save.",
-                             ["p-wae-sentence", "p-wae-start", "p-wae-runs", "p-wae-chain", "p-wae-get", "p-wae-preview"],
+                             "- **In a sentence**: write it; pi fills the fields; either stays in step with the other.\n- **Starts when**: on the forge, on a schedule, always on, or watching something; each forge's own words (merge request on GitLab).\n- **Runs**: the skill and its declared steps, models, machine labels, limit.\n- **Its chain** (#1310): plan, build, checks, review, repair, land, each on or off.\n- **Follow-ups** (#1309): on, or in shadow, which records what it would send and sends nothing; for failed checks, merge conflicts or both; tries a pull request, what each may cost, what one task may cost in all; the four reasons they stop and come to you; and the preview when only this changes on an automation you have, yellow because it spends. On GitLab and Azure DevOps they stay in shadow.\n- **When it asks** (#1242): whether the project's council looks at this automation's requests first. Off sends every one straight to the person.\n- **What its jobs get**: secret bundles by name, hosts it may reach (its own list on top of its project's and everyone's, as Fleet > Network draws them, #1416), tools. What the host's files decide is refused here with who can change it.\n- **The change**: the lines added to triggers.json, what was refused, then Save.",
+                             ["p-wae-sentence", "p-wae-start", "p-wae-runs", "p-wae-chain", "p-wae-follow", "p-wae-council", "p-wae-get", "p-wae-preview"],
                              "The trigger kinds and each forge's words, the skills a repository declares (#1355), the trigger file writer with its refusals, the audit log.",
-                             "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change."),
+                             "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change.\n\n**Added for #1309 and #1242.** Follow-up settings and the council switch, from the carry-over list. Repair no longer starts in shadow: follow-ups are on unless the project opts out, as the owner decided on 9 Dec."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
                       "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-lanes", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],

@@ -1,7 +1,7 @@
 {
   "card": "WorkHome",
   "pr": 1356,
-  "words": "d66bbe543bca3785abb23af5de50e70865ed04d317a76608cd4f090cf728a426",
+  "words": "956a300d785a76e02809564f6a85e4b50d9a740c3393676cb7fa11d2ab6b84d3",
   "elements": [
     {"el":"p-wh-flow","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator","overview.viewer"],"shows":"Where the work is","reason":"each lane opens the page that lists its kind (System's In line and Running, Parked, Runs) until #1357 builds the board; a lane counts tasks, so Working's line says the runs that work on no task (a local or scheduled run), which pi is working on lists; Done holds what ended in the last 24 hours (WORK_DONE_MS), so its line says so where the card says today"},
     {"el":"p-wh-new","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeNew","golden":["overview.operator"],"shows":"Waits for #1358","reason":"the composer is #1358's: until then the card's waiting tile (its states table), hidden to a viewer and on a read-only console"},
@@ -34,9 +34,11 @@
     {"el":"Last 7 days: pull requests merged by day, and on pi's first push","kind":"readme","status":"illustrative","reason":"#1308's run outcomes; their tile stands in the panel"},
     {"el":"Coming up: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, and the timeline","kind":"readme","status":"new","panel":"p-wh-next","source":"admin/src/console/panels/home.mjs#homeNext","golden":["overview.operator"],"shows":["in line:","Now on each roadmap","Its roadmap"]},
     {"el":"Coming up: the next goal date","kind":"readme","status":"illustrative","reason":"#1310's goals"},
+    {"el":"A roadmap that waits for a person joins Needs you, with Decide","kind":"readme","status":"illustrative","reason":"#1357's: the card draws it as an item and counts it, here and in the Tasks badge; until then the Parked page lists each project whose roadmap waits (`p-parked-roadmap`), outside both counts"},
     {"el":"Before its sources land, a panel keeps its title and shows one tile naming the issue, with no button","kind":"readme","status":"new","panel":"p-wh-suggest","source":"admin/src/console/panels/home.mjs#homeSuggest","sentence":"admin/src/console/panels/home.mjs#HOME_WORDS.suggestWaits","golden":["overview.operator"],"shows":"Waits for #1314, #1268 and #1313"},
     {"el":"All clear: the headline says what still waits, Needs you says so, every panel keeps its place","kind":"readme","status":"new","panel":"p-wh-you","source":"admin/src/console/panels/home.mjs#homeYou","sentence":"admin/src/console/panels/home.mjs#HOME_WORDS.clearTitle","golden":["panels/overview-all-clear.operator"],"shows":"All clear"},
     {"el":"What a viewer sees: references, counts and states; no composer, no suggestions, no writes","kind":"readme","status":"new","panel":"p-wh-you","source":"admin/src/console/needs-you.mjs#NEED_VIEWER_TEXT","golden":["overview.viewer"],"shows":"A person decides this. Only an operator sees the rest."},
+    {"el":"A viewer's Needs you item says how the council decided","kind":"readme","status":"illustrative","reason":"the council is #1240's, and no item carries its outcome yet: until then a viewer's item says a person decides it"},
     {"el":"First run: Home leads with setting up, its panels under it","kind":"readme","status":"new","panel":"p-wh-flow","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["panels/setup-partial.operator"],"shows":"Where the work is"},
     {"el":"#1309's work records and lane counts","kind":"provides","status":"new","source":"admin/src/work-view.mjs#readWorkLanes","holds":"byItem"},
     {"el":"Each request's fields (#1238)","kind":"provides","status":"real","source":"admin/src/console/needs-you.mjs#needItemHtml","reason":"Needs you's items, read as the Parked page reads them"},

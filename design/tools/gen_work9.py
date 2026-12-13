@@ -14,8 +14,8 @@ P9 = ("**Built (#1356).** In the console's Home, light and dark, as this card dr
 # Two kinds Home's four do not show, drawn alone here.
 MORE = [
     dict(ref="web#502", p="web", title="Keyboard focus in the date picker", mk="fix", kind="Follow-ups stopped", quote=False, verb="Stopped",
-         ask="Stopped: PR #538 failed the same 2 checks after 3 tries.", run="gh-4b70", host="mini2", at="14:58", since="41m",
-         came="follow-ups stop after 3 tries, and never retry the same failures twice",
+         ask="Stopped: PR #538 is still red after 3 tries.", run="gh-4b70", host="mini2", at="14:58", since="41m",
+         came="follow-ups stop after 3 tries on one pull request; they stop sooner when the same failures come back",
          fix="<b>Try once more</b>, or <b>Stop following</b> and finish it by hand",
          blocks="nothing", blocks_short="nothing", spent="$1.86 of its $3.00 limit, over 3 follow-ups", spent_short="$1.86 of $3.00",
          btns=[("Try once more", "rerun"), ("Stop following", "")], after="Try once more is one more follow-up within its limit, after a preview.", prio="normal"),
@@ -41,6 +41,7 @@ SETUP_KINDS = [
     [mark("fix"), "Always on: egress lost", "docs-bot resident with its egress grant lost: it reaches no host", "Open its page"],
     [mark("fix"), "Always on: egress not confirmed", "docs-bot resident whose egress grant no check can confirm: its proxy could not be inspected", "Open its page"],
     [mark("fix"), "Always on: a shared name", "triage-desk resident on a worker name two workers carry: give each host its own PI_WORKER_NAME", "Open its page"],
+    [mark("decide"), "Roadmap", "api&#39;s roadmap asks to move api#170 into Now", "Decide, on the roadmap"],
     [mark("ask"), "Always on asks", "its cue words, or Awaiting input", "Answer, on Parked"],
     [mark("fix"), "Used up", "claude-max used up six hours or more, no reset known; 2 jobs wait", "Open Connections"],
     [mark("fix"), "Waits for you", "claude-team needs signing in again; 3 jobs wait", "Open Connections"],
@@ -53,19 +54,13 @@ OLDER = dict(ref="docs#91", p="docs", title="Old docs addresses", mk="ask", kind
              btns=[("Yes", ""), ("No", "")], after="Each opens a preview first.", prio="normal")
 
 
-def as_viewer(t):
-    top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"])}<span class="ny__ref">{t["ref"]}</span>'
-           f'<span class="ny__kind">{t["kind"]}</span>{prio_tag(t.get("prio"))}{when(t)}</div>')
-    return f'<li class="ny">{top}<p class="ny__s">A person decides this. Only an operator sees the rest.</p></li>'
-
-
 def read_only(t):
     """An item on a read-only console (REQ-CONSOLE-SECURITY (l)): the ask, Why you, Blocks and Spent; none of an
     approval's choices, their labels or their effects, so neither pi suggests nor More from pi."""
     row = need(t, "row")
     top = row[row.index('<div class="ny__top">'):row.index("</div>", row.index('<div class="ny__top">')) + len("</div>")]
     lead = (f'<blockquote class="ny__q"><p>&#8220;{t["ask"]}&#8221;</p></blockquote>' if t.get("quote") else f'<p class="ny__lead">{t["ask"]}</p>')
-    dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in [("Why you", t["came"]), ("Blocks", t["blocks"]), ("Spent", t["spent"])])
+    dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in [("Why you", t.get("came_read_only", t["came"])), ("Blocks", t["blocks"]), ("Spent", t["spent"])])
     return (f'<li class="ny">{top}<b class="ny__t">{t["title"]}</b>{lead}<dl class="ny__f">{dl}</dl>'
             '<p class="ny__s">This console is read-only: the choices are made on one that takes changes.</p></li>')
 
@@ -90,7 +85,7 @@ def needsyou_page():
         [mark("ask"), "Question", "the agent&#39;s question, quoted", "pi&#39;s suggested answer, or Answer"],
         [mark("decide"), "Approval", "the raise or the gate, with its cost", "Approve $8.00, or Decline"],
         [mark("fix"), "Setup problem", "Refused: what is wrong, on which machine", "the fix: Start the proxy"],
-        [mark("fix"), "Follow-ups stopped", "Stopped: the checks that failed 3 times", "Try once more, or Stop following"],
+        [mark("fix"), "Follow-ups stopped", "Stopped: still red after 3 tries, or the same checks failed again", "Try once more, or Stop following"],
         [mark("decide"), "Merge left to you", "why the merge gate left it: the class, or the reviewer&#39;s person", "Merge on GitHub"]]) +
         f'<ul class="nys">{"".join(need(t, "row") for t in MORE)}</ul>' +
         '<h3 class="wf-h3">What pi-dispatch raises</h3>' +
@@ -98,7 +93,7 @@ def needsyou_page():
         f'<ul class="nys">{"".join(need(t, "row") for t in SETUP_ROWS)}</ul>' +
         note("The first two kinds come from the agent; a setup problem and everything after it are pi-dispatch&#39;s own. Each of those says first what is wrong, then its one action."), id_="p-wny-kinds")
     roles = wcard("As a viewer, read-only, from an older runner", f'<ul class="nys">{as_viewer(a)}{read_only(T["you"][1])}{need(OLDER, "row")}</ul>' +
-                  note("A viewer reads what it is and how long it has waited. A read-only console shows the item without its choices. An older runner&#39;s request is its question and choices, nothing folded."),
+                  note("A viewer reads what it is, how long it has waited and how the council decided. A read-only console shows the item without its choices. An older runner&#39;s request is its question and choices, nothing folded."),
                   id_="p-wny-roles")
     board = wcard("On the board", f'<div class="wny-lane">{need(T["you"][0], "card")}{need(T["you"][3], "card")}</div>' +
                   note("A lane card is narrow: the mark names the kind, the ask is one size down, and Something else waits on the task. Each card has its own solid button."),
@@ -106,19 +101,10 @@ def needsyou_page():
     order = wcard("Which come first", nexts([
         ("flag", "Blocking, then High, then the rest", "the priority each request carries (#1239)"),
         ("clock", "Then the oldest", "by when it was asked or refused"),
-        ("home", "Home shows the 5 most urgent", "the card says 5 of 8, and All on Tasks opens the rest"),
+        ("home", "Home shows the 5 most urgent", "the card says 5 of 9, and All on Tasks opens the rest"),
         ("issue", "The sidebar counts them all", "Tasks&#39; badge is every item, Home&#39;s or not")]), id_="p-wny-order")
-    preview = wcard("A choice opens its preview", confirm("safe", "Preview: answer api#131", [
-        "Answer: <b>per API key</b>, as you wrote it to pi",
-        f"{code('gh-2f6a')} goes back in line on mini1 and goes on where it stopped",
-        "Holds 1 job slot and $1.00, its limit, until it settles",
-        "Audited as request-answer, with your name"], f"Withdraw, until {code('gh-2f6a')} starts again", "Answer per API key") +
-        confirm("paid", "Preview: approve web#415&#39;s raise", [
-            f"Raises {code('gh-7b21')}&#39;s limit from $5.00 to $8.00",
-            "Holds up to $3.00 more in each dollar window that applies",
-            "Audited as request-approve, with your name"], f"Withdraw, until {code('gh-7b21')} starts again", "Approve $8.00") +
-        banner("ok", "done", "Answered api#131: per API key", f"{code('gh-2f6a')} is in line on mini1. Audit row 45.", btn("Withdraw", "ghost"), small=True) +
-        note("The preview opens under the item that asked. A paid one is yellow. After Confirm the item leaves Needs you and a banner names the change."),
+    preview = wcard("A choice opens its preview", answer_bar() + approve_bar() + answered_banners() +
+        note("The preview opens under the item that asked, the same one here, on its task and on its run. Both are yellow: each starts a run that spends. After Confirm the item leaves Needs you and a banner names the change. Withdraw takes the answer back while its run has not started, and the request waits for you again; after that there is no undo."),
         id_="p-wny-preview")
     bounds = wt([("Part", False), ("Bounds", False), ("Shown", False)], [
         ["In short", "the agent&#39;s summary of the request", "first, in 14/20 text; on the task under the question"],
@@ -146,10 +132,10 @@ def needsyou_page():
 </ol>""", id_="p-wny-rules")
     states = wcard("The item in every state", tile_row(
         state_tile(None, "With the council", "Not yours yet. Home leaves it out; Tasks &gt; Needs you lists it under With the council, with Decide now.", ""),
-        state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row; Withdraw stays until its run starts again.", btn("Withdraw", "ghost")),
+        state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row. Withdraw, until its run starts again, takes the answer back, and the request waits for you again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
         state_tile("ready", "Settled by the council", "It never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote.", ""),
-        state_tile(None, "As a viewer", "Its kind, project, reference, priority and how long it has waited, as drawn beside. No title, words, images or choices.", ""),
+        state_tile(None, "As a viewer", "Its kind, project, reference, priority, how long it has waited and how the council decided, as drawn beside. No title, words, images or choices.", ""),
         state_tile(None, "On a read-only console", "The ask, Why you, Blocks and Spent, as drawn beside; no choices, their labels or effects.", ""),
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),
         state_tile(None, "A long ask", "Cut after 3 lines with an ellipsis. The whole text is on its task.", '<a class="link" href="#">Open the task</a>'),
@@ -157,13 +143,13 @@ def needsyou_page():
         state_tile("fix", "An image held back", "shot-2.svg is not an image pi-dispatch draws, and diff.png was not kept. Each shows its name, never the file.", ""),
         state_tile(None, "An image removed", "issue-131.png was removed with the attempt&#39;s kept files after 14 days. Its caption stays.", ""),
         state_tile(None, "From an older runner", "A request without these fields parks as before: the question and its choices, nothing folded.", ""),
-        state_tile(None, "Expired", "Declined by the system. It leaves Needs you, and its task&#39;s story says so.", ""),
-        state_tile(None, "Withdrawn", "Its run stops waiting. The only way to stop an answered question&#39;s run once it is in line.", ""),
+        state_tile(None, "Expired", "An approval is declined by the system after 7 days, and pi goes on with that. A question closes after 30 days, and starts nothing. Its task&#39;s story says so.", ""),
+        state_tile(None, "Withdrawn", "A person took the question itself back. Its run stops waiting, and no answer starts one.", ""),
         state_tile("ready", "All clear", "Nothing needs you. Home&#39;s card says so in one line.", ""),
-        state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 8.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
+        state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 9.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
     inner = (head("Needs you", "One request as Home, the board and its task draw it: what pi asks, why it is yours, what pi suggests, what it blocks, and the choices.") +
              f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{preview}</div><div class="wf-stack">{board}{order}{roles}{rules}</div></div>' + more + states)
-    return wshell("Home", ["Home", "Needs you"], inner, needs=8, health=("attention", "3 problems"))
+    return wshell("Home", ["Home", "Needs you"], inner)
 
 
 CSS9 = """
@@ -178,12 +164,12 @@ CSS9 = """
 README9 = {
     "WorkNeedsYou": rd("The Needs you item: one request as Home, the board and its task draw it, in three sizes, with its parts, each kind, its preview, every state and the rules it keeps.",
                        "- **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.\n"
-                       "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action. Then what pi-dispatch raises itself, in the console's words: a failed job (Retry, with what it holds), a doctor failing, an always-on automation in a crash loop, after an exit 2, with its egress lost or on a shared worker name, or asking on its page, and the waits only a person can clear (used up, sign in again, a wait check unread), each with the jobs that wait.\n"
-                       "- **As a viewer, read-only, from an older runner**: what it is and how long it has waited; the item without its choices; the question and its choices, nothing folded.\n"
+                       "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action. Then what pi-dispatch raises itself, in the console's words: a failed job (Retry, with what it holds), a doctor failing, an always-on automation in a crash loop, after an exit 2, with its egress lost or on a shared worker name, or asking on its page, a project's roadmap that asks for a move (Decide, #1254), and the waits only a person can clear (used up, sign in again, a wait check unread), each with the jobs that wait.\n"
+                       "- **As a viewer, read-only, from an older runner**: what it is, how long it has waited and how the council decided (#1240); the item without its choices; the question and its choices, nothing folded.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
-                       "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host, Checked by pi-dispatch. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
+                       "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
-                       "- **A choice opens its preview**, under the item; a paid approval is yellow; after Confirm a banner with Withdraw.\n"
+                       "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
                        "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
                        ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],

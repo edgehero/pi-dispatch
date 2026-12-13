@@ -24,14 +24,6 @@ AUTO_VIEWS = ["All", "Map", "Check an event"]
 AUTO_TABS = ["Overview", "Tasks", "Edit", "Merging", "History"]
 
 
-def acts(*b):
-    return f'<div class="tk__acts">{"".join(b)}</div>'
-
-
-def note(t):
-    return f'<p class="wf-sys__l">{t}</p>'
-
-
 # ---------------------------------------------------------------- WorkJobs
 def jobs_page():
     queues = wcard("Queues", wt([("Queue", False), ("State", False), ("Waiting", True), ("Running", True), ("Delayed", True), ("Held", True), ("Failed", True), ("", False)], [
@@ -161,18 +153,54 @@ def projectsettings_page():
     health = wcard("Health targets", wt([("Target", False), ("At most", False), ("Now", False)], [
         ["CI on main red", "4h", "6h: filed as api#171"], ["Open security issues", "0", "0"], ["Oldest open bug", "14 days", "9 days"]]) +
         note("Measured without a model every 30 minutes. A target that is off becomes one issue, closed when it is met.") + acts(btn("Change targets", "", "edit")), id_="p-wps-health")
-    council = wcard("Council", props([("Mode", "shadow: it records what it would settle; you decide"),
-                                      ("Members", "risk, maintainer, cost: three models, each with what it looks for"),
-                                      ("Quorum", "all members choose the same"), ("Rounds", "2: in the second, each sees the others&#39; first votes"),
-                                      ("Caps", "$0.30 a council, $3.00 a day, 5 minutes; past any, to you"),
-                                      ("Used by", "every api automation; Docs nightly turns it off")]) +
-        f"""<h4 class="wf-h4">What it may decide</h4>
-  <ul class="setl"><li class="setr"><span><b>Conventions and how-to</b><small>how this repository does things</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-    <li class="setr"><span><b>Scope</b><small>how much of an issue to do in one run</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li>
-    <li class="setr"><span><b>Product</b><small>what customers get or pay for</small></span><span class="wf-sw" role="switch" aria-checked="false"></span></li>
-    <li class="setr"><span><b>Security, and money over a cap</b><small>never: the deployment&#39;s floor</small></span><span class="muted">locked</span></li></ul>
-  {note("Narrowing applies at once. Widening, and Let the council decide, need your Confirm. Shadow: 9 of 10 agreed, bar 10.")}""" +
-        acts(btn("Preview changes", "", "eye"), btn("Let the council decide", "", "")), id_="p-wps-council")
+    def may(word, what, on, locked=False):
+        end = '<span class="muted">never</span>' if locked else f'<span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}" aria-label="{word}"></span>'
+        return f'<li class="setr"><span><b>{word}</b><small>{what}</small></span>{end}</li>'
+    box = lambda v: f'<span class="wf-box wf-box--sm">{v}</span>'
+    members_ = "".join(f'<li class="setr"><span><b>{r}</b><small>{t_}</small></span><div class="tk__acts">{box(m)}{btn("Remove", "ghost")}</div></li>' for r, m, t_ in [
+        ("risk", "claude-opus-5-5", "what could go wrong, and what cannot be undone"), ("maintainer", "gpt-5.2", "what the repository and earlier answers already decide"),
+        ("cost", "claude-haiku-5-5", "what each choice spends")])
+    record = (stats([("Agreed", "8 of 9", "you chose what it would have"), ("Came to you", "7", "outside the mandate, split or thin context"), ("Councils", "16", "30 days, $0.87")]) +
+              '<p>The miss: <a class="link" href="#">api#122</a>. It would have kept the v1 client; you dropped it.</p>')
+    floor_ = """<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation&#39;s declared cap, and a gate pi-dispatch cannot enforce.</li>
+    <li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>"""
+    knows = nexts([("folder", "About api", "AGENTS.md, README.md and docs/ at each run&#39;s base, 14 standing answers, and 23 earlier decisions by you or the council"),
+                   ("eye", "About you", "your decision notes above, and what you chose on similar requests")])
+    mode = ('<div class="seg" role="group" aria-label="Mode"><button type="button" aria-pressed="false">Off</button><button type="button" aria-pressed="false">Advise</button>'
+            f'<button type="button" aria-pressed="true">Shadow</button><button type="button" aria-pressed="false" disabled>{sm("slot-held")}Decide</button></div>')
+    rounds = '<div class="seg" role="group" aria-label="Rounds"><button type="button" aria-pressed="false">1</button><button type="button" aria-pressed="true">2</button></div>'
+    closed = (f'<div class="tk__prog">{pbar(.9, "idle", "9 of the 10 requests it needs", h=8)}<small>9 of 10 requests, 8 agreed</small></div>' +
+              say("<b>Closed: 1 more request to go.</b> It opens once 10 requests it would have settled are in, and you chose the same on at least 9. The next one has to agree.") +
+              '<div class="tk__acts"><button class="btn btn--sm" type="button" disabled>Let the council decide</button></div>')
+    council = wcard("Council", acts(mode) + note("Shadow: it records what it would settle, and you decide. Advise: its vote marks the recommended choice. Decide is locked until the bar below is met.") +
+        f"""<h3 class="wf-h4">Its members</h3><ul class="setl">{members_}</ul>""" + acts(btn("Add a member", "", "plus")) + note("2 to 5, each with a model and what it looks for.") +
+        props([("Quorum", box("all members choose the same")), ("Rounds", rounds), ("A council may cost", box("$0.30")), ("All of them, a day", box("$3.00")), ("A council may take", box("5 minutes")),
+               ("Used by", "every api automation; Docs nightly turns it off")]) + note("Past any cap, the request comes to you. In round 2 each member sees the others&#39; first votes.") +
+        f"""<h3 class="wf-h4">What it may decide</h3>
+  <ul class="setl">{may("Conventions", "how this repository does things: commands, names, layout", True)}{may("How-to", "what the docs or the code already show", True)}{may("Already decided", "what an earlier decision or a standing answer settles", True)}{may("Scope", "how much of an issue to do in one run", True)}{may("A raise within the cap", "more money, up to what the automation declares", True)}{may("Roadmap", "a move into or out of Now, dropping an item, a change of goals", False)}{may("Product", "what customers get or pay for", False)}{may("Security, and money over a cap", "the deployment&#39;s floor", False, True)}</ul>
+  <div class="field"><label for="wps-notes">Your decision notes</label><textarea class="textarea" id="wps-notes" rows="3">Keep API behaviour stable and documented. Ask me about anything customers pay for. A raise under $5 is fine when tests are the reason.</textarea></div>
+  {note("Members read these as how you decide. Without notes, or with fewer than 5 earlier decisions, a request comes to you as too little context.")}""" +
+        acts(btn("Preview changes", "primary", "eye"), btn("Draft notes with pi", "ghost", "comment")) +
+        '<h3 class="wf-h4">Let the council decide</h3>' + closed +
+        fold("Shadow record", record, open_=True, sub="9 requests it would have settled, 8 agreed") +
+        fold("What it knows", knows, sub="the project and you") + fold("Never decided by a council", floor_, sub="the floor"), id_="p-wps-council")
+    change = confirm("safe", "Change api&#39;s council", [
+        "It may decide roadmap requests too: this widens its mandate",
+        "A day&#39;s cap goes from $3.00 to $2.00: this narrows it",
+        "For requests asked from now on. Kept in projects.json, audited with your name"], "Set them back, from the banner", "Change the council")
+    open_ = confirm("danger", "Let api&#39;s council decide", [
+        "When all 3 members choose the same choice inside the mandate, each with enough context, the run goes on with it and no person",
+        "Each one is audited as the council of api, never as you, with a fixed comment on its issue; a reply there steers the run",
+        "Settled requests stay on Needs you for 7 days, each with its council run",
+        "For requests asked from now on. Audited as council-decide-on, with your name"], "Back to shadow, at once and without a Confirm", "Let the council decide")
+    council_states = wcard("The council&#39;s changes, and when it may decide", f"""<div class="cards-2"><div class="wf-stack">
+  <div class="stt">{mark()}<div><b>Preview changes opens this</b><p>One bar for the mode, members, rounds, caps, the mandate and your notes.</p></div></div>{change}
+  <div class="stt">{mark("decide")}<div><b>Open: the bar is met</b><p>10 of 10 requests, 9 agreed. Let the council decide becomes a button, and opens this.</p></div></div>{open_}</div>
+<div class="wf-stack">
+  <article class="stt">{mark("ready")}<div><b>Deciding</b><p>Since 9 Dec, 14:20, by ops. This week it settled 4 requests and sent you 3; each is on Needs you for 7 days with its votes.</p><div class="tk__acts">{btn("Back to shadow", "", "rerun")}</div><p>Back to shadow needs no Confirm, and holds for every request asked after it.</p></div></article>
+  <article class="stt">{mark("fix")}<div><b>Refused: an older release</b><p>mini2 runs 5.6.0, which cannot read a council&#39;s decision. The council cannot decide until every machine runs this release. <a class="link" href="#">Upgrade</a></p></div></article>
+  <article class="stt">{mark()}<div><b>No council</b><p>Mode Off, or no entry yet: every request of api comes straight to you. Choosing Advise or Shadow starts it with three members and the caps above.</p></div></article>
+  <article class="stt">{mark()}<div><b>As a viewer, or on a read-only console</b><p>The mode, the caps, the classes it may decide and the counts. A viewer reads no decision notes. No control, and no button.</p></div></article></div></div>""", id_="p-wps-council-states")
     loads = wcard("What its runs load", wt([("", False), ("build3", False), ("mini1", False)], [
         ["AGENTS.md and docs/", "at each run&#39;s base", "the same"], ["Skills", "frontend-fix, triage", "the same"], ["Extensions", "pi-lint 1.4.2", "pi-lint 1.4.1: differs"]]), id_="p-wps-loads")
     opts = [("The model relay (#1311)", "a job holds a job token, never the key; counts first on each host", True),
@@ -189,7 +217,7 @@ def projectsettings_page():
     delete = wcard("Delete api", say("Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.", "attention", "fix") +
                    acts(btn("Delete", "danger", "")), id_="p-wps-delete")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · its settings') + views(PROJECT_VIEWS, "Settings", "Project views") +
-             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{defaults}{network}{members}{alloc}{limits}{bundle}{delete}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{council}{health}{size}{loads}</div><div class="wf-stack">{defaults}{network}{members}{alloc}{limits}{bundle}{delete}</div></div>' + council_states)
     return wshell("Projects", ["Projects", "api", "Settings"], inner)
 
 
@@ -224,24 +252,42 @@ def roadmapitem_page():
 
 # ---------------------------------------------------------------- WorkRequests
 def requests_page():
-    needs = wcard("Needs you, most urgent first", wt([("", False), ("Request", False), ("Priority", False), ("Blocks", False), ("Waiting", False), ("", False)], [
-        [mark("ask"), '<a class="link" href="#">api#131</a> Export limit: per API key or per account?', "blocking", "api#140, billing#270", "26m", btn("Answer", "primary")],
-        [mark("decide"), '<a class="link" href="#">web#415</a> Raise the limit from $5.00 to $8.00', "high", "web#433", "12m", btn("Approve $8.00", "") + btn("Decline", "ghost")],
-        [mark("ask"), '<a class="link" href="#">docs#88</a> Which site hosts the changelog?', "normal", "nothing", "19m", btn("Answer", "")],
-        [mark("fix"), '<a class="link" href="#">billing#260</a> Refused: build3&#39;s network proxy is down', "normal", "nothing", "9m", btn("Start the proxy", "", "play")]]) +
-        note("Each opens the whole request on its task: what it blocks, the choices, what the agent recommends and found, and the council&#39;s votes."), id_="p-wrq-needs")
+    # Every item Home counts, in the same order (Blocking, then High, then the oldest), as rows: Home shows the first 5 of these.
+    says = {"api#131": "Export limit: per API key or per account?", "web#415": "Raise the limit from $5.00 to $8.00", "docs#88": "Which site hosts the changelog?",
+            "billing#260": "Refused: build3&#39;s network proxy is down", "gh-7c21": "Failed: it stopped on its second attempt", "ops-desk": "In a crash loop: stopped after 5 failures in 10 minutes",
+            "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "inbox-desk": "&#8220;Support issue 88 names two products. Which team owns it?&#8221;"}
+    items = sorted(T["you"] + HOME_MORE, key=lambda x: ({"blocking": 0, "high": 1}.get(x.get("prio"), 2), -minutes(x["since"])))
+
+    def row(n, x):
+        kind = f'<small>{x["kind"]}</small>' if x["kind"] not in ("Question", "Approval", "Setup problem") else ""
+        acts_ = {"api#131": btn("Answer", "answer", "comment"), "web#415": btn("Approve $8.00", "", "spend") + btn("Decline", "ghost"), "docs#88": btn("Answer", "", "comment"),
+                 "inbox-desk": btn("Answer", "", "comment") + btn("Its page", "ghost", "chev-r")}.get(x["ref"]) or btn(x["btns"][0][0], "", x["btns"][0][1])
+        return [mark(x["mk"]), f'<span class="wt__t"><a class="link" href="#">{x["ref"]}</a> {says[x["ref"]]}{kind}</span>', x["prio"], x["blocks_short"], x["since"], acts_]
+    others = wt([("", False), ("Waits", False), ("Holds up", False), ("Waiting", False), ("", False)], [
+        [mark("fix"), '<span class="wt__t"><a class="link" href="#">claude-max</a> No reset known, and its retest has passed<small>Used up</small></span>', "2 jobs", "6h 10m", btn("Open Connections", "", "chev-r")],
+        [mark("fix"), '<span class="wt__t"><a class="link" href="#">Trigger 4</a> Its wait check could not be read, 3 times in a row<small>A wait check unread</small></span>', "1 job", "41m", btn("Open the trigger", "", "chev-r")]])
+    needs = wcard("Needs you, most urgent first", wt([("", False), ("Request", False), ("Priority", False), ("Blocks", False), ("Waiting", False), ("", False)], [row(i, x) for i, x in enumerate(items)]) +
+                  fold("Two more waits that only a person can clear", others, open_=True, sub="rows this list gains when they happen") +
+                  note("A reference opens the whole request on its task: what it blocks, the choices, what pi recommends and found, and the council&#39;s votes. An always-on automation&#39;s question is answered here or on its page; its answer starts no run and spends nothing. Decide opens the project&#39;s roadmap, where you move the item or keep things as they are; once roadmap is in the project&#39;s mandate, its council looks first (#1242)."),
+                  id_="p-wrq-needs", sub=str(NEEDS))
     council = wcard("With the council", wt([("Request", False), ("Votes so far", False), ("", False)], [
         ['<a class="link" href="#">web#520</a> Which date format do exports use?', "2 of 3, 40s of 5m", btn("Decide now", "", "steer")]]) +
         note("Decide now stops its job; the votes so far stay as advice."), id_="p-wrq-council")
     settled = wcard("Settled by the council, 7 days", wt([("Request", False), ("Choice", False), ("Council run", False), ("You", False)], [
-        ['<a class="link" href="#">billing#261</a> Raise the cap to $4.00', "approve, 3 of 3", code("gh-c51e"), "settled, run resumed 14:58"],
-        ['<a class="link" href="#">web#430</a> Raise the cap to $2.00', "would approve, 3 of 3, in shadow", code("gh-c40a"), "you agreed: web 6 of 10"]]) +
-        note("A settled request posts one fixed comment on its issue naming the council and its choice."), id_="p-wrq-settled")
+        ['<a class="link" href="#">billing#261</a> Raise the limit to $3.00', "approve, 3 of 3", code("gh-c51e"), "settled, run resumed 14:58"],
+        ['<a class="link" href="#">web#430</a> Raise the limit to $2.00', "would approve, 3 of 3, in shadow", code("gh-c40a"), "you agreed: web 6 of 10"]]) +
+        f"""<h3 class="wf-h4">What it says on the issue</h3>
+  <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, the vote and the run. Never the members&#39; reasons.</footer></blockquote></div>""", id_="p-wrq-settled")
     checked = wcard("Checked by pi-dispatch, on api#131", props([("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"),
                                                                  ("Council", "gh-c41e: 3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap"),
-                                                                 ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering reserves", "up to $2.00, the job cap"),
+                                                                 ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot and $1.00, its limit"),
                                                                  ("Expires", "30 days after it was asked, or when api#131 closes"), ("Held back", "no secrets found; 3 links, all https")]) +
                  note("Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
+    how = wcard("How a request reaches you", nexts([
+        ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation"),
+        ("fleet", "The council votes", "when its project has one: each member reads the request, the project and how you decide, and picks one choice"),
+        ("flag", "You decide the rest", "what the council could not settle: split, unsure, too little context, flagged, or outside its mandate")]) +
+        note("Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to the answer rule, or straight to you."), id_="p-wrq-how")
     tiles = "".join([
         state_tile("ask", "Awaiting a decision", "Its choices, the agent&#39;s recommendation, and your own answer.", ""),
         state_tile("decide", "Awaiting approval", "A raise inside the automation&#39;s declared cap, or an approval gate.", ""),
@@ -249,17 +295,19 @@ def requests_page():
         state_tile("ready", "Settled by the council", "Its choice, the vote and the run it resumed.", ""),
         state_tile(None, "Advised", "The council&#39;s vote marks the recommended choice; you decide.", ""),
         state_tile("fix", "Flagged", "A member flagged it: its details ask you to approve without checking. The council did not vote.", ""),
-        state_tile(None, "Too little context", "Fewer than 5 earlier decisions and no notes.", btn("Write decision notes", "ghost")),
+        state_tile(None, "Too little context", "Fewer than 5 earlier decisions, or no notes.", btn("Write decision notes", "ghost")),
         state_tile(None, "The council did not run", "Its daily cap was spent, so it came straight to you.", ""),
         state_tile("fix", "Parts held back", "A link that is not https, 2 secrets replaced by the redactor.", ""),
         state_tile(None, "From an older runner", "No request fields: read it on its issue or run.", ""),
-        state_tile(None, "Expired", "Declined by the system after 7 days. Nothing was raised.", ""),
-        state_tile(None, "Withdrawn", "Its run stops waiting. The only way to stop an answered question&#39;s re-queued run.", ""),
+        state_tile(None, "Expired", "An approval is declined by the system after 7 days, with no raise, and pi goes on with that. A question closes after 30 days.", ""),
+        state_tile(None, "Withdrawn", "A person took the question back. Its run stops waiting, and no answer starts one.", ""),
+        state_tile(None, "As a viewer", "Each row keeps its mark, reference, kind, priority, how many it blocks and its wait, and says how the council decided. No title or words, and no buttons.", ""),
+        state_tile(None, "On a read-only console", "Each row keeps its ask, priority, blocks and wait, with no choice and no suggestion. This console is read-only: the choices are made on one that takes changes. References and Open stay.", ""),
+        state_tile("ready", "Nothing needs you", "All clear. Nothing waits for a person; 8 wait on a time or a check, the longest 8h 24m.", ""),
     ])
-    states = wcard("Every state a request can be in", f'<div class="stts">{tiles}</div>' + note("A viewer sees counts and states, not titles or text, and has no actions. On a read-only console the choices have no form."),
-                   id_="p-wrq-states")
+    states = wcard("Every state a request can be in", f'<div class="stts">{tiles}</div>', id_="p-wrq-states")
     inner = (head("Tasks", "Everything that waits for a person, and what the council settled.") + views(TASKS_VIEWS, "Needs you", "Tasks views") +
-             f'<div class="wf-cols"><div class="wf-stack">{needs}{council}{settled}</div><div class="wf-stack">{checked}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{needs}{council}{settled}</div><div class="wf-stack">{checked}{how}</div></div>' + states)
     return wshell("Tasks", ["Tasks", "Needs you"], inner, tab="Tasks")
 
 
@@ -283,20 +331,20 @@ README5 = {
                          "The triggers file and the gates as they are now, the limits and windows, without a delivery.",
                          "It keeps TriggersScreen's Which rule would run whole, with #1325's What it would meet.", P5),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
-                              "- **Council** (#1242): mode, members, quorum, rounds, caps, which automations use it; what it may decide as switches, the floor locked; Preview changes; Let the council decide.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
-                              ["p-wps-council", "p-wps-defaults", "p-wps-network", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete"],
+                              "- **Council** (#1242, #1241): every setting is a control a person sets here: the mode (Off, Advise, Shadow; Decide locked until its bar is met), 2 to 5 members with their model and what each looks for, the quorum, rounds and caps, what it may decide, a switch a class with roadmap among them and the floor locked, and the decision notes, which pi can draft. Preview changes opens one bar for all of them. Under it, Let the council decide, closed, with how far to go; then the shadow record with the miss and what councils cost, what it knows about the project and you, and what no council decides.\n- **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with Back to shadow, which needs no Confirm; refused while a machine runs an older release; no council; a viewer.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
+                              ["p-wps-council", "p-wps-defaults", "p-wps-network", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete", "p-wps-council-states"],
                               "projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, health targets, each host's loads.",
-                              "It keeps ProjectDetail, ProjectCouncil and ProjectLoads whole as a project's Settings.", P5),
+                              "It keeps ProjectDetail, ProjectCouncil and ProjectLoads whole as a project's Settings.\n\n**Added for #1242 and #1241.** What ProjectCouncil had and this panel lacked: each member with what it looks for, every class of the mandate with roadmap among them, what it knows, the decision notes and their draft, the shadow record with its miss and cost, the floor, and switching to decide and back.", P5),
     "WorkRoadmapItem": rd("One roadmap item: its lane and why, Move and Pin, its parent and parts, what it waits on and holds up, what it may cost, its history, and work not on the roadmap.",
                           "- **On the roadmap**: lane, the reason and who gave it, pinned or not; Move, Pin.\n- **Its parent and parts** (#1301, #1274), as each forge gives them.\n- **What it waits on, and what waits on it**, as the Timeline draws them.\n- **What it may cost**: measured from closed items.\n- **Its history**: each move, by whom, and refusals.\n- **Not on the roadmap**: Add to a lane, Add by reference, Make a new item.",
                           ["p-wri-item", "p-wri-parts", "p-wri-deps", "p-wri-cost", "p-wri-history", "p-wri-off"],
                           "The roadmap state and its moves (#1254), the forge's parent and sub-issue reads, work records (#1309), item cost (#1318).",
                           "It keeps RoadmapPage's item, pins and Not on the roadmap whole.", P5),
-    "WorkRequests": rd("Tasks > Needs you: every request with what it blocks, what is with the council and what it settled, what pi-dispatch checked, and each state a request can be in.",
-                       "- **Needs you**: mark, request, priority, what it blocks, how long; Answer, Approve or Decline.\n- **With the council**: votes so far; Decide now.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether you agreed.\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering reserves, expiry, what was held back.\n- **Every state**: twelve, from awaiting a decision to withdrawn.",
-                       ["p-wrq-needs", "p-wrq-council", "p-wrq-settled", "p-wrq-checked", "p-wrq-states"],
-                       "Requests and their fields (#1239), council runs (#1240, #1241), the parked index, expiry, the redactor.",
-                       "It keeps ParkedRequests, RequestStates and RequestAnatomy whole as the Needs you view of Tasks.", P5),
+    "WorkRequests": rd("Tasks > Needs you: everything that waits for a person with what it blocks, the roadmaps that wait, what is with the council and what it settled, what pi-dispatch checked, how a request gets here, and each state a request can be in.",
+                       "- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.\n- **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.\n- **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.\n- **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.\n- **With the council**: votes so far; Decide now.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether you agreed. Under it, the one fixed comment the worker posts on the issue (#1241).\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering holds, expiry, what was held back.\n- **How a request reaches you**: pi asks, the council votes, you decide the rest, and what always comes to you.\n- **Every state**: fifteen, from awaiting a decision to withdrawn, a viewer's list, a read-only console and nothing that needs you.",
+                       ["p-wrq-needs", "p-wrq-council", "p-wrq-settled", "p-wrq-checked", "p-wrq-how", "p-wrq-states"],
+                       "Requests and their fields (#1239), council runs (#1240, #1241), the parked index, expiry, the redactor; what pi-dispatch raises itself, as Home reads it; the subscriptions' state and each waiting job's check; the roadmaps' requests and proposals (#1254).",
+                       "It keeps ParkedRequests, RequestStates and RequestAnatomy whole as the Needs you view of Tasks.\n\n**Added for #1357.** From the carry-over list: the always-on automation's question, the waits a person can clear, the roadmaps that wait, and how a request reaches you. The list now holds every item Home counts, and what answering holds agrees with the task's own limit.", P5),
 }
 
 CARDS5 = [
