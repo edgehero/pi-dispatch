@@ -945,6 +945,7 @@ opens the page it pointed at.
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
+| `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
@@ -3473,11 +3474,11 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident and
-skills pages update
+The setup, Home, Tasks, task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident,
+skills and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page and a resident's page
-about every 2 seconds, a project's Skills about every 3 seconds, and
+some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, a resident's page and
+a project's council about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
@@ -3585,6 +3586,7 @@ or a value you sent.
 | 404 | a run page (`/run?id=`) for an id that this host's run history, the fleet's run mirror, every queue (a stopped host's included, looked for again after you asked), the live transcript and the progress were each read for and found none of (when the console could not read one of those, or it did not answer in time, the run page itself answers 503 and says what it could not read); and a run's short link (`/run/acme/web/12`) that no run in the history or the queue answers, in its own words, or with status 503 when one of them could not be read ([A run's short link](#a-runs-short-link)) | the runs search filled with that id, or with the short link's issue (`acme/web#12`) (only one the search takes, and nowhere else on the page), Go to Runs, Go to Overview, with Runs marked as the section you are in |
 | 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Projects current in the sidebar; existing records keep their project id |
 | 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Automations current in the sidebar |
+| 404 | Council not found: `/projects/<id>/council?run=` names no council of that project, or one whose record is past its 35 days; a record that could not be read is no "not found" | Its latest councils, Go to Home, with Projects current in the sidebar |
 | 405 | an address that takes requests from the console's own buttons, not a page | Go to Home |
 | 400 | a page refused its address (a filter or a cursor it cannot use); the sentence names the parameter and its rule | that page without its query (Runs, for a run page), and Overview |
 | 403 | the audit log, for a viewer | Go to Home |
@@ -4429,6 +4431,34 @@ yet.
 commit are for operators. An agent reads which skills there are and how many steps each has, never a step's name. Only an
 operator's page has a repository read: a viewer's and an agent's show what was last read, and a viewer's says so where that is
 nothing. The page changes nothing, so a read-only console shows it whole.
+
+### A project's council
+
+A project with a [council](council.md) has its latest ones at `/projects/<id>/council`, newest first: the request, what the
+council came to, what a person then chose and what it cost. Choose one to read it whole. Its address
+(`/projects/<id>/council?run=<the council's id>`) stays the same for as long as its record is kept, 35 days.
+
+- **What it does now**, or what stopped it, with the one thing to do about it: it waits or votes, a member flagged the request,
+  there was too little to go on, a cap had no room, it failed, or a person was first.
+- **The request it judged**: what pi asked, quoted as it was judged, its choices with their keys and what each does, its
+  priority, how much it holds, and what the decision model took it for, or why it has no class.
+- **Votes**: each member's choice in each round, how sure it was, whether it had enough to go on and what its votes cost. Why
+  it chose that is folded under the table.
+- **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
+- **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
+  before on requests like this one, and your decision notes. The issue's text is gone once a council ended.
+- **The job**: its run, its machine, how long it took, its cost and its caps.
+
+**Decide now** takes the request over while its council waits or votes. It has a preview and a Confirm, costs nothing and is in
+the audit log under your name. One that votes is stopped, and the votes it had stay beside the request as advice; one that has
+not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
+first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
+while a council votes wins the same way.
+
+**Who reads what.** Viewers read the members, their votes as the choices' keys, the count, the job and its cost, and of the
+request its priority and how much it holds. The request's words, the reasons, the earlier choices and the notes are for
+operators. An agent reads the priority, the counts and the outcome alone, here, in `/api/state` and in its tools. Only a
+person has Decide now, and not on a read-only console.
 
 
 ## Zero touch

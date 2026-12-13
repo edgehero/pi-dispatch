@@ -65,6 +65,7 @@ import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
  */
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { createHash } from "node:crypto";
+import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
@@ -1431,6 +1432,8 @@ export function answeredItem(target, runId) {
   if (typeof target !== "string" || target === "") return run ?? "its item";
   return `${shortRef(target)}${run === null ? "" : ` (${run})`}`;
 }
+/** The same of a council's plan. */
+const councilItem = (plan) => answeredItem(plan.item, plan.runId);
 
 /** The whole reference and its forge, a line of its own: two repositories, or two forges, can share the short name. */
 const answeredWhere = (plan) => (typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
@@ -2220,6 +2223,41 @@ const jobActions = [
     },
   },
   {
+    // Issue #1240 (REQ-PROJECT-COUNCIL): Decide now, a person takes a request over while its council waits or votes. The record is
+    // the worker's and is written by the worker's own function first, so that of a person and a council that finishes at that
+    // moment one is first; only then is the job asked to stop, by the cancel a person already has. What it had stays as advice. A
+    // worker that does not answer changes nothing of that: the votes it goes on collecting are counted as taken over.
+    name: "council-take-over",
+    kind: "council-take-over",
+    paid: false,
+    bulk: false,
+    needs: [...JOB_NEEDS, "fleet"],
+    async preview(body, ctx) {
+      const got = planned(await ctx.a.rm.planCouncilTakeOver({ url: ctx.a.paths.valkeyUrl, council: str(body, "council", { required: true, max: 64 }), now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      return {
+        target: p.jobId, payload: { plan: p },
+        summary: [
+          `Decide ${councilItem(p)} yourself, as ${ctx.session.name}, without waiting for ${p.project}'s council`,
+          p.voting ? `Its job ${p.jobId} is stopped. The votes it has${Number.isSafeInteger(p.voted) && p.voted > 0 ? `, ${p.voted} so far,` : ""} stay beside the request as advice.` : `It has not started, so it never will: no member is asked.`,
+          p.voting ? `This costs nothing. What its votes cost so far is spent, and the rest of its ${usd2(p.capMicros)} goes back to ${p.project}'s day.` : "This costs nothing, and nothing was spent.",
+          "The request still waits for your answer, on its task. If the council finishes before you confirm, nothing is stopped and its votes stand.",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { plan } = entry.payload;
+      const taken = await ctx.a.rm.takeCouncil(plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
+      if (!taken?.ok) return funnelResult(taken, {});
+      ctx.a.fleet.councils?.forget?.();
+      if (!taken.voting) return { ok: true, jobId: plan.jobId };
+      const stop = await Promise.resolve().then(() => ctx.a.fleet.cancelActive({ jobId: plan.jobId })).catch(() => null);
+      if (stop?.ack !== undefined) return { ok: true, jobId: plan.jobId, ack: stop.ack === "" ? "the worker" : String(stop.ack) };
+      return { ok: true, jobId: plan.jobId, note: `no worker said that it stopped the job: it ends by itself within its ${plural(plan.minutes, "minute")}, and what it says settles nothing.` };
+    },
+  },
+  {
     // Issue #646 (REQ-STEER-RUNNING-JOB): a message into a running, steer-armed job. PAID, because the run spends tokens
     // reading it and acting on it, but it takes NO NEW RESERVE: the run already holds its reservation, and its turn,
     // dollar and token caps bind the extra turns exactly as they bind the rest (so `reserve` is null and the summary says
@@ -2773,6 +2811,7 @@ export const UNDO_SENTENCES = Object.freeze({
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
+  councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
   approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
@@ -3231,6 +3270,7 @@ const WRITE_RULES = {
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `Took ${councilItem(out.payload.plan)} over from ${out.payload.plan.project}'s council: answer it on its task` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },

@@ -285,7 +285,7 @@ const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jo
 const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** A duration to the second under an hour ("1m 48s"), else `ageText`'s ("2h 14m"). */
-function durText(ms) {
+export function durText(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "unknown";
   if (ms < 60_000) return `${Math.floor(ms / 1000)}s`;
   if (ms < 3_600_000) {

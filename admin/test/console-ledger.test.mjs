@@ -83,6 +83,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomation: 1309, WorkAutomationEdit: 1309, WorkProjectSettings: 1309, WorkProject: 1309,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
   WorkSkills: 1355,
+  // Issue #1240: a project's council and its latest ones.
+  WorkCouncil: 1240,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,

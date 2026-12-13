@@ -148,6 +148,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // still a person's to say that an answer is not waited for; not the fleet chat's card either.
   "approval-end": rule("person", "Only a person ends an approval request that its trigger left behind; no tool can."),
   "answer-withdraw": rule("person", "Only a person takes back an answer a person gave; no tool can."),
+  // Issue #1240: Decide now. It frees a request for the person who decides it and spends nothing, and it is still theirs to say
+  // that they will not wait for the votes; an agent may stop the job as any other (`cancel-active`).
+  "council-take-over": rule("person", "Only a person takes a request over from its council; no tool can."),
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),

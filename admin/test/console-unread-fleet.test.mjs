@@ -325,6 +325,7 @@ const SNAP = Object.freeze({ work: { read: "whole", lanes: {}, items: [], projec
 const READ = Object.freeze({
   overview: { snapshot: SNAP },
   "project-skills": { snapshot: SNAP, projectSkills: { places: [{ kind: "repository", state: "unread", why: "timeout" }] } },
+  council: { snapshot: SNAP, councils: { rows: [], more: 0, unreadable: 1 } },
   system: { snapshot: SNAP },
   timeline: { snapshot: SNAP },
   fleet: { snapshot: SNAP },
@@ -410,6 +411,11 @@ const MARKS = Object.freeze({
     ["the planner's check of a question", { parkedChecks: { "gh-3": { unreachable: true } } }],
     ["a question whose pending answer the scan could not reach", { snapshot: { ...SNAP, parked: [{ ...PARKED_ROW, pendingScan: { unreachable: true } }] } }],
     ["a question whose pending answer a partial scan did not find", { snapshot: { ...SNAP, parked: [{ ...PARKED_ROW, pendingScan: { unknown: true, tooMany: false } }] } }],
+  ],
+  // Issue #1240: the councils and the projects file. The parked runs count where one's request may still wait (console-council.test.mjs).
+  council: [
+    ["the councils", { councils: { unreachable: true } }],
+    ["the projects file", { snapshot: { ...SNAP, projects: { unreadable: "EACCES" } } }],
   ],
   "project-skills": [
     ["what the workers kept", { projectSkills: { unkept: true } }],
@@ -545,7 +551,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "tasks", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "tasks", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

@@ -111,8 +111,8 @@ test("docs/triggers.md's example refusal for a pull_request trigger is the trigg
 test("docs/console.md's Live updates names every live page and each read interval as LIVE_DEFAULTS sets them", () => {
   const section = read("docs/console.md").split("\n## Live updates\n")[1].split("\n- **Live**")[0].replace(/\s+/g, " ");
   // Each page by the word the sentence calls it, in the list and in an interval's group.
-  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", host: "host", residents: "Residents", resident: "resident", "project-skills": "skills" };
-  const GROUPED = { setup: "the setup page", run: "the run page", tasks: "the Tasks page", task: "a task's page", resident: "a resident's page", sandboxes: "Sandboxes", runs: "runs", parked: "Needs you", "project-skills": "a project's Skills" };
+  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", host: "host", residents: "Residents", resident: "resident", "project-skills": "skills", council: "council" };
+  const GROUPED = { setup: "the setup page", run: "the run page", tasks: "the Tasks page", task: "a task's page", resident: "a resident's page", sandboxes: "Sandboxes", runs: "runs", parked: "Needs you", "project-skills": "a project's Skills", council: "a project's council" };
   const live = Object.entries(PAGES).filter(([, page]) => page.live).map(([name]) => name);
   for (const name of live) assert.ok(Object.hasOwn(LISTED, name), `a live page with no word here: ${name}`);
   const list = /The (.+?) pages update themselves while open\./.exec(section)?.[1];

@@ -396,6 +396,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-answer": "question-answer",
     "question-withdraw": "question-withdraw",
     "approval-end": "approval-end",
+    "council-take-over": "council-take-over",
     "answer-withdraw": "answer-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
@@ -464,7 +465,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "answer-withdraw": ["jobId", "queue"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -490,9 +491,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
-  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back.
+  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
-  assert.equal(ACTIONS.length, 156 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 157 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -535,6 +536,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
     approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
+    councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
     envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
     envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -725,6 +727,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
+    ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "Took api#131 (gh-2f6a) over from api's council: answer it on its task"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3861,6 +3864,64 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   assert.equal((await ro.act("approval-end", { requestId })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
   assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+});
+
+// Issue #1240: Decide now. The record first, by the worker's own function, so that one of a person and a finishing council wins;
+// then the stop a person already has, whose silence takes nothing back.
+test("issue #1240: Decide now previews what it stops and what stays, takes the request over before it stops the job, says when no worker answered the stop, and is a person's alone", async () => {
+  const { paths } = deployment();
+  const council = "c4".repeat(32);
+  const jobId = `council-${council.slice(0, 40)}`;
+  const calls = [];
+  const plan = { kind: "council-take-over", council, project: "api", jobId, item: "github:acme/api#131", runId: "gh-2f6a", voting: true, voted: 2, capMicros: 300_000, minutes: 5 };
+  let planned = { plan };
+  let taken = { ok: true, voting: true };
+  let stop = { ack: "mini1" };
+  const rm = { ...RM, planCouncilTakeOver: async (opts) => (calls.push(["plan", opts.council]), planned), takeCouncil: async (p) => (calls.push(["take", p.council]), taken) };
+  const fleet = { snapshot: async () => ({}), cancelActive: async (opts) => { calls.push(["stop", opts.jobId, opts.interventionOrigin]); if (stop instanceof Error) throw stop; return stop; }, councils: { forget: () => calls.push(["forget"]) } };
+  const c = await start({ paths, a: { rm, fleet } });
+  const preview = (await c.act("council-take-over", { council })).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Decide now", false]);
+  for (const said of ["Decide api#131 (gh-2f6a) yourself, as alice, without waiting for api's council", `Its job ${jobId} is stopped. The votes it has, 2 so far, stay beside the request as advice.`, "This costs nothing. What its votes cost so far is spent, and the rest of its $0.30 goes back to api's day.", "If the council finishes before you confirm, nothing is stopped and its votes stand.", UNDO_SENTENCES.councilTaken]) assert.ok(preview.html.includes(esc(said)), `${said} in ${preview.html}`);
+  assert.deepEqual(calls.splice(0), [["plan", council]], "a preview stops nothing");
+  const done = await c.confirm("council-take-over", preview.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(calls.splice(0), [["take", council], ["forget"], ["stop", jobId, "human"]], "the record before the job");
+  assert.equal(done.json().change.summary, "Took api#131 (gh-2f6a) over from api's council: answer it on its task");
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["council-take-over", jobId]);
+  assert.ok(JSON.stringify(row).includes("alice"), "its audit row names who");
+  const again = async () => { const p = (await c.act("council-take-over", { council })).json(); calls.length = 0; return c.confirm("council-take-over", p.ticket); };
+  // No worker answered the stop, or the ask itself failed: the request is the person's all the same, and the banner says what goes on.
+  for (const silent of [{ timeout: true }, new Error("ETIMEDOUT")]) {
+    stop = silent;
+    const late = await again();
+    assert.equal(late.status, 200, late.text);
+    assert.ok(late.json().change.summary.endsWith("answer it on its task, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
+  }
+  // It finished first: nothing is stopped.
+  taken = { invalid: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed" };
+  const lost = await again();
+  assert.deepEqual([lost.status, lost.json().error, calls], [409, taken.invalid, [["take", council]]]);
+  taken = { invalid: "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page", partial: true };
+  const unknown = await again();
+  assert.deepEqual([unknown.json().error, calls.length], [taken.invalid, 1]);
+  assert.ok(unknown.json().html.includes("The change did not finish"), "never said as nothing changed");
+  // One that has not started has no job to stop.
+  planned = { plan: { ...plan, voting: false, voted: null } };
+  taken = { ok: true, voting: false };
+  const waits = (await c.act("council-take-over", { council })).json();
+  for (const said of ["It has not started, so it never will: no member is asked.", "This costs nothing, and nothing was spent."]) assert.ok(waits.html.includes(said), waits.html);
+  calls.length = 0;
+  assert.equal((await c.confirm("council-take-over", waits.ticket)).status, 200);
+  assert.deepEqual(calls.splice(0), [["take", council], ["forget"]]);
+  planned = { refusal: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed" };
+  assert.deepEqual([(await c.act("council-take-over", { council })).status, calls.splice(0)], [400, [["plan", council]]]);
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("council-take-over", { council }, await c.cookieFor(token))).status, 403, "a person's alone");
+  const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
+  assert.equal((await ro.act("council-take-over", { council })).status, 403);
+  assert.deepEqual(calls, [], "refused before anything is read");
+  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the fleet chat's");
 });
 
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {

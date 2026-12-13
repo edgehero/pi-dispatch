@@ -35,6 +35,8 @@ import { approvalConfigDigest, approvalReply, makeCheckApprovalPolicy } from "@e
 import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
 import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
+import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
+import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
@@ -2834,6 +2836,61 @@ export async function endApproval(plan, { url, by, triggersPath, logsDir = null,
     if (out.ok) return { ok: true, ...(out.touchWarning ? { touchWarning: out.touchWarning } : {}) };
     if (out.error) return { unreachable: "the approval store did not answer; whether the request ended is not known, reload the page" };
     return { invalid: endRefusal(out) };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+// ---- taking a request over from its council (issue #1240, REQ-PROJECT-COUNCIL) -------------------------------------------------
+
+/** What each state of a council says to the person who pressed Decide now, where there is nothing to take over any more. */
+const COUNCIL_TAKE_REFUSED = Object.freeze({
+  finished: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed",
+  decided: "a person was first: this request was taken over or decided already. Nothing was changed",
+  missing: "no council has this id any more. Nothing was changed",
+  newer: "a newer release wrote this council's record, so this console cannot take its request over. Nothing was changed",
+  unread: "the council could not be read. Nothing was changed; try again",
+});
+const COUNCIL_TAKE_UNKNOWN = "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page";
+
+/**
+ * Plan a person's Decide now (the `council-take-over` action, person-only and audited): `{ plan }` with the council's project, its
+ * request, whether it votes and what it holds, or `{ refusal }`. Reads the record alone.
+ */
+export async function planCouncilTakeOver({ url, council, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (typeof council !== "string" || !/^[a-f0-9]{64}$/.test(council)) return { refusal: "a council is named by its own id; nothing was changed" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const record = await within(makeCouncilStore({ redis, now }).read(council), timeoutMs, () => "unread").catch(() => "unread");
+    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : record.state === "finished" ? "finished" : record.taken !== null || record.person !== null ? "decided" : null;
+    if (why !== null) return { refusal: COUNCIL_TAKE_REFUSED[why], ...(why === "unread" ? { status: 503 } : {}) };
+    return { plan: { kind: "council-take-over", council, project: record.project, jobId: record.jobId, item: record.request.item, runId: record.request.runId, voting: record.state === "voting", voted: record.voted, capMicros: record.capMicros, minutes: record.minutes } };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * Take the request over, through the worker's own function (`takeCouncilOver`): one compare-and-set on the record, which a council
+ * that finishes at that moment either lost or won. `{ ok: true, voting }`, its job still to be stopped where it votes, or
+ * `{ invalid }`; with `partial` where Valkey did not say whether it was written.
+ */
+export async function takeCouncil(plan, { url, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.kind !== "council-take-over") return { refusal: "not a council-take-over plan" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const out = await within(takeCouncilOver({ store: makeCouncilStore({ redis, now }), id: plan.council, now }), timeoutMs * 2, () => null).catch(() => null);
+    if (out === null) return { invalid: COUNCIL_TAKE_UNKNOWN, partial: true };
+    if (out.ok) return { ok: true, voting: out.voting };
+    return { invalid: COUNCIL_TAKE_REFUSED[out.finished ? "finished" : out.decided ? "decided" : "missing"] };
   } finally {
     try {
       redis.disconnect?.();

@@ -1,0 +1,137 @@
+/**
+ * A project's councils as the console reads them (issue #1240, the WorkCouncil card): the one reader of `council:*`
+ * (`INT-COUNCIL-RECORD`), for a council's own page, its project's list, the requests that wait and what `/api/state` and an agent
+ * are told of them. Read only; the worker writes the records (`takeCouncilOver`, which a person's Decide now calls, is the
+ * worker's own function).
+ *
+ * WHAT EACH READER GETS. A record holds no text: members, votes as the choices' keys, counts, closed words, money and times,
+ * which a viewer may read. Its private half (what was asked, each choice in words, the members' reasons) and the project's earlier
+ * decisions are read only where `texts` says the load is an operator's. An agent gets the request's priority and counts and the
+ * outcome's words (`agentCouncil`): a choice's key is a word the asking agent made up, so no agent is handed one.
+ */
+import { COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
+import { COUNCIL_DAY_KEPT_MS, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
+import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
+
+/** How many of a project's councils its page lists, the newest. The store names 200 at most, which the tally counts over. */
+export const COUNCILS_SHOWN = 30;
+/** How long a project's list is kept, so that a page left open asks Valkey for up to 200 records this often and no more. */
+export const COUNCILS_KEPT_MS = 5000;
+/** How many earlier choices on requests like this one a council's page names. */
+export const COUNCIL_ALIKE_SHOWN = 3;
+/** A council's id, its request's digest: what `?run=` names. */
+export const COUNCIL_ID_RE = /^[a-f0-9]{64}$/;
+
+/**
+ * What each outcome means, the one list of it: `[in a few words, in a sentence to the person who decides, to anyone else]`. Every
+ * page says an outcome with these; the word itself stands beside them on a council's own page alone.
+ */
+const OUTCOMES = Object.freeze({
+  settled: ["settled", "Decide mode, which waits for #1241: all chose the same, inside the mandate, with enough context, and the run goes on with it."],
+  "would-settle": ["it would have settled it", "Shadow mode: the same, but you decide, and the project counts whether you agreed.", "Shadow mode: the same, but a person decides, and the project counts whether they agreed."],
+  advised: ["advised", "Advise mode: the votes become the recommendation; you decide.", "Advise mode: the votes become the recommendation; a person decides."],
+  split: ["split", "Members chose different choices."],
+  unsure: ["a member was unsure", "A member answered unsure, or left it to a person."],
+  "thin-context": ["too little context", "A member had too little context, or it could not know enough: no decision notes, fewer than 5 earlier decisions, a request too long to read, or no project file."],
+  flagged: ["flagged", "A member flagged the request, such as for instructions inside it. It comes to you marked.", "A member flagged the request, such as for instructions inside it. It goes to a person marked."],
+  "outside-mandate": ["outside the mandate", "Its class or its gate is not in the project's mandate, or it has no class."],
+  floor: ["the floor", "Security, money, a gate only a person decides, or an approval with choices of its own."],
+  "cap-reached": ["past a cap", "Its own cap, the project's day or another limit had no room for it. It did not start, and spent nothing."],
+  failed: ["failed", "A member gave no vote, its time or money ran out halfway, or the job could not run."],
+  "taken-over": ["a person was first", "A person decided or took it over first, or the request ended; the votes so far stay as advice."],
+  "request-changed": ["the request changed", "The request, the council's settings or the automation it was asked under changed while it voted."],
+});
+/** An outcome's words, `{ short, you, person }`. One this release does not know is shown as it was recorded. */
+export function councilOutcomeWords(word) {
+  const [short, you, person = you] = Object.hasOwn(OUTCOMES, word) ? OUTCOMES[word] : [word, "A later release recorded this, and this one has no words for it."];
+  return { short, you, person };
+}
+
+/** The council a parked row's request has or would have, or null: a row of the snapshot names its request, never its council. */
+export function councilIdOfRow(row) {
+  if (row === null || typeof row !== "object") return null;
+  if (row.reason === "awaiting-approval") return councilId({ kind: "approval", id: row.approval?.requestId });
+  return Number.isSafeInteger(row.question?.generation) ? councilId({ kind: "question", id: row.question.id, generation: row.question.generation }) : null;
+}
+
+/** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
+export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
+
+/** The earlier choices on requests like `record`'s, made before it was asked: on the same gate, or of the same class. */
+function alikeOf(decisions, record) {
+  const category = councilClass(record.classed);
+  const like = (d) => (record.request.gate !== null ? d.gate === record.request.gate : category !== null && d.class === category && d.gate === null);
+  const rows = decisions.filter((d) => d.at < record.at && d.choice !== null && like(d));
+  return { rows: rows.slice(0, COUNCIL_ALIKE_SHOWN), more: Math.max(0, rows.length - COUNCIL_ALIKE_SHOWN) };
+}
+
+/**
+ * The reader. `ofProject(project)` answers `{ rows, more, unreadable, day, tallies }`, `tallies` how often each council the project
+ * had, by its setup's digest, would have settled a request and the person chose the same; `one(project, id, { texts })` `{ council, day, text, alike }`, or
+ * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
+ * `ofRows(rows)` the records of the parked rows' requests by council id. Each throws on a client fault, which its callers say.
+ */
+export function makeCouncilReads({ redis, now = Date.now }) {
+  const store = makeCouncilStore({ redis, now });
+  const lists = new Map();
+  /** A day's money, or null once its key may be gone, three days after its last change: an empty day and a forgotten one read alike. */
+  const dayOf = async (project, at) => (now() - Date.parse(`${utcDay(at)}T00:00:00Z`) < COUNCIL_DAY_KEPT_MS ? { at: utcDay(at), ...(await store.day(project, utcDay(at))) } : null);
+  return {
+    async ofProject(project) {
+      const t = now();
+      const kept = lists.get(project);
+      const got = kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS ? kept.got : await Promise.all([store.list(project, { limit: 200 }), store.day(project)]);
+      if (got !== kept?.got) { lists.delete(project); lists.set(project, { at: t, got }); if (lists.size > 50) lists.delete(lists.keys().next().value); }
+      const [{ records, unreadable }, day] = got;
+      const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
+      return { rows: records.slice(0, COUNCILS_SHOWN), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day }, tallies };
+    },
+    async one(project, id, { texts = false } = {}) {
+      const record = await store.read(id);
+      if (record === null) return { none: true };
+      if (record.newer) return { newer: true };
+      if (record.project !== project) return { none: true };
+      const [day, text, decisions] = await Promise.all([dayOf(project, record.startedAt ?? record.at), texts ? store.readText(id) : undefined, texts ? store.decisions(project) : undefined]);
+      return { council: record, day, ...(texts ? { text, alike: alikeOf(decisions, record) } : {}) };
+    },
+    async ofRows(rows) {
+      const ids = (Array.isArray(rows) ? rows : []).map(councilIdOfRow).filter((id) => id !== null);
+      return ids.length === 0 ? new Map() : store.readMany(ids);
+    },
+    /** A person took a request over, or decided one: the next look at any list reads it again. */
+    forget() { lists.clear(); },
+  };
+}
+
+/** Where a council stands and what it came to, two kinds of closed words: what `/api/state` says of a parked request's, or null. */
+export function councilStateOf(record) {
+  if (record === null || typeof record !== "object" || !COUNCIL_STATES.includes(record.state)) return null;
+  return { state: record.state, outcomes: COUNCIL_OUTCOMES.filter((word) => Array.isArray(record.outcomes) && record.outcomes.includes(word)) };
+}
+
+/**
+ * A council as an agent reads it, rebuilt from closed words, counts and times: which request it was asked of (its priority and how
+ * much it holds), where it stands and what it came to. No choice key, no member, no vote, no reason and no money.
+ */
+export function agentCouncil(record) {
+  if (record === null || typeof record !== "object" || !COUNCIL_ID_RE.test(record.id ?? "")) return undefined;
+  const at = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+  return {
+    id: record.id, ...(councilStateOf(record) ?? { state: null, outcomes: [] }),
+    request: requestRecordOf(record.request?.counts ?? record.request),
+    at: at(record.at), startedAt: at(record.startedAt), endedAt: at(record.endedAt),
+  };
+}
+
+/** A council's page for an agent token: each record as `agentCouncil` keeps it, and what was not read as a yes or no. */
+export function councilsForAgent(value) {
+  if (value === null || typeof value !== "object") return undefined;
+  const flags = Object.fromEntries(["unreachable", "none", "newer"].filter((key) => value[key] === true).map((key) => [key, true]));
+  return {
+    ...flags,
+    ...(value.council ? { council: agentCouncil(value.council) } : {}),
+    ...(Array.isArray(value.rows) ? { rows: value.rows.map(agentCouncil).filter((row) => row !== undefined), more: Number.isSafeInteger(value.more) ? value.more : 0, unreadable: Number.isSafeInteger(value.unreadable) ? value.unreadable : 0 } : {}),
+  };
+}
+
+export { COUNCIL_DECISIONS_MIN };

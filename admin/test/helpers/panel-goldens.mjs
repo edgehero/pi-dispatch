@@ -22,6 +22,7 @@ import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-gold
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
+import { COUNCIL_DRAW } from "./council-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
@@ -1453,6 +1454,7 @@ const DRAW = {
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
   ...SKILLS_DRAW,
+  ...COUNCIL_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.

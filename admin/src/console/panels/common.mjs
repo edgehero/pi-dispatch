@@ -633,6 +633,9 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *     repositories, the triggers file, which says what starts each skill, and the registry, which says whose overlay and
  *     packages count. A forge that gave a worker no answer is the repository's, not this page's, and is said in other words.
  *
+ *   - council (issue #1240): the councils, the projects file, and the parked runs where a council's request may still wait for
+ *     a person. What a council could not read of its request is the council's, said in other words.
+ *
  * NOT MARKS, each because it would hold the pill at Not live for good, or is not the console's read: where a run was
  * looked for (`runPlaces`: a finished run's lookup can be "not whole" for ever); what a host published about itself
  * (a job list, a CPU reserve or a publication it calls unreadable); a run's kept files that this host's store cannot
@@ -640,6 +643,7 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * says.
  */
 const PAGE_UNREAD = Object.freeze({
+  council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:
   // the waiting set's (`waitingMarked`), a queue Valkey answered with an error (`queueErrors`, in none of the counts),
@@ -788,6 +792,7 @@ const PAGE_PARTS = Object.freeze({
   residents: [],
   resident: [],
   "project-skills": [],
+  council: [],
 });
 const EVERY_PART = Object.freeze(["registry", "active", "parked"]);
 

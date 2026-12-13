@@ -14,6 +14,7 @@ import { agentWork } from "./work-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES } from "@edgehero/pi-dispatch/follow-up";
+import { agentCouncil, councilStateOf } from "./council-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -252,11 +253,12 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
-  // Issue #1240: two things go by this name, told apart by `mode` as a roadmap's two are. A project's council settings, rebuilt
-  // field by field, so its notes reach no agent; and the council a run was, its id alone.
+  // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's
+  // words and the request's counts (in `/api/state`, whose rows name no council, its words alone); a project's council settings (`mode`), rebuilt field by field, so its notes reach no agent;
+  // and the council a run was, its id alone.
   if (key === "council") {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-    return "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
+    return "outcomes" in value ? ("id" in value ? agentCouncil(value) : councilStateOf(value) ?? undefined) : "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
   }
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed
   // words, a number and amounts: by the rules below its causes were dropped, and an agent read that it goes back for nothing.

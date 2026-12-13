@@ -1,3 +1,4 @@
+import { councilId } from "@edgehero/pi-dispatch/council-record";
 import { test } from "node:test";
 import { APPROVAL_OPEN_SINCE } from "@edgehero/pi-dispatch/approval-state";
 import { countNeeds } from "../src/console/pages.mjs";
@@ -1337,6 +1338,25 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   assert.deepEqual((await readerOf().snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" }, "a path that cannot be read");
   nodeFs.rmSync(projectsFile, { recursive: true });
   assert.equal(Object.hasOwn(await readerOf().snapshot(), "roadmapsWaiting"), false, "a deployment with no projects file keeps no roadmap");
+});
+
+test("createFleetReader: a waiting request carries its council's record, read once for them all, and a read that failed is said and never reads as no council (issue #1240)", async () => {
+  const id = (c) => c.repeat(64);
+  const logsDir = tempDir("pd-1240-rows-");
+  for (const [jobId, n, requestId] of [["gh-p1", 1, id("a")], ["gh-p2", 2, id("b")]]) writeLocal(logsDir, rec(jobId, AT - n * 10 * MIN, { kind: "github", target: `acme/web#${n}`, reason: "awaiting-approval", approval: { requestId, action: "budget-raise" } }));
+  const council = councilId({ kind: "approval", id: id("a") });
+  const record = { v: 1, id: council, project: "web", mode: "shadow", state: "finished", request: { kind: "approval", id: id("a"), generation: 0, runId: "gh-p1", item: "github:acme/web#1", gate: "budget-raise", choices: ["approve", "decline"] }, members: [{ role: "risk", model: "a/b" }, { role: "cost", model: "c/d" }], rounds: 1, at: AT - 9 * MIN, outcomes: ["split"], votes: [], secret: "x" };
+  let down = false;
+  const reads = [];
+  const redis = { ...emptyRedis(), async mget(...keys) { const list = keys.flat(); if (!list.some((k) => k.startsWith("council:r:"))) return list.map(() => null); reads.push(list); if (down) throw new Error("Command timed out"); return list.map((k) => (k === `council:r:${council}` ? JSON.stringify(record) : null)); }, async get() { return null; } };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const snap = await reader.snapshot();
+  const of = (s, jobId) => s.parked.find((p) => p.jobId === jobId);
+  assert.deepEqual([of(snap, "gh-p1").council.outcomes, of(snap, "gh-p1").council.secret, Object.hasOwn(of(snap, "gh-p2"), "council"), Object.hasOwn(snap, "councilsUnreachable")], [["split"], undefined, false, false]);
+  assert.deepEqual(reads, [[`council:r:${council}`, `council:r:${councilId({ kind: "approval", id: id("b") })}`]], "one read for every row");
+  down = true;
+  const cut = await reader.snapshot();
+  assert.deepEqual([cut.councilsUnreachable, cut.parked.length, cut.parked.some((p) => Object.hasOwn(p, "council"))], [true, 2, false], "the requests are still there, and what is not known of them is said");
 });
 
 test("createFleetReader: an approval waits while its request does, whatever was refused over it since, is gone once it ended, and is not known where the store did not answer (issue #1357)", async () => {

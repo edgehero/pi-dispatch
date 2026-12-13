@@ -1,0 +1,322 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { councilEnded } from "@edgehero/pi-dispatch/council-end";
+import { COUNCIL_CLASSABLE, COUNCIL_FILE_MISSING, COUNCIL_KEPT_MS, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
+import { COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_STOPS } from "@edgehero/pi-dispatch/council-count";
+import { ANSWER_CLASSIFICATIONS } from "@edgehero/pi-dispatch/answerer";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, councilOutcomeWords, councilsForAgent, councilStateOf, makeCouncilReads } from "../src/council-view.mjs";
+import { stateOf } from "../src/console/live.mjs";
+import { pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { dataUnread } from "../src/console/panels/common.mjs";
+import { councilHref, NO_CLASS_WORDS, votedText } from "../src/console/panels/council.mjs";
+import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
+import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
+import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, opened, parkedOf, PRODUCT, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+
+// Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
+// behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
+
+const text = (html) => String(html).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+const panel = (html, id) => new RegExp(`<section id="${id}" data-panel>(.*?)</section>`, "s").exec(html)?.[1] ?? "";
+const said = (html, id) => text(panel(html, id));
+const MIN = 60_000;
+/** Every word of a council's private half and of its project's settings, and the keys an asking agent chose. */
+const PRIVATE = Object.freeze([ASK.ask, "Per API key", "each key gets its own limit", "The limiter and the billing meter", "sam asks for per account", API_COUNCIL.notes, "what cannot be undone", "Drop the v1 client", "customers still call it", "Keep v1"]);
+const none = (html, words, where) => { for (const word of words) assert.ok(!text(html).includes(word), `${where}: ${word}`); };
+
+test("the card's council, whole: what it judged, each vote and why, the seven conditions with their facts, what it knew and its job", async () => {
+  const html = await drawCouncil();
+  assert.match(html, /<h1>Council on api#131<\/h1>/);
+  assert.ok(text(html).includes("api 3 members · 2 rounds · $0.05 · went to a person"));
+  assert.ok(html.includes('<a class="btn btn--primary" href="/tasks/github%3Aacme%2Fapi%23131">Answer api#131</a>'), "its one solid button");
+  const request = said(html, "p-wco-request");
+  for (const words of [`“${ASK.ask}”`, "pi asked in gh-2f6a , on api#131", "Per API key per-key each key gets its own limit; matches how keys are billed", "Priority blocking", "The request 2 blocks, 2 choices, 3 details, 2 images, 3 links", "Classed as a product decision, 0.81; a convention 0.12, a how-to 0.04. The least sure of three readings: the question"]) assert.ok(request.includes(words), `${words} in ${request}`);
+  const votes = said(html, "p-wco-votes");
+  for (const words of ["risk claude-opus-5-5 Per API key Per API key likely yes $0.031", "maintainer gpt-5.2 Per account Per account unsure yes $0.018", "cost claude-haiku-5-5 Per account Per API key likely yes $0.004", "cost: Per API key the council · likely Per key is 40 lines in this run. Per account is a second pull request. In round 1, Per account: One counter per account is the smaller change.", "In round 2 each member saw the others' first votes and reasons"]) assert.ok(votes.includes(words), `${words} in ${votes}`);
+  assert.equal([...panel(html, "p-wco-votes").matchAll(/<details class="wf-fold"( open)?>/g)].map(([, open]) => Boolean(open)).join(), "true,false,false", "the first reason open");
+  const count = said(html, "p-wco-count");
+  for (const words of ["Every member answered 3 of 3, in 2 rounds and 2m 40s", "Inside its caps $0.05 of $0.30 ; api today $0.41 of $3.00", "Enough context all 3 said yes; api has notes and they read 23 earlier decisions, of the 5 it needs", "Not flagged no member found instructions in the request", "Not on the floor not security, no money, and it has named choices", "Not all agree 2 for Per API key; maintainer chose Per account, unsure", "Outside the mandate a product decision; api's council may not decide those", "So it goes to you , with the council's lean: Per API key.", "Worker code counts, never a model. api's council is in shadow, so a settled vote would have come to you too."]) assert.ok(count.includes(words), `${words} in ${count}`);
+  assert.deepEqual([...panel(html, "p-wco-count").matchAll(/<li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)">/g)].map((m) => m[1]), ["done", "done", "done", "done", "done", "refused", "refused"]);
+  const knew = said(html, "p-wco-knew");
+  for (const words of ["About api AGENTS.md and README.md (cut to fit) at 4b7d0e2, 14 standing answers", "The issue api#131, read as data, 3 comments with it", "Earlier decisions on api 23 choices people made on different requests, which its members read; a council needs 5", "Keep v1 on “Drop the v1 client now, or keep it until March?”, saying “customers still call it” (7 Dec); Documented default on", `Your decision notes “${API_COUNCIL.notes}”`]) assert.ok(knew.includes(words), `${words} in ${knew}`);
+  assert.ok(!knew.includes("snake_case"), "a choice of another class is no request like this");
+  const job = said(html, "p-wco-run");
+  for (const words of ["Started by gh-2f6a on api#131", "Machine mini1, local", "Took 15:13 to 15:16 UTC, 2m 40s", "Cost $0.05 ; $0.30 held before its first token", "Caps $3.00 a day for api, 5 minutes", "Read only it writes nothing", "No forge token its one output is the votes"]) assert.ok(job.includes(words), `${words} in ${job}`);
+  const records = panel(html, "p-wco-records");
+  assert.deepEqual([...records.matchAll(/aria-label="Recorded"><svg[^>]*><use[^>]*><\/use><\/svg><\/span><\/td><td><b><span class="code">([a-z-]+)</g)].map((m) => m[1]), ["split", "unsure", "outside-mandate"], "the ones it recorded are checked");
+  assert.equal([...records.matchAll(/<tr><td>/g)].length, COUNCIL_OUTCOMES.length);
+  // What cannot hold on this page: a file's name it should not point a person at, and the issue's text.
+  for (const never of ["projects.json", "triggers.json", 'data-action="council-take-over"']) assert.ok(!html.includes(never), never);
+});
+
+test("a viewer reads members, votes as the choices' keys, the count, the job and its cost, and no word of the request, the reasons or the notes, in every state", async () => {
+  const html = await drawCouncil({ role: "viewer" });
+  none(html, PRIVATE, "the card's council");
+  assert.ok(said(html, "p-wco-votes").includes("risk claude-opus-5-5 per-key per-key maintainer gpt-5.2 per-account per-account cost claude-haiku-5-5 per-account per-key"));
+  assert.ok(said(html, "p-wco-request").includes("Outcome split, unsure, outside-mandate Priority blocking The request 2 blocks, 2 choices, 3 details, 2 images, 3 links"));
+  assert.ok(said(html, "p-wco-count").includes("So it goes to a person , with the council's lean: per-key ."));
+  assert.ok(said(html, "p-wco-run").includes("Cost $0.05"));
+  assert.equal(panel(html, "p-wco-knew"), "", "what it knew is an operator's");
+  for (const word of ["Answer api#131", "to you", "you decide"]) assert.ok(!text(html).includes(word), word);
+  const flagged = { record: ended({ ...CARD().record, state: "voting", outcomes: [], conditions: [] }, { votes: [{ ...CARD_VOTES[0], flagged: true }], stop: "flagged" }), text: { ...ASK, reasons: [{ member: 0, round: 1, text: "PRIVATE flag" }] } };
+  for (const [name, councils] of Object.entries({ voting: [VOTING()], waiting: [WAITING()], would: [WOULD()], flagged: [flagged] })) {
+    const drawn = await drawCouncil({ role: "viewer", councils });
+    none(drawn, [...PRIVATE, "PRIVATE", "14 tests left", "The raise stays"], name);
+    assert.ok(!drawn.includes("data-action="), `${name}: nothing to press`);
+  }
+  // One load serves every tab watching the page: it holds the words, and a viewer's panels of it draw none.
+  const { query, data } = await councilData({ who: { live: true, role: undefined }, role: undefined });
+  assert.ok(data.councils.text, "the shared load reads them, as an operator may watch");
+  const shared = async (role) => (await pagePanels("council", { query, session: { name: "x", role }, data })).map((p) => p.html).join("");
+  none(await shared("viewer"), PRIVATE, "a live viewer");
+  assert.ok(text(await shared("operator")).includes(ASK.ask));
+  // The fleet chat reads an operator's page as text for a model: none of it is in its load, the notes included.
+  const chat = await councilData({ who: { chat: true } });
+  assert.deepEqual([chat.data.councils.text, chat.data.councils.alike], [undefined, undefined]);
+  none((await renderPage("council", { query: chat.query, session: { name: "ops", role: "operator" }, data: chat.data, maxStreams: 4 })).html, PRIVATE, "the fleet chat");
+});
+
+test("an agent reads the request's priority, how much it holds and the outcome, and nothing the asking agent or a member chose: its page, its list, a parked row and /api/state", async () => {
+  const KEYS = ["per-key", "per-account", "approve", "claude-opus", "maintainer", "openrouter"];
+  for (const councils of [[CARD()], [VOTING()], [WOULD()]]) {
+    const html = await drawCouncil({ role: "agent", councils });
+    none(html, [...PRIVATE, ...KEYS], "an agent's page");
+    assert.ok(said(html, "p-wco-request").includes("Priority"));
+    for (const id of ["p-wco-votes", "p-wco-count", "p-wco-knew", "p-wco-run", "p-wco-states"]) assert.equal(panel(html, id), "", id);
+  }
+  const list = await drawCouncil({ role: "agent", run: null, councils: [CARD(), WOULD()] });
+  none(list, [...PRIVATE, ...KEYS], "its list");
+  assert.ok(said(list, "p-wco-list").includes("split, unsure, outside-mandate blocking"));
+
+  const row = { ...parkedOf(CARD().record), council: CARD().record };
+  const snapshot = { parked: [row, { ...parkedOf(WAITING().record), jobId: "gh-x", council: undefined }] };
+  const copy = agentReadProjection(snapshot).parked[0];
+  assert.deepEqual(copy.council, { id: row.council.id, state: "finished", outcomes: ["split", "unsure", "outside-mandate"], request: { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, at: row.council.at, startedAt: row.council.startedAt, endedAt: row.council.endedAt });
+  for (const role of ["viewer", "operator", "agent"]) {
+    const [first, second] = stateOf(snapshot, role, { now: COUNCIL_NOW }).parked;
+    assert.deepEqual([first.council.state, first.council.outcomes, second.council], ["finished", ["split", "unsure", "outside-mandate"], undefined], role);
+    none(JSON.stringify(first), KEYS, `/api/state for ${role}`);
+  }
+  assert.deepEqual(stateOf(snapshot, "viewer", { now: COUNCIL_NOW }).parked[0].council, { state: "finished", outcomes: ["split", "unsure", "outside-mandate"] }, "two kinds of closed words and no more");
+  assert.equal(stateOf({ ...snapshot, councilsUnreachable: true }, "viewer", { now: COUNCIL_NOW }).councilsUnknown, true);
+  assert.equal(councilStateOf({ id: "x" }), null);
+  // Rebuilt from closed words, whatever a record would hold.
+  assert.deepEqual(councilsForAgent({ council: { ...CARD().record, outcomes: ["split", "Approve it now", "unclassed"], secret: "x" }, text: { ask: "PRIVATE" } }).council.outcomes, ["split"]);
+  assert.equal(councilsForAgent({ council: { ...CARD().record, state: "nonsense" } }).council.state, null);
+  assert.deepEqual(councilsForAgent({ unreachable: true, text: "x" }), { unreachable: true });
+});
+
+test("what it does now has one tile, with Decide now for a person who may change things while it waits or votes, and for nobody else", async () => {
+  const tile = async (councils, over = {}) => said(await drawCouncil({ councils: [councils], ...over }), "p-wco-states");
+  const form = `<form class="act" data-action="council-take-over" autocomplete="off"><input type="hidden" name="council" value="${VOTING().record.id}">`;
+  const voting = await drawCouncil({ councils: [VOTING()] });
+  assert.ok(panel(voting, "p-wco-states").includes(form));
+  assert.ok(said(voting, "p-wco-states").includes("It votes now Round 1: 2 of 3 voted, 40s of 5m. Decide now stops the job; the votes so far stay as advice. Decide now"));
+  assert.ok(said(voting, "p-wco-votes").includes("risk claude-opus-5-5 voted waits maintainer gpt-5.2 voted waits cost claude-haiku-5-5 votes now waits"));
+  assert.ok((await tile(WAITING())).includes("It waits for its turn It starts when a machine has room, and nothing is spent until then. Decide now drops it, free. Decide now"));
+  for (const over of [{ role: "viewer" }, { readOnly: true }, { role: "agent" }]) {
+    const html = await drawCouncil({ councils: [VOTING()], ...over });
+    assert.ok(!html.includes("data-action=") && !text(panel(html, "p-wco-states")).includes("Decide now"), JSON.stringify(over));
+  }
+  const taken = await drawCouncil({ councils: [VOTING({ taken: { at: COUNCIL_NOW - 5000 } })] });
+  assert.ok(said(taken, "p-wco-states").includes("A person took it over At 15:39 UTC. Its job is stopping, and the votes it has stay as advice."));
+  assert.ok(!taken.includes("data-action="), "once is enough");
+  assert.equal(await tile(CARD()), "", "a finished council's count says it all");
+  const ends = (over, opts = {}) => ({ record: ended({ ...VOTING().record, state: opts.unstarted ? "queued" : "voting", startedAt: opts.unstarted ? null : VOTING().record.startedAt, ...(opts.record ?? {}) }, over), text: { ...ASK, reasons: [] } });
+  const cases = [
+    [ends({ stop: "cap", why: "council-day-cap" }, { unstarted: true }), "It did not run api's councils had no room left in their $3.00 for the day. It came straight to you, and nothing was spent."],
+    [ends({ stop: "cap", why: "council-over-cap" }, { unstarted: true }), "One vote on its models could cost more than its $0.30 . It came straight to you"],
+    [ends({ stop: "cap", why: "project-cap" }, { unstarted: true }), "Another limit of this deployment had no room for it."],
+    [ends({ stop: "unasked", why: "thin-context" }, { unstarted: true, record: { knows: { notes: false, decisions: 2, whole: true, files: null } } }), "Too little context It never started: api has no decision notes and 2 earlier decisions of the 5 it needs. It came straight to you, and nothing was spent."],
+    [ends({ stop: "unasked", why: "request-unreadable" }, { unstarted: true, record: { knows: { notes: true, decisions: 9, whole: false, files: null } } }), "the request is too long to be read whole"],
+    [ends({ stop: "unasked", why: "council-no-files" }, { unstarted: true, record: { knows: { notes: true, decisions: 9, whole: true, files: 0 } } }), "nothing of api's AGENTS.md or README.md could be read"],
+    [ends({ stop: "time", votes: CARD_VOTES.slice(0, 2) }), "It failed A model gave no answer within 5 minutes. The votes it had stay as advice, and the request came to you."],
+    [ends({ stop: "cost", votes: CARD_VOTES.slice(0, 2) }), "Its votes met its cap of $0.30 halfway."],
+    [ends({ stop: "unanswered", votes: [] }), "It failed A member gave no vote that could be read. So the request came to you."],
+    [ends({ stop: "lost", votes: [], costMicros: null }), "Its job ended without a word of its votes."],
+    [ends({ stop: "refused", why: "council-late" }, { unstarted: true }), "It waited more than 6 hours for a machine with room, so it was not held."],
+    [ends({ stop: "refused", why: "somewhere-else" }, { unstarted: true }), "Its job was refused, and its run says why:"],
+    [ends({ stop: "unasked", race: "request-changed", why: "council-trigger-changed" }, { unstarted: true }), "What it judged changed The automation it was asked under changed or is gone, so no member was asked, and nothing was spent."],
+    [ends({ votes: CARD_VOTES, race: "request-changed" }), "The request, or the council's settings, changed, so the 6 votes it had stay as advice."],
+    [ends({ votes: CARD_VOTES.slice(0, 1) }, { record: { person: { choice: null, by: null, at: COUNCIL_NOW, ended: "expired", agreed: null } } }), "It was taken over The request ended: it expired, so the 1 vote it had stay as advice."],
+  ];
+  for (const [council, want] of cases) { const got = await tile(council, { waits: [] }); assert.ok(got.includes(want), `${want} in ${got}`); }
+});
+
+test("the votes so far, in words: whose round it is, and the time alone where no vote is known", () => {
+  const at = (over) => votedText({ ...VOTING().record, ...over }, VOTING().record.startedAt + 100_000);
+  assert.deepEqual([at({ voted: null }), at({ voted: 0 }), at({ voted: 3 }), at({ voted: 6 }), at({ voted: 1, rounds: 1 })], ["No vote in yet, 1m 40s of 5m", "Round 1: 0 of 3 voted, 1m 40s of 5m", "Round 2: 0 of 3 voted, 1m 40s of 5m", "Round 2: 3 of 3 voted, 1m 40s of 5m", "1 of 3 voted, 1m 40s of 5m"]);
+});
+
+test("where the request stands now: what the person chose beside what the council said, and the button only while it still waits", async () => {
+  const decided = (person, over = WOULD()) => ({ ...over, record: { ...over.record, person: { choice: null, by: "person", at: COUNCIL_NOW - 9 * MIN, ended: null, agreed: null, ...person } } });
+  const verdict = async (council, over) => said(await drawCouncil({ councils: [council], ...over }), "p-wco-count");
+  for (const [council, want] of [
+    [WOULD(), "It would have chosen Approve , and leaves the choice to you."],
+    [decided({ choice: "approve", agreed: true }), "A person chose Approve 9m ago , as it would have."],
+    [decided({ choice: "decline", agreed: false }), "A person chose Decline 9m ago . It would have chosen Approve."],
+    [decided({ choice: "per-account" }, CARD()), "A person chose Per account 9m ago . The council leaned to Per API key."],
+    [decided({ choice: "per-key" }, CARD()), "A person chose Per API key 9m ago , as the council leaned."],
+    [decided({}, CARD()), "A person answered in their own words 9m ago . The council leaned to Per API key."],
+    [decided({ by: null, ended: "withdrawn" }, CARD()), "Nobody decided it : it was withdrawn."],
+  ]) { const got = await verdict(council); assert.ok(got.includes(want), `${want} in ${got}`); }
+  for (const council of [decided({ choice: "approve", agreed: true }), decided({ by: null, ended: "expired" })]) assert.ok(!(await drawCouncil({ councils: [council] })).includes("Answer api#118"));
+  assert.ok((await drawCouncil({ councils: [WOULD()] })).includes(">Answer api#118</a>"));
+  assert.ok(!(await drawCouncil({ councils: [WOULD()], waits: [] })).includes("Answer api#118"), "answered, and its worker has not said so yet");
+  const unread = { councils: [WOULD()], snapshot: { parkedUnreachable: "timeout", parked: [] } };
+  const { data } = await councilData(unread);
+  assert.equal(dataUnread(data, "council", "operator"), true, "and the pill says the page is not whole");
+  assert.ok((await verdict(WOULD(), unread)).includes("Whether the request still waits for a person could not be read."));
+  assert.equal(dataUnread((await councilData({ ...unread, councils: [decided({ choice: "approve", agreed: true })] })).data, "council", "operator"), false, "a request a person decided waits for nobody");
+});
+
+test("every closed word a record can hold is said in words, and one a later release adds is shown as itself", async () => {
+  for (const word of COUNCIL_OUTCOMES) { const { short, you, person } = councilOutcomeWords(word); for (const t of [short, you, person]) assert.ok(typeof t === "string" && t.length > 3 && !/undefined/.test(t), word); assert.doesNotMatch(person, /\byou\b/, `${word}: to anyone else`); }
+  assert.deepEqual(Object.keys(NO_CLASS_WORDS).sort(), COUNCIL_CLASSABLE.filter((word) => word !== "whole").sort());
+  // Each condition, stop, class, missing file and reason of the floor through the page: none is left raw, and nothing throws.
+  const base = VOTING().record;
+  const draw = (over, fields = {}) => drawCouncil({ councils: [{ record: ended({ ...base, ...fields }, over), text: { ...ASK, reasons: [] } }], waits: [] });
+  for (const stop of COUNCIL_STOPS) assert.doesNotMatch(text(await draw({ votes: CARD_VOTES.slice(0, 1), stop })), /undefined|\[object|null/, stop);
+  for (const category of ANSWER_CLASSIFICATIONS) { const one = { category, confidence: 1, probabilities: Object.fromEntries(ANSWER_CLASSIFICATIONS.map((n) => [n, n === category ? 1 : 0])) }; assert.doesNotMatch(text(await draw({ votes: CARD_VOTES, classed: { question: one, request: one, issue: one } })), /undefined/, category); }
+  for (const classed of COUNCIL_CLASSABLE) for (const missing of COUNCIL_FILE_MISSING) assert.doesNotMatch(text(await draw({ votes: agreed("per-key") }, { read: { ...base.read, classed, files: [{ name: "README.md", bytes: 1, cut: false, missing }] } })), /undefined/, `${classed} ${missing}`);
+  const mixed = await draw({ votes: CARD_VOTES, classed: { ...CONVENTION, issue: PRODUCT.issue } });
+  assert.ok(said(mixed, "p-wco-request").includes("no one class: the question reads as a convention (0.93), the whole request reads as a convention (0.96) and the request with its issue reads as a product decision (0.83)"));
+  assert.ok(said(mixed, "p-wco-count").includes("its three readings are not of one class, so it is in no mandate"));
+  const low = await draw({ votes: CARD_VOTES, classed: { question: { ...CONVENTION.question, confidence: 0.7 }, request: CONVENTION.request, issue: CONVENTION.issue } });
+  assert.ok(said(low, "p-wco-count").includes("a convention, but the decision model was less than 0.80 sure of it"));
+  const gates = { ...base, request: { ...base.request } };
+  assert.equal(gates.state, "voting");
+  for (const [request, want] of [[{ gate: "deploy:prod", raiseMicros: null }, "its gate is one only a person decides"], [{ gate: "budget-raise", raiseMicros: 9, declaredMicros: 8 }, "it asks for more than its automation may raise"], [{ gate: "budget-raise", raiseMicros: 8, declaredMicros: 8, choices: ["approve", "decline", "other"] }, "it offers a choice of its own beside approve and decline"]]) {
+    const r = opened({ name: "g", kind: "approval", item: "github:acme/api#9", gate: request.gate, raiseMicros: request.raiseMicros, choices: request.choices ?? ["approve", "decline"], counts: null });
+    const html = await drawCouncil({ councils: [{ record: ended({ ...r, state: "voting", startedAt: r.at, read: base.read, asked: true, request: { ...r.request, ...request }, knows: { ...r.knows, files: 2 } }, { votes: agreed("approve"), classed: CONVENTION }), text: { ...ASK, reasons: [] } }], waits: [] });
+    assert.ok(said(html, "p-wco-count").includes(want), want);
+  }
+  assert.equal(COUNCIL_CONDITIONS.length, 7);
+  // A word from a later release, beside the ones this one knows.
+  const record = { ...CARD().record, outcomes: ["split", "unclassed"] };
+  const html = await drawCouncil({ councils: [{ record, text: CARD().text }] });
+  assert.match(text(panel(html, "p-wco-records")), /unclassed A later release recorded this, and this one has no words for it\./);
+  assert.deepEqual(councilOutcomeWords("unclassed").short, "unclassed");
+  assert.ok(text(await drawCouncil({ councils: [{ record, text: CARD().text }], run: null })).includes("split, unclassed"));
+});
+
+test("a council of another project, one that is gone, one a later release wrote and one Valkey did not give are each told apart", async () => {
+  const redis = fakeCouncilRedis();
+  const store = makeCouncilStore({ redis, now: () => COUNCIL_NOW });
+  await store.open({ ...CARD().record, project: "web" }, CARD().text);
+  const other = await drawCouncil({ councils: [], run: CARD().record.id, redis, status: 404 });
+  assert.ok(text(other).includes("No council with this id") && other.includes('href="/projects/api/council"'), "with its way back");
+  await drawCouncil({ councils: [], run: hex("nothing"), status: 404 });
+  redis.strings.set(`council:r:${hex("later")}`, JSON.stringify({ v: 2, id: hex("later") }));
+  assert.ok(said(await drawCouncil({ councils: [], run: hex("later"), redis }), "p-wco-request").includes("A newer release of pi-dispatch wrote this council's record"));
+  const unread = { one: async () => { throw new Error("ECONNREFUSED"); }, ofProject: async () => { throw new Error("x"); } };
+  for (const run of [CARD().record.id, null]) {
+    const given = { councils: [], run, over: { councils: unread } };
+    const html = await drawCouncil(given);
+    assert.ok(text(html).includes("The councils could not be read (is Valkey reachable?)."), "never an empty page, nor a council that is not there");
+    assert.ok(!text(html).includes("ECONNREFUSED"));
+    assert.equal(dataUnread((await councilData(given)).data, "council", "viewer"), true);
+  }
+  await drawCouncil({ project: "api", run: null, councils: [], snapshot: { projects: { projects: [] } }, status: 404 });
+  for (const bad of ["id=api&run=x", "id=api&run=../../x", "id=api&other=1", "run=" + "a".repeat(64)]) assert.ok(parsePageQuery("council", new URLSearchParams(bad)).refusal, bad);
+  assert.equal(councilHref("api", "ab".repeat(32)), `/projects/api/council?run=${"ab".repeat(32)}`, "one address for as long as its record is kept");
+});
+
+test("the project's latest: newest first and bounded, each with what it came to and what a person then chose, and how often they agreed counted for the present council alone", async () => {
+  const at = (n) => ({ at: COUNCIL_NOW - n * 60 * MIN });
+  const done = (name, n, choice, agrees, over = {}) => { const r = ended({ ...VOTING({ voted: null }).record, ...opened({ name, item: `github:acme/api#${200 + n}`, ...at(n) }), state: "voting", startedAt: COUNCIL_NOW - n * 60 * MIN, read: VOTING().record.read, asked: true, knows: { notes: true, decisions: 9, whole: true, files: 2 }, ...over }, { votes: agreed("per-key"), classed: CONVENTION }); return { record: { ...r, person: { choice, by: "person", at: COUNCIL_NOW, ended: null, agreed: agrees } }, text: { ...ASK, reasons: [] } }; };
+  const councils = [...Array.from({ length: COUNCILS_SHOWN + 2 }, (_, i) => done(`n${i}`, i + 1, i % 2 ? "per-account" : "per-key", i % 2 === 0)), done("other", 60, "per-key", true, { setup: hex("an earlier council") })];
+  const html = await drawCouncil({ run: null, councils });
+  const list = said(html, "p-wco-list");
+  assert.equal([...panel(html, "p-wco-list").matchAll(/<tr><td>/g)].length, COUNCILS_SHOWN);
+  assert.ok(list.indexOf("api#201") < list.indexOf("api#202"));
+  assert.ok(list.includes("api#201 Question, 1h 0m ago Would choose per-key , 3 of 3 it would have settled it per-key , the same $0.05"), list);
+  assert.ok(list.includes("per-account , another"));
+  assert.ok(list.includes(`Of ${COUNCILS_SHOWN + 2} requests its present council would have settled and a person then decided, they chose the same on 16.`), "not the earlier council's, and not only the ones listed");
+  assert.ok(list.includes("3 older councils are not listed."));
+  none(html, ["Per API key", ASK.ask], "the list holds no request's words, an operator's neither");
+  assert.ok(text(await drawCouncil({ run: null, councils: [], council: null })).includes("api has no council Every request comes straight to you."));
+  const off = await drawCouncil({ run: null, councils: [CARD()], council: { ...API_COUNCIL, mode: "off" }, role: "viewer" });
+  assert.ok(text(off).includes("api has no council Every request comes straight to a person.") && text(off).includes("api#131"), "what it judged before is still there");
+  assert.ok(!off.includes("docs/council.md"), "a viewer turns nothing on");
+});
+
+test("the reader: the private half only where it is asked for, a list kept a few seconds until a person moves it, and a day nobody can know said as none", async () => {
+  const redis = fakeCouncilRedis();
+  const clock = { at: COUNCIL_NOW };
+  const store = makeCouncilStore({ redis, now: () => clock.at });
+  const { record, text: words } = CARD();
+  await store.open(record, words);
+  let lists = 0;
+  const { zrevrange } = redis;
+  redis.zrevrange = async (...args) => { if (String(args[0]).startsWith("council:p:")) lists++; return zrevrange(...args); };
+  const reads = makeCouncilReads({ redis, now: () => clock.at });
+  const one = await reads.one("api", record.id);
+  assert.deepEqual(Object.keys(one).sort(), ["council", "day"]);
+  assert.deepEqual(Object.keys(await reads.one("api", record.id, { texts: true })).sort(), ["alike", "council", "day", "text"]);
+  assert.deepEqual(one.day, { at: "2026-12-13", held: 0, spent: 0, councils: 0 });
+  await reads.ofProject("api"); await reads.ofProject("api");
+  assert.equal(lists, 1);
+  reads.forget(); await reads.ofProject("api");
+  assert.equal(lists, 2, "after a person moved one");
+  clock.at += COUNCILS_KEPT_MS; await reads.ofProject("api");
+  assert.equal(lists, 3);
+  clock.at = COUNCIL_NOW + 3 * 86_400_000;
+  assert.equal((await reads.one("api", record.id)).day, null, "its day's money is forgotten by then, and is not $0.00");
+  assert.ok(COUNCIL_KEPT_MS > 3 * 86_400_000);
+  // The councils of the requests that wait, by the rows a snapshot has.
+  const rows = [parkedOf(record), parkedOf(WOULD().record), { question: { id: "x" } }, null];
+  assert.deepEqual(rows.map(councilIdOfRow), [record.id, WOULD().record.id, null, null]);
+  assert.deepEqual([...(await reads.ofRows(rows))].map(([id, r]) => [id, r.outcomes]), [[record.id, record.outcomes]]);
+  assert.equal((await reads.ofRows([])).size, 0);
+});
+
+test("Decide now's plan and its write: one that votes is marked for its worker, one that waits is finished, and one that finished, was decided or is gone is told so with nothing written", async () => {
+  const at = async (council) => {
+    const redis = fakeCouncilRedis();
+    redis.disconnect = () => {};
+    const now = () => COUNCIL_NOW;
+    const store = makeCouncilStore({ redis, now });
+    if (council) assert.equal(await store.open(council.record, council.text), true);
+    const args = { url: "redis://127.0.0.1:1/0", redisFn: () => redis, now };
+    return { redis, store, id: council?.record.id ?? hex("none"), plan: (id = council?.record.id ?? hex("none")) => planCouncilTakeOver({ ...args, council: id }), take: (plan) => takeCouncil(plan, args) };
+  };
+  const voting = await at(VOTING());
+  const { plan } = await voting.plan();
+  assert.deepEqual(plan, { kind: "council-take-over", council: voting.id, project: "api", jobId: VOTING().record.jobId, item: "github:acme/api#131", runId: "gh-2f6a", voting: true, voted: 2, capMicros: 300_000, minutes: 5 });
+  assert.equal((await voting.store.read(voting.id)).taken, null, "a preview takes nothing over");
+  assert.deepEqual(await voting.take(plan), { ok: true, voting: true });
+  assert.deepEqual((await voting.store.read(voting.id)).taken, { at: COUNCIL_NOW });
+  for (const answer of [await voting.take(plan), { invalid: (await voting.plan()).refusal }]) assert.match(answer.invalid, /^a person was first: .*Nothing was changed$/);
+
+  const waiting = await at(WAITING());
+  const got = await waiting.plan();
+  assert.equal(got.plan.voting, false);
+  assert.deepEqual(await waiting.take(got.plan), { ok: true, voting: false });
+  assert.deepEqual((await waiting.store.read(waiting.id)).outcomes.includes("taken-over"), true);
+
+  // It finished between the preview and the confirm: one of the two is first, and it was the council.
+  const raced = await at(VOTING());
+  const before = (await raced.plan()).plan;
+  raced.redis.raced = async () => { raced.redis.raced = null; await raced.store.update(raced.id, (r) => ({ record: councilEnded({ ...r, votes: CARD_VOTES }, {}, { at: COUNCIL_NOW }), open: null })); };
+  const late = await raced.take(before);
+  assert.match(late.invalid, /^this council finished first, so there is nothing to stop.*Nothing was changed$/);
+  assert.equal((await raced.store.read(raced.id)).taken, null);
+  assert.match((await raced.plan()).refusal, /finished first/);
+
+  const gone = await at(null);
+  assert.match((await gone.plan()).refusal, /^no council has this id any more/);
+  assert.match((await gone.plan("nope")).refusal, /named by its own id/);
+  gone.redis.strings.set(`council:r:${gone.id}`, JSON.stringify({ v: 2, id: gone.id }));
+  assert.match((await gone.plan()).refusal, /newer release/);
+  gone.redis.get = async () => { throw new Error("ETIMEDOUT"); };
+  const unread = await gone.plan();
+  assert.deepEqual([unread.status, /could not be read. Nothing was changed/.test(unread.refusal)], [503, true]);
+  const lost = await at(VOTING());
+  const planned = (await lost.plan()).plan;
+  lost.redis.eval = async () => { throw new Error("ETIMEDOUT"); };
+  const unknown = await lost.take(planned);
+  assert.deepEqual([unknown.partial, /may or may not have been taken over/.test(unknown.invalid)], [true, true], "never said as nothing changed");
+  assert.deepEqual(await lost.take({ kind: "approval-end" }), { refusal: "not a council-take-over plan" });
+});

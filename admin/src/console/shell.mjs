@@ -387,7 +387,12 @@ function crumbsHtml(name, here, heading, query = null) {
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
   // Issue #1355: a project's skills are a page of the project, which its title names.
   if (name === "project-skills") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
-  else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
+  // Issue #1240: a project's councils are a page of it, and one council a page under them, by the request it judged.
+  else if (name === "council") {
+    parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`);
+    if (query?.run) parts.push(html`<a href="${ui.pageHref(PAGES, "council", { id: query.id })}">${PAGES[name].title}</a>`);
+    parts.push(html`<span aria-current="page">${query?.run ? heading : PAGES[name].title}</span>`);
+  } else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
   const sep = html` <span aria-hidden="true">/</span> `;
   return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;
 }

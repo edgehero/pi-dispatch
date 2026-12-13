@@ -54,7 +54,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkLists: "Planned by #1363, part of #1352: lists across projects, kept whole; its ledger arrives when it is built.",
   WorkRoadmapRun: "Planned by #1363, part of #1352: an update of a roadmap, kept whole; its ledger arrives when it is built.",
   WorkTimeline: "Planned by #1363, part of #1352: every project on one timeline, kept whole; its ledger arrives when it is built.",
-  WorkCouncil: "Planned by #1357, part of #1352: a council's run, kept whole; its ledger arrives when it is built.",
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
   WorkAutomationHistory: "Planned by #1359, part of #1352: an automation's History, kept whole; its ledger arrives when it is built.",
   WorkEventCheck: "Planned by #1359, part of #1352: which automation an event would start, kept whole; its ledger arrives when it is built.",

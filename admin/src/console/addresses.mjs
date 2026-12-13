@@ -68,6 +68,7 @@ export const PAGE_PATHS = Object.freeze({
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
   "project-skills": "/projects/:id/skills",
+  council: "/projects/:id/council",
   project: "/projects/:id/settings",
   automation: "/automation",
   config: "/settings",
