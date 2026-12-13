@@ -167,6 +167,8 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			triggerIndex: Number.isSafeInteger(record.triggerIndex) && record.triggerIndex >= 0 ? record.triggerIndex : null,
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
+			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
+			ran: Number.isSafeInteger(record.exitCode),
 			cause: causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			endedAt: Number.isSafeInteger(record.endedAt) ? record.endedAt : typeof record.endedAt === "string" && Number.isFinite(Date.parse(record.endedAt)) ? Date.parse(record.endedAt) : null,
@@ -211,7 +213,7 @@ export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy).
-	if (!entry.final) Object.assign(entry, { outcome: run.outcome, reason: run.reason, endedAt: run.endedAt, final });
+	if (!entry.final) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
@@ -584,10 +586,11 @@ export function workFactsOf(record) {
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,
-		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true },
-		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`). Two
-		// closed words, no signature and no check.
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null } : null,
+		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
+		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
+		// since issue #1357 for what and which try of how many, which the board says. Closed words and two numbers, no
+		// signature and no check.
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,

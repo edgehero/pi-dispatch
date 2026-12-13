@@ -48,7 +48,7 @@ test("issue #1309: a run's cause comes from the job's closed fields, an answer's
 
 test("issue #1309: what a run record adds to its item, and the runs that are on no item", () => {
 	const fact = workRunOf({ job: forgeJob(), record: runRecord(), final: true, runId: "gh-d-1" });
-	assert.deepEqual(fact, { item: "github:acme/web#12", type: "issue", project: null, pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });
+	assert.deepEqual(fact, { item: "github:acme/web#12", type: "issue", project: null, pullRequest: null, attempt: "1", micros: 420000, final: true, run: { runId: "gh-d-1", flow: "fix", triggerIndex: 0, outcome: "completed", reason: "ok", ran: false, cause: "start", endedAt: Date.parse("2026-12-12T10:07:30.000Z") } });
 	// No dollar window settled it: the metered cost, rounded up.
 	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null, tokens: { cost: 0.25 } }), final: true, runId: "gh-d-1" }).micros, 250000);
 	assert.equal(workRunOf({ job: forgeJob(), record: runRecord({ dollars: null }), final: true, runId: "gh-d-1" }).micros, 0);

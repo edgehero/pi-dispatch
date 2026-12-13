@@ -4,8 +4,11 @@
  * strip, the board (#1357) and a project's views (#1328) cannot disagree. A lane is worked out on every read and never
  * stored: what runs and what waits changes between two looks.
  *
- * A leaf: no import, so the console reads the same rule the worker's tests hold.
+ * A leaf: no import but the closed list beside it, so the console reads the same rule the worker's tests hold.
  */
+import { SETUP_FAILED_REASONS, SETUP_REASONS } from "./setup-reasons.mjs";
+
+export { SETUP_RERUN_REASONS } from "./setup-reasons.mjs";
 
 /** The lanes, in the board's order. `done` is folded on the board. */
 export const WORK_LANES = Object.freeze(["line", "work", "you", "review", "merge", "done"]);
@@ -24,9 +27,11 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *   you     a question or approval waits on it, and nobody's answer is being worked
  *   work    a job of it runs
  *   line    a job of it is queued, delayed, dated or held, and none runs
+ *   you     its last run could not start for the setup (`SETUP_REASONS`): no pull request is open that says more, or the one
+ *           that is open is red, whose job, sent back or asked for, is the run that was refused; and neither the item nor its
+ *           pull request closed since (issue #1357)
  *   you     its open pull request needs a person: a merge-mode gate left it, or its checks failed or it does not merge
- *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, cannot be sent, or
- *           the looks that would send it ended)
+ *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, or cannot be sent)
  *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job (#1309 part 3)
  *   merge   its open pull request's checks passed and it is approved, or the gate would merge it or waits to
  *   review  its pull request is open (a draft too) and nothing above holds
@@ -35,6 +40,10 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  * `since` is when the item entered what holds it, from times a look does not rewrite: when it was asked, when its job
  * started or was queued, when the gate decided, when its pull request was found or last pushed, when it ended. So the
  * longest waiting comes first and "how long in the lane" grows.
+ *
+ * The lanes' readers (`readWorkLanes`) ask this only of the items the looks follow and of those a job or a question names.
+ * An item whose looks stopped or that is past their bounds is not among them, so with nothing live on it it is on no lane;
+ * `look` is judged here all the same, for facts read in the moment between.
  */
 export function laneOf(facts, live = {}, now = Date.now()) {
 	const pr = facts?.pr ?? null;
@@ -45,16 +54,38 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	if (live.asks === true) return { lane: "you", since: at(live.askedSince) ?? pushed };
 	if (live.running === true) return { lane: "work", since: at(live.runningSince) };
 	if (live.queued === true) return { lane: "line", since: at(live.queuedSince) };
+	// Before the follow-ups: one the setup refused leaves its state behind until a look comes, and the next meets the same.
+	if (refusedBySetup(facts)) return { lane: "you", since: at(facts.lastRunAt) };
 	// A gate that left it for its failed checks waits with the follow-up that goes back to the job for them.
-	// Only while the looks go on: it is a look that sends what it holds, so on an item no look comes to any more (it stopped
-	// moving, or it is past the bounds) nothing is on its way, and it is a person's.
+	// Only while the looks go on: it is a look that sends what it holds, so for an item no look comes to any more nothing is
+	// on its way.
 	const goesBack = facts?.followUp?.word === "held" && facts.look !== "stopped" && facts.look !== "capped";
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
-	if (open && (facts.checks?.state === "failed" || facts.mergeable === "conflict")) return { lane: goesBack ? "line" : "you", since: pushed };
+	if (open && isRed(facts)) return { lane: goesBack ? "line" : "you", since: pushed };
 	if (open && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
 	if (open && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
 	if (open) return { lane: "review", since: pushed };
 	const ended = pr !== null ? at(pr.closedAt) : facts?.itemState === "closed" ? at(facts.closedAt) : null;
 	if (ended !== null && now - ended < WORK_DONE_MS) return { lane: "done", since: ended };
 	return null;
+}
+
+/** Whether an item's open pull request is one nobody can merge as it is: its checks failed, or it conflicts. */
+const isRed = (facts) => facts?.checks?.state === "failed" || facts?.mergeable === "conflict";
+
+/**
+ * Whether the item's last run was refused for its setup and the item waits for that: the run is over, the item is not closed,
+ * and it has no open pull request, or a red one. A pull request whose checks run or passed says where the task is by itself;
+ * a red one waits for the very run the setup refused, a follow-up or one a person asked for; and one that merged or closed
+ * since the refusal ended the work, the issue open or not. `model-not-allowed` is also how the runner stops a run at a call,
+ * which did start: only where the record says no container ran. Facts an older worker wrote name no last run, and read as no.
+ */
+export function refusedBySetup(facts) {
+	const last = facts?.last ?? null;
+	if (last === null || last.final !== true || !SETUP_REASONS.includes(last.reason)) return false;
+	if (last.outcome !== (SETUP_FAILED_REASONS.includes(last.reason) ? "failed" : "policy")) return false;
+	if (last.reason === "model-not-allowed" && last.ran !== false) return false;
+	if (facts.itemState === "closed") return false;
+	if (facts.pr?.state === "open") return isRed(facts);
+	return !(Number.isSafeInteger(facts.pr?.closedAt) && facts.pr.closedAt >= (facts.lastRunAt ?? 0));
 }
