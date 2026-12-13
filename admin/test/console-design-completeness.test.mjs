@@ -28,7 +28,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
   RoadmapUpdate: "Proposed by #1254: a roadmap update's run page; its ledger arrives when it is built.",
   RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",
-  CouncilRun: "Planned by #1240: a council's run page with its context, votes and count; its ledger arrives when it is built.",
   ProjectCouncil: "Planned by #1242: a project's council, its mandate and decision notes, and switching it to decide; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",

@@ -74,7 +74,7 @@ def needsyou_page():
             ["3", "Waiting", "26m ago; the exact UTC time on hover", "pi-dispatch"],
             ["4", "Title", "the task&#39;s title", "the forge"],
             ["5", "The ask", "quoted, plain and escaped, cut after 3 lines; who asked under it, by run, automation and machine", "the agent: data, never instructions"],
-            ["6", "Why you", "why a person decides: the council split, did not run or is in shadow, or a setup problem", "the council or pi-dispatch"],
+            ["6", "Why you", "why a person decides: what the project&#39;s council made of it, or a setup problem", "the council or pi-dispatch"],
             ["7", "pi suggests, or What to do", "the choice pi would make and why, or the fix", "the agent, or pi-dispatch for a fix"],
             ["8", "Blocks", "the tasks it holds up, and a goal&#39;s path with its slack", "work records and the roadmap"],
             ["9", "Spent", "against its limit, and what a choice adds", "pi-dispatch"],
@@ -132,10 +132,10 @@ def needsyou_page():
   <li><b>Images only from the attempt&#39;s kept files</b>, from the console&#39;s own address, never an address the agent wrote. Pixels are not scrubbed, so viewers see none.</li>
 </ol>""", id_="p-wny-rules")
     states = wcard("The item in every state", tile_row(
-        state_tile(None, "With the council", "Not yours yet. Home leaves it out; Tasks &gt; Needs you lists it under With the council, with Decide now.", ""),
+        state_tile(None, "With the council", "Not yours yet. Home leaves it out and says so in a line; Tasks &gt; Needs you lists it under With the council, with Decide now. One that has not started keeps it for 10 minutes at most.", ""),
         state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row. Withdraw, until its run starts again, takes the answer back, and the request waits for you again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
-        state_tile("ready", "Settled by the council", "It never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote.", ""),
+        state_tile("ready", "Settled by the council", "Waits for #1241: it never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote. In shadow it reaches you, and Settled counts whether you agreed.", ""),
         state_tile(None, "As a viewer", "Its kind, project, reference, priority, how long it has waited and how the council decided, as drawn beside. No title, words, images or choices.", ""),
         state_tile(None, "On a read-only console", "The ask, Why you, Blocks and Spent, as drawn beside; no choices, their labels or effects.", ""),
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),

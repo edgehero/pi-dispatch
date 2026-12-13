@@ -17,8 +17,8 @@ Cards:
 from gen_work4 import *
 
 # WorkRequests, built by #1357: what the console does not draw yet, and where it says a thing another way than the card.
-REQUESTS_BUILT = ("**Built (#1357)**, at `/parked`, the address the Parked inbox had. Not yet in the console: what the council holds and what it settled, with "
-                  "its votes, Decide now and the decision notes, which wait for #1240; the council run among the checked facts, with it. Where the console differs: every wait is a "
+REQUESTS_BUILT = ("**Built (#1357)**, at `/parked`, the address the Parked inbox had. With the council and what it settled in shadow came with #1240. Not yet in the console: "
+                  "a council that settles a request by itself and the comment it posts then (#1241), and Write decision notes (#1242). Where the console differs: every wait is a "
                   "row, so there is no fold for two more; a request's own words are quoted; a question takes its answer on its task, which its reference and Answer open, and "
                   "an always-on automation's on its page; 20 rows show at a time, with More urgent and Less urgent; a press's preview opens above the rows with the row that asked ringed.")
 P5 = "**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed."
@@ -279,30 +279,30 @@ def requests_page():
                   note("A reference opens the whole request on its task: what it blocks, the choices, what pi recommends and found, and the council&#39;s votes. An always-on automation&#39;s question is answered here or on its page; its answer starts no run and spends nothing. Decide opens the project&#39;s roadmap, where you move the item or keep things as they are; once roadmap is in the project&#39;s mandate, its council looks first (#1242)."),
                   id_="p-wrq-needs", sub=str(NEEDS))
     council = wcard("With the council", wt([("Request", False), ("Votes so far", False), ("", False)], [
-        ['<a class="link" href="#">web#520</a> Which date format do exports use?', "2 of 3, 40s of 5m", btn("Decide now", "", "steer")]]) +
-        note("Decide now stops its job; the votes so far stay as advice."), id_="p-wrq-council")
+        ['<a class="link" href="#">web#520</a> Which date format do exports use?', '<a class="link" href="#">Round 1: 2 of 3 voted, 40s of 5m</a>', btn("Decide now", "", "steer")]]) +
+        note("Decide now stops its job; the votes so far stay as advice. A council that has not started keeps a request from the list above for 10 minutes at most."), id_="p-wrq-council")
     settled = wcard("Settled by the council, 7 days", wt([("Request", False), ("Choice", False), ("Council run", False), ("You", False)], [
-        ['<a class="link" href="#">billing#261</a> Raise the limit to $3.00', "approve, 3 of 3", code("gh-c51e"), "settled, run resumed 14:58"],
-        ['<a class="link" href="#">web#430</a> Raise the limit to $2.00', "would approve, 3 of 3, in shadow", code("gh-c40a"), "you agreed: web 6 of 10"]]) +
+        ['<a class="link" href="#">billing#261</a> Raise the limit to $3.00', "Approve, 3 of 3", '<a class="link" href="#">Its votes</a>', "settled, run resumed 14:58"],
+        ['<a class="link" href="#">web#430</a> Raise the limit to $2.00', "would choose Approve, 3 of 3, in shadow", '<a class="link" href="#">Its votes</a>', "you agreed: web 6 of 10"]]) +
         f"""<h3 class="wf-h4">What it says on the issue</h3>
   <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, the vote and the run. Never the members&#39; reasons.</footer></blockquote></div>""", id_="p-wrq-settled")
     checked = wcard("Checked by pi-dispatch, on api#131", props([("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"),
-                                                                 ("Council", "gh-c41e: 3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap"),
+                                                                 ("Council", '<a class="link" href="#">3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap</a>'),
                                                                  ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot and $1.00, its limit"),
                                                                  ("Expires", "30 days after it was asked, or when api#131 closes"), ("Held back", "no secrets found; 3 links, all https")]) +
                  note("Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
     how = wcard("How a request reaches you", nexts([
         ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too"),
         ("fleet", "The council votes", "when its project has one: each member reads the request, the project and how you decide, and picks one choice"),
-        ("flag", "You decide the rest", "what the council could not settle: split, unsure, too little context, flagged, or outside its mandate")]) +
+        ("flag", "You decide the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")]) +
         note("Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to the answer rule, or straight to you."), id_="p-wrq-how")
     tiles = "".join([
         state_tile("ask", "Awaiting a decision", "Its choices, the agent&#39;s recommendation, and your own answer.", ""),
         state_tile("decide", "Awaiting approval", "A raise inside the automation&#39;s declared cap, or an approval gate.", ""),
         state_tile(None, "With the council", "Votes so far and Decide now.", ""),
-        state_tile("ready", "Settled by the council", "Its choice, the vote and the run it resumed.", ""),
+        state_tile("ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", ""),
         state_tile(None, "Advised", "The council&#39;s vote marks the recommended choice; you decide.", ""),
-        state_tile("fix", "Flagged", "A member flagged it: its details ask you to approve without checking. The council did not vote.", ""),
+        state_tile("fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. It comes to you marked.", ""),
         state_tile(None, "Too little context", "Fewer than 5 earlier decisions, or no notes.", btn("Write decision notes", "ghost")),
         state_tile(None, "The council did not run", "Its daily cap was spent, so it came straight to you.", ""),
         state_tile("fix", "Parts held back", "A link that is not https, 2 secrets replaced by the redactor.", ""),

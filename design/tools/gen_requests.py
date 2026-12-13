@@ -3,15 +3,15 @@ its choices and the agent's recommendation, with details and links in accordions
 it first, so a person sees only what the council could not settle.
 
 Cards:
-- CouncilRun: a council's run page: the request it judged, its members' votes and reasons, and the count.
 - ProjectCouncil: a project's council: members, the mandate (set here or by the fleet chat), what it knows about the
   project and the person, the shadow record, the floor, and switching to decide.
-Tasks > Needs you, with every state a request can be in, is WorkRequests (#1357), which replaced the page's own cards here.
+Tasks > Needs you, with every state a request can be in, is WorkRequests (#1357), and a council's own page WorkCouncil (#1240): each
+replaced its card here.
 
 Agent text is shown to operators alone, as plain text, in parts marked "the agent". Council text is marked "the
 council", and what the worker checked itself is marked "pi-dispatch"."""
 from pulse import *
-from gen_config2 import table, code, COMMON_CSS
+from gen_config2 import code, COMMON_CSS
 from gen_fleet_chat import me, it, tool, CSS as FC_CSS
 
 
@@ -27,136 +27,12 @@ def line(tone, glyph, text):
     return f'<span class="rq-st tone-{tone}">{sm(glyph)}<span>{text}</span></span>'
 
 
-def num(n):
-    return f'<span class="rq-n" aria-hidden="true">{n}</span>' if n else ""
-
-
 WHO = {"agent": ("edit", "the agent"), "council": ("fleet", "the council"), "checked": ("shield", "pi-dispatch")}
 
 
 def by(kind):
     glyph, word = WHO[kind]
     return f'<span class="rq-by rq-by--{kind}">{sm(glyph)}<span>{word}</span></span>'
-
-
-def text(body):
-    """Agent or council text: plain, escaped, its paragraphs kept and nothing else rendered."""
-    return "".join(f'<p class="rq-text">{E(p)}</p>' for p in body.split("\n\n"))
-
-
-def acc(title, body, who, meta="", open_=False, n=""):
-    m = f'<span class="rq-acc__m">{meta}</span>' if meta else ""
-    return (f'<details class="rq-acc"{" open" if open_ else ""}><summary>{sm("chev")}{num(n)}<span class="rq-acc__t">{title}</span>{m}{by(who)}</summary>'
-            f'<div class="rq-acc__b">{body}</div></details>')
-
-
-# ---------------------------------------------------------------- the sample requests
-# A question the council sent to a person (outside its mandate).
-A = dict(
-    jid="gh-2f6a", kind="question", project="api", target="acme/api#131", what="triage on mini1, trigger 7", cue="Awaiting decision",
-    title="Is the export limit per API key or per account?", prio="blocking", wait="26m", asked="asked once",
-    summary="The fix for acme/api#131 needs to know what the export limit counts. The docs and the code say per API key; one older ticket says per account. Tell me which, and I write the fix and update the docs to match.",
-    strip=[("With you", "23m"), ("Waiting behind it", "1 run on acme/api#131"), ("Answering reserves", "up to $2.00")],
-    blocks=[("acme/api#131", "The fix this run was asked for cannot start until the scope is known."),
-            ("acme/api#140", "The rate limit docs page waits for the same answer.")],
-    verdict=("attention", "Sent to you: a product decision",
-             "api&#39;s council may not decide product questions. 2 of 3 members chose Per API key; risk said a person should decide, because the scope sets what customers can export."),
-    rec=("per-key", "likely", "The API docs at main and the two newer Linear tickets say per key, and the limiter in src/limits.ts already counts per key.",
-         "If billing counts exports per account, per account is right."),
-    choices=[("per-key", "Per API key, 60 exports an hour", 2, "No change to the limiter; the docs stay; ENG-301 is closed as outdated.", ""),
-             ("per-account", "Per account, 200 exports an hour", 0, "A new counter per account, a migration of existing buckets, and a docs change.", ""),
-             ("both", "Both: 60 per key and 200 per account", 0, "Both counters; an export is refused when either is full.", "")],
-    own="Your own answer", own_hint="Posted as you, and the agent reads it as the reply.",
-    preview="Preview: answer Per API key",
-    details=[("What I found", "docs/api/rate-limits.md at main says exports are limited per key. Linear tickets ENG-412 and ENG-388 say per key; ENG-301 says per account, and is the oldest of the three.\n\nsrc/limits.ts counts exports in a bucket keyed on apiKeyId.", "412 characters"),
-             ("What each choice changes", "Per API key: no change to the limiter, the docs stay, and ENG-301 is closed as outdated.\n\nPer account: a new counter keyed on the account, a migration of the existing buckets, and a docs change.\n\nBoth: both counters; an export is refused when either is full.", "318 characters"),
-             ("What I tried", "Searched Linear for export rate limit (3 tickets) and the repository for rateLimit (4 files). Nothing on the issue says who pays for exports.", "141 characters")],
-    links=[("Rate limit docs", "github.com", "/acme/api/blob/main/docs/api/rate-limits.md"),
-           ("ENG-412: export limits per key", "linear.app", "/acme/issue/ENG-412"),
-           ("ENG-301: account export cap", "linear.app", "/acme/issue/ENG-301")],
-    council="gh-c41e",
-    votes=[("risk", "anthropic/claude-opus-5-5", "A person decides", "sure", "Choosing the scope sets what customers can export, which is a product call. I would not settle it from the docs."),
-           ("maintainer", "openai/gpt-5", "Per API key", "sure", "The docs at main and the limiter both say per key, and the newer tickets agree."),
-           ("cost", "anthropic/claude-haiku-5-5", "Per API key", "likely", "Per key needs no new counter. Per account needs a migration.")],
-    checked=[("Asked", "15:13 UTC by gh-2f6a, triage on mini1, trigger 7"),
-             ("Council", "gh-c41e: 3 members, 2 rounds, 2m 40s, $0.053 of its $0.30 cap"),
-             ("Its context", "enough, said all 3: api&#39;s docs at the run&#39;s base, 14 standing answers, your decision notes, 23 earlier decisions"),
-             ("With you since", "15:16 UTC"),
-             ("Waiting behind it", "1 run queued on acme/api#131, gh-2f9b"),
-             ("Your answer", "resumes the run in its saved session, reserving up to $2.00, the job cap"),
-             ("Expires", "30 days after it was asked, or when acme/api#131 closes"),
-             ("Held back", "no secrets found; 3 links, all https")],
-)
-
-# ---------------------------------------------------------------- CouncilRun
-COUNT = [
-    ("ok", "done", "Every member answered", "3 of 3, in 2 rounds, 2m 40s"),
-    ("ok", "done", "Inside its caps", "$0.053 of $0.30; api today $0.41 of $3.00"),
-    ("ok", "done", "Enough context", "all 3 said yes; api has decision notes and 23 earlier decisions, the minimum is 5"),
-    ("ok", "done", "No member flagged it", "no instructions found in the request"),
-    ("ok", "done", "Not on the floor", "not security, no money, named choices"),
-    ("attention", "attention", "All members agree", "2 of 3 chose Per API key; risk chose a person decides"),
-    ("attention", "attention", "Inside the mandate", "classed product (0.81); api&#39;s council decides convention, how-to, decided and budget-raise"),
-]
-
-OUTCOMES = [
-    ("ok", "done", "settled", "Decide mode: every member chose the same choice inside the mandate, with enough context. The run resumes with it, audited as the council."),
-    ("idle", "eye", "would-settle", "Shadow mode: the same, but a person decides, and the project counts whether they agreed."),
-    ("idle", "flag", "advised", "Advise mode: the votes become the recommendation; a person decides."),
-    ("attention", "attention", "split", "Members chose different choices."),
-    ("attention", "attention", "unsure", "A member answered unsure."),
-    ("attention", "info", "thin-context", "A member had too little context, or the project lacks decision notes or 5 earlier decisions."),
-    ("failed", "failed", "flagged", "A member flagged the request, for example for instructions inside it. It comes to you marked."),
-    ("attention", "attention", "outside-mandate", "Its class or gate is not in the project&#39;s mandate."),
-    ("attention", "shield", "floor", "Security, money over the declared cap, or no named choices."),
-    ("attention", "spend", "cap-reached", "Its cap or the project&#39;s daily cap would be passed: it did not start."),
-    ("failed", "failed", "failed", "The council job failed, or passed its time limit."),
-    ("idle", "parked", "taken-over", "A person decided first; its votes so far stay as advice."),
-    ("attention", "rerun", "request-changed", "The request or the project&#39;s council changed while it voted."),
-]
-
-
-def council_page():
-    a = A
-    req = card("The request it judged", f"""<div class="rq-frame"><p class="rq-lbl">Question{by("agent")}</p><p class="rq-q rq-text">{a["title"]}</p>
-  <ul class="rq-keys">{"".join(f'<li>{code(c[0])}<span class="rq-text">{E(c[1])}</span></li>' for c in a["choices"])}</ul></div>
-  {facts([("Classed as", "product 0.81, convention 0.12, how-to 0.04, by Jev inside the council&#39;s reserve"),
-          ("Request", f'{code(a["jid"])} on acme/api#131, priority blocking')], 1)}""", id_="p-council-request")
-    rounds = [("risk", "anthropic/claude-opus-5-5", "A person decides", "A person decides", "sure", "yes", "$0.031"),
-              ("maintainer", "openai/gpt-5", "Per API key", "Per API key", "sure", "yes", "$0.018"),
-              ("cost", "anthropic/claude-haiku-5-5", "Both", "Per API key", "likely", "yes", "$0.004")]
-    vrows = [[(f"<b>{m}</b>", ""), (code(mo), ""), (r1, ""), (f"<b>{r2}</b>" if r1 != r2 else r2, ""), (su, ""), (cx, ""), (c, "")] for m, mo, r1, r2, su, cx, c in rounds]
-    vt = table([("Member", ""), ("Model", ""), ("Round 1", ""), ("Round 2", ""), ("Sure", ""), ("Enough context", ""), ("Cost", "")], vrows, caption="Council votes", stack=True)
-    reasons = "".join(acc(f"{role}: {E(vote)}", text(why), "council", sure, i == 0) for i, (role, _, vote, sure, why) in enumerate(a["votes"]))
-    votes = card("Votes", vt + f'<div class="rq-accs rq-pad">{reasons}</div>', flush=True, sub="round 2 after each saw the others", id_="p-council-votes")
-    crow = "".join(f'<li class="rq-c">{line(t, g, w)}<span>{s}</span></li>' for t, g, w, s in COUNT)
-    out = banner("attention", "parked", "Sent to a person: outside-mandate, split",
-                 "Its votes go to the request as the council&#39;s advice. api&#39;s council is in shadow, so a settled vote would have gone to a person too.", small=True)
-    count = card("The count", f'<ul class="rq-cs">{crow}</ul><div class="rq-gap">{out}</div>', sub="worker code, not a model", id_="p-council-count")
-    facts_ = card("Run", facts([("Job", code("gh-c41e")), ("For", f'{code("gh-2f6a")}&#39;s request on acme/api#131'), ("Project", "api, council in shadow"), ("Trigger", "7, which asked"),
-                                ("Flow", "council, built in"), ("Host", "mini1, " + venue("local")), ("Powers", "read only, no forge token, writes nothing to the forge"),
-                                ("Read", "the request and its context: see What it knew"),
-                                ("Took", "15:13 to 15:16 UTC, 2m 40s"), ("Cost", "$0.053, reserved $0.30 before its first token")], 1), id_="p-council-run")
-    outs = table([("Outcome", ""), ("What it means", "")],
-                 [((f"row--{t}" if t in ("attention", "failed") else ""), [(line(t, g, code(w)), "rq-oname"), (s, "")]) for t, g, w, s in OUTCOMES],
-                 caption="Council outcomes", stack=True)
-    allouts = card("What a council can record", outs + '<p class="rq-note rq-pad">Every outcome but settled sends the request to a person, with the votes as advice.</p>',
-                   flush=True, id_="p-council-outcomes")
-    knew = card("What it knew", f"""<p class="rq-lbl">About the project{by("checked")}</p>
-  <ul class="rq-floor">
-    <li>{sm("folder")}<span>AGENTS.md, README.md and docs/ at the run&#39;s base, 4e1a9c2</span></li>
-    <li>{sm("parked")}<span>14 standing answers for api, and 23 earlier decisions on api by you or the council</span></li>
-    <li>{sm("issue")}<span>acme/api#131, opened by a collaborator; its thread as data</span></li>
-  </ul>
-  <p class="rq-lbl rq-gap">About you{by("checked")}</p>
-  <ul class="rq-floor">
-    <li>{sm("edit")}<span>Your decision notes for api, updated 2 Dec</span></li>
-    <li>{sm("done")}<span>Your 3 earlier decisions on API limits: each kept the documented behaviour</span></li>
-  </ul>
-  <blockquote class="rq-quote rq-quote--sm rq-gap">Keep API behaviour stable and documented. Ask me about anything customers pay for. A budget raise under $5 is fine when tests are the reason.</blockquote>
-  <p class="rq-note">Your decision notes, as the members read them. Each member then said whether this was enough to decide.</p>""", id_="p-council-knew")
-    inner = f'<div class="cols rq-two"><div class="stack">{req}{votes}{count}</div><div class="stack">{knew}{facts_}</div></div>' + allouts
-    return shell_next("Runs", inner, 'Run <span class="rt-id">gh-c41e</span>', sub="The council for gh-2f6a&#39;s request on acme/api#131: sent to a person.", back="Runs", parked=2)
 
 
 # ---------------------------------------------------------------- ProjectCouncil
@@ -408,32 +284,6 @@ def planned(issues, what):
 
 
 README = {
-"CouncilRun": f"""A council's run page (#1232): the request it judged, what it knew, its members' votes and reasons, and the count worker code makes.
-
-{planned("#1240", "it")}
-
-**How a person uses it.**
-- **The request it judged**: the question and its choices, as the agent wrote them, and how the council classed it.
-- **What it knew**: about the project (its docs at the run's base, standing answers, earlier decisions, who opened the issue) and about the person who decides (their decision notes and earlier choices on similar requests).
-- **Votes**: each member's model, its vote in each round, how sure it was, whether it had enough context, and what it cost; each reason is an accordion.
-- **The count**: each condition, decided by worker code, never a model: every member answered, inside its caps, enough context, not flagged, not on the floor, all agree, inside the mandate. Here two fail, so it went to a person.
-- **What a council can record**: every outcome with its reason word.
-
-**Panels.** `p-council-request`, `p-council-votes`, `p-council-count`, `p-council-knew`, `p-council-run`, `p-council-outcomes`.
-
-**The server provides.** The council job's record: its request, what it read, members, votes per round, sureness, context answers, costs, the count's conditions and the outcome word.
-
-**Who sees what.** Operators read the request, the decision notes and the reasons. Viewers see the members, votes as choice keys, the count and the outcome.
-
-**Why it works this way.**
-- A council may settle only with good enough context about the person and the project (decided 5 Dec): each member says whether it had enough, and the project needs decision notes and 5 earlier decisions on similar requests. Otherwise the outcome is thin-context.
-- The council is one job of the trigger that asked: a stage of a run its gate already admitted, as #834's merge review is. It is read only, holds no forge token and writes nothing to the forge; its one output is the votes.
-- Its cap is reserved before its first token (CONST-BUDGET-BEFORE-TOKENS). A council that would pass its cap or the project's daily cap does not start.
-- Members use different models, so one model's blind spot does not decide alone. A second round lets a member change its vote after seeing the others' reasons.
-- The request comes from an agent that read issue text (CONST-ISSUE-TEXT-IS-DATA): members read it as data, and one that finds instructions in it flags it.
-
-**Fixture note.** gh-c41e, its members, votes, costs, classification and the decision notes are sample data.
-""",
 "ProjectCouncil": f"""A project's council (#1232): what it may decide, what it knows about the project and the person, the shadow record, the floor, and switching to decide.
 
 {planned("#1242", "the settings, the mandate and the decision notes, and #1241 switching to decide")}
@@ -464,7 +314,6 @@ README = {
 }
 
 CARDS = [
-    ("CouncilRun", "Runs", 1900, 1440, "A council's run: the request, each member's vote and reason, and the count worker code makes", "Run gh-c41e, a council", council_page),
     ("ProjectCouncil", "Projects", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
 ]
 

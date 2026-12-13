@@ -184,7 +184,7 @@ T = {
     "you": [
         dict(ref="api#131", p="api", title="Export limit: per API key or per account?", mk="ask", kind="Question", quote=True,
              ask="Per API key, or per account? The issue mentions both.", run="gh-2f6a", auto="Triage new api issues", host="mini1", at="15:13", since="26m",
-             came="the council split: 2 members chose per API key, the maintainer was unsure",
+             came="api&#39;s council split: 2 for Per API key; maintainer chose Per account, unsure",
              suggest="Per API key", sure="likely", reason="the issue&#39;s example counts requests per key, and billing meters per key",
              blocks="api#140 and billing#270, on the launch path: 15 Jan, 7 days of slack", blocks_short="api#140, billing#270",
              spent="$0.12 of its $1.00 limit; it holds no slot while it waits", spent_short="$0.12 of $1.00",
@@ -192,7 +192,7 @@ T = {
              prio="blocking", crit=True),
         dict(ref="web#415", p="web", title="Finish the browser tests", mk="decide", kind="Approval", quote=True,
              ask="Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?", run="gh-7b21", auto="Fix frontend issues", host="mini2", at="15:27", since="12m",
-             came="web&#39;s council is in shadow: it would approve, 3 of 3, and leaves the choice to you",
+             came="web&#39;s council is in shadow: it would choose Approve, 3 of 3, and leaves the choice to you",
              came_read_only="web&#39;s council is in shadow, and leaves the choice to you",
              suggest="Approve", sure="sure", reason="the 14 tests left fail the same way as the 11 it fixed",
              blocks="web#433, New checkout tests", blocks_short="web#433",
@@ -201,7 +201,7 @@ T = {
              prio="high"),
         dict(ref="docs#88", p="docs", title="Move the changelog", mk="ask", kind="Question", quote=True,
              ask="Which site should host the changelog, docs or the main site?", run="gh-6d3b", auto=None, host="mini1", at="15:20", since="19m",
-             came="the council did not run: docs has fewer than 5 earlier decisions and no notes",
+             came="pi asked a person, and its run waits for the answer",
              suggest=None, reason="the issue names neither site",
              blocks="nothing", blocks_short="nothing", spent="$0.08 of its $1.00 limit", spent_short="$0.08 of $1.00",
              btns=[("Answer", "comment")], after="Opens a box for your words, then a preview.", prio="normal"),
@@ -278,7 +278,7 @@ for _t in T["you"]:
 # sure, whether it had enough context, cost and reason. WorkCouncil draws the whole run; a request in full (its task)
 # folds the votes and reasons under Council. Home's row says only why it came to you.
 COUNCIL = {
-    "api#131": dict(run="gh-c41e", tally="2 per API key, 1 per account", members=[
+    "api#131": dict(run="gh-c41e", tally="2 Per API key, 1 Per account", members=[
         ("risk", "claude-opus-5-5", "Per API key", "Per API key", "likely", "yes", "$0.031",
          "The limiter and the billing meter both count by key. Per account needs a migration, which is hard to take back."),
         ("maintainer", "gpt-5.2", "Per account", "Per account", "unsure", "yes", "$0.018",
@@ -294,8 +294,8 @@ COUNCIL = {
 
 def council_fold(ref):
     c = COUNCIL[ref]
-    votes = "".join(f"<li><b>{role}</b>, {model}: {r2[0].lower() + r2[1:]}, {sure}. {why}</li>" for role, model, _, r2, sure, _, _, why in c["members"])
-    return fold("Council", f'<ul class="ny__list">{votes}</ul><p class="ny__s">The votes after round 2, in which each member saw the others&#39; first votes. <a class="link" href="#">Council run {c["run"]}</a></p>',
+    votes = "".join(f"<li><b>{role}</b>, {model}: {r2}, {sure}. {why}</li>" for role, model, _, r2, sure, _, _, why in c["members"])
+    return fold("Council", f'<ul class="ny__list">{votes}</ul><p class="ny__s">The votes after round 2, in which each member saw the others&#39; first votes. <a class="link" href="#">The council&#39;s own page</a></p>',
                 sub=f'the council · {c["tally"]}')
 
 
@@ -496,9 +496,8 @@ def need(t, size="row", solid=False):
 
 
 # What a viewer reads of a request in place of its words (needs-you.mjs NEED_VIEWER_TEXT), with how the council decided
-# once #1240 gives its outcome (#1239: the council's outcome, never its votes' words).
-VIEWER_OUTCOME = {"api#131": "The council split, so a person decides this.", "web#415": "The council is in shadow, so a person decides this.",
-                  "docs#88": "The council did not run, so a person decides this."}
+# where one looked (#1240: the council's outcome, never its votes' words). A question in words, docs#88's, has no council.
+VIEWER_OUTCOME = {"api#131": "The council split, so a person decides this.", "web#415": "The council is in shadow, so a person decides this."}
 
 
 def viewer_line(t):
@@ -731,7 +730,8 @@ ACTIVITY = [
     ("9m ago", "refused", "Refused: <b>billing#260</b> on build3, whose network proxy is down"),
     ("15m ago", "done", "sam approved <b>PR #523</b>: web#516 is ready to merge"),
     ("19m ago", "parked", "pi asked about <b>docs#88</b>: it could not tell which site"),
-    ("26m ago", "parked", "pi asked about <b>api#131</b>; the council split, so it came to you"),
+    ("23m ago", "fleet", "A council looked at <b>api#131</b>"),
+    ("26m ago", "parked", "pi asked about <b>api#131</b>"),
     ("30m ago", "failed", "2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3"),
     ("41m ago", "running", "pi started <b>web#520</b> from the label sam added"),
 ]
@@ -959,7 +959,6 @@ def home_page():
         state_tile(None, "What should pi do next?", "Waits for #1358: the composer drafts a task once New task lands. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
-        state_tile(None, "The council in Why you", "Waits for #1240: until then Why you says why the request came to a person, and a viewer&#39;s row that a person decides it, without the council&#39;s outcome."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s goal date", "Waits for #1310: a goal and its slack show once goals land.")])}</div>""", id_="p-wh-states")
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 9 things need you; the first blocks the billing launch.") + flow_strip() +
@@ -1028,7 +1027,8 @@ def task_page():
     ask = wcard("Needs you", need(t, "full"), id_="p-wt-ask", sub="the Needs you item in full (WorkNeedsYou)")
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
-             ("15:13", "parked", "pi asked; the council looked first"), ("15:16", "fleet", "the council split; it came to you")]
+             ("15:13", "parked", "pi asked a question"), ("15:13", "fleet", "The council began to vote"),
+             ("15:16", "fleet", "The council split, so a person decides this")]
     st = "".join(f'<li><span>{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in story)
     story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order, in UTC")
     hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")),
@@ -1087,7 +1087,7 @@ def approve_bar():
     return confirm("paid", "Approve web#415&#39;s raise to $8.00", [
         f"{code('gh-7b21')} goes on in a new container, with a limit of $8.00 for this one run",
         "What it spent before, $4.71, stays spent",
-        "Counts in web&#39;s shadow record: its council would approve too",
+        "Counts in web&#39;s shadow record: its council would choose the same",
         "Audited as parked-answer, with your name"], undo_answer("gh-7b21"), "Approve and resume for up to $8.00", about="pi asked: &#8220;Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?&#8221;",
         extra='<p class="confirm__note">It holds 1 job slot and $8.00 in each dollar window that applies, until it settles.</p>')
 
@@ -1155,7 +1155,7 @@ def task_viewer(id_="p-wt-viewer"):
     t = T["you"][0]
     top, _ = need_head(t)
     return wcard("As a viewer", f"""<div class="ny ny--full">{top}<p class="ny__s">{viewer_line(t)}</p></div>
-  {props([("The request", "2 blocks, 2 choices, 3 details, 2 images, 3 links"), ("Council", "split, so it went to a person")])}
+  {props([("The request", "2 blocks, 2 choices, 3 details, 2 images, 3 links"), ("Council", "split, a member was unsure, outside the mandate, so it went to a person")])}
   <h3 class="wf-h4">Where there is a draft</h3>
   <ul class="wf-att"><li><span class="tk__ref">api#152</span><span>a draft is ready: an operator reads and sends it</span></li>
     <li><span class="tk__ref">web#498</span><span>answered by ops, from a draft</span><span class="muted">14:10</span></li></ul>""" +
@@ -1233,7 +1233,7 @@ def task_parts(id_="p-wt-parts"):
 
 def task_journey(id_="p-wt-journey"):
     steps = [("parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"),
-             ("fleet", "Others look first", "The council votes on named choices; the answer rule drafts an answer in words.", "pi-dispatch"),
+             ("fleet", "Others look first", "A project&#39;s council votes on named choices. The answer rule drafts an answer in words.", "pi-dispatch"),
              ("flag", "It reaches you", "On Home, the board and Needs you, the most urgent first.", "You open it"),
              ("comment", "You answer", "A choice, your own words, or the draft.", "You preview it"),
              ("done", "It is sent", "Your Confirm puts the run back in line; once it passes its checks, your answer is posted on the issue.", "You confirm it"),
@@ -1250,7 +1250,7 @@ def task_states(id_="p-wt-states"):
     """The page in its other states: the council and the answer rule (#1240, #753), an answer from elsewhere (#1343), and
     #1309 parts 3 and 4, follow-ups and a closed item. Each leads with one sentence and at most one action."""
     tiles = "".join([
-        state_tile(None, "With the council", "2 of 3 members voted, 40s of 5m. Decide now stops its job; the votes so far stay as advice.", btn("Decide now", "", "steer")),
+        state_tile(None, "With the council", "Round 1: 2 of 3 voted, 40s of 5m. Decide now stops its job; the votes so far stay as advice.", btn("Decide now", "", "steer")),
         state_tile(None, "A draft is on its way", "The draft job is in line or running. You can answer without it.", ""),
         state_tile("ask", "Not answered for you", "Not answered for you: a product decision. Yours to answer. Jev said product, 0.88.", '<a class="link" href="#">Open the draft run</a>'),
         state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
@@ -1898,7 +1898,7 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the council in Why you for #1240, the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
@@ -1941,7 +1941,7 @@ README = {
 """,
 "WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: the council's vote, its Decide now and what it settled (#1240). Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: a request a council settles by itself (#1241). Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 

@@ -10,8 +10,8 @@ import { RECORDS, TEXTS as TASK_TEXTS, taskFleet } from "./task-page-goldens.mjs
 import { fakeCouncilRedis } from "../../../worker/test/helpers/council-redis.mjs";
 
 // Issue #1240: a request its project's council looked at, wherever it is drawn (Home, Needs you, the board, its task and the page
-// of the run that asked), in the cards' story: api#131 split, web#415 would have been approved in shadow, docs#88 had too little to
-// go on, and web#540 is voted on now. Each record goes through the worker's own store and count, is joined to its row by the
+// of the run that asked), in the cards' story: api#131 split, web#415 would have been approved in shadow, and web#540
+// is voted on now. docs#88 asks in words, so no council looks at it. Each record goes through the worker's own store and count, is joined to its row by the
 // console's own reader, and each page is drawn by its own load.
 
 const MIN = 60_000;
@@ -61,7 +61,7 @@ const VOTED = Object.freeze({ target: "acme/web#540", kind: "github", jobId: "gh
  * A world of requests and their councils: `came` names, by the run that asked, what each council came to; `more` adds councils of
  * requests that wait no longer. The rows are joined to their records by the console's own reader, as a snapshot joins them.
  */
-export async function councilWorld({ came = { "gh-2f6a": "split", "gh-7b21": "would", "gh-6d3b": "thin", "gh-5401": "voting" }, over = {}, more = SETTLED(), rows = null, projects = ["api", "web", "docs"], council = API_COUNCIL, unread = false, snapshot = {} } = {}) {
+export async function councilWorld({ came = { "gh-2f6a": "split", "gh-7b21": "would", "gh-5401": "voting" }, over = {}, more = SETTLED(), rows = null, projects = ["api", "web", "docs"], council = API_COUNCIL, unread = false, snapshot = {} } = {}) {
   const redis = fakeCouncilRedis();
   const store = makeCouncilStore({ redis, now: () => NOW });
   const base = await needsSnapshot();

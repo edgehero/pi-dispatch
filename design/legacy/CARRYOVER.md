@@ -21,7 +21,7 @@ Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Coun
 - [ ] **A pin whose file is gone.** WorkHome: "No longer kept" on a pin whose host no longer keeps its file. The pins read holds no file's state, so each pin's manifest must be read first (a live tick asks no other host). Source: OverviewPins.
 - [x] **Each project's Now.** WorkHome: Coming up shows next items. Draw each project's Now with status and a roadmap link. Source: RoadmapElsewhere.
 - [x] **Home as a viewer.** WorkHome: Needs you as priority and counts; resident chips without page words; pins without Unpin; roadmap refs and statuses. Source: OverviewResidents, OverviewPins, RequestElsewhere, RoadmapElsewhere, #1239.
-- [ ] **The council's outcome in a viewer's Needs you.** WorkHome: a viewer's item says how the council decided once #1240 gives its count. Source: RequestElsewhere, #1240.
+- [x] **The council's outcome in a viewer's Needs you.** WorkHome: a viewer's item says how the council decided once #1240 gives its count. Source: RequestElsewhere, #1240.
 - [x] **Old addresses.** WorkMap: no old-to-new address table and no rule that every old address redirects. Source: ConsoleMap.
 - [x] **Every page in Where every page goes.** WorkMap: add Jobs, Venues, Budget split, Capacity, Breakdown, Flows map, Check an event, Always on, Watch and learning, Starters, Sandboxes, Kept pages, Timeline, Lists, Council, a project's Settings, Connections, Updates, Audit log, Remembered browsers and Setup. Source: ConsoleMap.
 - [x] **Glossary.** WorkMap: Fewer words maps 7 words with no definitions, no grouping and no planned or proposed marks. Source: Glossary.
@@ -40,9 +40,9 @@ Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Coun
 - [x] **Request author contract.** WorkTask: the call's fields, bounds and refusal sentences, where each part goes, the older-runner fallback, and that extra choices carry no authority. Source: #1238.
 - [x] **Task and board as a viewer.** WorkTask, WorkBoard: waiting, draft exists and answered, without any text; board cards with references and lanes, no titles or check names. Source: #772, #1239, #1309.
 - [x] **Answering journey.** WorkTask: the journey strip (its steps, and who moves each on) is gone. Source: the old journey card.
-- [ ] **The count and what it knew.** WorkCouncil: the count lacks "not flagged" and "not on the floor". What it knew lacks earlier decisions and the person's earlier choices. Source: CouncilRun.
-- [ ] **What a council records.** WorkCouncil: draw What a council can record with its outcome and reason words (thin context among them), a flagged member, and the job's facts: read-only, no forge token. Source: CouncilRun, #1240.
-- [ ] **Council as a viewer.** WorkCouncil: votes shown as choice keys. Source: CouncilRun.
+- [x] **The count and what it knew.** WorkCouncil: the count lacks "not flagged" and "not on the floor". What it knew lacks earlier decisions and the person's earlier choices. Source: CouncilRun.
+- [x] **What a council records.** WorkCouncil: draw What a council can record with its outcome and reason words (thin context among them), a flagged member, and the job's facts: read-only, no forge token. Source: CouncilRun, #1240.
+- [x] **Council as a viewer.** WorkCouncil: votes shown as choice keys. Source: CouncilRun.
 - [x] **Roadmap requests in Needs you.** WorkRequests, WorkHome: the projects whose roadmap waits for a person, with the request and Decide. Source: PR #1277.
 - [x] **Answered through the fleet chat.** WorkTask: an answer sent through the fleet chat says so, to operators only. Source: PR #1343.
 - [x] **Waits a person can clear, listed.** WorkRequests: the same subscription, sign-in and unreadable-check waits as Home, as rows. Source: PR #1306, PR #1345.
@@ -250,7 +250,7 @@ No report found a gap on WorkNewTask.
 
 ### #1239: the whole request
 
-- [ ] **The Council fold.** WorkTask: a Council fold with each member's vote and reason, beside the split. In short and the Details sections are drawn (WorkTask, WorkNeedsYou). Source: #1239.
+- [x] **The Council fold.** WorkTask: a Council fold with each member's vote and reason, beside the split. In short and the Details sections are drawn (WorkTask, WorkNeedsYou). Source: #1239.
 
 ### #1242: council settings
 
