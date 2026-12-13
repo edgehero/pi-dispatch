@@ -5,6 +5,7 @@
  *
  *   work:i:<item>                  the record, JSON, `v` 1, `<item>` as `workItemOf` spells it (`github:acme/web#12`)
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
+ *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *
  * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
  * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
@@ -21,6 +22,7 @@
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
 import { isProjectId } from "./project-id.mjs";
+import { makeRedactor } from "./redact-secrets.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 export const WORK_RECORD_VERSION = 1;
@@ -55,6 +57,37 @@ export const workRecordKey = (item, prefix = WORK_PREFIX) => `${prefix}i:${item}
  */
 export const workFactsKey = (item, prefix = WORK_PREFIX) => `${prefix}f:${item}`;
 export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:${pullRequest}`;
+/**
+ * An item's title (issue #1357): the one string a stranger chose that the work keys hold on purpose, so it has a key of
+ * its own and is in neither the record nor the lane facts. Everything that reads those (a viewer's page, `/api/state`,
+ * `dispatch_work`, the fleet chat, `status --target`, a log line) then holds no title by construction, and the one reader
+ * that does, an operator's page, asks for it by name.
+ */
+export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
+/** A title's most characters, counted as a person counts them (code points), the mark of a cut one among them. */
+export const WORK_TITLE_MAX = 200;
+/** Control characters, and the line and paragraph separators: each a space, so a title is one line. */
+const TITLE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+/**
+ * The format characters that show nothing (zero-width ones, the bidi embeddings, overrides and isolates, the soft hyphen,
+ * the tags): deleted before the redaction, as doctor-results.mjs does, since one inside a token would hide it from every
+ * rule while a person still reads the whole word. The joiner and the tags an emoji sequence uses go with them.
+ */
+const TITLE_INVISIBLE = /[\p{Cf}\p{Cs}]/gu;
+
+/**
+ * A title as it may be kept: one line, no control or invisible character, its secrets taken out, at most `WORK_TITLE_MAX`
+ * characters, or null for nothing to show. The cut comes last, so it can never leave the start of a value the redactor
+ * would have taken whole. Still a stranger's text: whoever draws it escapes it, and nothing reads it as an instruction.
+ */
+export function workTitleOf(raw, redact = makeRedactor()) {
+	if (typeof raw !== "string") return null;
+	// A forge allows 256 to 1,024 characters; a longer string is nobody's title, and no rule below should walk one.
+	const line = redact(raw.slice(0, 4_096).replace(TITLE_INVISIBLE, "").replace(TITLE_CONTROLS, " ")).replace(/\s+/gu, " ").trim();
+	if (line === "") return null;
+	const chars = [...line];
+	return chars.length <= WORK_TITLE_MAX ? line : `${chars.slice(0, WORK_TITLE_MAX - 1).join("").trimEnd()}\u2026`;
+}
 
 /** `workItemOf("github", "Acme/Web", { type: "issue", number: 12 })` is `github:acme/web#12`; anything else is null. */
 export function workItemOf(kind, repo, target) {
@@ -134,6 +167,8 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			triggerIndex: Number.isSafeInteger(record.triggerIndex) && record.triggerIndex >= 0 ? record.triggerIndex : null,
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
+			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
+			ran: Number.isSafeInteger(record.exitCode),
 			cause: causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			endedAt: Number.isSafeInteger(record.endedAt) ? record.endedAt : typeof record.endedAt === "string" && Number.isFinite(Date.parse(record.endedAt)) ? Date.parse(record.endedAt) : null,
@@ -178,7 +213,7 @@ export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy).
-	if (!entry.final) Object.assign(entry, { outcome: run.outcome, reason: run.reason, endedAt: run.endedAt, final });
+	if (!entry.final) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
@@ -227,6 +262,8 @@ return "ok"`;
  */
 const CAS_TRIES = 16;
 const CAS_JITTER_MS = 15;
+/** The most titles one read asks for: every item the looks follow, and those only running or waiting beside them. */
+const WORK_TITLES_READ = 800;
 
 /** How many items the looks follow across every forge, and how many of one project (issue #1309). */
 export const WORK_DUE_MAX = 500;
@@ -307,11 +344,12 @@ return items`;
 /**
  * `makeWorkStore({ redis, now, prefix })`. `noteRun` is the run hook's write; `update` the look's and the gate's;
  * `read` and `aliasOf` the reads; `joinPullRequest` the look's join of a job's own pull request to its issue; `schedule`,
- * `unschedule` and `claim` the looks' due sets; `noteRate` a forge's budget as its last answer said. Each answers an
- * outcome word and never throws past a Valkey error, which it returns as `{ error }` so the caller logs a code, never a
+ * `unschedule` and `claim` the looks' due sets; `noteRate` a forge's budget as its last answer said; `noteTitle`,
+ * `keepTitle` and `titlesOf` the titles (`redact` the writer's redactor, with this host's own secrets in it). Each answers
+ * an outcome word and never throws past a Valkey error, which it returns as `{ error }` so the caller logs a code, never a
  * value.
  */
-export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
+export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, redact = undefined }) {
 	async function aliasOf(pullRequest) {
 		const item = await redis.get(workAliasKey(pullRequest, prefix));
 		return typeof item === "string" && WORK_ITEM_RE.test(item) ? item : null;
@@ -412,7 +450,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}
@@ -459,6 +497,55 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/**
+		 * Keep `raw` as `item`'s title, cleaned (`workTitleOf`), for as long as a record is kept from its last write: "ok",
+		 * "unchanged" for a title there is nothing of, or `{ error }`. A pull request joined to its issue keeps none: its
+		 * record is the issue's, and its own title would name the task by what was done for it. `asOf` is when `raw` was
+		 * read from the forge, where that is not now: "older" for one the kept title was known true after (its key's time
+		 * says when: a write and an unchanged look both set it), as a job that waited a week for its date can bring.
+		 */
+		async noteTitle(item, raw, { asOf = null } = {}) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			const title = workTitleOf(raw, redact);
+			if (title === null) return "unchanged";
+			try {
+				if ((await aliasOf(item)) !== null) return "unchanged";
+				if (Number.isSafeInteger(asOf)) {
+					const left = Number(await redis.pttl(workTitleKey(item, prefix)));
+					if (left > 0 && now() - (WORK_KEPT_MS - left) > asOf) return "older";
+				}
+				await redis.set(workTitleKey(item, prefix), title, "PX", WORK_KEPT_MS);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * A look that found the item unchanged (a 304 carries no title) keeps its title as long as the record it just wrote:
+		 * "ok", "none" for an item with no title kept (followed since before titles were, or its key was lost), or `{ error }`.
+		 */
+		async keepTitle(item) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				return Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) === 1 ? "ok" : "none";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * The titles of `items`, `{ titles: { [item]: title } }` with the ones that have none left out, or `{ error }`. Cleaned
+		 * again as they are read: anything with the Valkey's URL can write these keys.
+		 */
+		async titlesOf(items) {
+			const asked = [...new Set(Array.isArray(items) ? items : [])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_TITLES_READ);
+			if (asked.length === 0) return { titles: {} };
+			try {
+				const got = await redis.mget(...asked.map((item) => workTitleKey(item, prefix)));
+				return { titles: Object.fromEntries(asked.map((item, i) => [item, workTitleOf(got?.[i], redact)]).filter(([, title]) => title !== null)) };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
 		/** A forge's budget as its last answer said: `remaining` calls until `resetAt` (ms), kept until then. */
 		async noteRate(kind, remaining, resetAt) {
 			if (!Number.isSafeInteger(remaining) || remaining < 0 || !Number.isSafeInteger(resetAt)) return "unchanged";
@@ -474,19 +561,22 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX }) {
 }
 
 /**
- * The lane facts of a record (`workFactsKey`): references, numbers, closed words and times, nothing a lane does not use.
- * The runs are summed up as how many and when the last one ended.
+ * The lane facts of a record (`workFactsKey`): references, numbers, closed words and times, nothing a lane or a card on
+ * the board does not use. The runs are summed up as how many, when the last one ended, and since issue #1357 the last one
+ * itself (`last`: its id, flow, trigger row, cause and how it ended) and the checks' whole count, which a card says. Facts
+ * an older worker wrote have neither: a card then says what it has ("checks passed", no count).
  */
 export function workFactsOf(record) {
 	const pr = record.pr ?? null;
 	const runs = Array.isArray(record.runs) ? record.runs : [];
+	const last = runs.reduce((newest, r) => (newest === null || (r.endedAt ?? 0) > (newest.endedAt ?? 0) ? r : newest), null);
 	return {
 		v: WORK_RECORD_VERSION,
 		item: record.item,
 		type: record.type ?? null,
 		project: record.project ?? null,
 		pr: pr === null ? null : { number: pr.number, state: pr.state ?? null, draft: pr.draft === true, ours: typeof pr.ours === "boolean" ? pr.ours : null, closedAt: pr.closedAt ?? null, movedAt: pr.movedAt ?? null },
-		checks: record.checks ? { state: record.checks.state ?? null, failed: record.checks.failed ?? null, pending: record.checks.pending ?? null } : null,
+		checks: record.checks ? { state: record.checks.state ?? null, unit: record.checks.unit ?? null, passed: record.checks.passed ?? null, failed: record.checks.failed ?? null, pending: record.checks.pending ?? null } : null,
 		review: record.review ?? null,
 		mergeable: record.mergeable ?? null,
 		measured: record.measured !== false,
@@ -495,10 +585,12 @@ export function workFactsOf(record) {
 		closedAt: record.closedAt ?? null,
 		look: record.look ?? null,
 		runs: runs.length,
-		lastRunAt: runs.reduce((m, r) => Math.max(m, r.endedAt ?? 0), 0) || null,
-		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`). Two
-		// closed words, no signature and no check.
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null } : null,
+		lastRunAt: last?.endedAt || null,
+		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
+		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
+		// since issue #1357 for what and which try of how many, which the board says. Closed words and two numbers, no
+		// signature and no check.
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
@@ -562,6 +654,29 @@ export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Da
 			else log("work_look_unscheduled", { runId: fact.run.runId, reason: `valkey-${followed?.error ?? "error"}` });
 		} catch {
 			log("work_record_skipped", { reason: "error" });
+		}
+	};
+}
+
+/**
+ * A run's start writes its item's title (issue #1357), so a forge whose look reads none (every one but GitHub until its
+ * lab) has titles too, and a first run has one before any look. Never awaited by its caller and never throws; logs a
+ * code, never an item or a word of it. A run of pi-dispatch's own (`purpose`) and a cron run on a repository note nothing.
+ *
+ * `queuedAt` is when the job was queued, which is when the forge said the title; a dated request's item was read again at
+ * its date (`deferredStart.read`). A title kept since then stands.
+ */
+export function makeWorkTitleNote({ store, log = () => {} }) {
+	return async (data, queuedAt = null) => {
+		try {
+			if (data === null || typeof data !== "object" || data.purpose !== undefined || data.cron === true) return;
+			const item = workItemOf(data.kind, data.repo, data.target);
+			if (item === null || typeof data.target.title !== "string") return;
+			const read = data.deferredStart?.read;
+			const answer = await store.noteTitle(item, data.target.title, { asOf: Number.isSafeInteger(read) ? read : Number.isSafeInteger(queuedAt) ? queuedAt : null });
+			if (answer?.error !== undefined) log("work_title_skipped", { reason: `valkey-${answer.error}` });
+		} catch {
+			log("work_title_skipped", { reason: "error" });
 		}
 	};
 }

@@ -659,6 +659,24 @@ test("approval expiry: restart finds retained future work after its declaration 
 	assert.equal(closes, 1);
 });
 
+test("issue #1357: the title note is wired to the worker's own store, with this host's secrets taken out of what it keeps", { skip }, async () => {
+	const { workTitleKey } = await import("../src/work-record.mjs");
+	const repo = `acme/title-${process.pid}-${Math.random().toString(36).slice(2, 12)}`;
+	await runStart({
+		// No token shape: only a redactor that knows this host's own values takes it out.
+		env: { DEPLOY_PASSWORD: "correct-horse-battery" },
+		whileRunning: async ({ deps, captured }) => {
+			const key = workTitleKey(`github:${repo}#7`);
+			try {
+				await deps.noteWorkTitle({ kind: "github", repo, target: { type: "issue", number: 7, title: "Login fails with correct-horse-battery" } }, Date.now());
+				assert.equal(await captured.redis.get(key), "Login fails with [redacted]");
+			} finally {
+				await captured.redis.del(key);
+			}
+		},
+	});
+});
+
 test("github configured: real mintToken and the host's isDefaultBranchProtected are wired", { skip }, async () => {
 	const host = fakeHost();
 	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 123, source: "gh" });

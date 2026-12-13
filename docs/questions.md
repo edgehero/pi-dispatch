@@ -157,6 +157,8 @@ Where a question shows ([console.md](console.md)):
 - **The Timeline page**: the run that asked keeps its green completed pill, and the question is the purple parked item
   beside it, under its cue's words.
 - **Needs you**: a purple row with the cue's words and the item, counted in the headline.
+- **Tasks**: its issue or pull request is a card in the board's Needs you lane, for an operator with the question and
+  its choices ([the board](console.md#tasks)).
 - **The Parked page**: as above.
 - **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
@@ -169,12 +171,13 @@ Where a question shows ([console.md](console.md)):
 A [resident](residents.md#its-questions) asks on its living page, with a `question` block of the same key, cue, options
 and choices, where its entry says `"pages": {"questions": true}`. Its question is a record of the same store, shown in the
 same places with the same fixed words: on the Parked page as a card that names the resident (linked to its page), in
-Needs you, and in the Residents tab's Needs a look. What differs:
+Needs you, under the board's Needs you lane, and in the Residents tab's Needs a look. What differs:
 
 - **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
   [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
   run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
-  operator reads the question's words on its Parked card, where a skill's question sends them to its run page.
+  operator reads the question's words on its Parked card and on the board, where a skill's question sends them to its run
+  page.
 - **No item, no comment, no run.** Nothing is posted anywhere and no flow continues: the answer reaches the resident as
   a file in its read-only `/inbox`, written by its own worker, once.
 - **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its

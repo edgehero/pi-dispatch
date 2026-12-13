@@ -12,7 +12,7 @@ a repository's path without case, so `Acme/Web` and `acme/web` are one item.
 
 | Field | What it holds |
 |---|---|
-| `runs` | The newest 50 runs on the item, newest first: the run id, its flow, the trigger row that started it, its outcome and reason words, what it cost and why it started (below) |
+| `runs` | The newest 50 runs on the item, newest first: the run id, its flow, the trigger row that started it, its outcome and reason words, whether its container ran, what it cost and why it started (below) |
 | `spentMicros` | What every run on the item cost, in millionths of a dollar: the amount the dollar windows settled, or the metered cost where no window applied. Runs past the newest 50 still count |
 | `pr` | The item's pull request: its number, `open`, `merged` or `closed`, whether it is a draft, its head commit, a hash of its base branch (never the name), whether it is the job's own (`ours`), when it ended and when it last moved (found, or a new head). Earlier pull requests of the item are listed by number in `prs` |
 | `checks` | The head's checks: `passed`, `pending`, `failed`, `none` or `unreadable`, how many passed, failed and are pending, and in what (`check` on GitHub and Forgejo, `pipeline` on GitLab, `policy` on Azure DevOps). The names, at most 20 of at most 100 characters, are for operators only |
@@ -31,6 +31,14 @@ reply to a parked run), `comment`, `review` (a merge review of the pull request)
 
 The record holds no title, no comment text and no branch name: references, run ids, numbers, closed words and times.
 The flow is the operator's own name for it.
+
+**The title** is kept beside the record, in a key of its own (`work:t:<item>`), for the Tasks board alone. The worker
+writes it when a run starts on the item and when a look reads the item in full (GitHub's and Forgejo's for now), and lets it go
+35 days after the last write, as the record. A job that waited brings the title of the day it was queued, so a newer one
+stays. It is text a stranger may have written, so it is cut at 200 characters,
+control and invisible characters go out of it, and the worker's configured secrets are replaced, before it is stored.
+**An operator signed in to the console reads titles, and nobody else**: not a viewer, not `/api/state`, not an agent
+token or `dispatch_work`, not the fleet chat, and not a log line. An item without one is shown by its reference.
 
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a
 refusal is an answer to someone's request on that item. A merge review is listed on the item whose change it reviewed.
@@ -103,7 +111,7 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 
 | Lane | An item is here when |
 |---|---|
-| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked; or, with nothing running or waiting on it, its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that, or the looks that would send it ended |
+| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that |
 | Working (`work`) | a job of it runs |
 | In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job |
 | Ready to merge (`merge`) | its open pull request's checks passed and it is approved, or the merge gate would merge it or waits to |
@@ -113,18 +121,37 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 The rows above are checked in that order, a question first, then a job running or waiting. A run, a question or a
 waiting job on a job's own pull request counts for its issue, so the two are one card. How long an item has been in
 its lane counts from when it was asked, its job started or was queued, the merge gate decided, its pull request was
-found or last pushed, or it ended; the longest waiting comes first. A merge review is not a lane of its own: its item
+found or last pushed, or it ended; the longest waiting comes first. The Tasks board has two exceptions: Needs you puts
+Blocking and High first, as every Needs you list does, and Done has what ended last first. A merge review is not a lane of its own: its item
 stays where its pull request puts it. An item in none of them (no pull request, nothing running or waiting, nothing
 asked) still shows on its run's page.
 The worker writes each item's lane facts with its record (`work:f:<item>`, a few hundred bytes), so the console reads
 every followed item in one go. `/api/state` gives each lane's count ([the state API](console.md#the-state-api)), and
 `dispatch_work` with no reference gives the lanes with their oldest references and the items waiting for you or being
-worked. Home's strip draws them ([Home](console.md#home)), as the Tasks board (#1357) and a project's views (#1328)
-will.
+worked. Home's strip draws them ([Home](console.md#home)), and the Tasks board draws each item as a card
+([Tasks](console.md#tasks)); a project's views (#1328) will.
 
-**What is on no lane.** An item past the looks' bounds, one whose looks stopped (nothing moved on it for 7 days), and a
-first run still waiting to start (only items already followed or running are looked for in the queues). Each comes back
-with its next run.
+**A question keeps its task here.** An item a question or an approval waits on is in Needs you for as long as it waits,
+also once the looks have stopped following it.
+
+**A run that could not start for the setup.** When an item's last run was refused for a reason a person mends on a
+host or in settings (a missing job image, a stopped egress proxy, a secret that does not resolve, a model nobody
+configured), or because the trigger changed while the job waited, nothing runs on it until a person acts, so the item
+is in Needs you from when it was refused. That holds until a run starts, its pull request merges or closes, the item
+closes, or the looks stop, 7 days after it last moved. An open pull request says more than the refusal does, unless it
+is red: then a [follow-up](follow-ups.md) refused for the setup is why it stays red, so the setup comes first, before
+what its follow-ups wait for or stopped on. The reasons are a closed list (`worker/src/setup-reasons.mjs`): never a
+budget or a cap, a pause, a wait that ended, or [`item-closed`](reasons.md#item-closed). Four of them end `failed`,
+once the job was tried again or held for a while: a secrets manager that cannot be reached, the two of Podman's network keeper, and a
+Podman service nobody restarted. [Run reasons](reasons.md) says what each one means and what to do.
+
+**A first run that still waits is In line.** Its item has no record yet, so it is found by its job: queued, delayed,
+dated or held on a lock or a check, when the job names an issue or a pull request. The console reads the waiting jobs
+it lists on the System page, so on a queue longer than that list the lanes say they were read in part. A job on no
+item (a local or a scheduled one) is on no lane.
+
+**What is on no lane.** An item past the looks' bounds, and one whose looks stopped (nothing moved on it for 7 days)
+and that nothing waits, runs or asks on: also one whose pull request is red. Each comes back with its next run.
 
 ## Closed items stop costing
 

@@ -183,12 +183,14 @@ export function parkedResidentIds(snapshot) {
 /**
  * The rows whose planner check the page reads (`data.parkedChecks`): the snapshot's parked rows that could take an
  * answer now (a run id, and `parkedVerdictOf` says reply), in its order, at most `PARKED_CHECKS_MAX`. ONE rule, so the
- * page reads a check for exactly the rows whose card asks for one.
+ * page reads a check for exactly the rows whose card asks for one. `only` (issue #1357), a set of run ids, names the rows
+ * instead, every one that could take an answer: the board's, which are the cards it draws and not the newest parks.
  */
-export function parkedCheckRows(snapshot) {
+export function parkedCheckRows(snapshot, only = null) {
   const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
   // Issue #917: a fresh-mode question is answered on its record, so the planner's check of a parked run is not asked.
-  return rows.filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply").slice(0, PARKED_CHECKS_MAX);
+  const could = rows.filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply" && (only === null || only.has(p.jobId)));
+  return only === null ? could.slice(0, PARKED_CHECKS_MAX) : could;
 }
 
 // ---- the panel ---------------------------------------------------------------------------------------------------------

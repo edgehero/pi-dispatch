@@ -45,6 +45,7 @@ STATUS = {
     "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
     "WorkSkills": (BUILT, "Built by #1355, part of #1352: a project's Skills page. Its line for a task waits for the task page of #1357."),
     "WorkHome": (BUILT, "Built by #1356, part of #1352: Home at /. The composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308."),
+    "WorkBoard": (BUILT, "Built by #1357, part of #1352: Tasks as a board and a list, with one task open beside it. New task waits for #1358, a change in two repositories for #1319."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),

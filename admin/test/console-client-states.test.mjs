@@ -19,6 +19,7 @@ import { GETS_ENTRY, triggerGetsPage } from "./helpers/trigger-gets-goldens.mjs"
 import { Event, fakeTimers, parseDocument, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 import { planTriggerAdd } from "../src/write-plans.mjs";
 import { DEVICES_DRAW } from "./helpers/devices-goldens.mjs";
+import { drawTasks } from "./helpers/task-goldens.mjs";
 import { SAYS_NOTHING_CHANGED, refusalLine } from "../src/words.mjs";
 
 // Issue #737, PR 2: the browser script in every state a card names, run over the server's OWN markup (the shell, the
@@ -78,6 +79,14 @@ function runPage() {
 // elements spends minutes formatting.
 const boot = (markup, opts = {}) => runConsoleScript(CONSOLE_SCRIPT, markup, opts);
 const slotOf = (w) => w.document.getElementById(CONFIRM_SLOT_ID);
+/** What the page was asked to scroll since `from`: "slot", "its buttons" (each by the least move), or the pixels. */
+const scrolledSince = (w, from) => w.document.scrolls.slice(from).map((x) => {
+  if (!x.el) return x.by;
+  assert.deepEqual(x.options, { block: "nearest" }, "by the least move");
+  return x.el === slotOf(w) ? "slot" : x.el.parentElement.parentElement === slotOf(w) && x.el.className === "confirm__act" ? "its buttons" : "elsewhere";
+});
+/** The slot brought into view, then its buttons, for one taller than what it scrolls in. */
+const IN_VIEW = ["slot", "its buttons"];
 const formOf = (w, action) => w.document.querySelector(`form[data-action="${action}"]`);
 const text = (el) => String(el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const pill = (w) => {
@@ -431,7 +440,7 @@ test("a preview brings the slot into view and gives its title the focus, whereve
     const button = formOf(g, action).querySelector("button[type=submit]");
     button.focus();
     g.submit(formOf(g, action), button);
-    assert.deepEqual(g.document.scrolls.slice(from).map((x) => [x.el === gslot, x.options]), [[true, { block: "nearest" }]], `${action}: the slot is scrolled into view, by the least move`);
+    assert.deepEqual(scrolledSince(g, from), IN_VIEW, `${action}: the slot is scrolled into view, by the least move`);
     assert.ok(g.document.activeElement === title(), `${action}: the focus is on the slot's title`);
     assert.equal(title().getAttribute("tabindex"), "-1", `${action}: focusable by script, never in the tab order`);
   }
@@ -451,7 +460,7 @@ test("a preview brings the slot into view and gives its title the focus, whereve
   // The legacy pages' slot (after a panel's wrapper) is brought into view the same way.
   const w = boot(fleetPage());
   w.submit(formOf(w, "retry-failed"));
-  assert.ok(w.document.scrolls.length === 1 && w.document.scrolls[0].el === slotOf(w));
+  assert.deepEqual(scrolledSince(w, 0), IN_VIEW);
   assert.ok(w.document.activeElement === slotOf(w).querySelector("[data-slot-title]"));
 }));
 
@@ -460,34 +469,40 @@ test("every fill while the slot is open brings it into view again (the answer, a
   // below it. Each fill asks for the least scroll again, after the new markup is in, so its size is the answer's.
   const g = boot(gridPage());
   const gslot = slotOf(g);
-  const scrolled = (from) => g.document.scrolls.slice(from).map((x) => [x.el === gslot, x.options]);
-  const once = [[true, { block: "nearest" }]];
   let from = g.document.scrolls.length;
   g.submit(formOf(g, "retry-failed"));
-  assert.deepEqual(scrolled(from), once, "at open");
+  assert.deepEqual(scrolledSince(g, from), IN_VIEW, "at open");
   from = g.document.scrolls.length;
   await g.fetch.open("/api/act/retry-failed/preview").answer(200, { ok: true, ticket: "tk-1", action: "retry-failed", html: bar({ lines: ["queue jobs", "attempt 2 of 3", "its trigger's model"], reserve: "The job holds up to $2.00 of the budget while it runs.", paid: true }) });
   assert.ok(gslot.querySelector("[data-confirm]") && gslot.querySelector(".confirm__note"), "the answer is in");
-  assert.deepEqual(scrolled(from), once, "after the answer, once its size is known");
+  assert.deepEqual(scrolledSince(g, from), IN_VIEW, "after the answer, once its size is known");
   // A refused confirm's bar replaces the answer: in view again.
   gslot.querySelector("[data-confirm]").click();
   from = g.document.scrolls.length;
   const moved = "the job changed since the preview, so nothing was changed";
   await g.fetch.open("/api/act/retry-failed/confirm").answer(409, { error: moved, html: String(refusalHtml({ where: "confirm", sentence: moved, status: 409 })) });
-  assert.deepEqual(scrolled(from), once, "after a refusal");
+  assert.deepEqual(scrolledSince(g, from), ["slot"], "after a refusal, a banner with its button in it");
   // The script's own sentence in the skeleton (an answer with no html), and a field it cannot read: in view again.
   g.submit(formOf(g, "cancel-queued"));
   from = g.document.scrolls.length;
   await g.fetch.open("/api/act/cancel-queued/preview").answer(502, "<html>Bad gateway</html>");
   assert.equal(text(gslot.querySelector("[data-slot-message]")), "The console refused the request (502).");
-  assert.deepEqual(scrolled(from), once, "after the script's own sentence, with the sentence in");
+  assert.deepEqual(scrolledSince(g, from), IN_VIEW, "after the script's own sentence, with the sentence in");
   // Closed: no fill scrolls it, and an answer for a slot since closed is dropped unscrolled.
   g.submit(formOf(g, "queue-pause"));
   gslot.querySelector("[data-cancel]").click();
   assert.equal(gslot.hidden, true);
   from = g.document.scrolls.length;
   await g.fetch.open("/api/act/queue-pause/preview").answer(200, { ok: true, ticket: "tk-2", action: "queue-pause", html: bar({ title: "Pause queue pi-jobs@build3" }) });
-  assert.deepEqual(scrolled(from), [], "a closed slot is never scrolled");
+  assert.deepEqual(scrolledSince(g, from), [], "a closed slot is never scrolled");
+  // With a layout: an answer whose foot is under the window's edge after that is moved up by what is under it.
+  const h = boot(gridPage(), { innerHeight: 800 });
+  for (const [bottom, by] of [[800, []], [816, [16]]]) {
+    slotOf(h).getBoundingClientRect = () => ({ top: bottom - 900, bottom, height: 900 });
+    from = h.document.scrolls.length;
+    h.submit(formOf(h, "queue-pause"));
+    assert.deepEqual(scrolledSince(h, from), [...IN_VIEW, ...by], `its foot at ${bottom} of 800 px`);
+  }
 }));
 
 test("closing the slot gives the focus back to the button that opened it, else to the card that asked, only when the focus was in the slot", () => trapGlobalFetch(async () => {
@@ -664,60 +679,141 @@ test("a swap never drops the focus: a focused button goes to the same form's but
   assert.ok(g.document.activeElement === elsewhere, "the focus stays where the reader put it");
 }));
 
-test("every change the script makes while the slot shows brings it into view again, never a slot scrolled away or closed", () => trapGlobalFetch(async () => {
+test("issue #1357: a swap keeps where the reader scrolled a panel's regions, and the focus on one, each found again by its name", () => trapGlobalFetch(async () => {
+  const board = await drawTasks({});
+  const g = boot(board);
+  const panel = g.document.getElementById("p-wb-board");
+  const region = () => panel.querySelector("[role=region][aria-label]");
+  const markup = panel.innerHTML;
+  Object.assign(region(), { scrollLeft: 520, scrollTop: 0 });
+  region().focus();
+  const before = region();
+  g.streams[0].emit("panel", { id: "p-wb-board", html: markup });
+  assert.notEqual(region(), before, "drawn anew");
+  assert.deepEqual([region().scrollLeft, region().scrollTop], [520, 0]);
+  assert.ok(g.document.activeElement === region(), "the arrow keys still scroll the board");
+  // A region the update no longer draws, or one drawn under another name, is left at its start.
+  g.streams[0].emit("panel", { id: "p-wb-board", html: markup.replace('aria-label="The board, by lane"', 'aria-label="Another"') });
+  assert.equal(region().scrollLeft ?? 0, 0);
+  assert.ok(g.document.activeElement === panel, "and the focus falls to the panel, as before");
+}));
+
+test("issue #1357: the open task's panel keeps each fold as the reader left it over an update, and no other panel does", () => trapGlobalFetch(async () => {
+  const g = boot(await drawTasks({ query: `open=${encodeURIComponent("github:acme/api#131")}` }));
+  const panel = g.document.getElementById("p-wb-panel");
+  const fold = (name) => panel.querySelectorAll("details.wf-fold").find((d) => d.querySelector("summary b").textContent === name);
+  const markup = panel.innerHTML;
+  assert.deepEqual([fold("Now").hasAttribute("open"), fold("Links").hasAttribute("open"), fold("Under the hood").hasAttribute("open")], [true, false, false], "as it is drawn");
+  fold("Now").removeAttribute("open");
+  fold("Links").setAttribute("open", "");
+  fold("Under the hood").setAttribute("open", "");
+  g.streams[0].emit("panel", { id: "p-wb-panel", html: markup.replace("26m", "27m") });
+  assert.ok(panel.innerHTML.includes("27m"), "the update landed");
+  assert.deepEqual([fold("Now").hasAttribute("open"), fold("Links").hasAttribute("open"), fold("Under the hood").hasAttribute("open"), fold("Before").hasAttribute("open")], [false, true, true, false]);
+  const other = g.document.getElementById("p-wb-board");
+  g.streams[0].emit("panel", { id: "p-wb-board", html: '<details class="wf-fold" open><summary><b>X</b></summary></details>' });
+  g.streams[0].emit("panel", { id: "p-wb-board", html: '<details class="wf-fold"><summary><b>X</b></summary></details>' });
+  assert.equal(other.querySelector("details").hasAttribute("open"), false, "elsewhere the server's word stands");
+}));
+
+test("issue #1357: on the board the slot opens above the lanes, the card that asked ringed, and the panel holds still; its next update takes the slot out first", () => trapGlobalFetch(async () => {
+  const g = boot(await drawTasks({}));
+  const gslot = slotOf(g);
+  const panel = g.document.getElementById("p-wb-board");
+  const form = panel.querySelector('#lane-you form[data-action="parked-answer"]');
+  const card = form.closest("[data-slot-here]");
+  const opener = form.querySelector("button[type=submit]");
+  const drawn = panel.innerHTML;
+  opener.focus();
+  g.submit(form, opener);
+  const lanes = panel.querySelector(".lanes");
+  const next = drawn.replace("26m ago", "27m ago");
+  const ringed = () => g.document.querySelectorAll(".tk--asked");
+  assert.ok(lanes.previousElementSibling === gslot && panel.contains(gslot), "above the lanes, as wide as the board");
+  assert.ok(ringed().length === 1 && ringed()[0] === card, "the card that asked");
+  // Start now on another card: the one slot, for that card now.
+  const start = panel.querySelector('#lane-line form[data-action="start-now"]');
+  g.submit(start, start.querySelector("button[type=submit]"));
+  assert.ok(ringed().length === 1 && ringed()[0] === start.closest("article") && lanes.previousElementSibling === gslot, "one ring, on the card that asked last");
+  gslot.querySelector("[data-cancel]").click();
+  assert.equal(ringed().length, 0, "none once it is closed");
+  opener.focus();
+  g.submit(form, opener);
+  await g.fetch.open("/api/act/parked-answer/preview").answer(200, { ok: true, ticket: "tk-1", action: "parked-answer", html: bar({ title: "Send this answer" }) });
+  g.streams[0].emit("panel", { id: "p-wb-board", html: next });
+  assert.equal(panel.firstElementChild.className, "held", "its update waits");
+  gslot.querySelector("[data-cancel]").click();
+  assert.ok(!panel.contains(gslot) && panel.nextElementSibling === gslot && gslot.hidden, "out of the panel, hidden, and still the page's");
+  assert.ok(panel.innerHTML.includes("27m ago"), "then the update lands");
+  assert.equal(g.document.querySelectorAll(`#${CONFIRM_SLOT_ID}`).length, 1);
+  assert.ok(g.document.activeElement === panel.querySelector('#lane-you form[data-action="parked-answer"] button[type=submit]'), "and the focus is back on the same button");
+  assert.equal(ringed().length, 0, "and no card is ringed");
+}));
+
+test("issue #1357: beside the board the slot opens right under what asked: the Needs you item, or the task's own buttons", () => trapGlobalFetch(async () => {
+  for (const [query, action, under] of [["open=github%3Aacme%2Fapi%23131", "parked-answer", "ny ny--full"], ["open=github%3Aacme%2Fweb%23520", "cancel-active", "wf-panel__acts"]]) {
+    const g = boot(await drawTasks({ query }));
+    const form = g.document.getElementById("p-wb-panel").querySelector(`form[data-action="${action}"]`);
+    g.submit(form, form.querySelector("button[type=submit]"));
+    assert.equal(slotOf(g).previousElementSibling.className, under, action);
+    assert.equal(g.document.querySelectorAll(".tk--asked").length, 0, "nothing to point at: it stands under its button");
+  }
+}));
+
+test("no change the script makes while the slot shows moves it in the window, nor scrolls for a slot scrolled away or closed", () => trapGlobalFetch(async () => {
   // At 1440 px the Hosts card took its kept-still note about 200 ms after the answer and pushed Pause's Confirm below
   // the fold; a panel swapped above the slot, a live note shown or hidden and the sign-out banner move it the same way.
-  const g = boot(gridPage());
+  // The page is scrolled by what the slot moved, and the slot is never brought into view again: a reader at the lines of
+  // one taller than the window (issue #1357) was pulled back to its foot on every tick.
+  const g = boot(gridPage(), { innerHeight: 800 });
   const gslot = slotOf(g);
-  const scrolled = (from) => g.document.scrolls.slice(from).map((x) => [x.el === gslot, x.options]);
-  const once = [[true, { block: "nearest" }]];
+  // What stands above the slot pushes it down, each thing by its own height, and the page's own scroll takes it up.
+  const tall = { "#p-hosts > .held": 64, "#p-needs > p": 30, '[data-signout="unconfirmed"]': 80 };
+  const above = () => Object.entries(tall).reduce((sum, [q, high]) => sum + high * g.document.querySelectorAll(q).length, 50 * notes(g).length);
+  const pageScroll = () => g.document.scrolls.reduce((sum, x) => sum + (x.by ?? 0), 0);
+  let place = -100;
+  gslot.getBoundingClientRect = () => {
+    const top = place + above() - pageScroll();
+    return { top, bottom: top + 900, height: 900 };
+  };
   g.submit(formOf(g, "queue-pause"));
   await g.fetch.open("/api/act/queue-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "queue-pause", html: bar({ title: "Pause queue pi-jobs@build3" }) });
   const es = g.streams[0];
-  let from = g.document.scrolls.length;
-  es.emit("panel", { id: "p-hosts", html: "<h2>p-hosts</h2><p>one</p>" });
+  const moves = async (by, what, change) => {
+    const from = g.document.scrolls.length;
+    const { top } = gslot.getBoundingClientRect();
+    await change();
+    assert.deepEqual(scrolledSince(g, from), by, what);
+    assert.equal(gslot.getBoundingClientRect().top, top, `${what}: the slot stays where it was`);
+  };
+  await moves([64], "the kept-still note", () => es.emit("panel", { id: "p-hosts", html: "<h2>p-hosts</h2><p>one</p>" }));
   assert.equal(g.document.getElementById("p-hosts").firstElementChild.className, "held");
-  assert.deepEqual(scrolled(from), once, "the kept-still note");
-  from = g.document.scrolls.length;
-  es.emit("panel", { id: "p-hosts", html: "<h2>p-hosts</h2><p>two</p>" });
-  assert.deepEqual(scrolled(from), [], "an update that waits changes nothing on the page");
-  from = g.document.scrolls.length;
-  es.emit("panel", { id: "p-needs", html: "<h2>p-needs</h2><p>a row more</p>" });
-  assert.deepEqual(scrolled(from), once, "a panel swapped");
-  from = g.document.scrolls.length;
-  es.emit("stale", { since: NOW });
+  await moves([], "an update that waits changes nothing on the page", () => es.emit("panel", { id: "p-hosts", html: "<h2>p-hosts</h2><p>two</p>" }));
+  await moves([30], "a panel swapped", () => es.emit("panel", { id: "p-needs", html: "<h2>p-needs</h2><p>a row more</p>" }));
+  await moves([], "a panel swapped, as high as it was", () => es.emit("panel", { id: "p-needs", html: "<h2>p-needs</h2><p>another</p>" }));
+  await moves([50], "the stale note, once for its words and its showing", () => es.emit("stale", { since: NOW }));
   assert.deepEqual(notes(g), ["stale"]);
-  assert.deepEqual(scrolled(from), once, "the stale note, once for its words and its showing");
-  from = g.document.scrolls.length;
-  es.emit("fresh");
-  assert.deepEqual(scrolled(from), once, "the stale note hidden");
-  from = g.document.scrolls.length;
-  g.document.getElementById("logout").click();
-  await g.fetch.open("/logout").answer(500, {});
+  await moves([-50], "the stale note hidden", () => es.emit("fresh"));
+  await moves([80], "the sign-out banner", async () => {
+    g.document.getElementById("logout").click();
+    await g.fetch.open("/logout").answer(500, {});
+  });
   assert.ok(g.document.querySelector('[data-signout="unconfirmed"]'));
-  assert.deepEqual(scrolled(from), once, "the sign-out banner");
-  // The reader scrolled the slot wholly out of view to read another card: their place stands; a slot partly in view
-  // is brought in whole.
-  const h = boot(gridPage(), { innerHeight: 800 });
-  const hslot = slotOf(h);
-  h.submit(formOf(h, "queue-pause"));
-  let box = { top: 900, bottom: 1100 };
-  hslot.getBoundingClientRect = () => box;
-  from = h.document.scrolls.length;
-  h.streams[0].emit("panel", { id: "p-needs", html: "<p>x</p>" });
-  assert.equal(h.document.scrolls.length, from, "below the window: not scrolled");
-  box = { top: -300, bottom: -20 };
-  h.streams[0].emit("panel", { id: "p-needs", html: "<p>y</p>" });
-  assert.equal(h.document.scrolls.length, from, "above the window: not scrolled");
-  box = { top: 700, bottom: 900 };
-  h.streams[0].emit("panel", { id: "p-needs", html: "<p>z</p>" });
-  assert.ok(h.document.scrolls.length === from + 1 && h.document.scrolls[from].el === hslot, "partly in view: brought in");
-  // Closed: no change scrolls it.
-  hslot.querySelector("[data-cancel]").click();
-  from = h.document.scrolls.length;
-  h.streams[0].emit("panel", { id: "p-needs", html: "<p>w</p>" });
-  h.streams[0].emit("stale", { since: NOW });
-  assert.equal(h.document.scrolls.length, from, "a closed slot is never scrolled");
+  // The reader scrolled the slot wholly out of view to read another card: their place there is the browser's to keep.
+  for (const [where, top] of [["below the window", 900], ["above the window", -980]]) {
+    place += top - gslot.getBoundingClientRect().top;
+    const from = g.document.scrolls.length;
+    es.emit("panel", { id: "p-needs", html: `<p>${where}</p><p>x</p>` });
+    es.emit("panel", { id: "p-needs", html: "<p>y</p>" });
+    assert.deepEqual(scrolledSince(g, from), [], where);
+  }
+  // Closed, by the reader or by the change itself: no change scrolls it.
+  place += 100 - gslot.getBoundingClientRect().top;
+  gslot.querySelector("[data-cancel]").click();
+  const from = g.document.scrolls.length;
+  es.emit("panel", { id: "p-needs", html: "<p>w</p><p>z</p>" });
+  es.emit("stale", { since: NOW });
+  assert.deepEqual(scrolledSince(g, from), [], "a closed slot is never scrolled");
 }));
 
 test("a bar's times are shown as the page's are: each <time> the answer drew gets the reader's zone and the UTC title", async () => {

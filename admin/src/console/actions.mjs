@@ -1570,6 +1570,7 @@ const jobActions = [
     kind: "cancel-active",
     paid: false,
     bulk: false,
+    movesTask: true,
     needs: FLEET_NEEDS,
     async preview(body) {
       const jobId = jobIdOf(body);
@@ -1588,6 +1589,7 @@ const jobActions = [
     kind: "cancel-held",
     paid: false,
     bulk: false,
+    movesTask: true,
     needs: [...JOB_NEEDS, "fleet"],
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
@@ -1607,6 +1609,7 @@ const jobActions = [
     kind: "held-cancel-all",
     paid: false,
     bulk: true,
+    movesTask: true,
     needs: [...JOB_NEEDS, "fleet"],
     async preview(body, ctx) {
       const s = await snapshotOf(ctx);
@@ -1644,6 +1647,7 @@ const jobActions = [
     kind: "cancel-queued",
     paid: false,
     bulk: false,
+    movesTask: true,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
@@ -1677,6 +1681,7 @@ const jobActions = [
     kind: "start-now",
     paid: true,
     bulk: false,
+    movesTask: true,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
@@ -4031,7 +4036,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   } catch (e) {
     deps.log(`console: the ${action.name} write threw (${codeOf(e)})`);
     // Issue #1175: a write that threw may have landed; dropping the question reads costs one read.
-    if (action.forgetsQuestions === true && started) forgetQuestions(deps);
+    if (action.forgetsQuestions === true && started) forgetKept(deps, "forgetQuestions");
+    if (action.movesTask === true && started) forgetKept(deps, "forgetLanes");
     if (action.name.startsWith("setup-")) { deps.actionDeps?.setup?.discard?.(entry.payload?.setupRef); return refuse(ctx, "confirm", 500, "Host setup did not return a complete result. Some effects may have landed; inspect the host before retrying.", "partial"); }
     if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
     // It reached a Valkey that then stopped answering. Whether it ran is not known here, and may not be decided yet, so
@@ -4051,6 +4057,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
   if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || (typeof result?.invalid === "string" && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
+  // Issue #1357: before any refusal below, since a cancel nobody answered in time may still land.
+  if (action.movesTask === true) forgetKept(deps, "forgetLanes");
   // A refusal the apply marks `partial` came after part of the write was made (the kill switch reached some queues), so
   // its bar says what may have changed and offers Look again; any other was refused before anything was written.
   // Issue #1293 (PR 5): a value only this answer carries (Generate secret's, where the write may have landed) goes back to
@@ -4059,7 +4067,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
   // not known ("whether the answer was taken is not known"), which may have landed.
-  if (action.forgetsQuestions === true) forgetQuestions(deps);
+  if (action.forgetsQuestions === true) forgetKept(deps, "forgetQuestions");
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
   tickHub(deps);
@@ -4145,6 +4153,7 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   let change = null;
   if (done > 0) {
     change = changeOf(ctx, entry, action, { auditSeq, auditLast, count, done, summary: String(action.done(entry, null, { done, count })) });
+    if (action.movesTask === true) forgetKept(deps, "forgetLanes");
     tickHub(deps);
   }
   const shown = actor.role === "agent" ? results.map(r => ({ jobId: r.jobId, ok: r.ok, ...(r.queue ? { queue: r.queue } : {}), ...(r.partial ? { partial: true } : {}), ...(!r.ok ? { reason: agentFailure(r) } : {}) })) : results;
@@ -4154,11 +4163,12 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
 /**
  * Issue #1175: after an answer or a withdrawal this console wrote, or one whose outcome is not known, the fleet reader's
  * question reads are dropped (`forgetQuestions`) and so are the live hub's kept page loads (`forget`), so the redraw that
- * follows (`tickHub`) and the page the browser reloads count the question as its record now stands, on every page.
+ * follows (`tickHub`) and the page the browser reloads count the question as its record now stands, on every page. Issue
+ * #1357: after a cancel or a start (`movesTask`) the lanes are (`forgetLanes`), so the task's card moves with its job.
  */
-function forgetQuestions(deps) {
+function forgetKept(deps, what) {
   try {
-    deps.actionDeps?.fleet?.forgetQuestions?.();
+    deps.actionDeps?.fleet?.[what]?.();
   } catch {
     // the reads run out within DOLLAR_RECORDS_TTL_MS anyway
   }

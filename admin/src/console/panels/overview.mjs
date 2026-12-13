@@ -60,7 +60,7 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouOrder } from "../needs-you.mjs";
 
@@ -242,6 +242,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   runs: Object.freeze({ path: "/runs" }),
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
+  tasks: Object.freeze({ path: "/tasks" }),
   insights: Object.freeze({ path: hrefOf("insights") }),
   fleet: Object.freeze({ path: "/fleet" }),
   config: Object.freeze({ path: hrefOf("config") }),
@@ -604,13 +605,14 @@ export function questionsNotShownText(n) {
  * are the ones the Parked page draws, where the load checked they can be used here; else a link to where it is answered.
  */
 /**
- * A project's colour on the cards (`wf-ptag--1` to `--4`, issue #1356): its place in the projects file, the four
- * colours taken in turn; null for a project the file does not name, which keeps the plain tag.
+ * A project's colour on the cards (`wf-ptag--1` to `--4`, issue #1356): its place in the projects file, the first four
+ * alone, as the bundle's own rule says ("after the faint default"): two projects in one colour would read as one. Null for
+ * a fifth and for a project the file does not name, which keep the plain tag.
  */
 export function projectSlot(project, s) {
   const list = Array.isArray(s?.projects?.projects) ? s.projects.projects.map((p) => p?.id) : [];
   const at = list.indexOf(project);
-  return at < 0 ? null : (at % 4) + 1;
+  return at < 0 || at > 3 ? null : at + 1;
 }
 
 export function needsItemsOf(need, view, projects) {
@@ -645,6 +647,9 @@ export function needsItemsOf(need, view, projects) {
     };
     const rec = full ? request?.recommendation : null;
     const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
+    // The lane card's short forms (issue #1357): the choice and how sure, and the references alone.
+    const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
+    const blocksShort = Array.isArray(request?.blocks) && request.blocks.length > 0 ? request.blocks.map((b) => b.ref).join(", ") : null;
     const blocks = Array.isArray(request?.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null;
     const effects = !full ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     const more = request ? { summary: approval ? null : request.summary ?? null, details: request.details, links: request.links, effects, change: rec?.change ?? null } : null;
@@ -658,6 +663,7 @@ export function needsItemsOf(need, view, projects) {
     let answer = null;
     let acts = null;
     let after = null;
+    let answerHref = null;
     if (answerable) {
       answer = { jobId: p.jobId, choices, approve: approval, suggested: typeof rec?.choice === "string" ? rec.choice : null };
       after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on <a href="${hrefTo(view, "parked")}">Parked</a>.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
@@ -666,24 +672,31 @@ export function needsItemsOf(need, view, projects) {
       // takes the answer). Where the planner's check could not be read, the item says so as Parked does.
       const fresh = p?.question?.mode === "fresh" || resident;
       const href = fresh ? hrefTo(view, "parked") : runAt;
+      answerHref = href;
       acts = href === null ? null : ui.btn({ href, kind: ["sm"], icon: "comment", label: "Answer" });
       if (check?.unreachable === true) after = NEED_CHECK_UNREAD;
       if (resident && href !== null) after = "Answer opens it on Parked, where its question is answered.";
     }
+    // An always-on automation's question in its own words (issue #1166), an operator's who may answer it, where this page's
+    // load read them: the board's does (#1357), Home's reads its cue alone.
+    const spoken = resident && full ? own(view.data?.questionChoices?.words, p.question?.id) : null;
+    const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
     // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
     const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
     items.push({
       kind, project, prio: p.request?.priority ?? null, at,
+      jobId: typeof p.jobId === "string" ? p.jobId : null,
       ref: resident ? p.resident : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
       refTitle: resident ? null : target,
       refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : forgeLinkOf(p, view?.env ?? {}),
       refOut: !resident,
       title: approval ? html`Approval for <span class="code">${p.approval?.action ?? "an action"}</span>` : resident ? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
-      lead: resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null, quote: !resident,
-      by: resident ? null : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
+      lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
+      by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       unread: operator && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      why: NEED_WHY[kind], suggest, blocks, more, checked, answer, acts, after,
+      why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && request !== null && !rec, blocks, blocksShort, more, checked, answer, acts, after, answerHref,
+      pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });
   });
@@ -697,7 +710,7 @@ export function needsItemsOf(need, view, projects) {
     // A scheduler's run is named by its trigger and its run time, the raw id in its title (`jobIdHtml`'s words, as text).
     const run = ui.schedulerRunOf(id);
     const named = run !== null && run.at !== null ? `${run.scheduler}, ${utcText(run.at)} run` : null;
-    items.push({ kind: "failed", project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
+    items.push({ kind: "failed", jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
   }
   for (const h of need.failingHosts) {
     // What its doctor found first, in the doctor's own words, and its fix where the check gives one.

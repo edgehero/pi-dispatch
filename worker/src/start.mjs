@@ -142,7 +142,7 @@ import { jobContainerName, sandboxNameOf } from "./container-names.mjs";
 import { surveyImportPi } from "./import-pi.mjs";
 import { agentDirFrom } from "./host-pi.mjs";
 import { acquireSetupLockNamingStale } from "./setup-lock.mjs";
-import { doctorKey, parseDoctorRecord } from "./doctor-results.mjs";
+import { doctorKey, parseDoctorRecord, publishRedactor, secretValuesIn } from "./doctor-results.mjs";
 import * as nodeFs from "node:fs";
 import { makeSandboxInventory } from "./sandbox-inventory.mjs";
 import { makeRetentionSweep, makeSweepFollowUps } from "./retention-sweep.mjs";
@@ -211,7 +211,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeWorkGateNote, makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
+import { makeWorkGateNote, makeWorkRecorder, makeWorkStore, makeWorkTitleNote } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
@@ -2269,11 +2269,14 @@ export async function startWorker(
 	// Issue #1309: every run on an issue or a pull request, listed on its item's work record (work-record.mjs). Armed on
 	// every deployment, a single host's too: the record is what `status --target` and the run page read an item's runs
 	// and spend from, and no file holds them together.
-	const workStore = makeWorkStore({ redis, now });
+	// Issue #1357: an item's title is the one text a stranger chose that it keeps, in a key of its own, cleaned with this
+	// host's own secrets and every token shape taken out (`publishRedactor`, the doctor results' rule).
+	const workStore = makeWorkStore({ redis, now, redact: publishRedactor(secretValuesIn(env)) });
 	// Issue #1309 part 3: what a run pushed is noted on its item's record as the run ends, before the look that judges it.
 	// Built with the merge gate's reads below; a run that ends before that (none can) notes nothing.
 	let followUps = null;
 	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
+	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -4546,6 +4549,8 @@ export async function startWorker(
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,
+			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
+			noteWorkTitle,
 			// A lost-lock replay of a settled record: that record wrote the job's `ended` line, so the completed listener writes
 			// none.
 			lifecycleEnded: (job) => markEnded(job),

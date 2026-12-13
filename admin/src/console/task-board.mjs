@@ -1,0 +1,91 @@
+/**
+ * What the Tasks board draws (issue #1357, the WorkBoard card), worked out once for the page's load and its panels: which
+ * cards stand in each lane under the page's filters, in which order, and how many of them are drawn. The load reads a
+ * title, a limit, a running job's progress and a request's words for exactly the cards this names, so a page of many tasks
+ * asks Valkey for what it shows and no more.
+ *
+ * The lanes and what stands in each are the snapshot's (`work-view.mjs` `readWorkLanes`, through the worker's `laneOf`,
+ * the only rule that puts an item in a lane): nothing here moves a card, a filter only leaves some out.
+ *
+ * It takes a project, so a project's Overview draws its own board from the same parts (#1309).
+ */
+import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
+import { workIsPeoples } from "../work-view.mjs";
+
+/** How many cards a lane draws, and how many once the reader asks for all of it (`?all=<lane>`). */
+export const TASK_LANE_SHOWN = 10;
+export const TASK_LANE_ALL = 40;
+/** The page's two views of one list. The third, Timeline, is Projects' own page. */
+export const TASK_VIEWS = Object.freeze(["board", "list"]);
+/** Whose work: every task, pi's, or the ones whose pull request a person opened. */
+export const TASK_WHO = Object.freeze(["pi", "people"]);
+
+/** A request's priority rank, as Needs you orders items (`needs-you.mjs` `needsYouOrder`): Blocking, High, the rest. */
+const PRIO_RANK = Object.freeze({ blocking: 0, high: 1 });
+
+/**
+ * The board of `snapshot` under `query` (`{ project, who, all }`, each absent one null), or null where the lanes were not
+ * asked for or could not be read: `{ read, lanes: { [lane]: { total, cards, more } }, total, of, projects }`. `total` is how
+ * many cards the filters leave, `of` how many there are without them, `cards` the ones drawn and `more` how many past them.
+ *
+ * Every lane is oldest first, as the lanes read gives it ("the longest waiting first"), but two: Needs you keeps the order
+ * every Needs you list has (Blocking, then High, then the oldest), and Done, where nothing waits, has what ended last
+ * first. Done is folded: it draws none until it is opened.
+ */
+export function boardOf(snapshot, query = {}) {
+  const block = snapshot?.work ?? null;
+  if (block === null || typeof block !== "object" || block.cards === null || typeof block.cards !== "object") return null;
+  const project = typeof query?.project === "string" ? query.project : null;
+  const who = TASK_WHO.includes(query?.who) ? query.who : null;
+  const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card));
+  const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[p.request?.priority] ?? 2]));
+  const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
+  const lanes = {};
+  let total = 0;
+  let of = 0;
+  for (const lane of WORK_LANES) {
+    const all = Array.isArray(block.cards[lane]) ? block.cards[lane] : [];
+    const kept = all.filter(keeps);
+    if (lane === "you") kept.sort((a, b) => rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
+    if (lane === "done") kept.reverse();
+    const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" ? 0 : TASK_LANE_SHOWN;
+    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown) };
+    total += kept.length;
+    of += all.length;
+  }
+  const projects = [...new Set(WORK_LANES.flatMap((lane) => (Array.isArray(block.cards[lane]) ? block.cards[lane] : []).map((card) => card.project)).filter((p) => typeof p === "string" && p !== ""))];
+  return { read: block.read, lanes, total, of, projects };
+}
+
+/** Every card the board draws, lane by lane. */
+export const drawnCards = (board) => (board === null ? [] : WORK_LANES.flatMap((lane) => board.lanes[lane].cards));
+
+/** The card of `item` wherever it stands, filtered out or past its lane's cards alike, or null. */
+export function cardOf(snapshot, item) {
+  const cards = snapshot?.work?.cards;
+  if (typeof item !== "string" || cards === null || typeof cards !== "object") return null;
+  for (const lane of WORK_LANES) for (const card of Array.isArray(cards[lane]) ? cards[lane] : []) if (card.item === item) return card;
+  return null;
+}
+
+/** The cards a load reads for: the ones drawn, and the one open in the side panel. */
+export function cardsToRead(snapshot, query = {}) {
+  const drawn = drawnCards(boardOf(snapshot, query));
+  const open = cardOf(snapshot, query?.open);
+  return open === null || drawn.some((card) => card.item === open.item) ? drawn : [...drawn, open];
+}
+
+/** The runs whose question or approval stands on a card a load reads for: whether each can be answered here is asked for these. */
+export const boardAsks = (snapshot, query = {}) => new Set(cardsToRead(snapshot, query).flatMap((card) => card.asks ?? []));
+
+/**
+ * The open requests of the cards a load reads for, by store (`requestTexts`' argument): what each asked in words is read
+ * for the tasks on the page alone.
+ */
+export function boardRequestIds(snapshot, query = {}) {
+  if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
+  const asked = boardAsks(snapshot, query);
+  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && asked.has(p.jobId) && p.answered !== true && typeof p.answering !== "string");
+  const ids = (list) => [...new Set(list.filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")))];
+  return { questions: ids(rows.filter((p) => p.reason !== "awaiting-approval").map((p) => p.question?.id)), approvals: ids(rows.filter((p) => p.reason === "awaiting-approval").map((p) => p.approval?.requestId)) };
+}

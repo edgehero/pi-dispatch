@@ -13,8 +13,8 @@
  * WHAT IT IS NOT. It parses what `html.mjs` writes (well-formed, quoted attributes, the five entities it emits and
  * numeric ones), not arbitrary HTML; it has no layout (no `getBoundingClientRect`, which the script checks for before
  * using, so the navigation and More placement stay out of it: `console-live-pill.test.mjs` drives those with boxes of
- * its own; `scrollIntoView` only records what it was asked, in `document.scrolls`); and a selector it does not
- * understand throws, so a script change that needs more of CSS says so here instead of matching nothing.
+ * its own; `scrollIntoView` and the window's `scrollBy` only record what they were asked, in `document.scrolls`); and a
+ * selector it does not understand throws, so a script change that needs more of CSS says so here instead of matching nothing.
  */
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
@@ -500,7 +500,7 @@ class Document extends Node {
     this.nodeType = 9;
     this.cookies = [];
     this.activeElement = null;
-    // Each `scrollIntoView` asked of an element, in order.
+    // Each `scrollIntoView` asked of an element (`el`, `options`), and each `scrollBy` of the window (`by`), in order.
     this.scrolls = [];
   }
 
@@ -966,6 +966,9 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
     addEventListener(type, fn) {
       if (!windowListeners.has(type)) windowListeners.set(type, []);
       windowListeners.get(type).push(fn);
+    },
+    scrollBy(_x, y) {
+      document.scrolls.push({ by: y });
     },
   };
   const values = {

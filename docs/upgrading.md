@@ -663,6 +663,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the Tasks board (#1357)
+
+The console's Tasks opens a board of every task pi works on ([Tasks](console.md#tasks)); the Parked inbox is its Needs
+you view and keeps its address. **Release the worker and the console together.** The job image and the receiver have no
+change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:t:<item>`, an item's title for an operator's board: at most 200 characters, control characters out, the worker's configured secrets replaced, 35 days after its last write ([work items](work.md#what-the-record-holds)). Written when a run starts on an item and when GitHub's or Forgejo's look reads it in full, so the titles of items already followed come in over about the first hour. Deleting one shows the reference instead; nothing to move. |
+| Lane facts | `work:f:<item>` gains how many checks passed and in what, and the newest run's id, flow, trigger row, cause, outcome, reason, whether it was final and whether its container ran (also in the work record, on each new run). Their `followUp` ([below](#unreleased-a-red-pull-request-goes-back-to-its-job-up-to-3-more-paid-jobs-each-1309)) also says what it goes back for and which try of how many. A console of this release reads facts an older worker wrote: those cards say "checks passed" without a count until the item's next look or run. |
+| Mixed versions | Safe in every order. Beside a worker of an earlier release the board shows references for the items that worker handles, and beside a console of an earlier release nobody reads the titles. |
+| Rolling back | Safe: an earlier release reads neither the titles nor the new facts, and the titles expire by themselves. |
+| Run records, job data, triggers file, `/api/state` | UNCHANGED, checked. In Home's and `/api/state`'s lane counts, In line now also holds a first run that still waits, and Needs you a task whose last run could not start for [the setup](work.md#lanes), which no lane held before, and a question that has waited more than 7 days, which left its lane. |
+
 ### Unreleased: a red pull request goes back to its job, up to 3 more paid jobs each (#1309)
 
 **After this upgrade up to 3 more paid jobs may start by themselves for each pull request your jobs open.** Every label

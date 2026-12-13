@@ -638,6 +638,9 @@ const PAGE_UNREAD = Object.freeze({
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
   overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
+  // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
+  tasks: (d, operator) => (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work?.read !== "whole") || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
@@ -753,6 +756,8 @@ const PAGE_PARTS = Object.freeze({
   // nothing of the registry, so the registry is no mark there).
   system: ["registry", "active"],
   timeline: ["active"],
+  // Issue #1357: the running jobs, the parks and a registry that may hide a queue are each the lanes' own mark (above).
+  tasks: [],
   fleet: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],

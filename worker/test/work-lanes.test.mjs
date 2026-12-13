@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { SETUP_FAILED_REASONS, SETUP_REASONS } from "../src/setup-reasons.mjs";
 import { WORK_DONE_MS, WORK_LANES, laneOf } from "../src/work-lanes.mjs";
-import { emptyWorkRecord, workFactsOf } from "../src/work-record.mjs";
+import { emptyWorkRecord, mergeWorkRun, workFactsOf, workRunOf } from "../src/work-record.mjs";
 
 const NOW = Date.parse("2026-12-12T12:00:00.000Z");
 const OPEN = (over = {}) => ({ item: "github:acme/web#12", pr: { number: 40, state: "open", draft: false, ours: true, closedAt: null, movedAt: NOW - 3_600_000 }, checks: { state: "pending", failed: 0, pending: 2 }, review: "none", mergeable: "clean", gate: null, lookedAt: NOW - 60_000, since: NOW - 7_200_000, ...over });
@@ -34,6 +35,24 @@ test("issue #1309: each lane, and which holds when several could", () => {
   assert.equal(laneOf(OPEN({ checks: { state: "failed" }, lookedAt: NOW }), {}, NOW).since, pushed);
 });
 
+test("issue #1357: a run that could not start for its setup is a person's, from when it was refused, until something else says more", () => {
+  const last = (over = {}) => ({ runId: "gh-e9a0", flow: "fix", triggerIndex: 0, cause: "start", outcome: "policy", reason: "egress-proxy-stopped", final: true, ...over });
+  const item = (over = {}) => ({ item: "github:acme/billing#260", pr: null, itemState: "open", lastRunAt: NOW - 9, last: last(), ...over });
+  assert.deepEqual(laneOf(item(), {}, NOW), { lane: "you", since: NOW - 9 });
+  assert.deepEqual(laneOf(item({ itemState: null }), {}, NOW), { lane: "you", since: NOW - 9 }, "no look has read it yet");
+  assert.deepEqual(laneOf(item({ pr: { ...OPEN().pr, state: "closed", closedAt: NOW - 60 } }), {}, NOW), { lane: "you", since: NOW - 9 }, "its earlier pull request ended; the issue is still open");
+  const others = [
+    ["a job of it runs again", item(), { running: true, runningSince: NOW - 2 }, "work"],
+    ["a job of it waits", item(), { queued: true, queuedSince: NOW - 2 }, "line"],
+    ["its pull request is open, whose checks and review say where it is", item({ ...OPEN(), last: last(), lastRunAt: NOW - 9 }), {}, "review"],
+    ["its issue closed", item({ itemState: "closed", closedAt: NOW - 5 }), {}, "done"],
+  ];
+  for (const [what, facts, live, lane] of others) assert.equal(laneOf(facts, live, NOW)?.lane, lane, what);
+  // No person mends a budget, a pause or an item that closed, and an attempt the queue tries again is not over.
+  for (const over of [{ reason: "over-budget" }, { reason: "item-closed" }, { reason: "wait-expired" }, { reason: "max-minutes" }, { reason: null }, { outcome: "failed" }, { outcome: "completed" }, { final: false }]) assert.equal(laneOf(item({ last: last(over) }), {}, NOW), null, JSON.stringify(over));
+  assert.equal(laneOf(item({ last: undefined }), {}, NOW), null, "facts an older worker wrote name no last run");
+});
+
 test("issue #1309: an item in no lane, and a shadow gate's left that asks no person", () => {
   assert.equal(laneOf({ item: "github:acme/web#12", pr: null, itemState: "open" }, {}, NOW), null, "no pull request and nothing running");
   assert.equal(laneOf(OPEN({ pr: { ...OPEN().pr, state: "merged", closedAt: NOW - WORK_DONE_MS } }), {}, NOW), null, "merged a day ago: out of Done");
@@ -42,14 +61,17 @@ test("issue #1309: an item in no lane, and a shadow gate's left that asks no per
 });
 
 test("issue #1309: an item's lane facts are a few closed words and numbers, never a check name", () => {
-  const record = { ...emptyWorkRecord("github:acme/web#12", NOW - 10), type: "issue", project: "web", runs: [{ runId: "a", endedAt: NOW - 5, settledMicros: 3 }, { runId: "b", endedAt: NOW - 2, settledMicros: 4 }], spentMicros: 7,
+  const record = { ...emptyWorkRecord("github:acme/web#12", NOW - 10), type: "issue", project: "web", runs: [{ runId: "a", endedAt: NOW - 5, settledMicros: 3 }, { runId: "b", flow: "fix", triggerIndex: 2, cause: "comment", outcome: "completed", reason: "ok", final: true, endedAt: NOW - 2, settledMicros: 4 }], spentMicros: 7,
     pr: { number: 40, state: "open", draft: true, head: "a".repeat(40), baseHash: "b".repeat(16), ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", unit: "check", passed: 1, failed: 1, pending: 0, names: ["<b>evil</b>"] },
     review: "approved", mergeable: "conflict", gate: { runId: "a", outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, lookedAt: NOW - 1, etags: { pr: 'W/"x"' } };
   const facts = workFactsOf(record);
   assert.equal(JSON.stringify(facts).includes("evil"), false);
   assert.equal(JSON.stringify(facts).includes("W/"), false);
-  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, followUp: null, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
-  assert.ok(JSON.stringify(facts).length < 600, "small enough to read hundreds in one MGET");
+  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", unit: "check", passed: 1, failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, last: { runId: "b", flow: "fix", triggerIndex: 2, cause: "comment", outcome: "completed", reason: "ok", final: true, ran: null }, followUp: null, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
+  assert.ok(JSON.stringify(facts).length < 750, "small enough to read hundreds in one MGET");
+  // Issue #1357: what goes back, and which try of how many, for the board; the failure's signature stays in the record.
+  const state = { word: "held", why: "in-flight", cause: "checks", sig: "checks:SECRET", try: 1, of: 3, at: NOW - 3 };
+  assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [], state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3 });
 });
 
 test("issue #1309 part 3, the lanes: what goes back to its job is in line, and what a person has to do is with them", () => {
@@ -71,4 +93,76 @@ test("issue #1309 part 3, the lanes: what goes back to its job is in line, and w
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "floor" } }), "you", "anything else the gate left is a person's");
   assert.equal(lane({ followUp: null, gate: { ...left, reason: "checks-failed" } }), "you");
   assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, checks: { state: "passed" } }), "review", "a state left over says nothing once nothing is wrong");
+});
+
+test("issue #1357: the order where a setup refusal, a question and a follow-up meet on one red pull request", () => {
+  const now = Date.UTC(2026, 11, 13);
+  const [pushed, refused, gated, asked, started, queued] = [60, 50, 40, 30, 20, 10].map((m) => now - m * 60_000);
+  const red = { checks: { state: "failed", failed: 2, pending: 0 }, mergeable: "clean" };
+  const conflict = { checks: { state: "passed", failed: 0, pending: 0 }, mergeable: "conflict" };
+  const base = (over) => ({ item: "github:acme/web#7", pr: { number: 40, state: "open", movedAt: pushed }, itemState: "open", since: pushed, lastRunAt: refused, ...red, ...over });
+  const last = (cause, over = {}) => ({ runId: "gh-f1", cause, outcome: "policy", reason: "job-image-missing", final: true, ...over });
+  const HELD = { word: "held", why: "in-flight" };
+  const STOPPED = { word: "stopped", why: "follow-up-repeat" };
+  const is = (facts, live, lane, since, what) => assert.deepEqual(laneOf(facts, live, now), { lane, since }, what);
+
+  // A follow-up the setup refused: its state still says it is on its way until a look comes, and no look mends a host.
+  for (const wrong of [red, conflict]) {
+    is(base({ ...wrong, followUp: HELD, last: last("follow-up") }), {}, "you", refused, "a follow-up refused for the setup, its state held");
+    is(base({ ...wrong, followUp: STOPPED, last: last("follow-up") }), {}, "you", refused, "and once a look stopped it: the setup is still why, from when it refused");
+    is(base({ ...wrong, followUp: HELD, last: last("comment") }), {}, "you", refused, "a run a person asked for on it, refused the same way");
+    is(base({ ...wrong, followUp: HELD, last: last("follow-up", { outcome: "completed", reason: "ok" }) }), {}, "line", pushed, "one that ran: the next goes back");
+    is(base({ ...wrong, followUp: STOPPED, last: last("follow-up", { outcome: "completed", reason: "ok" }) }), {}, "you", pushed, "one that ran and stopped");
+    is(base({ ...wrong, followUp: HELD, last: last("follow-up", { reason: "follow-up-stale" }) }), {}, "line", pushed, "one with nothing left for it was refused, and not for the setup");
+    is(base({ ...wrong, followUp: HELD, last: last("follow-up", { final: false }) }), {}, "line", pushed, "one the queue tries again");
+  }
+  // A pull request that is not red says where the task is, whatever refused the last run on it.
+  is(base({ checks: { state: "pending", failed: 0, pending: 1 }, followUp: null, last: last("follow-up") }), {}, "review", pushed, "its checks run again");
+  is(base({ ...conflict, mergeable: "clean", review: "approved", followUp: null, last: last("comment") }), {}, "merge", pushed, "green and approved");
+  // Its pull request merged or closed after the refusal, the issue still open: the work is over, so the refusal asks nobody.
+  const ended = (closedAt, over = {}) => base({ pr: { number: 40, state: "merged", closedAt, movedAt: pushed }, checks: null, mergeable: null, followUp: null, last: last("comment"), ...over });
+  is(ended(gated), {}, "done", gated, "merged after the run was refused");
+  is(ended(gated, { pr: { number: 40, state: "closed", closedAt: gated, movedAt: pushed } }), {}, "done", gated, "closed after it");
+  is(ended(refused), {}, "done", refused, "in the same moment");
+  is(ended(pushed), {}, "you", refused, "a run asked for after the merge, refused: that one waits for a person");
+  assert.equal(laneOf(ended(now - 2 * 86_400_000, { lastRunAt: now - 3 * 86_400_000 }), {}, now), null, "and a day after the merge it is on no lane");
+  // What a merge-mode gate left is asked after the setup, which is why nothing moved.
+  is(base({ followUp: HELD, gate: { outcome: "left", reason: "floor", mode: "merge", at: gated }, last: last("follow-up") }), {}, "you", refused, "beside a gate that left it");
+
+  // The whole order on one item where everything holds at once, the first taken away each time.
+  const all = base({ followUp: HELD, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: gated }, review: "approved", last: last("follow-up") });
+  const live = { asks: true, askedSince: asked, running: true, runningSince: started, queued: true, queuedSince: queued };
+  is(all, live, "you", asked, "a question waits on it, beside a held follow-up, a run and a job");
+  is(all, { ...live, asks: false }, "work", started, "a job of it runs");
+  is(all, { queued: true, queuedSince: queued }, "line", queued, "a job of it waits: whatever refused the last one, the next is on its way");
+  is(all, {}, "you", refused, "the setup refused its last run");
+  is({ ...all, last: null }, {}, "line", pushed, "the follow-up that goes back, the gate having left it for those checks");
+  is({ ...all, last: null, look: "stopped" }, {}, "you", gated, "no look sends it any more, so the gate's word counts");
+  is({ ...all, last: null, look: "capped", gate: null }, {}, "you", pushed, "past the looks' bounds");
+  is({ ...all, last: null, followUp: STOPPED }, {}, "you", gated, "none will go");
+  is({ ...all, last: null, followUp: null, gate: null, checks: { state: "passed" } }, {}, "merge", pushed, "nothing wrong any more");
+});
+
+test("issue #1357: a refusal for the setup counts by how its run really ends: refused before it starts, four after their retries, and a model not allowed only when no container ran", () => {
+  const facts = (reason, outcome, ran = false) => ({ item: "github:acme/web#7", pr: null, itemState: "open", lastRunAt: 5, last: { runId: "gh-1", cause: "start", outcome, reason, final: true, ran } });
+  const asks = (...a) => laneOf(facts(...a), {}, 10)?.lane === "you";
+  for (const reason of SETUP_REASONS) {
+    const failed = SETUP_FAILED_REASONS.includes(reason);
+    assert.deepEqual([asks(reason, "policy"), asks(reason, "failed")], [!failed, failed], reason);
+  }
+  assert.equal(asks("model-not-allowed", "policy", true), false, "the runner stopped it at a call: the run did start");
+  assert.equal(asks("model-not-allowed", "policy", null), false, "facts that do not say");
+  assert.equal(asks("provider-auth-refused", "policy", true), true, "a key its provider refused is the setup's, container or not");
+});
+
+test("issue #1357: the record says whether a run's container ran to an exit, and the lane facts of its newest run with it", () => {
+  const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 } } };
+  const ran = (exitCode) => workRunOf({ job, final: true, runId: "gh-1", record: { jobId: "gh-1", outcome: "policy", reason: "model-not-allowed", exitCode, endedAt: NOW } }).run.ran;
+  assert.deepEqual([ran(2), ran(0), ran(null), ran(undefined)], [true, true, false, false]);
+  const facts = (run) => workFactsOf({ ...emptyWorkRecord("github:acme/web#12", NOW), runs: [{ runId: "gh-1", endedAt: NOW, ...run }] }).last.ran;
+  assert.deepEqual([facts({ ran: true }), facts({ ran: false }), facts({})], [true, false, null], "a run an earlier worker wrote does not say");
+  // Of the attempt that decided it: one whose container died and was tried again may be refused before the next one starts.
+  const add = (record, over, final) => mergeWorkRun(record, workRunOf({ job, final, runId: "gh-1", record: { jobId: "gh-1", endedAt: NOW, ...over } }), NOW);
+  const tried = add(add(emptyWorkRecord("github:acme/web#12", NOW), { attempt: 1, outcome: "failed", reason: "container-infra-exit", exitCode: 1 }, false), { attempt: 2, outcome: "policy", reason: "model-not-allowed", exitCode: null }, true);
+  assert.deepEqual([tried.runs[0].reason, tried.runs[0].ran], ["model-not-allowed", false]);
 });

@@ -141,16 +141,19 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     by the server after the content, hidden, holding the previewing skeleton (read once, `skeleton`). A submit moves
  *     it after the card that asked (`slotAnchor`: the form's panel, else its banner, lifted out of the panel's
  *     card grid so the preview remains a full-width bar, using every layout grid marked
- *     `data-slot-after`, so it is never a grid's cell), never inside a panel or a table cell,
+ *     `data-slot-after`, so it is never a grid's cell; else the part of a long panel that says the slot goes under it,
+ *     `data-slot-here`, the open task's; or above the lanes, which say so with `data-slot-above`, the Tasks board's), never
+ *     inside a table cell, and inside a panel only there,
  *     titles it "Previewing: <the button's words>" with Confirm disabled, and shows it, scrolled into view by the least
  *     move (`scrollIntoView`, block nearest), the focus on its title (issue #737: the slot can sit a screen away from
  *     the button); every fill while it is open scrolls it into view again, since an answer is taller than the skeleton
- *     it replaces and its Confirm would otherwise land below the fold, and so does every other change this script
- *     makes to the page while the slot shows (a panel swapped, the kept-still note, a live note, the sign-out banner:
- *     `outside`); an answer that replaces what held the focus gives it to the new title, and takes none that was
- *     elsewhere; and closing it gives the focus back to the button that opened it, else, where a swap replaced that
- *     button, to the button of the form with the same action and the same hidden fields in the swapped card, else to
- *     the card that asked, when the focus was in the slot. The answer's `html`
+ *     it replaces and its Confirm would otherwise land below the fold. In view is clear of the phone's tab bar, and a
+ *     slot taller than the window shows its foot, where its buttons are (`slotInView`); no other change this script
+ *     makes to the page while the slot shows moves it in the window (a panel swapped, the kept-still note, a live note,
+ *     the sign-out banner: `outside`); an answer that replaces what held the focus gives it to the new title, and takes
+ *     none that was elsewhere; and closing it gives the focus back to the button that opened it, else, where a swap
+ *     replaced that button, to the button of the form with the same action and the same hidden fields in the swapped
+ *     card, else to the card that asked, when the focus was in the slot. The answer's `html`
  *     (server-rendered and escaped, like a panel: the preview, no-change or refusal bar) is put in the slot and nowhere
  *     else. Its buttons are one delegated listener: `[data-confirm]` posts the ticket (held in this closure only) to
  *     `/api/act/<name>/confirm`; `[data-cancel]` and `[data-close]` put the skeleton back and hide the slot;
@@ -914,6 +917,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     toggle.addEventListener("click", function () { set(filtersOpen[key] !== true); });
   }
   try { foldBars(document); } catch (e) { /* every filter stays shown */ }
+  try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
   // address reads /runs?outcome=failed rather than every field of the bar with no value. A tick later, once the browser
@@ -1585,36 +1589,50 @@ ${FIT_JS}
     if (typeof t.hasAttribute === "function" && typeof t.setAttribute === "function" && !t.hasAttribute("tabindex")) t.setAttribute("tabindex", "-1");
     try { t.focus({ preventScroll: true }); } catch (e) { /* focus stays where it was */ }
   }
-  // The slot brought into view by the least scroll that shows it (block: nearest), where the browser has the call.
+  // The slot's box in the window; null for one that is not drawn, or where there is no layout to ask.
+  function slotBox() {
+    return slot && !slot.hidden && typeof slot.getBoundingClientRect === "function" && typeof innerHeight === "number" ? slot.getBoundingClientRect() : null;
+  }
+  // Where the window ends for a reader: at the phone's tab bar, which stays at the window's foot over the page, else at
+  // the window's edge. Measured, so it is the stylesheet's own size whatever the font. The chat's dock lies over the tab
+  // bar, so nothing covers a slot in it.
+  function windowFoot() {
+    var bar = closestOf(slot, "#fc-dock") ? null : document.querySelector(".wf-tabbar");
+    var box = bar && typeof bar.getBoundingClientRect === "function" ? bar.getBoundingClientRect() : null;
+    return box && box.height > 0 ? Math.min(innerHeight, box.top) : innerHeight;
+  }
+  // The slot brought into view by the least scroll that shows it (block: nearest), then its buttons, which moves nothing
+  // when the slot shows whole; then up from under the tab bar, which no browser counts as covering anything. So a slot
+  // that fits shows whole, and one taller than the window (or than the chat's log) shows its foot: what a person presses
+  // is in view whatever is said above it, in any font, and the rest is a scroll up.
   function slotInView() {
-    if (typeof slot.scrollIntoView === "function") {
-      try { slot.scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
+    var parts = [slot, inSlot(".confirm__act")];
+    for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") {
+      try { parts[i].scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
     }
+    var box = slotBox();
+    var under = box ? box.bottom - windowFoot() : 0;
+    if (under > 0) window.scrollBy(0, under);
   }
-  // Whether the slot is open and some part of it is inside the window, where the browser can say; one that cannot is
-  // taken to show it.
-  function slotShows() {
-    if (!slot || slot.hidden) return false;
-    if (typeof slot.getBoundingClientRect !== "function" || typeof innerHeight !== "number") return true;
-    var r = slot.getBoundingClientRect();
-    return r.bottom > 0 && r.top < innerHeight;
-  }
-  // EVERY CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT BRINGS IT INTO VIEW AGAIN (issue #737), as every fill does: a
-  // panel swapped (above the slot, its height is the slot's place), the kept-still note put into the panel the slot
-  // holds, a live note shown or hidden, the stale note's words, the sign-out banner. Each moves what is under it, and
-  // the slot with its Confirm went below the fold a moment after the answer: at 1440 px the Hosts card, which changes
-  // every tick, took its kept-still note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px
-  // of a 1000 px window. Only where the slot showed before the change: a reader who scrolled it wholly out of view to
-  // read another card keeps their place (on the overview the Hosts card changes every tick, and every tick would pull
-  // them back). What changes no one's place is left out: the live pill's word and the transcript's status line (one
-  // line each), a countdown inside the slot, and the transcript, which is drawn after every card that opens the slot.
+  // NO CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT MOVES IT IN THE WINDOW (issue #737): a panel swapped (above the
+  // slot, its height is the slot's place), the kept-still note put into the panel the slot holds, a live note shown or
+  // hidden, the stale note's words, the sign-out banner. Each moves what is under it, and the slot with its Confirm went
+  // below the fold a moment after the answer: at 1440 px the Hosts card, which changes every tick, took its kept-still
+  // note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px of a 1000 px window. So the page is
+  // scrolled by what the slot moved. It is never brought into view again here (issue #1357): a slot taller than the
+  // window opens at its foot, and a reader who scrolled up to its lines would be pulled back down on every tick. Only
+  // where the slot showed before the change: a reader who scrolled it wholly out of view to read another card keeps
+  // their place in that one. What changes no one's place is left out: the live pill's word and the transcript's status
+  // line (one line each), a countdown inside the slot, and the transcript, which is drawn after every card that opens
+  // the slot.
   var changing = 0;
   function outside(change) {
     if (changing > 0) return change();
-    var shows = slotShows();
+    var was = slotBox();
     changing += 1;
     try { change(); } finally { changing -= 1; }
-    if (shows) slotInView();
+    var now = was && was.bottom > 0 && was.top < innerHeight ? slotBox() : null;
+    if (now && now.top !== was.top) window.scrollBy(0, now.top - was.top);
   }
   // A fill replaces what held the focus, and a browser then hands it to the page's body: focus that was in the slot
   // goes to its new title, so an answer arriving never takes the reader's place away. edit is what the caller writes
@@ -1663,13 +1681,35 @@ ${FIT_JS}
   // slot is never inside it), else the banner it sits in (the done banner's Undo), else the form itself; lifted out of
   // every layout grid it sits in that says so (data-slot-after: a row of cards, where the slot would be one more
   // cell), to after the outermost. A column with no such mark keeps the slot right under its card.
+  //
+  // A panel longer than a screen says which of its parts asked (data-slot-here, issue #1357), and the slot goes right under
+  // that one, inside the panel: what a task needs in the side panel, where the slot stood 550 px below the button. On the
+  // Tasks board that part is a card in a lane 228 px wide, where an approval's lines made a bar 1,167 px high with its
+  // Confirm below the window; so the lanes say the slot goes above them (data-slot-above), as wide as the board, and the
+  // card that asked wears a ring while it is open (askedBy). The panel is held while the slot is open in it (inUse), and a
+  // swap takes the slot out first (slotOut), so new markup never takes the page's one slot with it.
   function slotCard(form) {
     return (typeof form.closest === "function" && (form.closest("section[data-panel]") || form.closest(".banner"))) || form;
   }
   function slotAnchor(form) {
+    var here = closestOf(form, "[data-slot-here]");
+    if (here) return here;
     var anchor = slotCard(form);
     for (var at = anchor.parentElement; at; at = at.parentElement) if (typeof at.hasAttribute === "function" && at.hasAttribute("data-slot-after")) anchor = at;
     return anchor;
+  }
+  function closestOf(el, selector) {
+    return typeof el.closest === "function" ? el.closest(selector) : null;
+  }
+  // The card whose preview stands above its lanes, marked; null unmarks it.
+  var slotAsked = null;
+  function askedBy(card) {
+    if (slotAsked && slotAsked.classList) slotAsked.classList.remove("tk--asked");
+    slotAsked = card;
+    if (card && card.classList) card.classList.add("tk--asked");
+  }
+  function slotOut(panel) {
+    if (slot && panel && typeof panel.contains === "function" && panel.contains(slot) && typeof panel.after === "function") panel.after(slot);
   }
   // \`at\`, where given (issue #1192: a kept page's ask, above its frame), is where the slot goes in place of
   // \`slotAnchor\`'s place, so it is there before it is brought into view and focused.
@@ -1683,8 +1723,11 @@ ${FIT_JS}
     var title = inSlot("[data-slot-title]");
     if (title) title.textContent = "Previewing: " + label;
     slotDisable("[data-confirm]", true);
+    var above = at ? null : closestOf(form, "[data-slot-above]");
     var anchor = at || slotAnchor(form);
-    if (typeof anchor.after === "function") anchor.after(slot);
+    if (above && typeof above.before === "function") above.before(slot);
+    else if (typeof anchor.after === "function") anchor.after(slot);
+    askedBy(above ? closestOf(form, "[data-slot-here]") : null);
     slot.hidden = false;
     slotInView();
     focusTitle();
@@ -1759,6 +1802,7 @@ ${FIT_JS}
     slotGen += 1;
     fillSlot(skeleton);
     slot.hidden = true;
+    askedBy(null);
     slotOwner = null;
     slotForm = null;
     slotOpener = null;
@@ -2018,9 +2062,15 @@ ${FIT_JS}
   function swapPanel(el, markup) {
     delete pending[el.id];
     delete heldNoted[el.id];
+    slotOut(el);
     var keep = focusIn(el);
+    var places = placesIn(el);
+    var folds = foldsIn(el);
     outside(function () {
       el.innerHTML = markup;
+      // First of all, so whatever below looks at where a thing is finds it where the reader had it.
+      keepFolds(el, folds);
+      keepPlaces(el, places);
       // This panel's fresh server state is authoritative (including expiry/not-kept reasons). A previous entry's
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
       if (el.id === "p-transcript") tstate = null;
@@ -2034,22 +2084,105 @@ ${FIT_JS}
     });
     if (keep) keepFocus(el, keep);
   }
+  // NOR THE READER'S PLACE (issue #1357). New markup draws every box that scrolls at its start, so each update of the Tasks
+  // board threw a reader of Ready to merge back to In line. What scrolls inside a panel is a named region (its keyboard
+  // stop), so each is found again by its name and which of that name it is. The page's own scroll is the browser's, which
+  // keeps it: the swap is one change, and no focus this script moves scrolls.
+  function regionsIn(el) {
+    return typeof el.querySelectorAll === "function" ? el.querySelectorAll("[role=region][aria-label]") : [];
+  }
+  function placesIn(el) {
+    var out = [];
+    var regions = regionsIn(el);
+    var seen = Object.create(null);
+    for (var i = 0; i < regions.length; i++) {
+      var name = regions[i].getAttribute("aria-label");
+      seen[name] = (seen[name] || 0) + 1;
+      if (regions[i].scrollLeft > 0 || regions[i].scrollTop > 0) out.push({ name: name, nth: seen[name], left: regions[i].scrollLeft, top: regions[i].scrollTop });
+    }
+    return out;
+  }
+  function regionOf(el, name, nth) {
+    var regions = regionsIn(el);
+    var n = 0;
+    for (var i = 0; i < regions.length; i++) if (regions[i].getAttribute("aria-label") === name && ++n === nth) return regions[i];
+    return null;
+  }
+  // And in the side panel, whose update a minute's passing is enough for, the folds as the reader left them: More about a
+  // question, Under the hood. There alone: elsewhere a fold's state can be the server's to say.
+  function foldsIn(el) {
+    var out = [];
+    if (typeof el.closest !== "function" || !el.closest(".wf-panel")) return out;
+    var folds = el.querySelectorAll("details.wf-fold");
+    var seen = Object.create(null);
+    for (var i = 0; i < folds.length; i++) {
+      var title = folds[i].querySelector("summary b");
+      var name = title ? String(title.textContent) : "";
+      seen[name] = (seen[name] || 0) + 1;
+      out.push({ fold: folds[i], name: name, nth: seen[name], open: folds[i].hasAttribute("open") });
+    }
+    return out;
+  }
+  function keepFolds(el, before) {
+    var now = before.length ? foldsIn(el) : [];
+    for (var i = 0; i < now.length; i++) for (var j = 0; j < before.length; j++) {
+      if (now[i].name !== before[j].name || now[i].nth !== before[j].nth || now[i].open === before[j].open) continue;
+      if (before[j].open) now[i].fold.setAttribute("open", "");
+      else now[i].fold.removeAttribute("open");
+    }
+  }
+  function keepPlaces(el, places) {
+    for (var i = 0; i < places.length; i++) {
+      var to = regionOf(el, places[i].name, places[i].nth);
+      if (!to) continue;
+      to.scrollLeft = places[i].left;
+      to.scrollTop = places[i].top;
+    }
+  }
+  // The task open beside the board is the one its address names, so the page opens on its lane: sideways alone, and no
+  // further than shows the lane whole, from where a lane begins, so that the first one in view is never cut through its
+  // words. Where the board begins and how far the page is scrolled stay the browser's.
+  function openLaneInView() {
+    var lanes = document.querySelector(".lanes");
+    var card = lanes && typeof lanes.querySelector === "function" ? lanes.querySelector(".tk--open") : null;
+    var lane = card && typeof card.closest === "function" ? card.closest(".ln") : null;
+    if (!lane || typeof lane.getBoundingClientRect !== "function") return;
+    var box = lanes.getBoundingClientRect();
+    var at = lane.getBoundingClientRect();
+    var by = at.left < box.left ? at.left - box.left : at.right > box.right ? Math.min(at.right - box.right, at.left - box.left) : 0;
+    if (by === 0) return;
+    var all = lanes.querySelectorAll(".ln");
+    for (var i = 0; by > 0 && i < all.length; i++) {
+      var start = all[i].getBoundingClientRect().left - box.left;
+      if (start >= by) { by = start; break; }
+    }
+    lanes.scrollLeft += by;
+  }
   // What holds the focus inside el, as new markup can find it again: a form's control by its form (formKey), else a
-  // link by its href; null when the focus is elsewhere or on el itself.
+  // link by its href, else a region that scrolls by its name; null when the focus is elsewhere or on el itself.
   function focusIn(el) {
     var active = document.activeElement;
     if (!active || active === el || typeof el.contains !== "function" || !el.contains(active)) return null;
     var form = typeof active.closest === "function" ? active.closest("form[data-action]") : null;
     var href = !form && typeof active.getAttribute === "function" ? active.getAttribute("href") : null;
     var toggle = !form && typeof active.hasAttribute === "function" && active.hasAttribute("data-filter-toggle");
-    return { el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+    var region = null;
+    var regions = form || (href !== null && href !== undefined) || toggle ? [] : regionsIn(el);
+    var count = Object.create(null);
+    for (var i = 0; i < regions.length && region === null; i++) {
+      var name = regions[i].getAttribute("aria-label");
+      count[name] = (count[name] || 0) + 1;
+      if (regions[i] === active) region = { name: name, nth: count[name] };
+    }
+    return { region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
   }
   // focusBack's rule after a swap: the same form's button, else a link to the same place, else (a filter bar's toggle)
-  // the new bar's toggle, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
+  // the new bar's toggle, else the region of the same name, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
   // theirs.
   function keepFocus(el, keep) {
     if (inPage(keep.el)) return;
     var to = keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
+    if (!to && keep.region) to = regionOf(el, keep.region.name, keep.region.nth);
     to = to || el;
     if (typeof to.focus !== "function") return;
     if (to === el && typeof to.hasAttribute === "function" && typeof to.setAttribute === "function" && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");

@@ -61,7 +61,7 @@ export const CONFIRM_SIGNED_OUT = "This session ended before the change was sent
  * none of them. The Undo form's `undo` is a hook, not a style, and is not listed. Derived, not trusted:
  * `console-confirm.test.mjs` renders every state and holds the classes it finds to this list, both ways.
  */
-export const CONFIRM_CLASSES = Object.freeze(["cslot", "confirm", "confirm--paid", "confirm--danger", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "ticket", "held", "diff", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
+export const CONFIRM_CLASSES = Object.freeze(["cslot", "confirm", "confirm--paid", "confirm--danger", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "ticket", "held", "diff", "diff--text", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
 
 /**
  * The data attributes the script wires, a closed set: a button names one, and only one, of these. Each is its own
@@ -483,5 +483,5 @@ export function diffHtmlOf(beforeText, afterText, { file = null } = {}) {
 
 /** A text shown as it is, one context line per line (the answer to a parked run, a steer's message, as it will be sent). */
 export function textHtml(text) {
-  return html`<div class="diff"><div class="diff__b">${String(text).split("\n").map((line) => html`<span class="d-ctx">${line}</span>`)}</div></div>`;
+  return html`<div class="diff diff--text"><div class="diff__b">${String(text).split("\n").map((line) => html`<span class="d-ctx">${line}</span>`)}</div></div>`;
 }

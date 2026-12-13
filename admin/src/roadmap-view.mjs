@@ -30,6 +30,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   // Issue #1294: a person's asks of the host that keeps the roadmap (add an item the last read does not hold, make one).
   const asks = makeRoadmapAsks({ redis, now });
   let nowKept = null;
+  let placeKept = null;
   const guarded = async (fn) => {
     try {
       return await fn();
@@ -94,6 +95,23 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
       // An unanswered read is never kept: the next tick asks again.
       if (!value.unreadable) nowKept = { key, at, value };
+      return value;
+    },
+    /**
+     * Where one project's roadmap has `item`, whole lanes however long (issue #1357): `{ lane }`, `now`, `next` or null for
+     * neither, `{ none: true }` for a project that keeps none, or `{ unreadable }`.
+     */
+    async placeOf(project, item) {
+      const key = `${project}\n${item}`;
+      const at = now();
+      if (placeKept && placeKept.key === key && at >= placeKept.at && at - placeKept.at < ROADMAP_NOW_KEEP_MS) return placeKept.value;
+      const value = await guarded(async () => {
+        const got = await store.current(project);
+        if (!got?.roadmap || got.corrupt) return { none: true };
+        const named = (lane) => (Array.isArray(got.roadmap.lanes?.[lane]) ? got.roadmap.lanes[lane] : []).some((ref) => typeof ref === "string" && ref.toLowerCase() === item);
+        return { lane: ["now", "next"].find(named) ?? null };
+      });
+      if (!value.unreadable) placeKept = { key, at, value };
       return value;
     },
     /**

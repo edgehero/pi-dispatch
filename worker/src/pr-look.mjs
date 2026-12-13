@@ -87,15 +87,18 @@ export function mergeableSettled({ seen = null, head, tip, at }) {
 const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "pipeline", azure: "policy" });
 
 /**
- * One look at `record`'s item: `{ facts, join, rate }`. `facts` is what `applyLookFacts` writes; `join` the pull request
- * reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried. Throws on an
+ * One look at `record`'s item: `{ facts, join, rate, title }`. `facts` is what `applyLookFacts` writes; `join` the pull
+ * request reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried; `title` the item's
+ * own title where this look read it (issue #1357; the issue's, or the pull request's for work that began on one), never a
+ * fact, since the record holds no title, and null for an unchanged item or a forge whose look reads none. Throws on an
  * infrastructure failure, a spent budget carrying the budget it saw as `error.rate`; a 403 or 404 reads as unreadable
  * and is said so. The base branch is kept as a hash, never as the name: only whether it moved and whether it is the
  * default branch matter.
  */
 export async function lookAt({ record, forge, at }) {
 	const item = parseWorkItem(record.item);
-	if (item === null) return { facts: { unreadable: true }, join: null, rate: null };
+	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null };
+	let title = null;
 	const { repo, number } = item;
 	const rate = { remaining: null, resetAt: null };
 	const { request: raw } = await forge.reads(repo);
@@ -138,6 +141,7 @@ export async function lookAt({ record, forge, at }) {
 			pr = { ...pr, state: got.state, draft: got.draft ?? pr.draft, head: got.head, baseHash: got.base !== null ? hashOf(got.base) : pr.baseHash, closedAt: got.closedAt ?? (got.state !== "open" ? pr.closedAt ?? at : null) };
 			facts.mergeable = got.mergeable;
 			facts.etags.pr = got.etag ?? undefined;
+			if (record.type === "pull_request" && typeof got.title === "string") title = got.title;
 			authorId = got.authorId ?? authorId;
 			headRepo = got.headRepo;
 			base = got.base;
@@ -199,10 +203,11 @@ export async function lookAt({ record, forge, at }) {
 			facts.itemState = state.state;
 			facts.closedAt = state.closedAt ?? (state.state === "closed" ? record.closedAt ?? at : null);
 			facts.etags.item = state.etag ?? undefined;
+			if (typeof state.title === "string") title = state.title;
 		}
 	}
 	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
-	return { facts, join, rate: rate.remaining === null ? null : rate };
+	return { facts, join, rate: rate.remaining === null ? null : rate, title };
 }
 
 /** A branch name kept only as a short hash: whether it moved, and whether it is the default branch. */
@@ -349,6 +354,13 @@ export function makeWorkLook({ store, forges, onLook = null, now = Date.now, log
 				log("follow_up_failed", { forge: kind, reason: "error" });
 			}
 		}
+		// The title goes to its own key, after the record it is of (issue #1357). One that could not be kept costs a page the
+		// words and nothing else: the log says that it happened, never which item or what it read.
+		const titled = result.title !== null ? await store.noteTitle(item, result.title) : await store.keepTitle(item);
+		if (titled?.error !== undefined) log("work_title_skipped", { forge: kind, reason: `valkey-${titled.error}` });
+		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it.
+		const etag = record.type === "pull_request" ? "pr" : "item";
+		if (titled === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));
 		const next = nextLookOf(written, now());
 		if (next === null) await stop(kind, claimed);
 		// A run that ended during this look set the item's time to now: that stands, rather than this look's later time.

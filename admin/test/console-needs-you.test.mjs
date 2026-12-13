@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { NEED_KINDS, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouOrder, needsYouRequestIds } from "../src/console/needs-you.mjs";
+import { NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouOrder, needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
@@ -62,12 +62,12 @@ test("one item in three sizes: a row, a lane card and in full, each with the par
   assert.match(row, /<dt>Why you<\/dt><dd>pi asked a person, and its run waits for the answer<\/dd><\/div><div><dt>pi suggests<\/dt>[^]*<dt>Blocks<\/dt>/);
   assert.match(row, /<div class="ny__more"><details class="wf-fold"><summary>[^]*<b>More from pi<\/b><span>In short, 1 detail, 1 link<\/span><\/summary>/, "folded under a row");
   const card = String(needItemHtml(ITEM, { size: "card", now: NOW }));
-  assert.ok(card.startsWith('<article class="tk ny ny--card">'), card);
+  assert.ok(card.startsWith('<article class="tk ny ny--card" data-slot-here>'), card);
   assert.ok(!card.includes("ny__kind"), "a lane card is narrow: its mark names the kind");
   assert.match(card, /<p class="ny__s">pi suggests <b>Per API key<\/b>/);
   assert.match(card, /More on its task: In short, 1 detail, 1 link/);
   const full = String(needItemHtml(ITEM, { size: "full", now: NOW }));
-  assert.ok(full.startsWith('<div class="ny ny--full">'), full);
+  assert.ok(full.startsWith('<div class="ny ny--full" data-slot-here>'), full);
   assert.match(full, /<p class="ny__short"><b>In short<\/b> The export limit is 60 a minute\.<\/p><dl class="ny__f">/, "In short open, under the ask");
   assert.ok(!full.includes("More from pi"), "nothing folded under More from pi on its task");
   // What pi-dispatch raises draws its fixed words and What to do.
@@ -276,4 +276,46 @@ test("Show it now folds an open More from pi and shows the update; a toggle else
   // A browser's toggle does not bubble: the listener is the document's capture listener, which this DOM cannot tell
   // apart, so its source is held to the capture flag here.
   assert.ok(CONSOLE_SCRIPT.includes('document.addEventListener("toggle", function () { later(release, 0); }, true);'));
+});
+
+test("issue #1357: a lane card draws two choices, the suggested one first, and says how many more; a row draws them all", () => {
+  const choices = [{ key: "a", label: "First" }, { key: "b", label: "Second" }, { key: "c", label: "Third" }, { key: "d", label: "Fourth" }];
+  const item = { ...ITEM, more: null, acts: null, answer: { jobId: "gh-2f6a", choices, suggested: "c" } };
+  const labels = (out) => [...String(out).matchAll(/<button class="[^"]+" type="submit">([^<]+)<\/button>/g)].map((m) => m[1]);
+  const card = needItemHtml(item, { size: "card", now: NOW, solid: true });
+  assert.deepEqual(labels(card), ["Third", "First"]);
+  assert.match(String(card), /More on its task: 2 more choices/);
+  assert.deepEqual(labels(needItemHtml(item, { now: NOW })), ["Third", "First", "Second", "Fourth"]);
+  // An approval's Approve and Decline are two of its choices, so a named one makes one more.
+  const approval = String(needItemHtml({ ...item, kind: "approval", answer: { jobId: "gh-7b21", approve: true, choices: [{ key: "ship", label: "Ship what works" }] } }, { size: "card", now: NOW }));
+  assert.deepEqual(labels(approval), ["Approve", "Decline"]);
+  assert.match(approval, /More on its task: 1 more choice</);
+});
+
+test("issue #1357: a lane card's own short forms: the suggestion and what it blocks without their reasons, none suggested, Answer where there is no choice, its title a link to its task", () => {
+  const short = String(needItemHtml({ ...ITEM, suggestShort: html`<b>Per API key</b>`, blocksShort: "web#520", titleHref: "/tasks?open=x", detail: "The limit is 60.", meta: html`<span>$0.40 spent</span>` }, { size: "card", now: NOW, open: true }));
+  assert.ok(short.startsWith('<article class="tk ny ny--card tk--open" data-slot-here>'), short.slice(0, 60));
+  assert.match(short, /<b class="ny__t"><a href="\/tasks\?open=x">/);
+  assert.match(short, /<p class="ny__s">pi suggests <b>Per API key<\/b><\/p>/);
+  assert.match(short, /Blocks web#520<\/p>/);
+  assert.match(short, /<p class="ny__s">The limit is 60\.<\/p>[^]*<p class="tk__meta"><span>\$0\.40 spent<\/span><\/p><\/article>$/, "the detail under the ask, the numbers last");
+  const none = String(needItemHtml({ ...ITEM, suggest: null, blocks: null, unsuggested: true, acts: null, answer: null, answerHref: "/parked#q", pageHref: "/automation/residents/inbox-desk" }, { size: "card", now: NOW }));
+  assert.match(none, new RegExp(`<p class="ny__s">${NEED_UNSUGGESTED}</p>`));
+  assert.match(none, /<a class="btn btn--sm btn--answer" href="\/parked#q">[^]*Answer<\/a><a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">[^]*Open its page<\/a>/);
+  const readOnly = String(needItemHtml({ ...ITEM, acts: null, answer: null, answerHref: "/parked#q", readOnly: true }, { size: "card", now: NOW }));
+  assert.ok(!readOnly.includes("/parked#q"), "no Answer on a console that takes none");
+  // The same item as a row keeps the row's own forms: no link in its title, no Answer of the card's.
+  const row = String(needItemHtml({ ...ITEM, titleHref: "/tasks?open=x", unsuggested: true, suggest: null, acts: null, answer: null, answerHref: "/parked#q" }, { now: NOW }));
+  assert.ok(!row.includes("/tasks?open=x") && !row.includes(NEED_UNSUGGESTED) && !row.includes("/parked#q"), row);
+});
+
+test("issue #1357: an item in full without its top line, its Answer the solid one where it has no choices, a smaller line under what it says, and a viewer's copy without a word of it", () => {
+  const full = String(needItemHtml(ITEM, { size: "full", top: false, now: NOW }));
+  assert.ok(full.startsWith('<div class="ny ny--full" data-slot-here>') && !full.includes("ny__top"), full.slice(0, 120));
+  assert.ok(String(needItemHtml(ITEM, { size: "full", now: NOW })).includes("ny__top"), "with it, where nothing said it");
+  const item = { ...ITEM, answer: null, acts: html`<a class="btn btn--sm" href="/parked#q">Answer</a>`, answerHref: "/parked#q" };
+  assert.match(String(needItemHtml(item, { size: "full", now: NOW, solid: true })), /<a class="btn btn--sm btn--answer" href="\/parked#q">/);
+  assert.match(String(needItemHtml(item, { size: "full", now: NOW })), /<a class="btn btn--sm" href="\/parked#q">/);
+  assert.match(String(needItemHtml({ kind: "setup", lead: "Refused.", detail: "Why it was.", why: "x" }, { size: "full", now: NOW })), /<p class="ny__lead">Refused\.<\/p><p class="ny__s">Why it was\.<\/p>/);
+  assert.equal(String(needItemHtml(ITEM, { size: "full", top: false, now: NOW, viewer: true })), `<div class="ny ny--full"><p class="ny__s">${NEED_VIEWER_TEXT}</p></div>`);
 });

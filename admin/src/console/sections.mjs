@@ -1,16 +1,16 @@
 /**
  * The console's eight sections (issue #1257, decided 6 Dec; built in #1259): the bar, in its order, and each section's
  * tabs. Each section answers one question, and every page is in exactly one (`PAGES[name].section`), so "where is it?"
- * has one answer: what waits for a person is in Parked, what starts work on its own is in Automation, what a project
- * works toward is in Projects.
+ * has one answer: what pi works on, and what of it waits for a person, is in Tasks (the board and Parked), what starts
+ * work on its own is in Automation, what a project works toward is in Projects.
  *
  * A LEAF, imported by the shell (the bar) and by the panels that draw a section's tab row (`panels/section-tabs.mjs`).
- * A section's `page` is the page its pill opens; a tab is `[page, label, role?]`, the role `operator` on a tab whose page
+ * A section's `page` is the page its pill opens; a tab is `[page, label, role?, icon?]`, the role `operator` on a tab whose page
  * is an operator's (Sandboxes, the audit log), so a viewer's row leaves it out; `section-tabs.test` holds the mark to
  * `PAGES[page].auth`. The fleet chat is a button on
  * every page, never a section, and the sign-in and error pages are in none.
  *
- * Tabs the designs draw that are not built yet are left out here, not drawn dead: Parked's With the council and Settled
+ * Tabs the designs draw that are not built yet are left out here, not drawn dead: Needs you's With the council and Settled
  * (#1240, #1241), Runs' Kept pages, Projects' Timeline and a project's Roadmap (#1254) and Council (#1242). Each joins its
  * row with the page that holds it.
  */
@@ -18,7 +18,7 @@
 /** The bar: `{ id, label, icon, page, tabs }`, in its order. */
 export const SECTIONS = Object.freeze([
   Object.freeze({ id: "home", label: "Home", icon: "home", page: "overview", tabs: Object.freeze([]) }),
-  Object.freeze({ id: "parked", label: "Parked", icon: "parked", page: "parked", tabs: Object.freeze([]) }),
+  Object.freeze({ id: "tasks", label: "Tasks", icon: "issue", page: "tasks", tabs: Object.freeze([["tasks", "Board", null, "layers"], ["parked", "Needs you"]]) }),
   Object.freeze({ id: "system", label: "System", icon: "fleet", page: "system", tabs: Object.freeze([]) }),
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["sandboxes", "Sandboxes", "operator"], ["zero-touch", "Zero touch"]]) }),
   Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "All projects"], ["projects-timeline", "Timeline"], ["projects-lists", "Lists"]]) }),
@@ -32,11 +32,11 @@ export const SECTIONS = Object.freeze([
  * The sidebar (issue #1356, the WorkShell card): the sections in the one layout's words and order. Work first (Home,
  * Tasks, Projects, Automations), then System with its health line (Runs, Fleet, Spend, Settings). Each entry is
  * `[sectionId, label, icon]`; its link is the section's `page` above, so a section moves in one place. Tasks opens the
- * Parked inbox until #1357 builds the board, and Automations is the Automation section, renamed on the first layer.
+ * board (#1357), and Automations is the Automation section, renamed on the first layer.
  * New task is left out until #1358 builds it: a button that opened nothing would be a dead end on every page.
  */
 export const SIDEBAR = Object.freeze({
-  work: Object.freeze([["home", "Home", "home"], ["parked", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),
+  work: Object.freeze([["home", "Home", "home"], ["tasks", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),
   system: Object.freeze([["runs", "Runs", "runs"], ["fleet", "Fleet", "fleet"], ["spend", "Spend", "spend"], ["settings", "Settings", "config"]]),
 });
 

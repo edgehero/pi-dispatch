@@ -231,3 +231,15 @@ test("GitHub: each failed check run and status with its conclusion, link and not
 	assert.equal(await by([{ ref, after: head, actor: null }]), null);
 	assert.equal(await github.pushedByOf({ request: async () => { throw Object.assign(new Error("x"), { status: 403 }); }, repo: "acme/web", branch: "b", head }), null);
 });
+
+test("issue #1357: a look on Forgejo reads the issue's own title, and the pull request's for work that began on one", async () => {
+	// The lab's answers had their titles taken out, so one is put in: Forgejo gives both in the answer a look reads anyway.
+	const answers = (titles) => ({ request: async (_method, path) => ({ ...structuredClone(call(path.includes("/pulls/") ? "pr1 settled, clean" : "issue 1").answer), ...titles }), repo, number: 1 });
+	assert.equal((await forgejo.lookPullRequestOf(answers({ title: "Sort exports by date" }))).title, "Sort exports by date");
+	assert.deepEqual(await forgejo.itemStateOf(answers({ state: "open", title: "Exports <b>sorted</b>" })), { etag: null, state: "open", closedAt: null, title: "Exports <b>sorted</b>" });
+	assert.equal((await forgejo.itemStateOf(answers({ state: "open", title: 7 }))).title, null, "anything but a string is no title");
+	assert.equal((await forgejo.lookPullRequestOf(answers({ title: 7 }))).title, null);
+	const read = { ...forgejo, findWorkPullRequest: async () => null, defaultBranchOf: async () => "main", itemStateOf: async () => ({ etag: null, state: "open", closedAt: null, title: "Exports sorted" }) };
+	const record = { ...emptyWorkRecord("forgejo:labowner/work-look-lab#1", 0), type: "issue" };
+	assert.equal((await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read }, at: 1_000 })).title, "Exports sorted");
+});

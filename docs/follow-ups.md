@@ -173,7 +173,9 @@ The item's [work record](work.md#what-the-record-holds) has `followUps`: what th
 shadow would have sent. `pi-dispatch status --target owner/repo#12` prints it on the worker's host ([its words](#what-the-words-mean)), and
 `dispatch_work` gives an agent its words and counts. A follow-up's run is listed on the item with the cause `follow-up`, and its run record says which
 try it was: `followUp: { try, of, cause }`. While one waits the item is in the [lane](work.md#lanes) In line; what nothing will be
-sent for is in Needs you.
+sent for is in Needs you. The console's [Tasks board](console.md#tasks) says it on the task's card, to every role and with no
+check's name: "Fixing 2 failed checks on PR #167" with its try while one runs, what it goes back for and what it waits for
+while one waits, and why none goes once a person has it.
 
 ### What the words mean
 
@@ -207,4 +209,4 @@ sent for is in Needs you.
 `stopped`: a person has it, with one of the [four reasons](#when-a-person-takes-over), or `person` after Stop following.
 `would` and `would-stop` are what `held` and `stopped` are in shadow, `forge-not-measured` where the forge is why it is shadow.
 
-Once the looks at an item end, a `held` one is in Needs you: no look is left to send it.
+Once the looks at an item end, a `held` one goes nowhere: the item is on [no lane](work.md#lanes) until its next run.

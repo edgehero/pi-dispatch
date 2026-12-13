@@ -68,6 +68,9 @@ const READS = {
   "fleet.parkedAnswerCheck": ["valkey", () => ({ ok: true })],
   "fleet.triggerSkew": ["bound", () => ({ ok: true })],
   "fleet.runHolds": ["valkey", () => []],
+  // Issue #1357: the Tasks board's titles and its running jobs' whole progress.
+  "fleet.workTitles": ["valkey", () => ({ titles: { "github:acme/web#7": "A title" } })],
+  "fleet.progressOfRuns": ["valkey", () => ({ "gh-7": { v: 1, turn: 2, steps: 3 } })],
   "fleet.runById": ["bound", () => ({ missing: true })],
   "fleet.runsPage": ["bound", () => ({ runs: [], next: null, mirror: "ok", truncated: false, examined: 0 })],
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
@@ -326,6 +329,9 @@ const CASES = [
   { ...run(RECORD, { answers: { "fleet.jobStatus": () => ({ found: true, state: "completed", continuesAs: "gh-1.r1" }) }, starts: { "fleet.progressOfRun": [1, 2], "fleet.runLiveFacts": [2] } }), label: "a run that goes on as a recovery" },
   { ...run(RECORD, { without: ["fleet.progressOfRun"] }), label: "a reader with no progressOfRun" },
   { page: "parked" }, { page: "answer-rules" },
+  // Issue #1357: the board with a running task open beside it, every read of it started once the snapshot names the task.
+  { page: "tasks", label: "nothing in flight" },
+  { page: "tasks", qs: "open=github:acme/web%237", label: "a running task open", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), active: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", startedAt: NOW }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [{ item: "github:acme/web#7", lane: "work", since: NOW, project: "web", jobs: ["gh-7"], waits: [], asks: [] }], you: [], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runLiveFacts": [1] } },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
   { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
@@ -680,6 +686,8 @@ const STARTS = {
   setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
   // What is keyed on a run's record.
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
+  // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
+  "fleet.workTitles": [1], "fleet.progressOfRuns": [1],
   // The live facts of a run with no record look the job up by its id, as the chat facts do: after them, so that the
   // one lookup answers both (issue #988).
   "fleet.runLiveFacts": [2],

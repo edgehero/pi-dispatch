@@ -214,7 +214,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
   // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count; since
   // #1356 it is Tasks' badge in the sidebar.
-  const parkedPill = /<a href="\/parked"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">1<\/span><span class="sr">1 needs you<\/span><\/span><\/span><\/a>/;
+  const parkedPill = /<a href="\/tasks"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">1<\/span><span class="sr">1 needs you<\/span><\/span><\/span><\/a>/;
   for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the fixture's one parked run`);
   assert.match(first["parked.viewer"].html, /href="https:\/\/github\.com\/acme\/api\/issues\/131" rel="noreferrer noopener" target="_blank">acme\/api#131<\/a>/, "the parked run links to its issue");
   assert.match(first["parked.viewer"].html, /github, resumed 2 times/, "with the session store's chain count");
@@ -246,8 +246,14 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(liveViewer, /Phase 2 of 4: 3 of 10 done/, "and the phase's integers");
   assert.match(liveViewer, /Phase names and the run's note are shown to operators only\./);
   for (const text of ["migrate the schema", "three of ten tables migrated"]) {
-    for (const [key, page] of Object.entries(first)) if (key !== "run-live.operator") assert.ok(!page.html.includes(text), `${key} carries no ${text}`);
+    // Issue #1357: the Tasks board and its list say what pi does now, to an operator alone (REQ-RUN-PROGRESS).
+    for (const [key, page] of Object.entries(first)) if (!["run-live.operator", "tasks.operator", "tasks-open.operator"].includes(key)) assert.ok(!page.html.includes(text), `${key} carries no ${text}`);
   }
+  assert.match(first["tasks.operator"].html, /three of ten tables migrated/);
+  assert.match(first["tasks.viewer"].html, /phase 2 of 4/, "a viewer's board has the phase's numbers alone");
+  // Issue #1357: a title through the worker's own writer and the console's own reader, on an operator's page alone.
+  assert.match(first["tasks.operator"].html, /Export limit: per API key or per account\?/);
+  for (const [key, page] of Object.entries(first)) if (!["tasks.operator", "tasks-open.operator"].includes(key)) assert.ok(!page.html.includes("Export limit: per API key"), `${key} carries no title`);
   assert.match(first["runs.viewer"].html, /<th scope="col">Job<\/th>/);
   assert.match(first["runs.viewer"].html, /<a class="btn btn--sm" href="\/runs\?before=\d+">Older<\/a>/, "the runs page pages by a cursor");
   assert.match(first["runs-filtered.viewer"].html, /value="web"/, "the filter form shows the query's values");
@@ -286,7 +292,8 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
   assert.match(liveRun, /<span class="name">&lt;script&gt;alert\(6\)&lt;\/script&gt; ?\[2J<\/span>/, "the hostile phase name is text");
   assert.match(liveRun, /PHASE-NOTE-TEXT &lt;img src=x onerror=alert\(7\)&gt;/, "the hostile note is text");
   for (const [key, page] of Object.entries(pages)) {
-    if (key === "hostileRunQuery" || key === "run-live.operator") continue;
+    // Issue #1357: the Tasks board says what pi does now in pi's own words, to an operator alone, as the run page does.
+    if (key === "hostileRunQuery" || key === "run-live.operator" || key === "tasks.operator" || key === "tasks-open.operator") continue;
     assert.ok(!page.html.includes("PHASE-NOTE-TEXT") && !page.html.includes("alert(6)"), `${key} carries no phase name or note`);
   }
   // The hostile run is listed, escaped, and NOT linked: its id is outside the run-id charset, so /run would answer 400.
@@ -314,7 +321,7 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
 test("parsePageQuery: each screen takes only its own parameters, bounded and charset-checked, and refuses without echoing", async () => {
   const { PAGES, QUERY_LIMITS, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
   const q = (name, qs) => parsePageQuery(name, new URLSearchParams(qs));
-  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "locks", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-skills", "automation"]);
+  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "tasks", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "locks", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-skills", "automation"]);
   assert.ok(Object.isFrozen(PAGES) && Object.values(PAGES).every(Object.isFrozen));
   assert.equal(PAGES.audit.auth, "operator");
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
@@ -501,7 +508,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     assert.ok(calls.snapshot <= 1, `${name}: snapshot at most once`);
     // Issue #737: a screen that reads no snapshot reads the navigation's Parked count, once; one that does takes it from
     // the snapshot, so no screen reads both.
-    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], "project-skills": ["snapshot"], automation: ["snapshot"] }[name];
+    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], "project-skills": ["snapshot"], automation: ["snapshot"] }[name];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
     assert.equal(data.parkedCount, expected.includes("parkedCount") ? 2 : undefined, `${name}: the count is in the data where it was read`);

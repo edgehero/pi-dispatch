@@ -8702,7 +8702,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`targetSeparator`). Folded because every forge here reads a repository's path without case.
 - **The record**, version 1: `{ v, gen, item, runs, spentMicros, spentEarlierMicros, pr, checks, review, mergeable, gate,
   since, updatedAt, lookedAt, closedAt }`. `runs` holds the newest `WORK_RUNS_KEPT` (50), newest first, each `{ runId,
-  flow, triggerIndex, outcome, reason, cause, endedAt, settledMicros, attempts, final }`: `runId` is `runIdOf(job)` (a
+  flow, triggerIndex, outcome, reason, ran, cause, endedAt, settledMicros, attempts, final }`: `runId` is `runIdOf(job)` (a
   recovery's `.rN` record lands on its run), `outcome` and `reason` the run record's words, `cause` one of
   `WORK_CAUSES` (`start`, `answer`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
   is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
@@ -8711,6 +8711,22 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `spentEarlierMicros`, the runs past the newest 50.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
+- **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
+  pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
+  the record, its lane facts or any answer read from them, since it is text a stranger may have written.
+  - **What is stored** (`workTitleOf`): control, invisible and direction characters out, the writer's configured
+    secrets replaced by its redactor (`publishRedactor`), spaces collapsed, then at most `WORK_TITLE_MAX` (200) characters, cut
+    with `…`, in that order, so a cut never leaves half of a secret. Nothing left is no title. A read cleans it again:
+    whoever can write to this Valkey can write the key.
+  - **Writers**: a run's start (`makeWorkTitleNote`, from the job's own target, never awaited, for a job on an item, with when
+    the job was queued or, for a dated request, its item read again: one older than the kept title was last known true, a
+    write or a 304, changes nothing), and a
+    look that read the item in full (`lookPullRequestOf`, `itemStateOf`). A look answered 304 has no title to write: it
+    renews the key's time, and where there is none it drops the item's ETag, so the next look reads it whole. A pull
+    request folded into its issue's record loses its own title. A write that did not land logs `work_title_skipped` with a
+    code, never the title. GitLab and Azure DevOps titles come from runs alone until their looks read the item.
+  - **Readers** (`REQ-CONSOLE-SECURITY`): the console's `workTitles(items)`, at most `WORK_TITLES_READ` (800), for an
+    operator's Tasks page. `work-view.mjs`, which every role, `/api/state` and `dispatch_work` read, never names the key.
 - **Which runs.** Every run record whose job is on an issue or a pull request, through `workRunOf`: a forge job's
   `target`, or a merge review's subject (a local job; a cron subject's pull request). Not a cron run, a roadmap job, a
   local job, or the purposes in `WORK_UNFOLLOWED_PURPOSES`. A record that is not final (`isFinalOutcome`: an infra retry
@@ -8850,8 +8866,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   description `Has been cancelled`, which `checkCountsOf` says as `cancelled` (MEASURED on 14.0.5).
 - **Lane facts and lanes (AMENDED 2026-12-12, #1309 part 2)**: every record write also sets `work:f:<item>`, the item's
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
-  { state, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState, closedAt, look,
-  runs, lastRunAt, followUp: { word, why } or null (2026-12-13, part 3), spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
+  { state, unit, passed, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState,
+  closedAt, look, runs, last: { runId, flow, triggerIndex, cause, outcome, reason, final, ran }, lastRunAt, followUp: { word, why, cause, try, of }
+  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
+  them and read as unknown), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
   being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
@@ -8861,8 +8879,23 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
   facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
   and on its own pull request), a row on a joined pull request counted for its issue (`work:pr:`); `read` is partial
-  when the running jobs or the parks were not read whole. An item past the bounds, one whose looks stopped, and a first
-  run not started yet (only followed or running items are looked for in the queues) are on no lane.
+  when the running jobs or the parks were not read whole. An item past the bounds and one whose looks stopped are on no
+  lane, unless something waits, runs or asks on it: they are never read, so `look` decides nothing there. **AMENDED 2026-12-13 (#1357)**: after `line` and before its pull
+  request is judged, an item is `you`, since `lastRunAt`, when its last run is final and `policy` (`failed` for the
+  four in `SETUP_FAILED_REASONS`, whose job was tried again first) for one of
+  `SETUP_REASONS` (`worker/src/setup-reasons.mjs`, a closed list of reasons a person mends on a host or in settings, held to
+  the whole catalogue by `worker/test/setup-reasons.test.mjs`), it is not closed, and no pull request of it is open or the
+  open one is red (its checks failed or `mergeable` is `conflict`), whatever `followUp` says, and the one that ended did so
+  before the refusal (`pr.closedAt`, `lastRunAt`) (`refusedBySetup`). `model-not-allowed` counts only with `last.ran` false: a
+  run's entry gains `ran`, whether its container ran to an exit (its record's `exitCode`), null in facts for one that does
+  not say. A parked question or approval puts its item among those read, as a running or a waiting job does, so
+  it stays in `you` past the 7 days the looks follow it. A first run not started yet is in line. The snapshot's waiting rows name their
+  item (`item`, from the job's own target, null for a job on none), each such item is placed by the same `laneOf`, and a
+  waiting list not read whole makes `read` partial; at most `WORK_LANES_ITEMS_READ` (800) items are placed. A snapshot
+  asked with `work: "cards"` (the Tasks page's alone) also gives each lane's items whole (`cards`: the facts, and the run
+  ids that run, wait and ask, at most 10 of each), off the same read kept 15 seconds (for 15 seconds after an answer, a cancel or a Start now this console made, one:
+  `forgetLanes` drops it with the waiting rows kept beside it, and a read begun before that is never kept). Home, `/api/state` and
+  `dispatch_work` get the block without them, its shape unchanged.
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
@@ -22288,3 +22321,4 @@ is said before a run draws it.
 | 2026-12-13 (#1309 part 3, follow-ups) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` on a label entry, on by default, refused on an issue entry, a near miss refused, no file version; job data version 21 for `followUp`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `followUps: false`, `PROJECTS_VERSION` 3, and **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: it joins `fpProjects` where it is set. **`INT-DEFER-REASON-KEY` AMENDED**: `item-busy`, a follow-up behind another job of its item. **`INT-WORK-RECORD` AMENDED**: Forgejo's reads, MEASURED on 14.0.5, a cancelled run's status among them; GitHub's reads for a start, MEASURED with an installation token; each failed check and the base commit; `followUps`, what a start reads, `reviewOf` on a review trigger's run, the lane facts' `followUp`, and what a shown copy leaves out. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp` in a follow-up's event.json and the two parts of its prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a conditional `followUp`, and six reasons. `INT-MERGE-GATE-STATE` UNCHANGED, checked: its reads are shared and its state is its own. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the lanes' counts only. `INT-REASON-CATALOG` UNCHANGED, checked (rows, not a shape). `INT-FORGE-ENDED-RECEIPT` UNCHANGED, checked: a follow-up is no label delivery. `INT-ASK-TIME-KEY` UNCHANGED, checked: a follow-up takes no window, so nothing joins it. |
 | 2026-12-13 (#1431, commit statuses past the first page) | **`INT-WORK-RECORD` CORRECTED**: GitHub's commit statuses take the check runs' bound. More than the 100 of one page read `unreadable`, where the first 100 counted as all of them and a failed one after them read as passed. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate reads the same tally and keeps `unreadable` as it did for check runs. Forgejo's read UNCHANGED, checked: it reads to an empty page, and its `total_count` counts the page. |
 | 2026-12-13 (#1355, a project's Skills page) | **`INT-SKILLS-KEYS` NEW**: `skills:asks`, `skills:repo:<hash>` and `skills:host:<name>`, what a page asks for and what the workers answer of a project's skills, kept 30 minutes, rebuilt on every read, deciding nothing. `INT-RUN-STEPS-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONSOLE-STATE-API`, `INT-HOST-REQUESTS` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the record and the run's key hold what they held, `/api/state` carries none of it, the asks are no host request since any host that can may take one, and no field of a trigger is added. |
+| 2026-12-13 (#1357, the Tasks board) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "The title beside it", `work:t:<item>`, a key of its own (200 characters, scrubbed, control characters out, 35 days) that the record, its lane facts and every answer read from them never hold, for an operator's Tasks page alone; the lane facts gain `checks.unit`, `checks.passed`, `last` and, in `followUp`, `cause`, `try` and `of`; Forgejo's look reads the title too; `laneOf` gains one line, a last run refused for the setup (`SETUP_REASONS`, closed), also over a red open pull request and what its follow-ups say; a first run that still waits is in line by its job, a parked question keeps its item on the board by its park, and a snapshot asked with `work: "cards"` carries each lane's items whole. UNCHANGED, checked: the record and its version, the order of `laneOf`'s other lines, `INT-REASON-CATALOG` (read, not changed), `INT-CONSOLE-STATE-API` (its `work` keeps its shape; its counts now hold first runs that wait, setup refusals and old questions), `INT-CONSOLE-EVENT-STREAM`, `INT-ASK-TIME-KEY`. |

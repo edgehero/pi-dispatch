@@ -2235,6 +2235,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #1136: the attempt's `started` line, at the same instant, with the venue the job names or this worker's
 			// default and the record's attempt number (`attemptsMade + 1`). The feed never throws, so this block still cannot.
 			lifecycleFeed?.write("started", { jobId: job.id, venue: job.data?.backend ?? deps?.defaultVenue ?? null, attempt: (Number.isInteger(job.attemptsMade) && job.attemptsMade >= 0 ? job.attemptsMade : 0) + 1, ...lifecycleJobFields(job.data) });
+			// Issue #1357: the title of the item this run is on, as the delivery (or a dated request's fresh read) gave it, for
+			// the operators' Tasks board. Handed the data and when the job was queued, and never awaited; its writer never
+			// throws, so this block cannot.
+			deps?.noteWorkTitle?.(job.data, job.timestamp);
 			// Issue #888: the limits, read once here like the capacity. A malformed queued value counts as unset and is said
 			// by name. Total: `effectiveJobLimits` never throws, so this block still cannot.
 			jobLimitsNow = effectiveJobLimits(job.data, (() => {
