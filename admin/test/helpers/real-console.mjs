@@ -148,6 +148,7 @@ export const NOT_THE_PILLS = [
   [/The registered shell list is incomplete: at least \d+ more(?: and \d+ unreadable registrations?)?\./g, "a list that was read and is full, or holds a registration that does not parse: not a read that failed"],
   [/\bgrant(?:-folder)?-unreadable\b/g, "a resident's egress check's closed word (issue #1152), on its card, its page and its audit row: the proxy's grant helper did not confirm its grant, or its worker could not list its grant folder, not a read of the console's"],
   [/\b[Tt]his run's request could not be read\b/g, "a run's own fact (issue #1405): its worker could not read the request it handed over, so the files it kept are an operator's"],
+  [/The queue was not read\. Nothing was queued: try again\./g, "one of the reasons a question cannot be answered here (issue #1357), listed on a page whose own reason is another"],
   [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */

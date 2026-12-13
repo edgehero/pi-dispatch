@@ -27,7 +27,7 @@ test("#739 running without stream and parked expired transcript use truthful loc
   assert.match(String(runTranscriptState(live)), /Waiting for the run/);
   const parked = view({ run: { record: record({ reason: "awaiting-input" }) }, chat: { state: "parked", mode: "reply" }, transcript: { exists: false } });
   const text = String(runChat(parked));
-  assert.match(text, /Read the question on the forge thread/);
+  assert.match(text, /Read the question on the forge: <a [^>]*>acme\/web#42<\/a>\. The live transcript is no longer kept\./);
   assert.doesNotMatch(text, /below|data-run-question/);
   const kept = String(runChat(view({ ...parked.data, transcript: { exists: true } })));
   assert.match(kept, /<div data-run-question><\/div>/);

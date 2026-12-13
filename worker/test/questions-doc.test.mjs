@@ -42,10 +42,12 @@ test("the page says only a true race is refused as already answered, a later for
 	assert.match(page, /a later reply on the item answers nothing:\s+it runs as the ordinary comment job it is/);
 	assert.doesNotMatch(page, /A later answer to the same question gets one fixed comment/);
 	assert.match(page, /A console answer is also posted on the item, quoted under the operator's token name/);
-	assert.match(page, /cancelling the queued new run does not hold: the worker queues it again\s+until the question is withdrawn or 30 days pass/);
+	// Issue #1436: a cancel holds, on both pages, and the way to answer again instead is named.
+	assert.match(page, /\*\*A cancel holds\.\*\* Cancelling that run while it waits ends the question with it/);
+	assert.match(page, /to answer again instead, withdraw the answer, which leaves the question open/);
 	const consoleDoc = readFileSync(new URL("../../docs/console.md", import.meta.url), "utf8");
-	assert.match(consoleDoc, /Cancelling that\s+queued run does not hold/);
-	assert.match(consoleDoc, /To stop it, withdraw the question/);
+	assert.match(consoleDoc, /To stop it, cancel\s+that run while it waits, or withdraw the question/);
+	for (const text of [page, consoleDoc]) assert.doesNotMatch(text, /cancelling [^.]* does not hold|is queued again by the worker/i);
 	const backup = readFileSync(new URL("../../docs/backup.md", import.meta.url), "utf8");
 	assert.match(backup, /`run:question:decision:<sha>`/);
 	const reasons = readFileSync(new URL("../../docs/reasons.md", import.meta.url), "utf8");

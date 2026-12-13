@@ -25,6 +25,7 @@ import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import { TASKS_DRAW } from "./task-goldens.mjs";
 import { NEEDS_DRAW } from "./needs-goldens.mjs";
+import { ASK, ASK_TEXT, TASK_DRAW } from "./task-page-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -304,6 +305,9 @@ const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", f
 
 // ---- the script's steps, each asserted to apply once -----------------------------------------------------------------
 
+/** The previews of an answer and of an approval, as `console-actions.test.mjs` holds the console to them. */
+const ANSWER_PREVIEWS = JSON.parse(nodeFs.readFileSync(new URL("../fixtures/console/answer-previews.json", import.meta.url), "utf8"));
+
 /** `page` with the one `from` replaced by `to`; a `from` found any other number of times fails the golden. */
 function once(page, from, to, what) {
   const n = page.split(from).length - 1;
@@ -311,30 +315,45 @@ function once(page, from, to, what) {
   return page.replace(from, () => to);
 }
 
-/** Where the element opening at `at` (a `<section>`) ends, counting sections nested in it. */
-function sectionEnd(page, at) {
-  const re = /<section[\s>]|<\/section>/g;
+/** Where the element opening at `at` (a `<section>` unless `tag` says another) ends, counting its own kind nested in it. */
+function elementEnd(page, at, tag = "section") {
+  const re = new RegExp(`<${tag}[\\s>]|</${tag}>`, "g");
   re.lastIndex = at;
   let depth = 0;
   for (let m = re.exec(page); m; m = re.exec(page)) {
-    depth += m[0] === "</section>" ? -1 : 1;
+    depth += m[0].startsWith("</") ? -1 : 1;
     if (depth === 0) return m.index + m[0].length;
   }
-  throw new Error("an unclosed section");
+  throw new Error(`an unclosed ${tag}`);
 }
 
 /**
  * The slot opened after panel `id`'s card, as `script.mjs` `openSlot` and `fillSlot` leave it: taken from the end of
  * `<main>`, where the shell draws it closed, and put after the panel (`slotAnchor`), holding `inner` (an answer's `html`, a string), or the previewing skeleton titled for the button
- * that asked.
+ * that asked. In a panel longer than a screen the slot stands after the part that asked (`data-slot-here`, issue #1357):
+ * `here` is that part, `[its tag, words it holds]`, the last of that tag and mark that opens before them. `fold` is the
+ * title of the fold the form stands in, drawn open, as the person who pressed its button had it.
  */
-function openSlotAfter(page, id, { inner = null, label = null }) {
+function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null }) {
   const closed = String(confirmSlotHtml());
   let out = once(page, closed, "", "the shell's closed slot");
+  if (fold !== null) {
+    const title = out.indexOf(`<b>${fold}</b>`, out.indexOf(`id="${id}"`));
+    const opens = out.lastIndexOf('<details class="wf-fold"', title);
+    assert.ok(title > 0 && opens > 0, `panel ${id} holds the fold ${fold}`);
+    out = `${out.slice(0, opens)}<details class="wf-fold" open${out.slice(opens + '<details class="wf-fold"'.length)}`;
+  }
   const head = `<section id="${id}" data-panel>`;
   const at = out.indexOf(head);
   assert.ok(at >= 0 && out.indexOf(head, at + 1) < 0, `the page holds panel ${id} once`);
-  let end = sectionEnd(out, at);
+  let end = elementEnd(out, at);
+  if (here !== null) {
+    const [tag, words] = here;
+    const held = out.indexOf(words, at);
+    const opens = [...out.slice(at, held).matchAll(new RegExp(`<${tag}\\b[^>]* data-slot-here[^>]*>`, "g"))].at(-1);
+    assert.ok(held >= 0 && held < end && opens !== undefined, `panel ${id} holds a part that asks with ${words}`);
+    end = elementEnd(out, at + opens.index, tag);
+  }
   let slot;
   if (inner === null) {
     slot = once(String(confirmSlotHtml({ open: true })), "<span data-slot-title>Previewing</span>", String(html`<span data-slot-title>Previewing: ${label}</span>`), "the skeleton's title");
@@ -955,7 +974,7 @@ const FF_LABEL = Object.freeze({ on: { type: "label", any: ["pi"] }, run: { kind
 const FF_SPENT = Object.freeze({ on: { type: "issue", action: ["closed"], number: 42, once: true, disarmed: { at: "2026-10-08T14:00:00.000Z", jobId: "gh-spent" } }, run: { kind: "github", flow: "close" } });
 const FF_RULE = Object.freeze({ on: { type: "watch", id: "checkout-errors", source: "prod-logs", fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 5 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } });
 const FF_SOURCE = Object.freeze({ verify: "hmac-sha256", secretEnv: "WATCH_PROD_LOGS_SECRET" });
-const FF_ANSWER = Object.freeze({ id: "known-conventions", projects: ["web", "api"], categories: ["convention", "how-to", "decided"], confidence: 0.8, mode: "draft", flow: "draft-answer", model: "anthropic/claude-haiku-4-5", decisionModel: "anthropic/claude-haiku-4-5", maxCostUsd: "0.05" });
+const FF_ANSWER = Object.freeze({ id: "known-conventions", projects: ["web", "api"], categories: ["convention", "how-to", "decided"], confidence: 0.8, mode: "draft", flow: "draft-answer", model: "example/drafter", decisionModel: "example/decision", maxCostUsd: "0.05" });
 const FF_RESIDENT = Object.freeze({ purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "build3", venue: "local", models: ["anthropic/claude-haiku-4-5"], egress: ["api.anthropic.com"], dayHoldUsd: "4.00" });
 function fileFormWorld() {
   const dir = tempDir("panel-goldens-forms-");
@@ -995,7 +1014,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "answer-rule-preview.operator": async () => {
     const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
-    return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-questions", { inner: answerHtml(answer, 200, "an answer rule's cap raised") });
+    return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-wt-rule", { inner: answerHtml(answer, 200, "an answer rule's cap raised"), here: ["div", "Preview the change"], fold: "Change the rule" });
   },
   "resident-edit-preview.operator": async () => {
     const answer = await fileFormWorld().preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
@@ -1171,6 +1190,15 @@ const STEPS_LIVE = () => ({
   progress: { ...LIVE_ARMED.progress, startedAt: NOW - 14 * MIN, phase: { index: 2, done: 2, total: 3 }, phases: DECLARED_STEPS.steps.map((s) => s.name), note: "two of three files changed", skillSteps: { ...DECLARED_STEPS, reached: [0, 1, 2], last: 2 }, stepNotes: [{ step: 0, note: "the exports table and its query" }, { step: 1, note: "exports came back in insertion order" }, { step: 2, note: "two of three files changed" }] },
 });
 const stepsRun = (extra) => runCard({ role: "viewer", rec: record({ jobId: "gh-8d14", target: "acme/web#520", flow: "frontend-fix", turns: 31, maxTurns: 40, progress: { turns: 31, steps: 58, failed: 2, toolMs: 412_000, longestStepMs: 96_000, phasesDeclared: 5, lastPhaseIndex: 4, tools: { read: 21, bash: 18, edit: 14, report_progress: 5 } }, ...extra }) });
+/** The WorkTask card's question on the page of the run that asked it, as an operator's load reads it. */
+const RUN_ASKS = Object.freeze({
+  rec: record({ jobId: ASK.jobId, target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", question: { id: ASK.question.id, generation: 1, role: "ask", mode: "resume", cue: "decision" }, request: ASK.request, tokens: { input: 41_200, output: 2_900, total: 44_100, cost: 0.12 }, dollars: { reservedMicros: 1_000_000 }, session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 37 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }),
+  chat: { state: "parked", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true, limitMicros: 1_000_000 },
+  question: { question: ASK.question }, requestTexts: { texts: { [ASK.question.id]: ASK_TEXT } }, questionChoices: { choices: { [ASK.question.id]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } },
+  waiting: { rows: [{ jobId: "gh-2f9b", item: "github:acme/api#131" }, { jobId: "gh-c9e1", item: "github:acme/api#163" }], truncated: false },
+  work: { record: { v: 1, item: "github:acme/api#131", type: "issue", project: "api", spentMicros: 120_000, spentEarlierMicros: 0, runs: [{ runId: ASK.jobId, flow: "triage", triggerIndex: 1, outcome: "completed", reason: "awaiting-input", cause: "start", endedAt: NOW - 26 * MIN, settledMicros: 120_000, attempts: ["1"], final: true }], pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 37 * MIN, updatedAt: NOW - 6 * MIN, lookedAt: NOW - 6 * MIN, closedAt: null } },
+  transcript: { exists: true, ended: true, outcome: "completed" },
+});
 const RUN_CARD_STATES = {
   // Issue #1355: the steps the skill declares, on a running job for each role, on a run that has ended, and unreadable.
   "run-steps.operator": () => runCard(STEPS_LIVE()),
@@ -1207,6 +1235,8 @@ const RUN_CARD_STATES = {
   // Issue #692: a run that stopped to ask, the page the READMEs open their second stage with. The question is the
   // transcript's last assistant entry, so it arrives over the stream as on any parked run (`launch/console-render.mjs`).
   "run-parked-question.operator": () => runCard({ id: "gh-2f6a", rec: record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 52 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { exists: true, ended: true, outcome: "completed" } }),
+  // Issue #1357 (#1239): a run that waits on a question, with the request's own words, choices and what waits behind it.
+  "run-asks.operator": () => runCard(RUN_ASKS),
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
     const answer = await actionWorld({ rm: { planSteer } }).preview("steer", { jobId: "gh-b3d7", mode: "steer", text: STEER_TEXT });
@@ -1383,7 +1413,11 @@ const DRAW = {
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.
-  ...TASKS_DRAW,
+  ...TASKS_DRAW, ...TASK_DRAW,
+  // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
+  // previews, which `console-actions.test.mjs` holds to these bytes.
+  "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
+  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
   ...NEEDS_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.

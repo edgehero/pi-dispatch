@@ -570,6 +570,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; outline: none; }
 .wf-askbtn { background: var(--surface); }
 .wf-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.wf-head h1, .wf-sub { min-width: 0; overflow-wrap: anywhere; }  /* a task's title is a stranger's: 200 characters with no space wrap in the head */
 .wf-head h1 { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -.025em; }
 .wf-sub { margin-top: 4px; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
 .wf-head__end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
@@ -725,7 +726,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 /* the Needs you item (WorkNeedsYou): the type scale only (12/16, 14/20, 16/24, 13 mono), a row on surface-2 */
 .nys { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .nys:not(:last-child) { margin-bottom: 12px; }
-.ny { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
+.ny { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; overflow-wrap: anywhere; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--parked); }
 .ny--card { padding: 12px 14px; background: var(--surface); box-shadow: inset 3px 0 0 var(--parked); }
 .ny__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 16px; }
 .ny__ref { min-width: 0; max-width: min(100%, 40ch); overflow: hidden; text-overflow: ellipsis; color: var(--ink-muted); font: 600 13px/16px var(--font-mono); white-space: nowrap; }
@@ -757,9 +758,12 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .ny__acc { display: grid; }
 .ny__acc .wf-fold { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
 .ny__acc .wf-fold summary { padding: 10px 2px; }
+.ny__acc .wf-fold summary > span { min-width: min-content; overflow-wrap: break-word; }  /* beside a title with nowhere to break, who wrote it keeps its words whole */
 .ny__acc .wf-fold__b { padding: 0 2px 12px 26px; }
+.ny .code, .wf-sub .tk__ref { white-space: normal; overflow-wrap: anywhere; }  /* a run's id and a repository's name are as long as 200 characters: they wrap in a request and in a head */
 .ny__short { margin: 0; font-size: 14px; line-height: 20px; }
 .ny__short b { margin-right: 6px; }
+.ny__who { color: var(--ink-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }  /* in full, each part the agent wrote ends with who wrote it, as its folds do */
 .ny__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ny__figs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .ny__fig { display: grid; gap: 6px; width: min(100%, 320px); margin: 0; }
@@ -790,10 +794,11 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .ny__opts { display: grid; gap: 8px; }
 .ny__opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
 .ny__opt input { margin-top: 3px; accent-color: var(--parked); }
-.ny__opt > span { display: grid; gap: 2px; font-size: 14px; line-height: 20px; }
+.ny__opt > span { display: grid; gap: 2px; min-width: 0; font-size: 14px; line-height: 20px; }
 .ny__opt em { justify-self: start; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; }
 .ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.ny__opts:not(:has([value="decline"]:checked)) ~ .field[data-with="decline"], .ny__opts:not(:has([value="_words"]:checked)) ~ .field[data-with="_words"] { display: none; }  /* a box for words shows while its row is picked; a browser without :has shows them all */
 .ny--full .ny__acc { margin-top: 4px; }
 
 /* Home */
@@ -919,7 +924,7 @@ a.chip { text-decoration: none; }
 .wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
 
 /* a story with whole times, and tables */
-.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); }
+.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); overflow-wrap: anywhere; }
 .wt-wrap { overflow-x: auto; }
 .wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
 .wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
@@ -1003,7 +1008,9 @@ a.chip { text-decoration: none; }
   .setr { flex-wrap: wrap; }
   .setr:has(> .wf-sw) { flex-wrap: nowrap; }  /* a switch keeps its place at the row's end */
   .setr > .seg { max-width: 100%; overflow-x: auto; }  /* a setting's choices scroll inside their row */
-  .confirm__act .btn { height: auto; min-height: 38px; padding-block: 8px; white-space: normal; }  /* a long Confirm wraps inside its bar */
+  .confirm { gap: var(--space-2); padding: var(--space-3) 14px; }  /* an approval's whole preview, its title too, stands over the tab bar of a 390 by 844 window */
+  .confirm__list, .confirm__note, .confirm__undo { line-height: 18px; }
+  .confirm__act .btn { height: auto; min-height: 38px; padding: 8px 14px; white-space: normal; }  /* a long Confirm wraps inside its bar */
   .wf-dlg { padding: 16px; }
   .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
   .wf-dlg__f > .btn:first-of-type { margin-left: 0; }

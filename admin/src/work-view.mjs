@@ -145,10 +145,13 @@ export function workLookState(record) {
   return null;
 }
 
+/** A run that ended by asking a person, said as that ("completed" would read as work that is done), or null. */
+export const workAskedWord = (run) => (run?.outcome !== "completed" ? null : run.reason === "awaiting-approval" ? "asked for an approval" : run.reason === "awaiting-input" ? "asked a person" : null);
+
 /** One run's line: its cause and how it ended, and whether it is the attempt the page is about. */
 export function workRunText(run, runId) {
   const cause = WORK_CAUSE_WORDS[run.cause] ?? "a run";
-  const ended = run.final === true ? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : WORK_OUTCOME_WORDS.open;
+  const ended = run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : WORK_OUTCOME_WORDS.open;
   return `${cause}: ${ended}${run.runId === runId ? ` ${WORK_THIS_ATTEMPT}` : ""}`;
 }
 

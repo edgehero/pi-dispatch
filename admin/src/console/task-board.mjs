@@ -70,6 +70,8 @@ export function cardOf(snapshot, item) {
 
 /** The cards a load reads for: the ones drawn, and the one open in the side panel. */
 export function cardsToRead(snapshot, query = {}) {
+  // A task's own page (issue #1357) draws one task, and its load reads for that one alone.
+  if (query?.only === true) return [cardOf(snapshot, query.open)].filter((card) => card !== null);
   const drawn = drawnCards(boardOf(snapshot, query));
   const open = cardOf(snapshot, query?.open);
   return open === null || drawn.some((card) => card.item === open.item) ? drawn : [...drawn, open];
@@ -82,8 +84,12 @@ export function cardsToRead(snapshot, query = {}) {
  */
 export function requestsOf(snapshot, item) {
   if (typeof item !== "string" || snapshot?.parkedUnreachable) return [];
-  const asks = cardOf(snapshot, item)?.asks ?? [];
-  return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || workItemOfRun(p) === item)).sort((a, b) => (a.parkedAt ?? Infinity) - (b.parkedAt ?? Infinity));
+  const card = cardOf(snapshot, item);
+  const asks = card?.asks ?? [];
+  // The job's own pull request is its issue's card, so what is asked on it is asked on the task.
+  const at = card?.pr?.ours === true && Number.isSafeInteger(card.pr.number) ? `${item.replace(/[#!][0-9]+$/, "")}${/^(?:gitlab|azure):/.test(item) ? "!" : "#"}${card.pr.number}` : null;
+  const its = (p) => { const own = workItemOfRun(p); return own !== null && (own === item || own === at); };
+  return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || its(p))).sort((a, b) => (a.parkedAt ?? Infinity) - (b.parkedAt ?? Infinity));
 }
 
 /** The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is asked for these. */
@@ -91,12 +97,12 @@ export const boardAsks = (snapshot, query = {}) => new Set([...cardsToRead(snaps
 
 /**
  * The open requests of the cards a load reads for, by store (`requestTexts`' argument): what each asked in words is read
- * for the tasks on the page alone.
+ * for the tasks on the page alone. A task's own page asks for one being answered too, whose question it still says.
  */
 export function boardRequestIds(snapshot, query = {}) {
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
   const asked = boardAsks(snapshot, query);
-  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && asked.has(p.jobId) && p.answered !== true && typeof p.answering !== "string");
+  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && asked.has(p.jobId) && p.answered !== true && (query?.only === true || typeof p.answering !== "string"));
   const ids = (list) => [...new Set(list.filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")))];
   return { questions: ids(rows.filter((p) => p.reason !== "awaiting-approval").map((p) => p.question?.id)), approvals: ids(rows.filter((p) => p.reason === "awaiting-approval").map((p) => p.approval?.requestId)) };
 }

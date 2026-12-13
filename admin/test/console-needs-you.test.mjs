@@ -85,7 +85,7 @@ test("one item in three sizes: a row, a lane card and in full, each with the par
   // A console that takes no change: the item's words, the card's read-only line, and no answer or note after it.
   const ro = String(needItemHtml({ ...ITEM, acts: null, answer: { jobId: "gh-2f6a", choices: [{ key: "per-key", label: "Per API key" }], suggested: "per-key" }, after: "Each opens a preview first.", readOnly: true }, { now: NOW, solid: true }));
   assert.match(ro, /<p class="ny__s">This console is read-only: the choices are made on one that takes changes\.<\/p><\/li>$/);
-  assert.ok(!ro.includes("data-action") && !ro.includes("Each opens"));
+  assert.ok(!ro.includes("data-action") && !ro.includes("Each opens a preview"));
 });
 
 test("an item's answers, as the card draws them: one row of small buttons, pi's suggestion first, solid only on the item that holds its card's one", async () => {

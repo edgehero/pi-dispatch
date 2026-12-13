@@ -2718,7 +2718,7 @@ adversarial passes did.
 - **Status**: **OPEN** (2026-10-27, issue #753). Recorded before implementation; #772 implements drafting only. Unattended sending remains undecided and is not inferred from that build.
 - **Position today**: `REQ-PARKED-ANSWERER` implements draft-only assistance: a draft job classifies and drafts, and a person
   sends through the console's answer action. Two further modes were drawn in the design's first version and are
-  **not** proposed (the `ParkedAnswerer` card in `design/` now shows sending without a person as one locked step, "Send without me"):
+  **not** proposed (the `WorkTask` card's answer rule, and `/parked/rules` built from it, show sending without a person as one locked step, "Send without me"):
   - sending after a wait unless a person steps in;
   - sending when the model is sure, and telling the person after.
 
@@ -3512,3 +3512,4 @@ adversarial passes did.
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`OQ-064` AMENDED**, its quota item: the allowance and a model outside the plan are now read from Google's structured answer as pi's classifier reads it (a zero limit, a month to day quota id, a `Retry-After` of at least 300 s), against stubs only; what stays unmeasured: Google's real quota ids, whether a zero limit is its answer for a model outside the plan, whether and how far ahead a `Retry-After` comes with the allowance (with none, a six-hour retest until the month turns), the allowance in a 200 stream, and the per-minute answer beside it. Status UNCHANGED, OPEN. |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`OQ-064` AMENDED**, its allowance item: a plan call is now counted at the Gemini API list price of the same model id, applied to the counts the plan's answer reports, so `run.maxSubscriptionUsd` and a resident's day hold hold the plan; the refusal `auth-allowance-unmeasured` is gone. What a live account would still settle: whether the plan reports the same counts as the Gemini API for one request (its thinking tokens included), and whether the two price lists move apart. UNCHANGED, checked: the other items and what would close it. |
 | 2026-12-13 (#1309 part 4, closed items) | **`OQ-060` AMENDED**, still OPEN: an Azure DevOps work item's close is not seen at pickup either, so a job that waited on one starts, with a log line that says so, and so does one whose work item is gone. |
+| 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |

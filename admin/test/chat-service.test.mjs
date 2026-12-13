@@ -108,7 +108,10 @@ test("issue #1219: stopsTheChat, by action and target, and where the residents b
 });
 
 test("a person's message: turn and conversation made, chat:turn and chat:in written, the message kept; a key held back; nothing sent while the fleet chat does not run (#1191)", { skip }, async () => {
-  const { chat, r } = await service();
+  // Its own clock, a millisecond on at each look: a person's conversations are ordered by the time each was last used, and
+  // two begun in one millisecond of the machine's clock have no order to assert.
+  let at = Date.now();
+  const { chat, r } = await service({ now: () => (at += 1) });
   const who = person();
   const held = await chat.startTurn({ person: who, text: "my key is sk-ant-abcdefghijklmnopqrstuvwx please use it" });
   assert.deepEqual([held.refusal, held.state], [CHAT_HELD_KEY, "held"]);

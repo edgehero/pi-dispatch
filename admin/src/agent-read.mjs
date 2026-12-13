@@ -26,7 +26,10 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
   "resident",
   // Issue #1292: a parked request's priority (#1238), one of four closed words the run record keeps (`requestRecordOf`),
   // so an agent's copy of a parked row says how urgent it is, as its counts already do.
-  "priority"]);
+  "priority",
+  // Issue #1357: the run that takes a parked request's answer, by its id. Without it an agent's copy said a request that was
+  // being answered still waits for a person.
+  "answering"]);
 // The only `note` values a model or an agent is handed: this build's own sentences beside a run record a newer
 // pi-dispatch wrote (issue #761), the one `dispatch_runs` gives and the one the run page and `/api/run` give, and
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).

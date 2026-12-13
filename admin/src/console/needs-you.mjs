@@ -14,12 +14,14 @@
  * a detail's `images` as `requestDetailsOf` makes them, `run` the run that kept their files, `held` how many were held back
  * that no detail lists, `heldUnnamedOf`),
  * `checked` pi-dispatch's own facts beside them (`[[term, value]]`); `answer` the answer row (`kit.needAnswerForms`'
- * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer. A card in a lane
+ * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer; `answered` that a person gave one, so
+ * no mark says that it waits for one. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
  * `unsuggested` that pi was asked for a suggestion and gave none, `answerHref` where its one Answer leads, `titleHref`
- * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every other way to answer it,
- * already drawn (`panels/parked.mjs` `requestWays`). `detail` is a smaller line under what it says first, in a lane
- * and in full.
+ * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every way to answer it, already
+ * drawn (`panels/request.mjs` `requestWays`), `gate` and `spent` two more of its facts, and `counts` how many of each part
+ * pi sent, which is what a viewer reads of them; `folds` are the accordion's parts the page itself adds (`foldHtml`),
+ * `council` in the card's place for the votes and `after` at its end. `detail` is a smaller line under what it says first, in a lane and in full.
  *
  * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l), the design README's viewer rule). An operator reads a request's words, each
  * escaped as every value here is. A viewer, an agent's page and a log get an item's kind, project, reference, priority
@@ -67,6 +69,8 @@ export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[
 /** Why each kind came to a person: the item's Why you, pi-dispatch's words. The council's count joins it with #1240. */
 export const NEED_WHY = Object.freeze({
   question: "pi asked a person, and its run waits for the answer",
+  // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
+  "question-fresh": "pi asked a person and ended; the answer starts a new run of the flow that asked",
   approval: "the action pi asked for needs a person's approval",
   "resident-question": "an always-on automation asked a person on its page",
   failed: "a failed job stays in its queue until a person retries or removes it",
@@ -97,8 +101,15 @@ export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be r
  * row's line. Changed or moved: a request names its trigger by its place in the file, so one added above it moves it too.
  */
 export const APPROVAL_MOVED_TITLE = "Its automation changed or moved since pi asked";
-export const APPROVAL_MOVED_SAYS = "Its automation changed or moved since pi asked; putting it back lets you decide. Until then nobody can approve or decline this request, and no other run on this task starts. End it, and the task can run again.";
+export const APPROVAL_MOVED_SAYS = "Putting it back lets you decide. Until then nobody can approve or decline this request, and no other run on this task starts. End it, and the task can run again.";
 export const APPROVAL_MOVED_SHORT = "Its automation changed or moved since pi asked; putting it back lets you decide. Or end it, and the task can run again.";
+
+/** Issue #1357: the same for an approval a worker took the answer of and whose job is gone since, so that nothing goes on with it. */
+export const APPROVAL_LOST_TITLE = "The job that took its answer is gone";
+export const APPROVAL_LOST_SAYS = "pi does not go on with the answer. Until the request ends, no other run on this task starts. End it, and the task can run again.";
+export const APPROVAL_LOST_SHORT = "The job that took its answer is gone, so pi does not go on. End it, and the task can run again.";
+/** What stands in place of the answers of a request a person ends, by its check: its heading, its sentences, and a row's line. */
+export const endWords = (check) => (check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
 
 /** The request a check says a person ends (`parkedAnswerCheck`'s `ends`, issue #1357), or null. */
 export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? check.ends : null);
@@ -139,6 +150,9 @@ export const NEED_IMAGE_GONE = Object.freeze({
   away: (host) => `Kept on ${host}, which is not running now: it shows here once ${host} runs again.`,
   closed: () => "Kept, but the machine that keeps it cannot open it now.",
 });
+
+/** Under a request's links (the WorkTask card): where they open, and why the host stands beside each. */
+export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.";
 
 /** The marks' words, as their `aria-label` and `title` say them. */
 const MARK_WORDS = Object.freeze({ ask: "Asks you", decide: "Yours to decide", fix: "Needs a fix" });
@@ -270,7 +284,7 @@ function whenHtml(at, now, since) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**
@@ -288,14 +302,21 @@ function leadHtml(item) {
   return html`<p class="ny__lead">${item.lead}</p>`;
 }
 
-/** Why you, then pi suggests or What to do, then Blocks: each only where it is known. */
-function factsHtml(item) {
-  const facts = [["Why you", item.why], ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", item.suggest]] : []), ...(item.blocks ? [["Blocks", item.blocks]] : [])];
-  return html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+/** A part of a request the agent wrote, in full (#1239: every part says who wrote it): its words, and the mark its folds have. */
+export const byAgent = (words) => html`${words} <span class="ny__who">· the agent</span>`;
+
+/**
+ * Why you, then the gate, pi suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) the two
+ * the agent wrote say so.
+ */
+function factsHtml(item, { full = false } = {}) {
+  const pis = (words) => (full ? byAgent(words) : words);
+  const facts = [...(item.why ? [["Why you", item.why]] : []), ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", pis(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
+  return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
 /** A fold of the design's (`.wf-fold`), closed unless `open`. */
-function foldHtml(title, body, { open = false, sub = null } = {}) {
+export function foldHtml(title, body, { open = false, sub = null } = {}) {
   return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub ? html`<span>${sub}</span>` : null}</summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
@@ -325,25 +346,36 @@ function figuresHtml(list, run) {
  * when the request carries none of its own, since a request of an older runner, or one whose words were not read, is
  * its ask and choices with nothing folded (the card's older-runner row).
  */
-function moreParts(more, checked = null) {
-  if (!more) return null;
+function moreParts(more, checked = null, folds = null) {
+  // In full on its task (`folds`), what pi-dispatch checked and what the page adds are drawn for every request, one without
+  // a word of pi's own too: there is no row above them to open.
+  if (!more && folds === null) return null;
+  more = more ?? {};
   const own = Array.isArray(checked) && checked.length > 0 ? foldHtml("Checked by pi-dispatch", html`<dl class="ny__f">${checked.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`, { sub: "pi-dispatch" }) : null;
   const details = Array.isArray(more.details) ? more.details : [];
   const links = Array.isArray(more.links) ? more.links : [];
   const effects = Array.isArray(more.effects) ? more.effects : [];
   const acc = [
-    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${d.body}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d) })),
+    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${linesOf(d.body)}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d) })),
     ...(effects.length > 0 ? [foldHtml("What each choice does", html`<ul class="ny__list">${effects.map((e) => html`<li><b>${e.label}</b>: ${e.effect}</li>`)}</ul>`, { sub: "the agent" })] : []),
     ...(typeof more.change === "string" ? [foldHtml("What would change pi's mind", html`<p class="ny__body">If ${more.change}</p>`, { sub: "the agent" })] : []),
-    ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul>`, { sub: `the agent · ${links.length}` })] : []),
+    ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} ${ui.icon("globe", { size: "sm" })} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul><p class="ny__s">${NEED_LINKS_NOTE}</p>`, { sub: `the agent · ${links.length}` })] : []),
+    ...(folds?.council ?? []),
     ...(own === null ? [] : [own]),
+    ...(folds?.after ?? []),
   ];
-  const short = typeof more.summary === "string" && more.summary !== "" ? html`<p class="ny__short"><b>In short</b> ${more.summary}</p>` : null;
-  if (short === null && acc.length === (own === null ? 0 : 1)) return null;
+  const short = typeof more.summary === "string" && more.summary !== "" ? html`<p class="ny__short"><b>In short</b> ${folds === null ? more.summary : byAgent(more.summary)}</p>` : null;
+  if (folds === null && short === null && acc.length === (own === null ? 0 : 1)) return null;
   const images = details.reduce((n, d) => n + imagesIn(d), 0);
   const held = details.reduce((n, d) => n + heldIn(d), more.held ?? 0);
   const said = [short ? "In short" : null, details.length > 0 ? `${details.length} detail${details.length === 1 ? "" : "s"}` : null, images > 0 ? imagesText(images) : null, held > 0 ? `${imagesText(held)} held back` : null, links.length > 0 ? `${links.length} link${links.length === 1 ? "" : "s"}` : null].filter(Boolean);
   return { short, acc: acc.length > 0 ? html`<div class="ny__acc">${acc}</div>` : null, count: said.length > 0 ? said.join(", ") : null, drawn: details.some((d) => Array.isArray(d?.images) && d.images.some((i) => i.href !== undefined)) };
+}
+
+/** A detail's text with its line breaks (the card keeps them): each line escaped on its own, the break the page's own. */
+function linesOf(text) {
+  return String(text ?? "").split("\n").map((line, i) => (i === 0 ? line : html`
+${line}`));
 }
 
 /** A link the agent gave, opened in a new tab and never fetched; its label alone where the kit will not draw its address. */
@@ -390,7 +422,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
     const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", viewer }) : null;
-    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></div>`;
+    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${item.counts ? html`<dl class="wf-props"><div><dt>The request</dt><dd>${item.counts}</dd></div></dl>` : null}</div>`;
     return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></li>`;
   }
   const title = item.title ? html`<b class="ny__t">${size === "card" && typeof item.titleHref === "string" ? html`<a href="${item.titleHref}">${item.title}</a>` : item.title}</b>` : null;
@@ -424,9 +456,9 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
-    const parts = moreParts(item.more, item.checked);
+    const parts = moreParts(item.more, item.checked, item.folds ?? null);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item, { full: true })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
   return html`<li class="ny">${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

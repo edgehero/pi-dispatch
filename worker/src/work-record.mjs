@@ -65,7 +65,7 @@ export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:
  * An item's title (issue #1357): the one string a stranger chose that the work keys hold on purpose, so it has a key of
  * its own and is in neither the record nor the lane facts. Everything that reads those (a viewer's page, `/api/state`,
  * `dispatch_work`, the fleet chat, `status --target`, a log line) then holds no title by construction, and the one reader
- * that does, an operator's page, asks for it by name.
+ * that does, an operator's page, asks for it by name. Who opened the item stands in it too (`workLoginOf`).
  */
 export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
 /** A title's most characters, counted as a person counts them (code points), the mark of a cut one among them. */
@@ -92,6 +92,31 @@ export function workTitleOf(raw, redact = makeRedactor()) {
 	const chars = [...line];
 	return chars.length <= WORK_TITLE_MAX ? line : `${chars.slice(0, WORK_TITLE_MAX - 1).join("").trimEnd()}\u2026`;
 }
+
+/**
+ * Who opened an item, as its forge writes a login: letters, digits, `.`, `_` and `-`, and GitHub's `[bot]`, at most 64
+ * characters before it. It stands beside the title, in the title's own key and for the same one reader (issue #1357), after
+ * a line break no title holds. A name of any other shape, as Azure DevOps' mail addresses, is kept nowhere.
+ */
+const WORK_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?:\[bot\])?$/;
+export const workLoginOf = (raw) => (typeof raw === "string" && WORK_LOGIN_RE.test(raw) ? raw : null);
+
+/** A title key's value as its two parts, each judged again: anything with the Valkey's URL can write these keys. */
+function titleParts(raw, redact) {
+	if (typeof raw !== "string") return { title: null, openedBy: null };
+	const at = raw.indexOf("\n");
+	return { title: workTitleOf(at < 0 ? raw : raw.slice(0, at), redact), openedBy: at < 0 ? null : workLoginOf(raw.slice(at + 1)) };
+}
+
+/** Writes a title with who opened the item, or, for a writer that does not know (a run's start), with the login kept. */
+const WORK_TITLE_SET = `local by = ARGV[2]
+if by == '' then
+ local kept = redis.call('GET', KEYS[1])
+ local at = kept and string.find(kept, string.char(10), 1, true)
+ if at then by = string.sub(kept, at + 1) end
+end
+redis.call('SET', KEYS[1], by == '' and ARGV[1] or (ARGV[1] .. string.char(10) .. by), 'PX', ARGV[3])
+return 1`;
 
 /** `workItemOf("github", "Acme/Web", { type: "issue", number: 12 })` is `github:acme/web#12`; anything else is null. */
 export function workItemOf(kind, repo, target) {
@@ -507,8 +532,9 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		 * record is the issue's, and its own title would name the task by what was done for it. `asOf` is when `raw` was
 		 * read from the forge, where that is not now: "older" for one the kept title was known true after (its key's time
 		 * says when: a write and an unchanged look both set it), as a job that waited a week for its date can bring.
+		 * `openedBy` is who opened it (`workLoginOf`), or null to keep the one it has.
 		 */
-		async noteTitle(item, raw, { asOf = null } = {}) {
+		async noteTitle(item, raw, { asOf = null, openedBy = null } = {}) {
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			const title = workTitleOf(raw, redact);
 			if (title === null) return "unchanged";
@@ -518,7 +544,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 					const left = Number(await redis.pttl(workTitleKey(item, prefix)));
 					if (left > 0 && now() - (WORK_KEPT_MS - left) > asOf) return "older";
 				}
-				await redis.set(workTitleKey(item, prefix), title, "PX", WORK_KEPT_MS);
+				await redis.eval(WORK_TITLE_SET, 1, workTitleKey(item, prefix), title, workLoginOf(openedBy) ?? "", String(WORK_KEPT_MS));
 				return "ok";
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
@@ -537,15 +563,16 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			}
 		},
 		/**
-		 * The titles of `items`, `{ titles: { [item]: title } }` with the ones that have none left out, or `{ error }`. Cleaned
-		 * again as they are read: anything with the Valkey's URL can write these keys.
+		 * The titles of `items`, `{ titles: { [item]: title }, openedBy: { [item]: login } }` with the ones that have none left
+		 * out, or `{ error }`. Cleaned again as they are read: anything with the Valkey's URL can write these keys.
 		 */
 		async titlesOf(items) {
 			const asked = [...new Set(Array.isArray(items) ? items : [])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_TITLES_READ);
-			if (asked.length === 0) return { titles: {} };
+			if (asked.length === 0) return { titles: {}, openedBy: {} };
 			try {
 				const got = await redis.mget(...asked.map((item) => workTitleKey(item, prefix)));
-				return { titles: Object.fromEntries(asked.map((item, i) => [item, workTitleOf(got?.[i], redact)]).filter(([, title]) => title !== null)) };
+				const parts = asked.map((item, i) => [item, titleParts(got?.[i], redact)]).filter(([, p]) => p.title !== null);
+				return { titles: Object.fromEntries(parts.map(([item, p]) => [item, p.title])), openedBy: Object.fromEntries(parts.filter(([, p]) => p.openedBy !== null).map(([item, p]) => [item, p.openedBy])) };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}

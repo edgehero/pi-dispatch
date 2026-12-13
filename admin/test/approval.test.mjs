@@ -56,19 +56,21 @@ test("issue #1238: an approval's named choices draw one button each for an opera
   for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /name="choice"|Ship &lt;what/);
   assert.deepEqual(parkedApprovalIds({ parked: [row, { ...row, approval: { requestId: "bad" } }, { reason: "awaiting-input", approval: { requestId: "b".repeat(64) } }] }), ["a".repeat(64)]);
   const run = String(runChat({ role: "operator", readOnly: false, now: AT, env: {}, query: { id: approval.jobId }, data: { chat: { mode: "reply", state: "awaiting-approval" }, chatAnswer: { ok: true }, approvalChoices: { choices }, run: { record: approval } } }));
-  assert.match(run, /name="choice" value="ship-what-works"/);
+  assert.match(run, /value="ship-what-works" data-key="choice"/);
+  assert.match(run, /Opens the pull request &amp; files checkout\. <span class="ny__who">· the agent<\/span> · Nothing is approved\./, "what it does, and that it grants nothing");
 });
 
 test("issue #1238: a choice on an approval reaches the planner alone, and its preview says it approves nothing", async () => {
   const action = ACTIONS.find((a) => a.name === "parked-answer");
   const seen = [];
-  const plan = { kind: "parked-answer", jobId: "gh-approval", forge: "github", queue: "pi-jobs@worker", job: { trigger: { comment: { body: "/choose ship-what-works" } } }, runFields: null, approval: { requestId: "a".repeat(64), action: "budget-raise", cap: 6, choice: { key: "ship-what-works", label: "Ship what works" } }, reserve: null };
+  const plan = { kind: "parked-answer", jobId: "gh-approval", forge: "github", queue: "pi-jobs@worker", job: { trigger: { comment: { body: "/choose ship-what-works" } } }, runFields: null, approval: { requestId: "a".repeat(64), action: "budget-raise", decision: "question", cap: 6, choice: { key: "ship-what-works", label: "Ship what works" } }, target: "acme/web#1", reserve: null };
   const ctx = { a: { paths: {}, env: {}, rm: { planParkedAnswer: async (args) => { seen.push(args); return { plan }; } } }, session: { name: "operator" }, now: () => AT };
   const out = await action.preview({ jobId: "gh-approval", choice: "ship-what-works" }, ctx);
   assert.equal(seen[0].choice, "ship-what-works");
   assert.equal(seen[0].text, "");
-  assert.match(out.summary[0], /^Choose "Ship what works" \(ship-what-works\) for approval of gh-approval/);
-  assert.equal(out.summary[1], "A named choice resumes the run with that choice and approves nothing: no permission is granted and no raise is reserved.");
+  assert.equal(out.summary[0], "Choose Ship what works on web#1");
+  assert.equal(out.summary[1], "That is acme/web#1 on GitHub.", "its own words were not read here, so the whole reference stands alone");
+  assert.equal(out.summary[3], "Nothing is approved: a named choice grants no permission and no raise.");
 });
 
 test("typed console decisions canonicalize into the existing answer planner and preserve the authenticated actor", async () => {
@@ -92,8 +94,8 @@ test("the terminal API exposes only validated approval metadata", () => {
 
 test("the run chat names the approval gate and its enforcement boundary above the decision controls", () => {
   const draw = (action) => String(runChat({ role: "operator", readOnly: false, now: AT, env: {}, query: { id: approval.jobId }, data: { chat: { mode: "reply", state: "awaiting-approval" }, chatAnswer: { ok: true }, run: { record: { ...approval, approval: { ...approval.approval, action } } } } }));
-  assert.match(draw("budget-raise"), /Awaiting approval for <span class="code">budget-raise/);
-  assert.match(draw("budget-raise"), /Worker-enforced/);
-  assert.match(draw("deploy:staging"), /Advisory: the worker does not enforce/);
-  assert.match(draw("budget-raise"), /name="decision" value="approve"/);
+  assert.match(draw("budget-raise"), /<dt>Gate<\/dt><dd><span class="code">budget-raise<\/span>: the worker enforces it<\/dd>/);
+  assert.match(draw("deploy:staging"), /<dt>Gate<\/dt><dd><span class="code">deploy:staging<\/span>: advisory, the worker does not enforce it<\/dd>/);
+  assert.match(draw("budget-raise"), /value="approve" data-key="decision"/);
+  assert.match(draw("budget-raise"), /value="decline" data-key="decision"/);
 });

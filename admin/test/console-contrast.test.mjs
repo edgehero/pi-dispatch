@@ -457,8 +457,6 @@ const PAGE_COLOURS = Object.freeze({
     [".tbl .tbl-group>th", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
   ],
   "question card": [
-    [".qcard__wait", "color", "var(--parked-ink)", ["parked-ink on surface"]],
-    [".qcard__meta", "color", "var(--ink-muted)", ["ink-muted on surface"]],
     [".qcard__body", "background", "var(--parked-tint)", ["ink on parked-tint"]],
     [".qcard__body", "color", "var(--ink)", ["ink on parked-tint"]],
   ],

@@ -483,7 +483,7 @@ function artifactBack(q) {
   return null;
 }
 
-export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null } = {}) {
+export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null, crumb = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
@@ -521,7 +521,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   const person = personMenuHtml({ session: ctx?.session, role, theme: ctx?.theme, now: ctx?.data?.now ?? null });
-  const crumbs = crumbsHtml(name, here, heading, ctx?.query);
+  const crumbs = crumbsHtml(name, here, crumb ?? heading, ctx?.query);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">

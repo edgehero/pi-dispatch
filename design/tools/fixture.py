@@ -86,8 +86,8 @@ OTHER_RUNS = {
     "gh-6e21": ("waiting", "acme/web#418", None, None, None, "delayed"),
     "gh-5d10": ("recovering", None, None, None, None, "running"),
     "gh-91a0": ("waiting", "acme/api#140", None, None, None, "held"),
-    "gh-6e1d": ("15:35", "acme/web#512", "fix", "mini2", "local", "awaiting"),   # planned: ParkedAnswerer
-    "gh-5a02": ("14:31", "acme/web#498", "fix", None, None, "completed"),        # planned: ParkedAnswerer
+    "gh-6e1d": ("15:35", "acme/web#512", "fix", "mini2", "local", "awaiting"),   # an old card, gone with #1357
+    "gh-5a02": ("14:31", "acme/web#498", "fix", None, None, "completed"),        # an old card, gone with #1357
     "sb-3c1f": ("open", "acme/web", None, "mini1", "local", "sandbox"),          # proposed: SandboxesScreen
     "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # RunWorkspaceStates, out of memory
     "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # proposed: LoadedStates, linear did not answer, retried
@@ -98,23 +98,23 @@ OTHER_RUNS = {
     "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTask, answered from an edited draft
     "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
     "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
-    "gh-0c4e": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
+    "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-3c90": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
+    "gh-3c90": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
-    "gh-55d2": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
+    "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-5d10-r1": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
     "gh-5d10-r2": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
-    "gh-71aa": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
+    "gh-71aa": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-71b2": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-77e0": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
-    "gh-7b21": (None, None, None, None, None, None),     # first drawn on ApprovalRequest; fill in when a second card draws it
+    "gh-7b21": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-81b2": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-91d2": (None, None, None, None, None, None),     # first drawn on HostDetail; fill in when a second card draws it
-    "gh-91d4": (None, None, None, None, None, None),     # first drawn on ParkedAnswerer; fill in when a second card draws it
+    "gh-91d4": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-9d14": (None, None, None, None, None, None),     # first drawn on ConfirmStates; fill in when a second card draws it
-    "gh-a07c": (None, None, None, None, None, None),     # first drawn on ParkedAnswerer; fill in when a second card draws it
+    "gh-a07c": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-c9e1": ("waiting", None, "fix", "build3", "podman", "delayed"),          # trigger 3's one job in line: TriggerDetail, Overview, TriggerEnvironmentChange
     "gh-c0a7": ("15:02", "acme/web#493", "fix", "mini1", "local", "completed"),  # proposed: UpdatesScreen, a canary with pi-lint 1.4.3
 }

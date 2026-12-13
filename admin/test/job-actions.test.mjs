@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -33,14 +33,25 @@ import {
   STEER_INBOX_ROWS_MAX,
   steerAuditTarget,
   removeFailedJobs,
+  ANSWER_WITHDRAW_REFUSALS,
+  enqueueQuestionAnswer,
+  planAnswerWithdraw,
+  planQuestionAnswer,
+  withdrawAnswer,
 } from "../src/read-model.mjs";
-import { APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
+import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { createHash } from "node:crypto";
-import { approvalConfigDigest } from "../../worker/src/approval-policy.mjs";
-import { makeApprovalStore } from "../../worker/src/approval-state.mjs";
+import { approvalConfigDigest, makeCheckApprovalPolicy } from "../../worker/src/approval-policy.mjs";
+import { APPROVAL_DUE_KEY, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../../worker/src/approval-state.mjs";
+import { makeApprovalRuntime } from "../../worker/src/approval-runtime.mjs";
+import { makeQuestionRuntime, questionConfigDigest } from "../../worker/src/question-runtime.mjs";
+import { awaitTargetKeyOf, holdReply, registerAwaitLive } from "@edgehero/pi-dispatch/held-replies";
+import { answerConfigDigest, makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
+import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
+import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { finishModelAttempt, modelAttemptIdOf, modelAttemptKey } from "@edgehero/pi-dispatch/model-attempts";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "@edgehero/pi-dispatch/retention";
 import { closeInbox, listInboxPublic, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -758,7 +769,7 @@ for (const targetType of ["issue", "pull_request"]) {
     assert.equal(queued.queue, "pi-jobs@worker", "confirmation reports the actual destination even when an older preview selected shared");
     assert.equal((await owner.getJob(queued.jobIds[0])).data.approvalRequestId, "a".repeat(64));
     assert.equal(await shared.getJob(queued.jobIds[0]), undefined);
-    assert.equal((await store.decide({ requestId: "a".repeat(64), decisionId: "decision-1", decision: "approved", actor: { kind: "operator", id: "b".repeat(64) } })).ok, true);
+    assert.equal((await store.decide({ requestId: "a".repeat(64), decisionId: queued.jobIds[0], decision: "approved", actor: { kind: "operator", id: "b".repeat(64) } })).ok, true);
     const decided = await planParkedAnswer({ url: URL12, logsDir, jobId, text: "/decline", by: "alice", triggersPath, runsFn: async () => [], now: () => Date.parse("2026-10-15T11:00:00Z") });
     assert.match(decided.refusal, /approval request is no longer pending/);
   } finally {
@@ -2101,6 +2112,582 @@ test("planRerun with Run after (issue #1126): a forge re-run carries the date in
     await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it" }, { jobId: "local-1126" });
     writeRecord(logsDir, { jobId: "local-1126", kind: "local", target: "local:x", outcome: "completed" });
     assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-1126", now: () => at, after })).refusal, /is a folder run, and Run after holds only a forge or cron re-run/);
+  } finally {
+    await v.done();
+  }
+});
+
+// ---- taking an answer back (issue #1357) ----
+
+/**
+ * Issue #1357 (`REQ-ANSWER-WITHDRAW`): taking an answer back before its run starts, against a LIVE Valkey, the pinned
+ * BullMQ and the worker's own stores and pickup code, on this file's own database.
+ *
+ * What is proved: a withdrawn approval approved nothing and is decided again, differently, within the queue's ten-minute
+ * window; a question, its deadline and a reply held for another run are byte for byte what they were; and a worker that
+ * takes the job while the person presses Withdraw wins, whether it holds the job, wrote the decision and put the job back
+ * in line, or finished. The clock is injected everywhere a deadline is judged.
+ */
+
+
+const WITHDRAW_T0 = Date.parse("2026-12-13T10:00:00Z");
+const withdrawNow = () => WITHDRAW_T0 + 3_600_000;
+const WITHDRAW_REQ = "a".repeat(64);
+const WITHDRAW_ITEM = { kind: "github", repo: "org/repo", target: { type: "issue", number: ISSUE.number } };
+const WITHDRAW_GATES = { gates: ["budget-raise"], gateTimeout: 3, maxCostUsd: 2, gateBudgetRaiseUsd: 3.5 };
+
+/** A flushed database, the two queues a deployment of one named host has, and a parked run on issue 7. */
+async function answerScene({ reason, approval = null, question = null, run }) {
+  const redis = makeRedisClient(URL12);
+  await redis.flushdb();
+  const queues = {};
+  for (const name of ["pi-jobs", "pi-jobs@worker"]) {
+    queues[name] = makeQueue(parseConnection(URL12, { failFast: true }), { name });
+    await until(async () => (await redis.exists(`bull:${name}:meta`)) === 1);
+  }
+  const dir = tempDir("pd-1357-withdraw-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...run } }] }));
+  const { jobId } = await enqueueForgeJob(queues["pi-jobs"], "github", { repo: WITHDRAW_ITEM.repo, target: { type: "issue", ...ISSUE }, flow: "fix", resume: true, trigger: { event: "issue_comment", action: "created", deliveryId: "orig", sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix", author_association: "OWNER" } }, ...run });
+  // The parked run's own job is over: its data is kept, its window closed, as a park leaves both.
+  const job = await queues["pi-jobs"].getJob(jobId);
+  await queues["pi-jobs"].removeDeduplicationKey(job.deduplicationId);
+  await redis.lrem("bull:pi-jobs:wait", 0, jobId);
+  mkdirSync(logsDir, { recursive: true });
+  writeFileSync(join(logsDir, `${sanitizeJobId(jobId)}.json`), JSON.stringify({ jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason, ...(approval ? { approval } : {}), ...(question ? { question } : {}), endedAt: new Date(WITHDRAW_T0).toISOString() }));
+  return {
+    redis, queues, jobId, logsDir, triggersPath,
+    answer: (over) => planParkedAnswer({ url: URL12, now: withdrawNow, logsDir, jobId, text: "", by: "alice", triggersPath, runsFn: async () => [], ...over }),
+    send: async (planned) => {
+      assert.ok(planned.plan, JSON.stringify(planned));
+      const sent = await (planned.plan.kind === "question-answer" ? enqueueQuestionAnswer : enqueueParkedAnswer)(planned.plan, { url: URL12 });
+      assert.equal(sent.ok, true, JSON.stringify(sent));
+      return { jobId: sent.jobIds[0], queue: sent.queue };
+    },
+    plan: (sent) => planAnswerWithdraw({ url: URL12, now: withdrawNow, ...sent }),
+    async done() {
+      for (const q of Object.values(queues)) await q.close().catch(() => {});
+      redis.disconnect();
+    },
+  };
+}
+
+/** A pending approval on the issue, with a deadline, published as the worker's park does. */
+async function pending(s, over = {}) {
+  const store = makeApprovalStore({ redis: s.redis, now: withdrawNow });
+  const request = { requestId: WITHDRAW_REQ, runId: s.jobId, ...WITHDRAW_ITEM, action: "budget-raise", toolCallId: "call-1", configDigest: "digest", sessionKey: "session", host: "worker", hostQueue: "pi-jobs@worker", createdAt: WITHDRAW_T0, expiresAt: WITHDRAW_T0 + 3 * 86_400_000, resumeJob: { kind: "github", repo: WITHDRAW_ITEM.repo, target: WITHDRAW_ITEM.target, flow: "fix", ...WITHDRAW_GATES, resume: true }, summary: "Raise the limit to finish 14 flaky tests?", ...over };
+  assert.equal((await store.publish(request)).ok, true);
+  // What the pickup does with a reply, the worker's own code: it decides, then claims.
+  const runtime = makeApprovalRuntime({ store, checkPolicy: () => ({ ok: true, digest: "digest" }), now: withdrawNow, host: "worker" });
+  const keys = [`run:approval:request:${WITHDRAW_REQ}`, approvalTargetKey(WITHDRAW_ITEM)];
+  const held = async () => ({ raw: await Promise.all(keys.map((k) => s.redis.get(k))), due: await Promise.all([APPROVAL_DUE_KEY, approvalDueKey("worker")].map((k) => s.redis.zscore(k, WITHDRAW_REQ))), ttl: await s.redis.pttl(keys[0]) });
+  return { store, runtime, held, pickup: async ({ jobId, queue }) => runtime.before({ ...(await s.queues[queue].getJob(jobId)).data, id: jobId }) };
+}
+
+const approvalScene = async () => {
+  const s = await answerScene({ reason: "awaiting-approval", approval: { requestId: WITHDRAW_REQ, action: "budget-raise" }, run: WITHDRAW_GATES });
+  return { s, a: await pending(s) };
+};
+
+test("a withdrawn approval approved nothing: the request, its deadline and its item are as they were, and it is decided again, the other way", live, async () => {
+  const { s, a } = await approvalScene();
+  try {
+    const before = await a.held();
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    assert.equal(sent.queue, "pi-jobs@worker", "the approval's own host takes it");
+    assert.deepEqual(await a.held(), before, "a queued approval has decided nothing yet");
+    // While it waits a second answer is refused, so Withdraw is the one way to change it.
+    assert.match((await s.answer({ text: "/decline" })).refusal, /is being answered/);
+    const planned = await s.plan(sent);
+    assert.deepEqual([planned.plan.what, planned.plan.said.decision, planned.plan.by, planned.plan.target, planned.plan.waits, planned.plan.drafted], ["approval", "approved", "alice", "org/repo#7", true, null], JSON.stringify(planned));
+    const got = await withdrawAnswer(planned.plan, { url: URL12, now: withdrawNow });
+    assert.equal(got.ok, true, JSON.stringify(got));
+    assert.equal(await s.queues["pi-jobs@worker"].getJob(sent.jobId), undefined, "its job is gone");
+    assert.deepEqual(await a.held(), before, "the stored request is byte for byte what it was, deadline and expiry indexes included");
+    assert.equal((await a.store.read(WITHDRAW_REQ)).request.decision, undefined, "no decision was ever written");
+    // Again at once, within the ten minutes in which the queue takes a second answer on one issue for a duplicate.
+    const again = await s.send(await s.answer({ text: "/decline too much" }));
+    const taken = await a.pickup(again);
+    assert.deepEqual([taken.ok, taken.decision.decision, taken.decision.text, "budgetCapUsd" in taken], [true, "declined", "too much", false], "the second answer is the one the worker takes, and no raise is granted");
+  } finally {
+    await s.done();
+  }
+});
+
+test("a decline, a question back and a named choice are taken back the same way, each deciding nothing", live, async () => {
+  for (const [over, said] of [
+    [{ text: "/decline not now" }, { decision: "declined", label: null, words: "not now" }],
+    [{ text: "/decline" }, { decision: "declined", label: null, words: null }],
+    [{ text: "Why 14?" }, { decision: "question", label: null, words: "Why 14?" }],
+    [{ choice: "ship" }, { decision: "question", label: "Ship what works", words: null }],
+  ]) {
+    const s = await answerScene({ reason: "awaiting-approval", approval: { requestId: WITHDRAW_REQ, action: "budget-raise" }, run: WITHDRAW_GATES });
+    const a = await pending(s, { request: { choices: [{ key: "ship", label: "Ship what works" }] } });
+    try {
+      const before = await a.held();
+      const planned = await s.plan(await s.send(await s.answer(over)));
+      assert.deepEqual(planned.plan.said, { ...said, action: "budget-raise" });
+      assert.equal((await withdrawAnswer(planned.plan, { url: URL12, now: withdrawNow })).ok, true);
+      assert.deepEqual(await a.held(), before);
+      assert.ok((await s.answer({ text: "/approve" })).plan, "and it can be approved after all");
+    } finally {
+      await s.done();
+    }
+  }
+});
+
+test("a withdrawn approval still expires at its own deadline", live, async () => {
+  const { s, a } = await approvalScene();
+  try {
+    assert.equal((await withdrawAnswer((await s.plan(await s.send(await s.answer({ text: "/approve" })))).plan, { url: URL12, now: withdrawNow })).ok, true);
+    const late = makeApprovalStore({ redis: s.redis, now: () => WITHDRAW_T0 + 3 * 86_400_000 });
+    assert.deepEqual((await late.due(10, "worker")).requestIds, [WITHDRAW_REQ]);
+    const expired = await late.expire(WITHDRAW_REQ);
+    assert.deepEqual([expired.request.state, expired.request.decision.decision, expired.request.decision.actor.kind], ["decided", "declined", "system"]);
+    assert.ok(a);
+  } finally {
+    await s.done();
+  }
+});
+
+test("the worker starts the job while the person presses Withdraw: the worker's take wins, nothing is changed, and the person reads that pi has it", live, async () => {
+  const { s, a } = await approvalScene();
+  const { Worker } = await import("bullmq");
+  let worker = null;
+  let release = () => {};
+  try {
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    const { plan } = await s.plan(sent);
+    assert.deepEqual(plan.said, { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 3.5 }, "previewed while it still waited");
+    // The worker's side: it holds the job, has decided, and runs on until the test lets go.
+    const running = new Promise((resolve) => { release = resolve; });
+    worker = new Worker(sent.queue, async (job) => { await a.runtime.before({ ...job.data, id: job.id }); await running; }, { connection: parseConnection(URL12) });
+    await until(async () => (await a.store.read(WITHDRAW_REQ)).request.state === "claimed");
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.taken });
+    const after = await s.plan(sent);
+    assert.deepEqual(after, { refusal: ANSWER_WITHDRAW_REFUSALS.taken, status: 409, why: "taken", answer: { what: "approval", by: "alice", target: "org/repo#7", at: (await s.queues[sent.queue].getJob(sent.jobId)).timestamp, said: plan.said } }, "and no preview of it is offered any more, only whose answer pi has and what it said");
+    assert.equal(await (await s.queues[sent.queue].getJob(sent.jobId)).getState(), "active", "its run goes on");
+    assert.equal((await a.store.read(WITHDRAW_REQ)).request.decision.decision, "approved", "with the decision it took");
+    release();
+    await until(async () => (await (await s.queues[sent.queue].getJob(sent.jobId)).getState()) === "completed");
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.taken }, "nor after it ended");
+  } finally {
+    release();
+    await worker?.close();
+    await s.done();
+  }
+});
+
+test("a pickup that decided the approval and put the job back in line: the queue shows it waiting with no attempt made, and Withdraw refuses all the same", live, async () => {
+  const { s, a } = await approvalScene();
+  try {
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    const { plan } = await s.plan(sent);
+    // A pickup decides and claims before every later gate; one of those may hold the job (a machine that cannot serve it)
+    // and return it to the queue, with no attempt counted.
+    assert.equal((await a.pickup(sent)).ok, true);
+    const job = await s.queues[sent.queue].getJob(sent.jobId);
+    assert.deepEqual([await job.getState(), job.attemptsMade], ["waiting", 0], "by the queue alone it never started");
+    const before = await a.held();
+    assert.equal((await s.plan(sent)).refusal, ANSWER_WITHDRAW_REFUSALS.taken);
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.taken }, "nor by a preview made before it was taken");
+    assert.ok(await s.queues[sent.queue].getJob(sent.jobId), "its job stays: only Cancel ends it, and the request with it");
+    assert.deepEqual(await a.held(), before);
+  } finally {
+    await s.done();
+  }
+});
+
+test("an answer that decided nothing is never said to be pi's: the deadline passed first, another answer was first, its job was refused, or another person took it back already", live, async () => {
+  // The deadline: its answer is picked up after the sweep declined the request.
+  {
+    const { s, a } = await approvalScene();
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const { plan } = await s.plan(sent);
+      const late = makeApprovalStore({ redis: s.redis, now: () => WITHDRAW_T0 + 3 * 86_400_000 });
+      assert.equal((await late.expire(WITHDRAW_REQ)).ok, true);
+      const got = await s.plan(sent);
+      assert.deepEqual([got.why, got.refusal, got.answer.by], ["late", ANSWER_WITHDRAW_REFUSALS.late, "alice"]);
+      assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.late }, "nor through a preview made before");
+      assert.ok(a);
+    } finally {
+      await s.done();
+    }
+  }
+  // A decline on the forge, taken before it: its own job decided, not this one.
+  {
+    const { s, a } = await approvalScene();
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const { plan } = await s.plan(sent);
+      assert.equal((await a.store.decide({ requestId: WITHDRAW_REQ, decisionId: "gh-forge-decline", decision: "declined", actor: { kind: "forge", id: "9" } })).ok, true);
+      for (const claimed of [false, true]) {
+        if (claimed) assert.equal((await a.store.claim({ requestId: WITHDRAW_REQ, jobId: "gh-forge-decline" })).ok, true);
+        assert.equal((await s.plan(sent)).why, "first");
+        assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.first });
+      }
+      assert.equal((await a.store.cancel({ requestId: WITHDRAW_REQ, jobId: "gh-forge-decline" })).ok, true);
+      assert.equal((await s.plan(sent)).why, "first", "also once that one is done");
+    } finally {
+      await s.done();
+    }
+  }
+  // A council's decision (issue #1240), which a later release writes: first too, and no reader here calls it a person's or lost.
+  {
+    const { s } = await approvalScene();
+    const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath, schedulerStallMax: 2 }, { nowFn: withdrawNow, readOnly: true });
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const key = `run:approval:request:${WITHDRAW_REQ}`;
+      const raw = JSON.parse(await s.redis.get(key));
+      await s.redis.set(key, JSON.stringify({ ...raw, state: "decided", decision: { decisionId: "council-1", decision: "approved", actor: { kind: "council", id: "c".repeat(64) }, text: "", at: withdrawNow() } }));
+      const got = await s.plan(sent);
+      assert.deepEqual([got.why, got.refusal], ["first", ANSWER_WITHDRAW_REFUSALS.first]);
+      assert.doesNotMatch(got.refusal, /person/);
+      assert.equal((await fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ })).lost, undefined, "its id names no job that could be gone");
+      assert.equal((await s.answer({ text: "/decline" })).refusal, APPROVAL_NOT_PENDING, "nor does an answer's refusal say so");
+      assert.deepEqual((await fleet.snapshot()).approvalsEnded ?? [], [], "and its task's story says no person ended it");
+    } finally {
+      await fleet.dispose();
+      await s.done();
+    }
+  }
+  // Two people press Withdraw: the second's job is gone, which is all that is known of it.
+  {
+    const { s } = await approvalScene();
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const [one, two] = [(await s.plan(sent)).plan, (await s.plan(sent)).plan];
+      assert.equal((await withdrawAnswer(one, { url: URL12, now: withdrawNow })).ok, true);
+      assert.deepEqual(await withdrawAnswer(two, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.gone });
+    } finally {
+      await s.done();
+    }
+  }
+  // A worker that refused the job without deciding (its host is not the request's): the job ended, and the request still asks.
+  {
+    const { s } = await approvalScene();
+    const { Worker } = await import("bullmq");
+    let worker = null;
+    try {
+      const sent = await s.send(await s.answer({ text: "/approve" }));
+      const { plan } = await s.plan(sent);
+      worker = new Worker(sent.queue, async () => ({ outcome: "policy" }), { connection: parseConnection(URL12) });
+      await until(async () => (await (await s.queues[sent.queue].getJob(sent.jobId)).getState()) === "completed");
+      assert.equal((await s.plan(sent)).why, "gone");
+      assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.gone });
+    } finally {
+      await worker?.close();
+      await s.done();
+    }
+  }
+});
+
+/** A question pi asked in a saved conversation, as its park records it. */
+async function asked(s, over = {}) {
+  const store = makeQuestionStore({ redis: s.redis, now: withdrawNow });
+  const got = await store.publish({ ...WITHDRAW_ITEM, flow: "fix", key: "limit", cue: "decision", options: "free-text", mode: "resume", runId: s.jobId, at: WITHDRAW_T0, text: "Per key or per account?", triggerIndex: 0, configDigest: "d".repeat(64), host: "worker", sessionKey: "session", queue: "pi-jobs", ...over });
+  assert.equal(got.ok, true, JSON.stringify(got));
+  writeFileSync(join(s.logsDir, `${sanitizeJobId(s.jobId)}.json`), JSON.stringify({ jobId: s.jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-input", question: { id: got.record.id, generation: got.record.generation, role: "ask", mode: "resume", cue: "decision" }, endedAt: new Date(WITHDRAW_T0).toISOString() }));
+  return { store, id: got.record.id };
+}
+
+/** Every key of a question and of held replies, with its value and time to live, so "unchanged" means all of it. */
+async function kept(redis, patterns) {
+  const keys = (await Promise.all(patterns.map((p) => redis.keys(p)))).flat().sort();
+  return Promise.all(keys.map(async (k) => [k, await redis.dump(k).then((v) => v?.toString("latin1")), (await redis.pexpiretime?.(k)) ?? null]));
+}
+
+test("a withdrawn answer leaves the question open with its deadline, and a reply held for another run where it is; it is answered again at once", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    const q = await asked(s);
+    const heldRun = "gh-other";
+    assert.equal((await registerAwaitLive({ redis: s.redis, runId: heldRun, targetKey: awaitTargetKeyOf({ ...WITHDRAW_ITEM, target: { type: "issue", number: 8 } }), host: "worker", now: withdrawNow })).error, undefined);
+    const reply = await holdReply({ redis: s.redis, runId: heldRun, entry: { id: "c".repeat(32), at: withdrawNow(), route: "dedup", fallback: { kind: "github", fields: { repo: WITHDRAW_ITEM.repo } } }, now: withdrawNow });
+    assert.equal(reply.error, undefined, JSON.stringify(reply));
+    const before = await kept(s.redis, ["*question*", "run:held:*"]);
+    assert.ok(before.length >= 3, `the question's and the held reply's keys are there: ${before.map(([k]) => k)}`);
+    const sent = await s.send(await s.answer({ text: "Per account" }));
+    const planned = await s.plan(sent);
+    assert.deepEqual([planned.plan.what, planned.plan.said, planned.plan.waits], ["answer", { decision: null, label: null, words: "Per account" }, true], JSON.stringify(planned));
+    assert.equal((await withdrawAnswer(planned.plan, { url: URL12, now: withdrawNow })).ok, true);
+    assert.deepEqual(await kept(s.redis, ["*question*", "run:held:*"]), before);
+    const record = (await q.store.read(q.id)).record;
+    assert.deepEqual([record.state, record.answer, record.askCount], ["open", undefined, 1]);
+    assert.ok(record.expiresAt > WITHDRAW_T0, "with the day it would expire");
+    const again = await s.send(await s.answer({ text: "Per API key" }));
+    assert.equal((await s.queues[again.queue].getJob(again.jobId)).data.trigger.comment.body, "Per API key");
+    // Whether it asks again is its own record's to say, never another question's on the same issue.
+    assert.equal((await q.store.publish({ ...WITHDRAW_ITEM, flow: "review", key: "other", cue: "input", options: "free-text", mode: "resume", runId: "gh-forked", at: withdrawNow(), host: "worker", sessionKey: "another" })).ok, true);
+    assert.equal((await s.plan(again)).plan.waits, true);
+    assert.equal((await q.store.withdraw({ id: q.id, cause: "operator", by: "a".repeat(64), generation: 1 })).ok, true);
+    assert.equal((await s.plan(again)).plan.waits, false);
+  } finally {
+    await s.done();
+  }
+});
+
+test("issue #1436: cancelling an answer to a question another flow asked names that question and ends it, from the console, the panel and pi-dispatch cancel, and no other on the item", live, async () => {
+  const { runCancel } = await import("../../worker/src/cancel-cli.mjs");
+  const { sessionKeyFor } = await import("@edgehero/pi-dispatch/session-key");
+  const { ACTIONS } = await import("../src/console/actions.mjs");
+  const ctx = { a: { paths: { valkeyUrl: URL12 }, rm: { planCancelQueued }, fleet: null } };
+  const doors = {
+    console: async (sent, plan) => (await cancelQueuedJob({ url: URL12, jobId: sent.jobId, expect: { queue: plan.queue, attemptsMade: 0, stalledCounter: 0 } })).question,
+    panel: async (sent, plan, s) => {
+      await s.redis.hset(`wait:job:${sent.jobId}`, "since", String(withdrawNow()));
+      await s.redis.sadd("wait:held", sent.jobId);
+      return (await cancelHeldJob({ url: URL12, jobId: sent.jobId })).question;
+    },
+    "pi-dispatch cancel": async (sent) => {
+      const out = [];
+      assert.equal(await runCancel(sent.jobId, URL12, { write: (c) => out.push(c), errWrite: (c) => out.push(c), refusalFn: async () => null, readLiveHostsFn: async () => ({ hosts: [] }) }), 0, out.join(""));
+      return out.join("").includes("the question it answers ended with it") ? "ended" : undefined;
+    },
+  };
+  for (const [door, cancel] of Object.entries(doors)) {
+    // Asked by `triage`, answered through a comment trigger that runs `fix`, which asked one of its own on the issue before.
+    const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+    try {
+      const session = sessionKeyFor(WITHDRAW_ITEM);
+      const own = makeQuestionStore({ redis: s.redis, now: () => WITHDRAW_T0 - 60_000 });
+      const other = await own.publish({ ...WITHDRAW_ITEM, flow: "fix", key: "which", cue: "input", options: "free-text", mode: "resume", runId: "gh-older", at: WITHDRAW_T0 - 60_000, host: "worker", sessionKey: session });
+      assert.equal(other.ok, true, JSON.stringify(other));
+      const q = await asked(s, { flow: "triage", sessionKey: session });
+      const state = async (id) => (await q.store.read(id)).record.state;
+      const sent = await s.send(await s.answer({ text: "Per account" }));
+      const job = await s.queues[sent.queue].getJob(sent.jobId);
+      assert.deepEqual([job.data.flow, job.data.console], ["fix", { by: "alice", question: { id: q.id, generation: 1 } }], door);
+      const { plan } = await planCancelQueued({ url: URL12, jobId: sent.jobId, queue: sent.queue });
+      assert.deepEqual([plan.question, plan.questionAsked], ["endsOpen", { flow: "triage", runId: s.jobId }], door);
+      const preview = await ACTIONS.find((a) => a.name === "cancel-queued").preview({ jobId: sent.jobId, queue: sent.queue }, ctx);
+      assert.equal(preview.summary.at(-1), `The question triage asked in ${s.jobId} ends with it, and nobody is asked again. To answer it again instead, withdraw the answer on its task's page.`);
+      assert.equal(await cancel(sent, plan, s), "ended", door);
+      assert.deepEqual([await state(q.id), await state(other.record.id)], ["withdrawn", "open"], door);
+    } finally {
+      await s.done();
+    }
+  }
+});
+
+test("an answer to a question asked without a saved conversation is taken back until the worker binds it, and never after", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    const digest = questionConfigDigest({ type: "comment", kind: "github", flow: "review", mode: "fresh" });
+    const q = await asked(s, { flow: "review", mode: "fresh", options: "approve-decline", configDigest: digest, continueJob: { kind: "github", repo: WITHDRAW_ITEM.repo, target: { type: "issue", ...ISSUE }, flow: "review", awaitInput: true, trigger: { deliveryId: "orig", sender: { id: 5 }, matched: { index: 0, type: "comment" } } } });
+    const ask = (decision) => planQuestionAnswer({ url: URL12, id: q.id, generation: 1, decision, by: "alice", now: withdrawNow });
+    const before = await kept(s.redis, ["*question*"]);
+    const first = await s.plan(await s.send(await ask("approve")));
+    assert.deepEqual([first.plan.what, first.plan.questionId, first.plan.generation], ["question", q.id, 1], JSON.stringify(first));
+    assert.equal((await withdrawAnswer(first.plan, { url: URL12, now: withdrawNow })).ok, true);
+    assert.deepEqual(await kept(s.redis, ["*question*"]), before, "nothing was bound, and it is open with its deadline");
+    const sent = await s.send(await ask("decline"));
+    const second = await s.plan(sent);
+    const queued = [];
+    const runtime = makeQuestionRuntime({ store: q.store, now: withdrawNow, checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => { queued.push(record.id); return { jobId: "gh-question" }; } });
+    const job = await s.queues[sent.queue].getJob(sent.jobId);
+    assert.ok((await runtime.before({ ...job.data, id: sent.jobId })).answered, "the worker binds it");
+    assert.deepEqual(await withdrawAnswer(second.plan, { url: URL12, now: withdrawNow }), { invalid: ANSWER_WITHDRAW_REFUSALS.taken });
+    assert.deepEqual(queued, [q.id], "its new run is in line");
+  } finally {
+    await s.done();
+  }
+});
+
+test("an answer to a question asked without a conversation that a worker binds in the moment its job is removed stands, and says its new run is in line", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    const digest = questionConfigDigest({ type: "comment", kind: "github", flow: "review", mode: "fresh" });
+    const q = await asked(s, { flow: "review", mode: "fresh", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], configDigest: digest, continueJob: { kind: "github", repo: WITHDRAW_ITEM.repo, target: { type: "issue", ...ISSUE }, flow: "review", awaitInput: true, trigger: { deliveryId: "orig", sender: { id: 5 }, matched: { index: 0, type: "comment" } } } });
+    const planned = await planQuestionAnswer({ url: URL12, id: q.id, generation: 1, decision: "choice", choice: "fix", by: "alice", now: withdrawNow });
+    assert.equal(planned.ask, "Per key or per account?", "what it answers, beside the plan");
+    const sent = await s.send(planned);
+    const { plan } = await s.plan(sent);
+    assert.deepEqual(plan.said, { decision: null, label: "Fix it now", words: null });
+    const queued = [];
+    const runtime = makeQuestionRuntime({ store: q.store, now: withdrawNow, checkPolicy: () => ({ ok: true }), enqueueContinuation: async (record) => { queued.push(record.id); return { jobId: "gh-question" }; } });
+    const job = await s.queues[sent.queue].getJob(sent.jobId);
+    const removeQueuedJobFn = async (args) => { assert.equal(await args.guard(args.job), null); assert.ok((await runtime.before({ ...job.data, id: sent.jobId })).answered); return removeQueuedJob({ ...args, guard: null }); };
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow, removeQueuedJobFn }), { invalid: ANSWER_WITHDRAW_REFUSALS.tornQuestion, partial: true });
+    assert.deepEqual(queued, [q.id], "its new run was queued by that pickup");
+    // And one another person's answer was first to: bound by its own job, it is theirs.
+    assert.equal((await q.store.read(q.id)).record.answer.decisionId, sent.jobId);
+    const second = await enqueueQuestionAnswer({ ...planned.plan, job: { ...planned.plan.job, trigger: { ...planned.plan.job.trigger, deliveryId: "console-00000000000000ff" } } }, { url: URL12 });
+    assert.equal((await s.plan({ jobId: second.jobIds[0], queue: second.queue })).why, "first");
+  } finally {
+    await s.done();
+  }
+});
+
+test("what an answer says is quoted on one line and cut, from the words the worker reads", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    await asked(s, { options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], text: `Per key,\n\n  or per account? ${"x".repeat(200)}` });
+    const chosen = await s.answer({ text: undefined, choice: "per-key" });
+    assert.deepEqual(chosen.plan.said, { decision: null, label: "Per API key", words: null });
+    assert.equal(chosen.ask.length, 140);
+    assert.ok(chosen.ask.startsWith("Per key, or per account? xxx") && chosen.ask.endsWith("x…"));
+    const own = await s.answer({ text: `Per account,\r\nplease. ${"y".repeat(300)}` });
+    assert.equal([...own.plan.said.words].length, 140);
+    assert.ok(own.plan.said.words.startsWith("Per account, please. yyy"));
+    assert.ok(!JSON.stringify(own.plan).includes("or per account?"), "the question's text is in no plan");
+  } finally {
+    await s.done();
+  }
+});
+
+test("only an answer given at a console is taken back here: a forge reply, any other job and one that is gone are refused, and nothing is touched", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    const reply = await enqueueForgeJob(s.queues["pi-jobs"], "github", { repo: WITHDRAW_ITEM.repo, target: { type: "issue", ...ISSUE }, flow: "fix", resume: true, parkedReply: true, trigger: { event: "issue_comment", action: "created", deliveryId: "reply-1", sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "use main", author_association: "OWNER" } } });
+    assert.deepEqual(await s.plan({ jobId: reply.jobId, queue: "pi-jobs" }), { refusal: ANSWER_WITHDRAW_REFUSALS.notAnswer, status: 409 });
+    assert.ok(await s.queues["pi-jobs"].getJob(reply.jobId), "the reply still waits");
+    assert.deepEqual(await s.plan({ jobId: "gh-nowhere", queue: null }), { refusal: ANSWER_WITHDRAW_REFUSALS.gone, status: 409 });
+    assert.equal((await s.plan({ jobId: "no spaces allowed", queue: null })).status, 400);
+    for (const plan of [null, { kind: "parked-answer" }, { kind: "answer-withdraw", jobId: "gh-1", what: "anything" }]) assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow }), { refusal: "not an answer-withdraw plan" });
+  } finally {
+    await s.done();
+  }
+});
+
+test("a store that does not answer leaves the answer where it is", live, async () => {
+  const { s } = await approvalScene();
+  try {
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    const { plan } = await s.plan(sent);
+    // Every read of the approval fails; the queue answers.
+    const redisFn = (url) => { const r = makeRedisClient(url); const get = r.get.bind(r); r.get = (key, ...rest) => (String(key).startsWith("run:approval:") ? Promise.reject(new Error("down")) : get(key, ...rest)); return r; };
+    assert.equal((await planAnswerWithdraw({ url: URL12, now: withdrawNow, ...sent, redisFn })).refusal, ANSWER_WITHDRAW_REFUSALS.unread);
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow, redisFn }), { invalid: ANSWER_WITHDRAW_REFUSALS.unread });
+    assert.ok(await s.queues[sent.queue].getJob(sent.jobId));
+  } finally {
+    await s.done();
+  }
+});
+
+test("a decision the worker writes in the very moment the job is removed is never said to have been taken back", live, async () => {
+  const { s, a } = await approvalScene();
+  try {
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    const { plan } = await s.plan(sent);
+    // Between the last look and the removal: a pickup that decided, claimed and put the job back.
+    const removeQueuedJobFn = async (args) => { assert.equal(await args.guard(args.job), null, "the last look still reads it as waiting"); assert.equal((await a.pickup(sent)).ok, true); return removeQueuedJob({ ...args, guard: null }); };
+    assert.deepEqual(await withdrawAnswer(plan, { url: URL12, now: withdrawNow, removeQueuedJobFn }), { invalid: ANSWER_WITHDRAW_REFUSALS.tornApproval, partial: true });
+    assert.deepEqual([(await a.store.read(WITHDRAW_REQ)).request.state, (await a.store.find(WITHDRAW_ITEM)).request], ["finished", null], "and its request ended with the job, so the task can be started again as the sentence says");
+  } finally {
+    await s.done();
+  }
+});
+
+test("an approval is judged on the terms pi asked under: its amounts are the asking job's, and once its trigger's moved no decision is planned or offered, as the worker takes none", live, async () => {
+  const { s, a } = await approvalScene();
+  const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath }, { nowFn: withdrawNow });
+  try {
+    const before = await a.held();
+    assert.deepEqual(await fleet.parkedAnswerCheck(s.jobId), { ok: true, limitMicros: 2_000_000, raiseMicros: 3_500_000 });
+    const doc = JSON.parse(readFileSync(s.triggersPath, "utf8"));
+    const policy = makeCheckApprovalPolicy({ triggersPath: s.triggersPath, parseTriggers });
+    const asking = { ...(await s.queues["pi-jobs"].getJob(s.jobId)).data };
+    assert.equal(policy(asking).ok, true);
+    for (const change of [{ gateBudgetRaiseUsd: 9 }, { maxCostUsd: 1 }, { gateTimeout: 30 }, { gates: ["budget-raise", "deploy:staging"] }]) {
+      writeFileSync(s.triggersPath, JSON.stringify({ triggers: [{ ...doc.triggers[0], run: { ...doc.triggers[0].run, ...change } }] }));
+      const what = JSON.stringify(change);
+      assert.deepEqual(policy(asking), { refused: "approval-policy-changed" }, `${what}: the worker's own answer`);
+      for (const text of ["/approve", "/decline", "why?"]) assert.deepEqual(await s.answer({ text }), { refusal: APPROVAL_POLICY_MOVED }, `${what} ${text}`);
+      assert.deepEqual(await fleet.parkedAnswerCheck(s.jobId), { refusal: APPROVAL_POLICY_MOVED }, `${what}: and no amount of today's beside it`);
+    }
+    assert.deepEqual(await a.held(), before, "nothing was sent that would have ended the request");
+    writeFileSync(s.triggersPath, JSON.stringify(doc));
+    assert.ok((await s.answer({ text: "/approve" })).plan, "put back, it is decided as before");
+  } finally {
+    await fleet.dispose();
+    await s.done();
+  }
+});
+
+test("an approval whose answer's job is gone waits for a person again: it is listed, its check names the request to end, and ending it frees the task; one whose job exists is none of these", live, async () => {
+  const { s, a } = await approvalScene();
+  const read = async (fn) => { const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath, schedulerStallMax: 2 }, { nowFn: withdrawNow, readOnly: true }); try { return await fn(fleet); } finally { await fleet.dispose(); } };
+  const asking = () => read(async (fleet) => (await fleet.snapshot()).parked.filter((p) => p.jobId === s.jobId).length);
+  const plan = () => planApprovalEnd({ url: URL12, requestId: WITHDRAW_REQ, triggersPath: s.triggersPath, now: withdrawNow });
+  // The run that could do the work again: refused while the request stands, whatever became of its answer.
+  const again = () => a.runtime.before({ id: "gh-again", ...WITHDRAW_ITEM, flow: "fix", resume: true, ...WITHDRAW_GATES, trigger: { matched: { index: 0, type: "label", label: "pi" } } });
+  try {
+    assert.equal(await asking(), 1);
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    assert.equal((await a.pickup(sent)).ok, true);
+    // Taken, and its job still there: it carries the answer out, so nobody ends it and no check names it.
+    assert.match((await plan()).refusal, /a decision on this request is being carried out; nothing was changed/);
+    const during = await read((fleet) => fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ }));
+    assert.deepEqual([during.refusal, during.ends, during.lost], [APPROVAL_NOT_PENDING, undefined, undefined]);
+    assert.deepEqual(await s.answer({ text: "/approve" }), { refusal: APPROVAL_NOT_PENDING });
+    assert.deepEqual(await endApproval({ kind: "approval-end", requestId: WITHDRAW_REQ }, { url: URL12, by: "alice", triggersPath: s.triggersPath, now: withdrawNow }), { invalid: (await plan()).refusal });
+    // What a cancel leaves when Valkey stops answering after the removal: no job, and a request only that job could finish.
+    await (await s.queues[sent.queue].getJob(sent.jobId)).remove();
+    assert.equal((await a.store.read(WITHDRAW_REQ)).request.state, "claimed");
+    assert.deepEqual(await again(), { refused: "approval-pending" });
+    writeRecord(s.logsDir, { jobId: "gh-again", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: new Date(withdrawNow() - 60_000).toISOString() });
+    assert.equal(await asking(), 1, "a person is waited on, whatever was refused over it since");
+    assert.deepEqual(await read((fleet) => fleet.parkedAnswerCheck(s.jobId, { approval: true, requestId: WITHDRAW_REQ })), { refusal: APPROVAL_JOB_GONE, ends: WITHDRAW_REQ, lost: true });
+    assert.deepEqual(await s.answer({ text: "/approve" }), { refusal: APPROVAL_JOB_GONE }, "an answer is told why, here and in the panel");
+    const got = await plan();
+    assert.deepEqual(got.plan, { kind: "approval-end", requestId: WITHDRAW_REQ, jobId: s.jobId, forge: "github", target: "org/repo#7", action: "budget-raise", lost: true });
+    assert.deepEqual(await endApproval(got.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, now: withdrawNow }), { ok: true });
+    const ended = (await a.store.read(WITHDRAW_REQ)).request;
+    assert.deepEqual([ended.state, ended.decision.decision, ended.endedAt], ["finished", "approved", withdrawNow()]);
+    assert.equal(await asking(), 0, "and then no more");
+    assert.deepEqual(await read(async (fleet) => (await fleet.snapshot()).approvalsEnded), [{ jobId: s.jobId, kind: "github", target: "org/repo#7", at: withdrawNow(), released: true }], "its task's story");
+    assert.equal((await again()).ok, true, "the task can run again");
+    assert.match((await plan()).refusal, /has already ended/);
+  } finally {
+    await s.done();
+  }
+});
+
+test("the reader a task's page asks says whether an answer can be taken back, whose it is once it cannot, and nothing of a forge reply", live, async () => {
+  const { s, a } = await approvalScene();
+  let clock = withdrawNow();
+  const fleet = createFleetReader({ valkeyUrl: URL12, logsDir: s.logsDir, triggersPath: s.triggersPath }, { nowFn: () => clock });
+  try {
+    const sent = await s.send(await s.answer({ text: "/approve" }));
+    assert.deepEqual([(await fleet.answerBackCheck(sent.jobId, sent.queue)).plan.said.decision], ["approved"]);
+    assert.equal((await a.pickup(sent)).ok, true);
+    assert.ok((await fleet.answerBackCheck(sent.jobId, sent.queue)).plan, "kept a moment");
+    clock += 4_000;
+    const taken = await fleet.answerBackCheck(sent.jobId, sent.queue);
+    assert.deepEqual([taken.refusal, taken.why, taken.answer.by, taken.answer.said.raiseUsd, taken.raiseMicros, taken.auditSeq], [ANSWER_WITHDRAW_REFUSALS.taken, "taken", "alice", 3.5, 3_500_000, null]);
+    // The row its confirm wrote, once the console names it; kept for the newest answers, and never of anything but a job and a row.
+    fleet.answerRecorded(sent.jobId, 45);
+    fleet.answerRecorded(sent.jobId, "46");
+    fleet.answerRecorded(null, 47);
+    assert.equal((await fleet.answerBackCheck(sent.jobId, sent.queue)).auditSeq, 45);
+    const reply = await enqueueForgeJob(s.queues["pi-jobs"], "github", { repo: "org/repo", target: { type: "issue", ...ISSUE, number: 9 }, flow: "fix", resume: true, parkedReply: true, trigger: { event: "issue_comment", action: "created", deliveryId: "reply-9", sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "use main", author_association: "OWNER" } } });
+    assert.deepEqual(await fleet.answerBackCheck(reply.jobId), { forge: true });
+  } finally {
+    await fleet.dispose();
+    await s.done();
+  }
+});
+
+test("a draft whose answer is taken back counts as dropped and no longer as sent, once, and only that draft", live, async () => {
+  const v = await freshValkey();
+  try {
+    const store = makeAnswerDraftStore({ redis: v.redis, now: withdrawNow });
+    const sources = [{ kind: "repository", id: "b".repeat(64), name: "docs/A.md", revision: "a".repeat(40), url: "https://github.com/org/repo/blob/main/docs/A.md" }];
+    const digest = answerConfigDigest({ question: "Which?", draft: "This one.", sources });
+    const meta = { v: 1, runId: "gh-q", ruleId: "docs", draftRunId: "gh-d", status: "pending", at: WITHDRAW_T0, draftExists: false, sources: [], category: "convention", confidence: 0.9, answerableConfidence: 0.9 };
+    assert.equal(await store.capture({ runId: "gh-q" }, meta), true);
+    assert.equal(await store.saveDraft("gh-q", { question: "Which?", draft: "This one.", sources, digest }), true, "the draft is kept");
+    assert.equal(await store.takeBack("gh-q", { draftRunId: "gh-d", draftDigest: digest }), false, "one not sent is not taken back");
+    assert.equal(await store.markSent("gh-q", { by: "alice", draftRunId: "gh-d", draftDigest: digest, disposition: "as-drafted" }), true);
+    assert.equal(await store.takeBack("gh-q", { draftRunId: "gh-other", draftDigest: digest }), false);
+    assert.equal(await store.takeBack("gh-q", { draftRunId: "gh-d", draftDigest: digest }), true);
+    const row = await store.readMeta("gh-q");
+    assert.deepEqual([row.status, row.draftExists, row.by, row.sentAt, row.disposition], ["dropped", false, undefined, undefined, undefined]);
+    assert.equal(await store.takeBack("gh-q", { draftRunId: "gh-d", draftDigest: digest }), false);
   } finally {
     await v.done();
   }

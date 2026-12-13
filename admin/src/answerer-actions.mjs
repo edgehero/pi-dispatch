@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { validateStandingAnswers } from "@edgehero/pi-dispatch/answerer";
+import { shortItem } from "./words.mjs";
 
 const digest = text => createHash("sha256").update(text).digest("hex");
 const RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -32,8 +33,9 @@ export function applyStandingAnswerAdd({ plan, paths, fs = nodeFs, versions = {}
   return writeTriggers({ triggersPath: paths.triggersPath, mutate: plan.mutate, mutateDocument: plan.mutateDocument, expect: plan.expect, fs, ...versions });
 }
 
-export function planAnswerDraftDrop({ params, draft, surface = "console" } = {}) {
+/** `item` is the issue the question was asked on, so the preview names the task and not only its runs. */
+export function planAnswerDraftDrop({ params, draft, item = null, surface = "console" } = {}) {
   if (surface !== "console") return { refusal: "Only a person in the operator console may drop a draft." };
   if (!RUN_RE.test(params?.runId ?? "") || !RUN_RE.test(params?.draftRunId ?? "") || !SHA_RE.test(params?.digest ?? "") || !draft || draft.meta?.runId !== params.runId || draft.meta?.draftRunId !== params.draftRunId || draft.digest !== params.digest || !draft.draft) return { refusal: "The retained draft changed or expired. Reload its run page before dropping it." };
-  return { plan: { kind: "answer-draft-drop", target: params.runId, runId: params.runId, draftRunId: params.draftRunId, digest: params.digest, title: "Drop this answer draft?", summary: [`Drop the draft from ${params.draftRunId}.`, "The parked question is unchanged. You can answer it yourself; no comment is sent and no new draft is started."] } };
+  return { plan: { kind: "answer-draft-drop", target: params.runId, runId: params.runId, draftRunId: params.draftRunId, digest: params.digest, title: "Drop this answer draft?", summary: [`Drop the draft for ${shortItem(item)}`, `Its words, from ${params.draftRunId}, are deleted.`, "The question is unchanged. You can answer it yourself; no comment is sent and no new draft is started."] } };
 }

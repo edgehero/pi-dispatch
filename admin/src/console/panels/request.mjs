@@ -1,0 +1,461 @@
+/**
+ * One request in full (issue #1357, the WorkTask card; #1239's order): a question or an approval pi asked, with every way to
+ * answer it, as the task's own page and the run page of the run that asked draw it. The item itself is the Needs you part
+ * every page shares (`needs-you.mjs` `needItemHtml`, size full), its facts Home's own (`overview.mjs` `needsItemsOf`); this
+ * module adds what only a request's own page has: the one form with each choice and what it does, a box for a person's own
+ * words, a drafted answer, why an answer cannot be given here, and what became of one that was given.
+ *
+ * EVERY ANSWER IS AN ACTION THAT WAS THERE: `parked-answer` for a run that keeps its conversation (a choice, words, approve,
+ * decline, a question back, a draft's text), `question-answer` for a question a skill asked without one, `question-withdraw`
+ * where its item needs it no more, `approval-end` for an approval its trigger left behind, and `answer-withdraw`, which takes
+ * an answer back until its run starts. Each opens its preview, and nothing is sent before a Confirm.
+ *
+ * THE FORM FOLLOWS THE PLANNER'S CHECK (`data.parkedChecks`, `parkedAnswerCheck`). A refusal draws the planner's own sentence
+ * and where to answer instead, since a box that refuses after the words are typed wastes them. A check that could not be
+ * read says so and leaves the form: the planner judges again before anything is sent.
+ *
+ * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l)). Words, choices, effects, pi's suggestion, drafts, names and forms are an
+ * operator's on a console that takes changes; a read-only console draws the ask without its choices; a viewer, and an
+ * agent's page, get the kind, the priority, how long it has waited and how many of each part pi sent.
+ */
+import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
+import { forgeLinkOf } from "../../read-model.mjs";
+import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml } from "../needs-you.mjs";
+import { explainWait, waitContextOf } from "../wait-words.mjs";
+import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
+import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, utcText } from "./common.mjs";
+import { hrefTo, needsItemsOf } from "./overview.mjs";
+
+/** The page's words for a request, the WorkTask card's, for the ledger and the tests. */
+export const REQUEST_WORDS = Object.freeze({
+  elsewhere: "This question cannot be answered here",
+  elsewhereApproval: "This approval cannot be decided here",
+  somethingElse: "Something else",
+  somethingElseDoes: "Your words go to pi as the answer for this task.",
+  words: "Your words, if you choose Something else",
+  answer: "Your answer, as the reply on the issue",
+  why: "Reason for declining, if you want to say",
+  back: "Your question, if you ask one back",
+  askBack: "Ask a question back",
+  send: "Send answer",
+  decide: "Decide",
+  preview: "Preview the answer",
+  resume: "Opens a preview first. pi goes on after each answer, as a new run in the same session.",
+  fresh: "Opens a preview first. The answer starts a new run of the flow that asked, with the question and your answer.",
+  terminal: "Or answer from your own pi",
+  cannotTitle: "What an approval cannot do",
+  council: "Council",
+  drafted: "Drafted for you",
+  opened: "Opened, the draft fills your answer",
+  keep: "Keep it as a standing answer, so the next draft can cite it",
+  onlyYou: "Only you send it. Don't draft these proposes a narrower rule, without this category, for you to confirm.",
+  noUndo: "No undo: pi has your answer and goes on with it.",
+  withdraw: "Withdraw",
+  stop: "Withdraw the question",
+  stopDoes: "Its item needs no answer any more. The question closes, and nothing starts.",
+  checkUnread: "Whether it can be answered here could not be read; the preview checks again.",
+  choicesUnread: "Its choices could not be read here. Reload the page, answer in your own words, or answer on its item with the comment phrase, /choose and a key.",
+});
+
+/** What an approval cannot do, by the gates' own rules (`approval-policy.mjs`): folded under every approval. */
+export const APPROVAL_LIMITS = Object.freeze([
+  Object.freeze(["Raise past a limit.", "The raise is for one run, inside what its automation declares and every project, scoped and deployment limit."]),
+  Object.freeze(["Allow a deploy or another outside action.", "Such a gate is advisory: pi reads your answer, and the worker enforces nothing and grants no permission."]),
+  Object.freeze(["Push to the default branch, or hold a pull request back.", "A gate that asks for either is refused until pi-dispatch can enforce it."]),
+  Object.freeze(["Merge.", "Merging is never a gate."]),
+]);
+
+/**
+ * Why a request may not be answered here, beside the planner's own sentence for this one (`parkedAnswerRefusalOf`'s kinds).
+ * `pull` and `trigger` are a question's alone and `terms` an approval's: an approval is decided on a pull request too, by the
+ * trigger that asked, so none of another kind's reasons stands beside it.
+ */
+export const CANNOT_REASONS = Object.freeze([
+  Object.freeze(["data", "Its data is gone.", "The queue keeps a run's data for 31 days, and a reply is built from it: answer on the forge."]),
+  Object.freeze(["pull", "It asked on a pull request.", "Its reply must carry the automation's phrase: answer on the pull request."]),
+  Object.freeze(["trigger", "No comment automation.", "Nothing on its project watches comments, or it keeps no session, so a reply resumes nothing here or on the forge."]),
+  Object.freeze(["terms", "Its automation changed or moved.", "Its gates, limits or deadline are not the ones pi asked under: put it back to decide, or end the request, and the task can run again."]),
+  Object.freeze(["newer", "A newer release.", "A newer pi-dispatch queued it: answer it from a console of that release."]),
+  Object.freeze(["unread", "The queue was not read.", "Nothing was queued: try again."]),
+]);
+/** Which of them the planner's sentence is, so the list beside it holds the others. */
+const CANNOT_KINDS = Object.freeze([[/no longer holds/, "data"], [/pull request/, "pull"], [/newer pi-dispatch/, "newer"], [/changed or moved/, "terms"], [/comment trigger|run\.resume|names no flow/, "trigger"]]);
+const cannotKind = (said) => CANNOT_KINDS.find(([re]) => re.test(said))?.[1] ?? null;
+
+const ID_RE = /^[a-f0-9]{64}$/;
+const own = (map, key) => (map !== null && map !== undefined && typeof map === "object" && typeof key === "string" && Object.hasOwn(map, key) ? map[key] : null);
+const operatorOf = (view) => view?.role === "operator";
+/** A sentence of the agent's with one full stop at its end, whether it wrote one or not. */
+const stop = (text) => `${String(text ?? "").replace(/[.\s]+$/, "")}.`;
+const code = (text) => html`<span class="code">${text}</span>`;
+const runLinkOf = (view, id) => (typeof id === "string" && RUN_ID_RE.test(id) && hrefTo(view, "run", { id }) !== null ? html`<a class="link code" href="${hrefTo(view, "run", { id })}">${id}</a>` : code(String(id)));
+
+/** How many of each part pi sent (the parked row's own counts), "2 blocks, 3 details", or null where the request held none. */
+export function requestCountsText(request) {
+  if (request === null || typeof request !== "object") return null;
+  const said = [["blocks", "block"], ["choices", "choice"], ["details", "detail"], ["images", "image"], ["links", "link"]]
+    .filter(([key]) => Number.isSafeInteger(request[key]) && request[key] > 0)
+    .map(([key, word]) => plural(request[key], word));
+  return said.length === 0 ? null : said.join(", ");
+}
+
+/** The link a request is answered at on its forge, as a button, or null where its item has no page there. */
+function forgeButton(p, view, label, kind = ["sm"]) {
+  const href = typeof p?.target === "string" ? forgeLinkOf(p, view.env ?? {}) : null;
+  if (typeof href !== "string") return null;
+  try {
+    return ui.outLink({ href, label: html`${ui.icon("globe", { size: "sm" })}${label} on ${FORGE_LABELS[p.kind] ?? "its forge"}`, btn: kind });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The request a run waits on, from its own page's data (issue #1239), as the parked row every request here is drawn from; or
+ * null for a run that waits on none. Its record says what it asked, and the run page's Chat facts whether it still waits: a
+ * question asked without a conversation waits while its record is open and its current ask is this run's.
+ */
+export function requestOfRun(data) {
+  const record = data?.run?.record ?? null;
+  if (record === null || typeof record !== "object" || typeof record.jobId !== "string") return null;
+  const question = data.question?.question ?? null;
+  const fresh = question?.mode === "fresh" && question.state === "open" && record.question?.role === "ask" && question.askedRunId === record.jobId;
+  const approval = !fresh && record.reason === "awaiting-approval";
+  if (!fresh && !(data.chat?.mode === "reply" && (approval || record.reason === "awaiting-input"))) return null;
+  const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
+  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
+}
+
+// ---- the form ---------------------------------------------------------------------------------------------------------------
+
+/** The row whose own words are the answer: no choice can have its name, since a key starts with a letter (`REQUEST_CHOICE_KEY_RE`). */
+const OWN_WORDS = "_words";
+
+/** The choices a person picks from, each with what it does, for question or approval `p` of which `item` is the part drawn. */
+function optionsOf(p, item, view, limits) {
+  const { text, choices } = item.asked;
+  const request = text?.request ?? null;
+  const usual = Number.isSafeInteger(limits?.limitMicros) ? html`, within ${moneyHtml(limits.limitMicros)}` : null;
+  const rows = choices.filter((c, i) => choices.findIndex((x) => x.key === c.key) === i).map((c) => ({ value: c.key, send: "choice", label: typeof c.label === "string" && c.label !== "" ? c.label : c.key, effect: own(request?.effects, c.key) ?? (Array.isArray(request?.choices) ? request.choices.find((x) => x?.key === c.key)?.effect : null) ?? null }))
+    .map((c) => ({ ...c, effect: c.effect === null ? null : byAgent(c.effect) }));
+  if (p.reason !== "awaiting-approval") return rows;
+  const raise = p.approval?.action === "budget-raise";
+  const raised = raise && Number.isSafeInteger(limits?.raiseMicros) ? limits.raiseMicros : null;
+  return [
+    { value: "approve", send: "decision", label: raised === null ? "Approve" : html`Approve ${moneyHtml(raised)}`, effect: raised !== null ? html`pi goes on in a new run, with a limit of ${moneyHtml(raised)} for it.` : raise ? "pi goes on in a new run, with the raised limit for it." : "pi goes on in a new run and reads your yes; the worker enforces nothing more." },
+    { value: "decline", send: "decision", label: "Decline", effect: raise ? html`pi goes on with no raise${usual}.` : html`pi goes on in a new run and reads your no${usual}.` },
+    ...rows.map((r) => ({ ...r, effect: html`${r.effect === null ? null : html`${r.effect} · `}Nothing is approved.` })),
+    { value: OWN_WORDS, send: null, label: REQUEST_WORDS.askBack, effect: html`pi goes on with your question${usual}; nothing is approved.` },
+  ];
+}
+
+/** The answer form of a request the planner says can be answered here, with a draft's words in it where the person opened one. */
+function formOf(p, item, view, { id, draft = null }) {
+  const approval = p.reason === "awaiting-approval";
+  const limits = own(view.data?.parkedChecks, p.jobId);
+  const hidden = [["jobId", p.jobId], ...(draft === null ? [] : [["draftRunId", draft.meta.draftRunId], ["draftDigest", draft.digest]])];
+  const keeps = !approval && Boolean(view.data?.answerer?.rules?.length) && typeof p.project === "string" && changesOffered(view);
+  const extra = keeps ? html`<label class="wf-check"><input type="checkbox" data-keep-standing> ${REQUEST_WORDS.keep}</label>` : null;
+  const rows = optionsOf(p, item, view, limits);
+  const suggested = item.asked.suggested;
+  let form;
+  if (approval) {
+    form = ui.requestForm({ id, hidden, options: rows, suggested, submit: REQUEST_WORDS.decide, after: REQUEST_WORDS.resume, words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why should pi change course?" }, { with: OWN_WORDS, label: REQUEST_WORDS.back, placeholder: "What do you want to know?" }] });
+  } else {
+    const after = html`Opens a preview first. pi goes on in ${code(p.jobId)} where it stopped.`;
+    const unread = p.question?.options === "choice" && rows.length === 0 ? html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>` : null;
+    form = rows.length > 0 && draft === null
+      ? ui.requestForm({ id, hidden, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested, submit: REQUEST_WORDS.send, after, extra, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] })
+      : html`${unread}${ui.requestForm({ id, hidden, submit: draft === null ? REQUEST_WORDS.send : REQUEST_WORDS.preview, after, extra, words: [{ label: draft === null ? REQUEST_WORDS.answer : REQUEST_WORDS.opened, placeholder: "Write your answer", value: draft?.draft ?? "", rows: 3, required: true }] })}`;
+  }
+  const editor = keeps ? standingAnswerEditor({ id: `${id}-standing`, projects: [p.project], runId: p.jobId, repo: `${p.kind}:${String(p.target ?? "").split("#")[0]}` }) : null;
+  return html`${form}${editor}`;
+}
+
+/** A question asked without a saved conversation (#917), answered on its own record while that is open. */
+function freshForm(p, item, view, id) {
+  const q = p.question;
+  const hidden = [["questionId", q.id], ["generation", q.generation, "int"]];
+  const base = { action: "question-answer", id, hidden, after: REQUEST_WORDS.fresh };
+  if (q.options === "choice") {
+    const rows = optionsOf(p, item, view, null);
+    // Its record takes one of its choices and nothing else, on the forge too: no row for other words is drawn.
+    return rows.length === 0 ? html`<p class="ny__s">Its choices could not be read here. Reload the page, or answer on its item with the comment phrase, /choose and a key.</p>` : ui.requestForm({ ...base, hidden: [...hidden, ["decision", "choice"]], options: rows, suggested: item.asked.suggested, submit: REQUEST_WORDS.send });
+  }
+  if (q.options === "approve-decline") {
+    const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
+    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? "A new run of its flow starts with your yes." }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? "A new run of its flow starts with your no." }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
+  }
+  return ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
+}
+
+/** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */
+function withdrawQuestionHtml(p, view) {
+  const q = p.question;
+  if (!canAct(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
+  return html`<div class="ny__acts" data-slot-here>${ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.stop, kind: ["sm", "ghost"] })}<span class="ny__after">${REQUEST_WORDS.stopDoes}</span></div>`;
+}
+
+// ---- a drafted answer ---------------------------------------------------------------------------------------------------------
+
+/** What the answer rule has of question `p`: `{ row, rule, draft }`, or null where it said nothing of it. */
+export function draftOf(p, view) {
+  const state = view.data?.answerer ?? null;
+  if (state === null || state.state === "unavailable" || p?.reason === "awaiting-approval" || typeof p?.jobId !== "string") return null;
+  const row = (Array.isArray(state.rows) ? state.rows : []).find((r) => r?.runId === p.jobId) ?? null;
+  return row === null ? null : { row, rule: (state.rules ?? []).find((r) => r.id === row.ruleId) ?? null, draft: row.draftExists === true };
+}
+
+/** A draft offered for this very question, with its words: an operator's load alone holds one (`answerer.mjs`). */
+function offeredFor(p, view) {
+  const draft = offeredAnswerDraft({ ...view, query: { id: p.jobId } });
+  return draft !== null && draft.meta.runId === p.jobId ? draft : null;
+}
+
+/**
+ * The drafted answer over the form (the card's `p-wt-draft`): its words with the sources they cite, why it might draft it,
+ * and what a person does with it. Open the draft and Answer myself are links to this page with the form filled or empty, so
+ * they work without the script, and a live update keeps which was picked.
+ */
+function draftHtml(p, draft, view, at) {
+  const { row, rule } = draftOf(p, view) ?? { row: draft.meta, rule: null };
+  const narrow = rule === null ? null : `${hrefTo(view, "answer-rules")}#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`;
+  const picked = view.query?.draft ?? null;
+  const acts = !canAct(view) ? null : html`${ui.btn({ href: at({ draft: "open" }), kind: picked === null ? ["sm", "answer"] : ["sm"], icon: "edit", label: "Open the draft" })}${ui.btn({ href: at({ draft: "own" }), kind: ["sm"], label: "Answer myself" })}${ui.actForm({ action: "answer-draft-drop", hidden: [["runId", draft.meta.runId], ["draftRunId", draft.meta.draftRunId], ["digest", draft.digest]], label: "Drop the draft", kind: ["sm", "ghost"], scripted: true })}${narrow === null ? null : ui.btn({ href: narrow, kind: ["sm", "ghost"], label: "Don't draft these" })}`;
+  return html`<h3 class="wf-h4">${REQUEST_WORDS.drafted}</h3>${draftFactsHtml(draft, row, rule, { item: shortItem(p.target) })}${acts === null ? null : html`<div class="ny__acts" data-slot-here>${acts}</div>`}`;
+}
+
+// ---- it cannot be answered here --------------------------------------------------------------------------------------------------
+
+/** Why a request cannot be answered here, the planner's sentence whole, where to answer it, and the end of its transcript. */
+function elsewhereHtml(p, refusal, view) {
+  const said = refusal.trim();
+  const kind = cannotKind(said);
+  const foreign = p.reason === "awaiting-approval" ? ["pull", "trigger"] : ["terms"];
+  const others = CANNOT_REASONS.filter(([key]) => key !== kind && !foreign.includes(key));
+  const resumed = Number.isSafeInteger(p.chainCount) && p.chainCount > 0 ? (p.chainCount === 1 ? "once before" : `${count(p.chainCount)} times before`) : p.chainCount === 0 ? "not yet" : null;
+  // Where no reply could go on from here, a button that says Answer would contradict the reason over it: its run has the
+  // re-run, which is what is left.
+  const button = kind === "trigger" || kind === "terms" ? (RUN_ID_RE.test(p.jobId) ? ui.btn({ href: hrefTo(view, "run", { id: p.jobId }), kind: ["sm"], icon: "chev-r", label: "Open its run" }) : null) : forgeButton(p, view, "Answer", ["sm", "primary"]);
+  const facts = [["Read it", html`on ${shortItem(p.target)}`], ...(resumed === null ? [] : [["Resumed", resumed]])];
+  return html`<h3 class="wf-h4">${p.reason === "awaiting-approval" ? REQUEST_WORDS.elsewhereApproval : REQUEST_WORDS.elsewhere}</h3><p class="wf-say"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span> <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${button === null ? null : html`<div class="tk__acts">${button}</div>`}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${transcriptTailHtml(p, view)}${foldHtml("Other reasons it says this", html`<ul class="ny__list">${others.map(([, title, text]) => html`<li><b>${title}</b> ${text}</li>`)}</ul>`, { sub: String(others.length) })}`;
+}
+
+const TAIL_ICONS = Object.freeze({ assistant: "comment", "tool-call": "terminal" });
+/** The last entries of the asking run's live transcript, an operator's, while it is kept; null where none was read. */
+function transcriptTailHtml(p, view) {
+  const tail = operatorOf(view) ? own(view.data?.requestTails, p.jobId) : null;
+  const rows = Array.isArray(tail?.entries) ? tail.entries : [];
+  if (rows.length === 0) return null;
+  const line = (e) => html`<li><span class="wf-act__t">${Number.isFinite(e.at) ? new Date(e.at).toISOString().slice(11, 16) : ""}</span>${ui.icon(TAIL_ICONS[e.kind] ?? "info", { size: "sm" })}<span>${e.text}</span></li>`;
+  return foldHtml("The end of its transcript", html`<ol class="wf-act">${rows.map(line)}</ol><p class="wf-sys__l">Kept for 24 hours after the run; after that, read the question on its issue. The whole of it is on ${runLinkOf(view, p.jobId)}.</p>`, { open: true, sub: Number.isSafeInteger(tail.length) ? `${rows.length} of ${plural(tail.length, "entry", "entries")}` : null });
+}
+
+// ---- what became of an answer ------------------------------------------------------------------------------------------------------
+
+/**
+ * The job that takes request `p`'s answer now, or null while it waits for a person: the snapshot's own (a run on its item
+ * queued or running), and for a question asked without a conversation, whose answer starts a run of its own, the one in line
+ * that names it (`requestAnswers`, an operator's read).
+ */
+export const answeringJobOf = (p, view) => (typeof p?.answering === "string" ? p.answering : p === null || p === undefined ? null : own(view.data?.requestAnswers, p.jobId)?.plan?.jobId ?? null);
+
+/** Why an answer that is no longer in line decides nothing, by the planner's own reason (`ANSWER_WITHDRAW_REFUSALS`). */
+const DECIDES_NOTHING = Object.freeze({
+  late: "The request's deadline passed while it waited, so the request counts as declined.",
+  first: "Another answer was taken first.",
+  closed: "What it answers closed while it waited.",
+});
+
+/** The audit row of an answer, linked, or that the log holds it where this console process does not know which. */
+function auditRowHtml(seq, view) {
+  const href = hrefTo(view, "audit", Number.isSafeInteger(seq) ? { seq } : {});
+  const words = Number.isSafeInteger(seq) ? `Audit row ${seq}` : "The audit log holds its row";
+  return typeof href === "string" ? html`<a class="link" href="${href}${Number.isSafeInteger(seq) ? `#seq-${seq}` : ""}">${words}</a>.` : html`${words}.`;
+}
+
+/**
+ * Who answered `p` from a draft the answer rule made, and when, of an answer rule's own rows: every role reads it (the
+ * WorkTask card's viewer reads who answered and when), and none of its words. Null where none was sent.
+ */
+export function sentDraftOf(runId, view) {
+  const row = (Array.isArray(view.data?.answerer?.rows) ? view.data.answerer.rows : []).find((r) => r?.runId === runId) ?? null;
+  const by = row?.sentBy ?? null;
+  return typeof by === "string" && Number.isSafeInteger(row.sentAt) ? { by, at: row.sentAt } : null;
+}
+
+/**
+ * A request that was answered and whose answer's run has not ended, to an operator: what was said, who sent it, where it is
+ * and its audit row, and Withdraw until a worker takes it. `view.data.requestAnswers[jobId]` is the withdraw planner's own
+ * answer for that job, so the button stands exactly where the action takes it. A pickup can take an answer and still have to
+ * wait, so one that is back in line says its own wait; one that decided nothing says why. A viewer, and a reply given on the
+ * forge, which is its own comment there, read that a run takes the answer.
+ */
+export function answeredHtml(p, view) {
+  const id = answeringJobOf(p, view);
+  const item = shortItem(p.target);
+  const operator = operatorOf(view);
+  const got = operator ? own(view.data?.requestAnswers, p.jobId) : null;
+  const active = (Array.isArray(view.data?.snapshot?.active) ? view.data.snapshot.active : []).find((r) => r?.jobId === id) ?? null;
+  const given = operator ? own(view.data?.requestGiven, p.jobId) : null;
+  const chat = given !== null && Array.isArray(given.decisions) && given.decisions.includes(id) && typeof given.by === "string";
+  const answer = got?.plan ?? got?.answer ?? null;
+  if (answer !== null || chat || operator && active?.console === true) {
+    const title = answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
+    const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${timeText(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
+    const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
+    const run = runLinkOf(view, id);
+    if (got?.plan && active === null) {
+      const { plan } = got;
+      const act = canAct(view) ? ui.actForm({ action: "answer-withdraw", hidden: [["jobId", id], ["queue", plan.queue]], label: REQUEST_WORDS.withdraw, kind: ["sm", "ghost"] }) : null;
+      const back = plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
+      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${back}.`, actions: act })}</div>`;
+    }
+    if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s answer decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
+    if (got?.why === "unread") return ui.banner({ status: "attention", sm: true, title, body: html`${by}Whether a worker has taken it could not be read. The next refresh tries again.${row}` });
+    const wait = active === null ? heldLine(id, view) : null;
+    const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${timeText(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
+    return ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${REQUEST_WORDS.noUndo}` });
+  }
+  const sent = sentDraftOf(p.jobId, view);
+  return html`<article class="stt"><span class="mk" aria-hidden="true"></span><div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${timeText(sent.at)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
+}
+
+/** What a job that is back in line waits for, in the words every page gives a wait, and until when where that is known. */
+function heldLine(id, view) {
+  const s = view.data?.snapshot ?? null;
+  const row = (Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []).find((r) => r?.jobId === id) ?? null;
+  const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now));
+  if (ex === null) return null;
+  return html`${ex.short}${Number.isFinite(ex.freeAt) ? html` until ${timeText(ex.freeAt)}` : null}`;
+}
+
+/** An instant in UTC, which its words name; `data-ago` keeps the script from writing the reader's own clock over it. */
+const timeText = (ms) => html`<time datetime="${new Date(ms).toISOString()}" title="${utcText(ms)}" data-ago>${new Date(ms).toISOString().slice(11, 16)} UTC</time>`;
+
+/** What is known of the answers given to `requests` and to the runs of `record`, for the task's story: `[{ jobId, by, at, draft }]`. */
+export function answersOf(requests, record, view) {
+  const out = [];
+  for (const p of requests) {
+    const got = operatorOf(view) ? own(view.data?.requestAnswers, p.jobId) : null;
+    const answer = got?.plan ?? got?.answer ?? null;
+    if (answer !== null && !Object.hasOwn(DECIDES_NOTHING, got.why ?? "")) out.push({ jobId: answeringJobOf(p, view), run: p.jobId, by: answer.by, at: Number.isSafeInteger(answer.at) ? answer.at : null, draft: answer.drafted !== null && answer.drafted !== undefined });
+  }
+  const runs = new Set([...requests.map((p) => p.jobId), ...(Array.isArray(record?.runs) ? record.runs : []).map((run) => run.runId)]);
+  for (const run of runs) {
+    const sent = out.some((a) => a.run === run) ? null : sentDraftOf(run, view);
+    if (sent !== null) out.push({ jobId: null, run, ...sent, draft: true });
+  }
+  return out;
+}
+
+// ---- the request ---------------------------------------------------------------------------------------------------------------------
+
+/** Its answer, or why there is none to give here: everything `needItemHtml` draws under the request's facts. */
+function waysOf(p, item, view, { id, at }) {
+  if (!canAct(view)) {
+    // A console that takes no changes still shows an operator what was drafted, with no way to send it from here.
+    const drafted = p.reason === "awaiting-approval" || p.question?.mode === "fresh" ? null : offeredFor(p, view);
+    return drafted === null ? null : draftHtml(p, drafted, view, at);
+  }
+  const withdraw = withdrawQuestionHtml(p, view);
+  if (p.question?.mode === "fresh") {
+    if (p.question.state !== "open" || !ID_RE.test(p.question.id ?? "") || !Number.isSafeInteger(p.question.generation)) return html`<p class="ny__s">Its question's state could not be read, so it may be answered already. The next refresh tries again.</p>`;
+    return html`${freshForm(p, item, view, id)}${withdraw}`;
+  }
+  const verdict = parkedVerdictOf(p.pendingScan);
+  if (verdict.mode !== "reply") return html`<p class="ny__s">${verdict.says}</p>${withdraw}`;
+  const check = own(view.data?.parkedChecks, p.jobId);
+  // Nothing decides an approval its trigger left behind, or one whose answer's job is gone: a person ends it, as on Needs you.
+  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${endWords(check).title}</h3><p class="ny__s">${endWords(check).says}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
+  if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
+  // A check that could not be read stops no one: the planner judges the answer again at its preview.
+  const unread = check?.unreachable === undefined && check?.unread !== true ? null : html`<p class="ny__s">${REQUEST_WORDS.checkUnread}</p>`;
+  const draft = p.reason === "awaiting-approval" ? null : offeredFor(p, view);
+  if (draft !== null && view.query?.draft !== "open" && view.query?.draft !== "own") return html`${unread}${draftHtml(p, draft, view, at)}<p class="wf-sys__l">${REQUEST_WORDS.onlyYou}</p>${withdraw}`;
+  return html`${unread}${draft === null ? null : draftHtml(p, draft, view, at)}${formOf(p, item, view, { id, draft: draft !== null && view.query.draft === "open" ? draft : null })}${withdraw}`;
+}
+
+/** What pi-dispatch itself knows of a request: who asked and when, what waits behind it, and what an answer holds. */
+function checkedOf(p, view, facts) {
+  const limits = own(view.data?.parkedChecks, p.jobId);
+  const at = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+  const slot = (micros, max) => html`1 job slot${Number.isSafeInteger(micros) ? html` and ${max ? "up to " : ""}${moneyHtml(micros)}` : null}`;
+  // Only what was read is said: `behind` is null where the jobs in line were not, and left out by a page that reads none.
+  const behind = Array.isArray(facts.behind) ? facts.behind : null;
+  const until = p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : p.question?.expiresAt;
+  const open = p.reason === "awaiting-approval"
+    ? (Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
+    : Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}, ${count(Math.round(QUESTION_EXPIRY_MS / 86_400_000))} days after it was last asked; then it expires, and the flow may ask again`]] : [];
+  const holds = limits?.ok !== true ? [] : p.reason === "awaiting-approval"
+    ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
+    : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
+  return [
+    ["Asked", html`${at === null ? null : `${utcText(at)} `}by ${code(p.jobId)}${facts.who ?? null}`],
+    ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
+    ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
+    ...holds,
+    ...open,
+  ];
+}
+
+/**
+ * Request `p` (one of the snapshot's parked rows, or the run page's own) in full. `facts` is what its page knows beside it:
+ * `title` the task's, `refHref` where its reference leads (null for the task's own page), `who` who asked after its run's id
+ * ("flow fix on mini2"), `behind` the runs that wait behind it (null where the jobs in line were not read) and `spentMicros` what the run that asked spent. `at(over)` is
+ * the page's address with that put over its query, `id` the fields' id. A request being answered says that instead.
+ */
+export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
+  const operator = operatorOf(view);
+  const answered = answeringJobOf(p, view) !== null;
+  if (answered && !operator) return answeredHtml(p, view);
+  const [item] = needsItemsOf({ questions: [p], failedRows: [], failingHosts: [], waits: [], residents: [], roadmaps: [] }, view, new Map(typeof p.project === "string" ? [[p.jobId, p.project]] : []));
+  const approval = p.reason === "awaiting-approval";
+  const limits = own(view.data?.parkedChecks, p.jobId);
+  const shown = {
+    ...item,
+    title: operator && typeof facts.title === "string" ? facts.title : approval ? item.title : null,
+    by: operator ? html`pi asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
+    answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
+    counts: operator ? null : requestCountsText(p.request),
+    ...(p.question?.mode === "fresh" ? { why: NEED_WHY["question-fresh"] } : {}),
+    detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
+  };
+  if (operator) {
+    const asked = item.asked;
+    shown.gate = approval ? html`${code(p.approval?.action ?? "not recorded")}${p.approval?.action === "budget-raise" ? html`: ${Number.isSafeInteger(limits?.raiseMicros) ? html`${moneyHtml(limits.raiseMicros)} for the one run that goes on, the most its automation allows; ` : null}the worker enforces it` : ": advisory, the worker does not enforce it"}` : null;
+    shown.suggest = item.suggest === null || item.suggest === undefined ? null : asked.change === null ? item.suggest : html`${item.suggestLead}${stop(asked.why)} It would change its mind if ${stop(asked.change)}`;
+    const cap = Number.isSafeInteger(limits?.limitMicros) ? html` of its ${moneyHtml(limits.limitMicros)} limit` : null;
+    shown.spent = !Number.isSafeInteger(facts.spentMicros) ? null : html`${moneyHtml(facts.spentMicros, { spent: true })}${cap}; ${approval ? "each answer starts one more run, with a limit of its own" : "it holds no slot while it waits"}`;
+    // What each choice does stands beside it, and what would change pi's mind beside its suggestion: no fold repeats them.
+    shown.more = item.more === null ? null : { ...item.more, effects: [], change: null };
+    shown.checked = checkedOf(p, view, facts);
+    shown.ways = waysOf(p, item, view, { id, at });
+    const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
+    const decided = draftOf(p, view);
+    const jev = canAct(view) && decided !== null && decided.draft ? draftDecidedHtml(decided.row, decided.rule) : null;
+    shown.folds = { council: [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">Each member's vote and its reason show here once a project has a council, which is #1240's. Until then every request comes to a person.</p>`, { sub: "waits for #1240" })], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
+  }
+  // Once answered, the question stays to be read and what was answered stands under it, in place of the ways to.
+  if (answered) Object.assign(shown, { answered: true, why: null, gate: null, suggest: null, todo: null, blocks: null, spent: null, more: null, checked: null, folds: null, readOnly: false, ways: answeredHtml(p, view) });
+  return needItemHtml(shown, { size: "full", now: view.now, viewer: !operator, solid: true, top });
+}
+
+/** Why no draft stands for a question, or that one is on its way, as a line at the top of its page: `{ title, text, href, label }`. */
+export function draftStateOf(p, view) {
+  const d = draftOf(p, view);
+  if (d === null) return null;
+  if (!operatorOf(view)) return d.draft ? { title: "A draft is ready", text: "An operator reads and sends it." } : null;
+  if (d.draft) return null;
+  if (["pending", "queued", "running"].includes(d.row.status)) return { title: "A draft is on its way", text: "The draft job is in line or running. You can answer without it." };
+  if (d.row.status === "dropped") return { title: "The draft was dropped", text: "Yours to answer, in your own words." };
+  if (d.row.status === "sent") return null;
+  const jev = typeof d.row.category === "string" && Number.isFinite(d.row.confidence) ? ` It was classed ${d.row.category}, ${d.row.confidence.toFixed(2)}.` : "";
+  const run = typeof d.row.draftRunId === "string" && RUN_ID_RE.test(d.row.draftRunId) ? hrefTo(view, "run", { id: d.row.draftRunId }) : null;
+  return { mark: "ask", title: "Not answered for you", text: `Not answered for you: ${ANSWERER_PASS_WORDS[d.row.passReason] ?? "no eligible draft was made"}. Yours to answer.${jev}`, ...(run === null ? {} : { href: run, label: "Open the draft run" }) };
+}

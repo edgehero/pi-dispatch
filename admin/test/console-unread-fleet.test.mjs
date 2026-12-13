@@ -350,6 +350,14 @@ const MARKS = Object.freeze({
     ["the titles", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, workTitles: { unreachable: true } }],
     ["the open task's record", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, task: { work: { unread: true } } }],
   ],
+  task: [
+    ["the lanes, read in part", { snapshot: { ...SNAP, work: { read: "partial", lanes: {}, items: [], cards: {} } } }],
+    ["its title", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, workTitles: { unreachable: true } }],
+    ["its record", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, task: { work: { unread: true } } }],
+    ["whether it can be answered here", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, parkedChecks: { "gh-1": { unreachable: true } } }],
+    ["whether a draft stands", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, answerer: { state: "unavailable", rows: [] } }],
+    ["its request's words", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, requestTexts: { unreachable: true } }],
+  ],
   overview: [
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the failed jobs", { snapshot: { ...SNAP, failed: { unreachable: "Command timed out" } } }],
@@ -537,7 +545,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "tasks", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "tasks", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

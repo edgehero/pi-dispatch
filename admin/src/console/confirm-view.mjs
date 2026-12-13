@@ -121,6 +121,8 @@ export function countdownText(ms) {
  * A preview: what will happen and the button that does it (the Actions card's bar).
  *   - `.confirm`, ringed `confirm--paid` for a paid act or `confirm--danger` for a destructive one (never both: the
  *     action table holds the two apart), with the spend, attention or done icon in its head and `title` beside it;
+ *   - `about`, on a line of its own under the title: what the act is about where the title cannot say it (the question an
+ *     answer answers);
  *   - `lines`, the summary's other lines, one `<li>` each (a string, or a fragment for a line with markup: a change's
  *     values in bold), then `reserve` (the reserve sentence, `reserveText`), the `diff` (a fragment from `diffHtmlOf` or
  *     `textHtml`), and the Undo line (`undoLineHtml`);
@@ -131,12 +133,12 @@ export function countdownText(ms) {
  * (a tunnel from a laptop) still counts the same five minutes. The script disables Confirm at 0:00; the server refuses
  * an expired ticket whatever the page says.
  */
-export function previewBarHtml({ title, lines = [], reserve = null, diff = null, undo = null, undoable = true, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null }) {
+export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
   const ring = paid ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
   const fill = paid ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: "Cancel" })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
+  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: "Cancel" })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
 }
 
 /**
@@ -307,6 +309,9 @@ function hiddenInput(name, value) {
   return html`<input type="hidden" name="${name}" value="${JSON.stringify(value ?? null)}" data-type="json">`;
 }
 
+/** The Undo button's word where the act has one of its own: an answer is withdrawn (issue #1357). */
+const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
+
 /**
  * The banner a page shows once, after a write landed (the session's flash, `sessions.mjs` `takeFlash`): what happened
  * (`summary`, the past-tense sentence of the action's `done`), who did it, its audit rows linked, and the Undo. When the
@@ -326,7 +331,7 @@ export function doneBannerHtml(change) {
   const undo = c.undo ? (inverse ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
   const body = html`Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${undo}`;
   const form = inverse
-    ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">Undo</button></form>`
+    ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
   return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: form });

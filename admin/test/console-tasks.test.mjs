@@ -86,7 +86,7 @@ test("the snapshot hands the cards to the board's call alone, off one read kept 
     clock += 15_000;
     await fleet.snapshot({ work: true });
     assert.equal(lanesRead, 2);
-    assert.deepEqual(await fleet.workTitles([item, "github:acme/web#2"]), { titles: { [item]: "Kept title" } });
+    assert.deepEqual(await fleet.workTitles([item, "github:acme/web#2"]), { titles: { [item]: "Kept title" }, openedBy: {} });
   } finally {
     await fleet.dispose();
   }
@@ -548,7 +548,7 @@ test("an open task that needs a person carries what it needs: the question whole
   const asks = await sideOf({ query: openOf("github:acme/api#131") });
   assert.match(asks, /<p class="wf-now tone-parked">[^]*<b>pi asks you a question<\/b> · 26m/);
   assert.match(asks, /<div class="ny ny--full" data-slot-here><blockquote class="ny__q"><p>\u201cPer API key, or per account\? The issue mentions both\.\u201d<\/p>/, "the ask, without the line its page has said already");
-  assert.match(asks, /<dt>pi suggests<\/dt><dd><b>Per API key<\/b>, likely: billing meters per key<\/dd>/);
+  assert.match(asks, /<dt>pi suggests<\/dt><dd><b>Per API key<\/b>, likely: billing meters per key <span class="ny__who">· the agent<\/span><\/dd>/, "and who wrote it (#1239)");
   assert.equal((asks.match(/data-action="parked-answer"/g) ?? []).length, 2);
   assert.match(asks, /btn--answer" type="submit">Per API key</);
   assert.ok(asks.indexOf("ny--full") < asks.indexOf("wf-props"), "before the facts: on a narrow window the panel stands over the lane");
@@ -557,7 +557,7 @@ test("an open task that needs a person carries what it needs: the question whole
   assert.match(approval, /<b class="ny__t">Raise the limit from \$5\.00 to \$8\.00 for one run<\/b>/, "what it approves, in money");
   assert.equal((approval.match(/data-action="parked-answer"/g) ?? []).length, 5, "Approve, Decline, its named choice, a decline with its reason and a question back");
   assert.match(approval, /type="submit"><svg[^]*?<\/svg>Approve \$8\.00<\/button>/);
-  // A question with no choices takes its words right here (issue #1357), and one a console may not answer draws no button.
+  // A question with no choices takes its words right here as on its own page (issue #1357), and one a console may not answer draws no button.
   assert.match(await sideOf({ query: openOf("github:acme/docs#88") }), /<form class="act field"[^>]*data-action="parked-answer"[^]*<textarea[^>]*name="text"[^]*Preview the answer<\/button>/);
   const readOnly = await sideOf({ readOnly: true, query: openOf("github:acme/api#131") });
   assert.match(readOnly, /The issue mentions both/);

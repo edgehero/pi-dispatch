@@ -53,6 +53,7 @@ import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
@@ -62,9 +63,8 @@ import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
 import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { workItemOfRun } from "../../work-view.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -257,6 +257,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   run: Object.freeze({ path: "/run" }),
   parked: Object.freeze({ path: "/parked" }),
   tasks: Object.freeze({ path: "/tasks" }),
+  task: Object.freeze({ path: "/tasks/:item" }),
   insights: Object.freeze({ path: hrefOf("insights") }),
   fleet: Object.freeze({ path: "/fleet" }),
   config: Object.freeze({ path: hrefOf("config") }),
@@ -637,20 +638,19 @@ export function projectSlot(project, s) {
   return at < 0 || at > 3 ? null : at + 1;
 }
 
-/** The side panel's anchor on the board: on a phone it stands under the lanes, so a link that opens a task leads to it. */
+/** The side panel's anchor on the board: on a phone it stands under the lanes, so a link that opens a task beside it leads there. */
 export const TASK_OPEN_ANCHOR = "task-open";
 
 /**
- * Where a request is read whole and answered (issue #1357): its task, open beside the board with the request and every way
- * to answer it, or, for a run that is on no task, that run's page. The task is the card the lanes read put it on (a pull
- * request joined to its issue is its issue's card), else the item its run names, which the panel finds the request by.
+ * Where a request is read whole and answered (issue #1357): the own page of the task it is on, or, for a run that is on
+ * none, that run's page. The task is the card the lanes read put it on (a pull request joined to its issue is its issue's
+ * card), else the item its run names, which the page finds the request by. `over` is put over that page's query (`draft`).
  */
-export function askHref(view, p) {
+export function askHref(view, p, over = {}) {
   const cards = view?.data?.snapshot?.work?.cards?.you;
   const card = (Array.isArray(cards) ? cards : []).find((c) => Array.isArray(c?.asks) && typeof p?.jobId === "string" && c.asks.includes(p.jobId)) ?? null;
   const item = card?.item ?? workItemOfRun(p);
-  const at = item === null ? null : hrefTo(view, "tasks", { open: item });
-  return at === null ? runHref(view, p?.jobId) : `${at}#${TASK_OPEN_ANCHOR}`;
+  return (item === null ? null : hrefTo(view, "task", { item, ...over })) ?? runHref(view, p?.jobId);
 }
 
 /** What an approval asks for, in pi-dispatch's words: the raise with both limits where the planner's check knows them, else its gate. */
@@ -705,9 +705,10 @@ export function needsItemsOf(need, view, projects) {
     // A question's choices and an approval's named ones, each from the read the load made for its kind, so a question's
     // choice keyed approve or decline is its own and never taken for an approval's Approve or Decline.
     const choices = approval ? listed(request?.choices).map((c) => ({ key: c.key, label: c.label })) : listed(own(view.data?.questionChoices?.choices, p.question?.id));
+    const gate = approval || p.question?.options === "approve-decline";
     const labelOf = (key) => {
-      if (approval && key === "approve") return "Approve";
-      if (approval && key === "decline") return "Decline";
+      if (gate && key === "approve") return "Approve";
+      if (gate && key === "decline") return "Decline";
       const c = choices.find((x) => x.key === key);
       return typeof c?.label === "string" && c.label !== "" ? c.label : key;
     };
@@ -741,7 +742,7 @@ export function needsItemsOf(need, view, projects) {
     } else if (act && operator && moved) {
       // Issue #1357: nothing can decide it any more, so a person ends it, here as on its task.
       acts = approvalEndForm(endsOf(check));
-      after = APPROVAL_MOVED_SHORT;
+      after = endWords(check).short;
     } else if (act && operator) {
       // Issue #1357: its task has the whole request and every way to answer it; an always-on automation's question is
       // answered on its page. Where the planner's check could not be read, the item says so.
@@ -759,18 +760,21 @@ export function needsItemsOf(need, view, projects) {
     const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
     items.push({
       kind, project, prio: p.request?.priority ?? null, at, request: p, limits: check?.ok === true ? check : null,
+      // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
+      asked: full ? { text: said, choices, suggested: typeof rec?.choice === "string" ? rec.choice : null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
       ref: resident ? p.resident : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
       refTitle: resident ? null : target,
-      refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : forgeLinkOf(p, view?.env ?? {}),
-      refOut: !resident,
+      // Its reference leads to its task (issue #1357), whose head opens it on its forge; with no task, to the forge itself.
+      refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : workItemOfRun(p) === null ? forgeLinkOf(p, view?.env ?? {}) : askHref(view, p),
+      refOut: !resident && workItemOfRun(p) === null,
       title: approval ? approvalTitle(p, check) : resident ? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
       lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });

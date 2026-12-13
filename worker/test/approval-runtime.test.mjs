@@ -473,7 +473,8 @@ async function parkedRequest(t, { gateTimeout } = {}) {
 	const base = { ...asking, ...(gateTimeout ? { gateTimeout } : {}) };
 	const trigger = (run, above = []) => { file = JSON.stringify({ triggers: [...above, { on: { type: "label", any: ["pi:go"] }, run: { ...run, ...(gateTimeout && run.gates ? { gateTimeout } : {}) } }] }); };
 	const checkPolicy = makeCheckApprovalPolicy({ triggersPath: "/t.json", parseTriggers, fs: { readFileSync: () => file } });
-	const host = "host-1";
+	// A host of its own: a sweep takes every due request of its host, and another test file parks its own on this database at the same time.
+	const host = runId;
 	const enqueued = [];
 	const runtime = makeApprovalRuntime({ store, now, host, checkPolicy, enqueueExpiry: async (r) => { enqueued.push(r.requestId); return { ok: true }; } });
 	const run = (extra = {}) => ({ ...base, id: runId, repo, target: { type: "issue", number: 415 }, trigger: { matched: { index: 0, type: "label", label: "pi:go" } }, ...extra });
@@ -484,7 +485,9 @@ async function parkedRequest(t, { gateTimeout } = {}) {
 	t.after(async () => { await redis.del(`run:approval:request:${requestId}`, approvalTargetKey(parked.request)); await redis.zrem("run:approval:due", requestId); await redis.zrem(approvalDueKey(host), requestId); await redis.quit(); });
 	const reply = (id, body) => run({ id, approvalRequestId: requestId, trigger: { ...run().trigger, comment: { body }, sender: { id: 5 }, deliveryId: id } });
 	const end = (person = PERSON, over = {}) => endChangedApproval({ requestId, person }, { store, policy: approvalPolicyOf(checkPolicy), now, ...over });
-	return { redis, store, runtime, run, reply, end, trigger, requestId, runId, enqueued, file: () => file, later: (ms) => { at += ms; } };
+	// A reply's job on one of the two queues this host drains, as BullMQ keeps it: its hash, until it is removed.
+	const job = async (id, queue = "pi-jobs") => { const at = `bull:${queue}:${id}`; await redis.hset(at, "name", "github"); t.after(() => redis.del(at).catch(() => {})); return () => redis.del(at); };
+	return { redis, store, runtime, host, job, run, reply, end, trigger, requestId, runId, enqueued, file: () => file, later: (ms) => { at += ms; } };
 }
 
 for (const [what, changed] of Object.entries(changes)) test(`a person ends a request when ${what}: it stands for ever until then and refuses every run on its item, and after it the item is free`, { skip: live }, async (t) => {
@@ -526,10 +529,12 @@ test("a request that still follows its trigger, one a job carries out and one no
 	assert.deepEqual(await p.end(PERSON, { policy: async () => ({ refused: "approval-policy-unavailable" }) }), { refused: "approval-policy-unavailable" });
 	assert.deepEqual(await p.end("not a digest"), { refused: "approval-author-missing" });
 	await pending();
+	const free = await p.job("gh-reply");
 	const claimed = await p.runtime.before(p.reply("gh-reply", "/approve"));
 	assert.equal(claimed.ok, true, JSON.stringify(claimed));
 	p.trigger(changes["its raise changed"]);
 	assert.deepEqual(await p.end(), { refused: "approval-state-conflict" }, "its job runs");
+	await free();
 	assert.deepEqual(await judgeApprovalEnd((await p.store.read(p.requestId)).request, { policy: async () => ({ refused: "approval-policy-changed" }) }), { refused: "approval-state-conflict" }, "so it is not offered either");
 });
 
@@ -568,6 +573,67 @@ test("an end races a reply on the forge, the sweep and another person: one of th
 	assert.deepEqual((await twice.end()).request, one.request, "and once more, later");
 	assert.deepEqual(await twice.end(OTHER), { refused: "approval-already-ended" }, "another person is told it has ended");
 	assert.equal((await twice.store.read(twice.requestId)).request.jobId, `${APPROVAL_END_PREFIX}${PERSON}`, "and the first one is who ended it");
+});
+
+test("a person ends a request whose decision's job is gone, and never one whose job still exists, on either queue its host drains, judged in the step that ends it", { skip: live }, async (t) => {
+	const { Queue } = await import("bullmq");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const names = new Queue("pi-jobs", { connection: parseConnection(url), skipMetasUpdate: true });
+	t.after(() => names.close());
+	for (const decided of [false, true]) for (const shared of [true, false]) {
+		const what = `${decided ? "decided" : "claimed"}, on ${shared ? "pi-jobs" : "its host's own queue"}`;
+		const p = await parkedRequest(t);
+		const queue = shared ? "pi-jobs" : `pi-jobs@${p.host}`;
+		const gone = await p.job("gh-taker", queue);
+		if (queue === "pi-jobs") assert.equal(await p.redis.exists(names.toKey("gh-taker")), 1, "the key BullMQ keeps a job at");
+		if (decided) assert.equal((await p.store.decide({ requestId: p.requestId, decisionId: "gh-taker", decision: "approved", actor: { kind: "operator", id: "x" } })).ok, true);
+		else assert.equal((await p.runtime.before(p.reply("gh-taker", "/approve"))).ok, true);
+		const taken = (await p.store.read(p.requestId)).request;
+		assert.equal(taken.state, decided ? "decided" : "claimed", what);
+		assert.deepEqual(await p.store.taken(taken), { ok: true, taker: "gh-taker", gone: false }, what);
+		assert.deepEqual(await p.end(), { refused: decided ? "approval-policy-current" : "approval-state-conflict" }, `${what}: its job exists`);
+		// Judged gone a moment before, and there again: the step that ends it looks for itself.
+		const stale = { ...p.store, taken: async () => ({ ok: true, taker: "gh-taker", gone: true }) };
+		assert.deepEqual(await endChangedApproval({ requestId: p.requestId, person: PERSON }, { store: stale, policy: async () => ({ ok: true }) }), { refused: "approval-state-conflict" }, what);
+		assert.deepEqual((await p.store.read(p.requestId)).request, taken, `${what}: nothing of it changed`);
+		await gone();
+		const { repo, target, trigger } = p.run();
+		const again = { ...asking, id: "gh-again", repo, target, trigger };
+		assert.deepEqual(await p.runtime.before(again), { refused: "approval-pending" }, `${what}: until it ends the task takes no run`);
+		// Another job took it since it was judged: not this person's to release.
+		assert.deepEqual(await p.store.release({ requestId: p.requestId, taker: "gh-other", jobId: "x" }), { refused: "not-claimed" }, what);
+		p.later(60_000);
+		const ended = await p.end();
+		assert.deepEqual([ended.ok, ended.request.state, ended.request.decision.decision, ended.request.jobId], [true, "finished", "approved", `${APPROVAL_END_PREFIX}${PERSON}`], what);
+		assert.ok(ended.request.endedAt > ended.request.decision.at, "when it ended, beside when it was decided");
+		assert.deepEqual((await p.end()).request, ended.request, "pressed twice");
+		assert.deepEqual(await p.end(OTHER), { refused: "approval-already-ended" });
+		assert.equal((await p.runtime.before(again)).ok, true, `${what}: the task can run again`);
+	}
+	// A request nobody took, and one its deadline declined, whose job the sweep queues again, are no such request.
+	const waiting = await parkedRequest(t, { gateTimeout: 1 });
+	assert.deepEqual(await waiting.store.taken((await waiting.store.read(waiting.requestId)).request), { ok: true, taker: null, gone: false });
+	waiting.later(2 * 86400_000);
+	assert.equal((await waiting.store.expire(waiting.requestId)).request.state, "decided");
+	assert.deepEqual(await waiting.store.taken((await waiting.store.read(waiting.requestId)).request), { ok: true, taker: null, gone: false });
+	assert.deepEqual(await waiting.end(), { refused: "approval-policy-current" });
+	// Nor is one a council decided (issue #1240, a later release's): its decision names the council and no job that carries it
+	// out, so it is not called lost before one takes it. Once a job did, that job is the taker, whoever decided.
+	const voted = await parkedRequest(t);
+	const council = { state: "decided", decision: { decisionId: "council-1", decision: "approved", actor: { kind: "council", id: "c".repeat(64) }, text: "", at: AT } };
+	const at = `run:approval:request:${voted.requestId}`;
+	await voted.redis.set(at, JSON.stringify({ ...JSON.parse(await voted.redis.get(at)), ...council }));
+	assert.deepEqual(await voted.store.taken((await voted.store.read(voted.requestId)).request), { ok: true, taker: null, gone: false });
+	assert.deepEqual(await voted.end(), { refused: "approval-policy-current" });
+	assert.deepEqual(await voted.store.release({ requestId: voted.requestId, taker: "council-1", jobId: "x" }), { refused: "not-claimed" }, "nor by the step itself");
+	const gone = await voted.job("gh-council-run");
+	assert.equal((await voted.store.claim({ requestId: voted.requestId, jobId: "gh-council-run" })).ok, true);
+	assert.deepEqual(await voted.end(), { refused: "approval-state-conflict" }, "its job exists");
+	await gone();
+	const over = await voted.end();
+	assert.deepEqual([over.ok, over.request.state, over.request.decision.actor], [true, "finished", council.decision.actor], JSON.stringify(over));
+	// A read that gave no answer judges nothing.
+	assert.deepEqual(await waiting.end(PERSON, { store: { ...waiting.store, taken: async () => ({ error: "ETIMEDOUT" }) } }), { error: "ETIMEDOUT" });
 });
 
 test("an end records that the wait ended, once, and one that could not be recorded stands and says so", { skip: live }, async (t) => {

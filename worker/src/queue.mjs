@@ -17,7 +17,7 @@ import { VALKEY_COMMAND_TIMEOUT_MS, assertJudgedConnection, givesUp, onValkeyErr
 import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeliveryJobId, manualCanaryJobId, manualTriggerJobId } from "./job-id.mjs";
 import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
-import { consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
+import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
 import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 
@@ -924,6 +924,8 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	const consoleBy = consoleMeta === undefined ? null : consoleAnswerBy(consoleMeta);
 	const consoleDraft = consoleDraftOf(consoleMeta);
 	if (consoleDraft?.invalid) throw new TypeError("invalid answer draft provenance");
+	const consoleQuestion = consoleQuestionOf(consoleMeta);
+	if (consoleQuestion?.invalid) throw new TypeError("console-question-invalid");
 	if (consoleMeta !== undefined && consoleBy === null) throw new TypeError("enqueueForgeJob: console.by must be a console token name ([a-z0-9][a-z0-9._-]{0,31})");
 	// `packages` (whether to load the operator-staged pi packages) and `image` (which container image to run)
 	// come off the MATCHED trigger (INT-TRIGGERS-FILE-CONTRACT / REQ-GLOBAL-PI-OVERLAY) and land on `data`
@@ -1031,7 +1033,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		...(replyReceivedAt !== undefined && { replyReceivedAt }),
 		// Issue #642: the console answer's provenance, at JOB level and never inside `trigger` (copied verbatim into
 		// /job/event.json): it is for the worker's trail comment, not for the agent. Never part of an id.
-		...(consoleBy !== null && { console: { by: consoleBy, ...(consoleDraft ?? {}) } }),
+		...(consoleBy !== null && { console: { by: consoleBy, ...(consoleDraft ?? {}), ...(consoleQuestion === null ? {} : { question: consoleQuestion }) } }),
 		// REQ-TRIGGER-SECRETS. The env variables this trigger binds and the profile whose resolver reads
 		// them. REFERENCES only: no value is ever enqueued, because a queued job is durable and a resolved
 		// credential in Redis would outlive the container it was scoped to. The worker resolves them at job

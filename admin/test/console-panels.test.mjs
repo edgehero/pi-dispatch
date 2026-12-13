@@ -2011,7 +2011,7 @@ test("#739 run panels: running without stream, expired parked stream, cancelled 
   const base = { jobId: "gh-739", kind: "github", target: "acme/web#739", outcome: "completed", startedAt: new Date(at - 60_000).toISOString(), endedAt: new Date(at).toISOString() };
   const cases = [
     { name: "running with no stream", data: { run: { missing: true }, chat: { state: "active", mode: "live", jobState: "active" }, transcript: { exists: false } }, expected: /Waiting for the run/, absent: /Reload to check again/ },
-    { name: "parked with expired stream", data: { run: { record: { ...base, reason: "awaiting-input" } }, chat: { state: "parked", mode: "reply" }, transcript: { exists: false } }, expected: /Read the question on the forge thread/, absent: /question[^<]*below/ },
+    { name: "parked with expired stream", data: { run: { record: { ...base, reason: "awaiting-input" } }, chat: { state: "parked", mode: "reply" }, transcript: { exists: false } }, expected: /Read the question on the forge: <a [^>]*href="https:\/\/github\.com\/acme\/web\/issues\/739"/, absent: /question[^<]*below/ },
     { name: "cancelled before start", data: { run: { record: { ...base, outcome: "policy", reason: "operator-cancel", budgetReserved: false, tokens: null, dollars: null, exitCode: null } } }, expected: /Nothing ran/, absent: /data-action="parked-answer"/ },
     { name: "completed with saved session", data: { run: { record: { ...base, session: { resumed: false, reason: "absent", bytes: 4096 } } }, chat: { state: "finished", mode: "fork" } }, expected: /<span>pi-dispatch<\/span> <span>chat<\/span> <span>gh-739<\/span>/, absent: /no transcript to fork/ },
   ];

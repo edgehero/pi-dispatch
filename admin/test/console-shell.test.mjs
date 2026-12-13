@@ -32,7 +32,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-skills": "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { task: "item=github%3Aacme%2Fapi%23131", run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-skills": "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -209,6 +209,7 @@ test("the head and the crumbs: the page's title, its section and System above it
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
   for (const name of ["project", "project-home", "project-runs", "project-roadmap"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
   // Issue #1355: the Skills page is a page of the project's own, so its crumbs go back through the project.
+  assert.equal(crumbs((await draw("task")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">api#131</span>`, "a task by its reference, whatever its title");
   assert.equal(crumbs((await draw("project-skills")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Skills</span>`);
   assert.equal(crumbs((await draw("resident")).html), `<a href="/automation">Automations</a>${sep}<span aria-current="page">triage</span>`);
   // A section's view is named by its view's label, where its title is the section's own ("Spend / Spend" otherwise).
@@ -391,7 +392,8 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-zt-") && p.id !== "p-zt-rate") : [];
     assert.equal(left.length, name === "zero-touch" ? 7 : 0, name);
     for (const p of panels) {
-      const tag = SHELL_PANEL_IDS.includes(p.id) ? "span" : "section";
+      // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
+      const tag = SHELL_PANEL_IDS.includes(p.id) ? "span" : p.id === "p-wt-head" ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }

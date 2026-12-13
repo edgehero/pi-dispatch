@@ -27,8 +27,11 @@ publishes a durable request, and marks issues with `pi-awaiting-approval` alongs
 
 An authorized forge reply `/approve` approves; `/decline` with an optional reason declines. Other text asks a question
 and resumes the agent with a question result. On pull requests, keep the configured comment phrase before the command.
-A question consumes this request; the agent can answer and request approval again. Console operators can use
-[Needs you](console.md#needs-you), the request's task or run chat, and terminal `/dispatch chat` accepts the same commands. Viewer accounts cannot decide.
+A question consumes this request; the agent can answer and request approval again. Console operators decide on the
+task's page ([console.md](console.md#a-tasks-page)), [Needs you](console.md#needs-you) or the run page, and terminal
+`/dispatch chat` accepts the same commands. Viewer accounts cannot decide. A decision given in the console can be withdrawn
+while its job waits: a worker applies a decision when it picks the job up and not before, so a withdrawn approval approved
+nothing, and the request waits again with its deadline unchanged. Once a worker applied it, it stands.
 
 `budget-raise` is worker-enforced: approval changes the trigger cap to the declared absolute amount for one resumed
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
@@ -103,8 +106,8 @@ request_approval({
 ```
 
 A named choice is answered with `/choose <key>` on the forge, the command alone (after the comment phrase on a pull
-request), or with its button on the request's task and the run page, which an operator alone sees, with what each
-choice does beside them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
+request), or on [the task's page](console.md#a-tasks-page), its open task and the run page, where an operator alone sees
+it, with what each choice does. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
 does: it approves nothing, and a `budget-raise` answered with a choice keeps the trigger's own cap. A key the request
 does not offer is an ordinary question, its words as sent. The fixed comment at the park names `/choose` only when the
 request offers choices.
@@ -135,6 +138,11 @@ fleet chat do not get it. Its preview says: "This ends the request. Nothing is a
 again." The audit log keeps it as `approval-end` with your token's name, the task's story says that a person ended it, and it
 has no undo: the task asks again if its next run needs an approval. A request that still follows its trigger cannot be ended
 this way; approve or decline it. To decide one after all, put its trigger back as it was and where it was.
+
+**When the job that took the answer is gone.** Cancel a run that already took your answer while Valkey stops answering, and the
+run can be gone while its request still stands as taken. Nothing would go on with it, and no other run on the task starts. The
+console sees that: the request is back in Needs you, says that the job that took its answer is gone, and **End this request**
+ends it the same way. It never ends a request whose job still exists, whether that waits, runs or has finished.
 
 A reply on the forge that was queued before the end finds the request gone and starts nothing. An `/approve` written after it
 is an ordinary comment: it approves nothing, and it can start a new run of the comment trigger, which spends. The console

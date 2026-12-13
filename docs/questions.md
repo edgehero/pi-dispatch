@@ -42,9 +42,10 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 | `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
 
 The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
-worker's store, cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked. A
-choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on the
-buttons of the question's task and on the run page.
+worker's store, cleaned of the job's secrets, and shown escaped to an operator on [its task's
+page](console.md#a-tasks-page) and the run page of the run that asked. A
+choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on those pages
+and the buttons of the question's open task.
 
 `withdraw_question({ key })` says the item no longer needs a question this flow asked in an earlier run, for example
 because the change it asked about was fixed. It does not end the run, and it counts only when the run ends normally: a
@@ -83,8 +84,8 @@ does for every job that can ask; a job of an older worker, or on an older image,
 parks as before. The worker judges the fields again against the job's forge, cleans every text of the job's secrets as
 it cleans the question, holds back a link or a ref the cleaning changed, and keeps them in the question's record
 beside the private copy of the question. The run record gains only the priority and how many blocks, choices, details
-and links the request kept. The console's Needs you and the question's task draw them for an operator ([the Needs you
-item](console.md#the-needs-you-item)).
+and links the request kept. [Needs you](console.md#the-needs-you-item), the [task's page](console.md#a-tasks-page) and the run
+page draw them for an operator, with what each field holds and who reads it (#1239).
 
 Since issue #1356 the tool also takes `summary`: what the agent asks, in a few sentences of plain text (16,384
 characters at most, line breaks allowed), which a person reads first, In short, before the question. It is offered only
@@ -123,9 +124,9 @@ generation, one more ask, and no new comment. The fixed comment that says how to
 opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
 
 Only these can change a question: an answer; in resume mode the run that resumed the asking run's own conversation;
-`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; the
-worker's sweep (expiry, the item merged, closed or gone, a changed trigger); and the cap. An unrelated run on the item,
-a label run or a push without an ask, never clears a question.
+`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; a cancel of
+the waiting run that carries its answer; the worker's sweep (expiry, the item merged, closed or gone, a changed trigger);
+and the cap. An unrelated run on the item, a label run or a push without an ask, never clears a question.
 
 ## Answering on the forge
 
@@ -151,10 +152,19 @@ trigger again first: one that changed or is gone withdraws the question (`questi
 
 An answered question waits for its new run at most 30 days. Until the new run takes the answer, the worker queues it
 again every half hour under the same job id, which the queue keeps once; after 30 days the question ends `expired`, and
-the flow may ask again under the same key. So cancelling the queued new run does not hold: the worker queues it again
-until the question is withdrawn or 30 days pass. To stop it, withdraw the question (the Question card of the run page
-offers it to an operator while the new run has not started); a new run still queued is then refused when it is picked
-up, and spends nothing.
+the flow may ask again under the same key.
+
+**A cancel holds.** Cancelling that run while it waits ends the question with it, from the console, the pi panel and
+`pi-dispatch cancel` alike: the run never starts, the worker queues nothing for it, and nobody is asked again. The Question
+card of the run page says that a cancel ended it. Withdrawing the question on that card does the same, and a new run still
+queued is then refused when it is picked up, and spends nothing. Cancelling an answer given on the console that no worker
+has taken yet ends the question it was given to, whichever flow asked it, and no other question of the item; to answer again instead, withdraw the answer, which leaves the question open
+([Answering a parked run](console.md#answering-a-parked-run)). Where Valkey stops answering in the middle of a cancel, the run
+can be gone while its question still says that a run took the answer: the Question card then says so and offers **Withdraw the
+question**, which is refused while that run's job still exists. Where a worker takes the run at the same moment, one of the two
+wins: either the run goes on and the cancel says it started, or it starts nothing. A run on the item can start afterwards,
+and its flow can ask again. A reply on the forge that no worker has taken is an ordinary comment until then: cancelling its
+job leaves the question open.
 
 The same holds on every forge: [GitHub](github.md), [GitLab](gitlab.md), [Forgejo](forgejo.md) and
 [Azure DevOps](azure-devops.md). An Azure work item's close is not detected yet, so its question waits for an answer, a
@@ -163,10 +173,16 @@ withdraw or its expiry.
 ## Answering in the console and the terminal
 
 Tasks' [Needs you](console.md#needs-you) lists every open question with what it asks, its item and how long it has
-waited, the most urgent first. Its **Answer** opens the question's task, where an operator answers it (an answer box,
-Approve and a decline with a reason, or a button per choice) or withdraws it, each through a preview and a Confirm,
-recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer starts. A viewer sees
-the questions and cannot answer. No agent tool can answer or withdraw a question.
+waited, the most urgent first. Its **Answer** opens [its task's page](console.md#a-tasks-page), where an operator answers it
+(an answer box, Approve and Decline, or each choice) or withdraws the question, each through a preview and a Confirm,
+recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer
+starts. Until a worker takes the answer, **Withdraw** takes it back, and the question is open again as it was
+([Answering a parked run](console.md#answering-a-parked-run)). A viewer sees the
+questions and cannot answer. No agent tool can answer or withdraw a question; an agent's cancel of a waiting run ends the
+question that run carries the answer of, and leaves one no worker has taken the answer of open.
+
+A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
+on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
@@ -187,7 +203,9 @@ Where a question shows ([console.md](console.md)):
   Home's headline.
 - **Tasks**: its issue or pull request is a card in the board's Needs you lane, for an operator with the question and
   its choices ([the board](console.md#tasks)).
-- **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
+- **Its task's page**: the whole request with every way to answer ([console.md](console.md#a-tasks-page)).
+- **The run page**: the same request while it is open; then a Question card says what the question's record says now
+  (answered and continued as a run;
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
   copy for an operator, with a choice question's choices and the one taken.
 
@@ -241,7 +259,7 @@ A reply on a trigger with a random pool meets the pool check first, so after a p
 | open | waiting for an answer | purple |
 | answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
 | claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
-| withdrawn | by the flow, an operator, or because the trigger changed; a resident's, by its page or its entry | not purple |
+| withdrawn | by the flow, an operator, a cancel of the run that carried its answer, or because the trigger changed; a resident's, by its page or its entry | not purple |
 | closed | the item merged, closed or is gone; a resident's answered question whose block left its page | not purple |
 | expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |
 | superseded | replaced by a newer question on the same item and flow (the cap) | not purple |
@@ -324,7 +342,8 @@ await_human_input({
 The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
 the question names.
 
-- **In the console**: the pull request's task shows the question with three buttons: "Fix it in this pull
+- **In the console**: the pull request's [task](console.md#a-tasks-page) shows the question with its three choices and
+  what each does: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
   token name. A viewer sees that a question waits, and no buttons.

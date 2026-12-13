@@ -810,7 +810,8 @@ Two more fields change what you see of a run, not what it can do, so the AI tool
   extension registers a tool of the same name stops before its prompt (`report-progress-shadowed`).
 
   When the trigger's skill [declares its steps](workflows.md#say-what-a-skills-steps-are), the tool takes a step's id in
-  place of a phase, the prompt lists the steps, and the run page says "Step 3 of 5: Change the code". The names are the
+  place of a phase, the prompt lists the steps, and the run page and [the task's page](console.md#a-tasks-page) say
+  "Step 3 of 5: Change the code". The names are the
   skill file's, not the agent's, so viewers see them too, and the run record keeps them with the commit they were read
   at; the note stays the agent's and operators only. Declared steps do not turn `progress` on: the trigger does. They
   need a job image with the `progressSteps` capability. A job is never refused for that one: on an older image it reports

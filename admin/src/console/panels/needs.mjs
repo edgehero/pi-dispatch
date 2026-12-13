@@ -20,7 +20,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { APPROVAL_MOVED_SHORT, NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endsOf, heldImagesText, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -158,7 +158,7 @@ function saysOf(it, view) {
   if (it.kind === "resident-question") return { says: words ?? it.lead, notes: [word, unread] };
   // Why it cannot be answered from here is a sentence or two, the planner's own: its task draws it whole.
   const check = checkOf(it, view);
-  const stuck = !canAct(view) ? null : endsOf(check) !== null ? APPROVAL_MOVED_SHORT : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
+  const stuck = !canAct(view) ? null : endsOf(check) !== null ? endWords(check).short : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
   const none = words === null && unread === null ? NEEDS_WORDS_OF_PAGE.olderRunner : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
@@ -206,7 +206,7 @@ function actsOf(it, view, solid) {
     // A fresh question is answered on its record, so one whose record was not read can only be looked at.
     if (typeof check?.refusal === "string" || (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply")) return open;
     const drafted = draftLine(view, it.request)?.draft === true;
-    const href = drafted ? draftHref(it.request) : at;
+    const href = drafted ? draftHref(view, it.request) : at;
     return href === null ? null : ui.btn({ href, kind: solid ? ["sm", "answer"] : ["sm"], icon: drafted ? "edit" : "comment", label: drafted ? "Open the draft" : "Answer" });
   }
   if (it.kind === "resident-question" && !canAct(view)) return it.pageHref ? ui.btn({ href: it.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null;
@@ -324,7 +324,7 @@ function recordOf(s, jobId) {
  * no answer can be given here, and not known where the check, or whether a run is answering it, was not read. */
 function holdsText(it, view) {
   const fresh = it.request.question?.mode === "fresh";
-  if (endsOf(checkOf(it, view)) !== null) return "nothing: its automation changed or moved since pi asked, so nobody can approve it";
+  if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
   if (typeof checkOf(it, view)?.refusal === "string") return "nothing: it cannot be answered here, and its task says why";
   if (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply" || it.limits === null) return "not known: whether it can be answered here was not read";
   const { limitMicros, raiseMicros = null } = it.limits ?? {};
@@ -357,6 +357,7 @@ function expiresText(view, it, ref) {
   if (it.kind === "question") return Number.isFinite(at) ? `${shortUtc(at)}, ${QUESTION_EXPIRY_DAYS} days after it was asked, or when ${ref} closes` : null;
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
+  if (checkOf(it, view)?.lost === true) return "never by itself: the job that could end it is gone";
   if (ends === null || typeof ends !== "object" || typeof id !== "string" || !Object.hasOwn(ends, id)) return "not known: its request was not read here";
   return Number.isSafeInteger(ends[id]) ? `${shortUtc(ends[id])}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
 }

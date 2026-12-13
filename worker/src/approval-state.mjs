@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { readableActor } from "./decision-actor.mjs";
+import { queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_APPROVAL_OWN, REQUEST_CHOICE_KEY_RE, REQUEST_CHOICE_LABEL_MAX, REQUEST_EFFECT_MAX, REQUEST_SUMMARY_MAX } from "./request-contract.mjs";
@@ -84,6 +85,25 @@ export function approvalChoicesOf(request) {
 	return out.length > 0 ? out : null;
 }
 
+/**
+ * Whether the job `jobId` took the decision of `request`: it claimed it, or decided it and has not claimed it yet. A pickup
+ * writes both before the gates that may put its job back in line, and a decision is for good, so nothing else can finish the
+ * request from there (issue #1357).
+ */
+export const approvalTakenBy = (request, jobId) => (request?.state === "claimed" && request.jobId === jobId) || (request?.state === "decided" && request.decision?.decisionId === jobId);
+
+/**
+ * The job that alone can finish `request` (issue #1357): the one that claimed it, or decided it for a person and has not
+ * claimed it yet; null for any other request. Only a person's decision is written by the job that carries it out. A deadline's
+ * own decline is the sweep's, which queues its job again, and a council's (issue #1240) is its own, so neither names a job
+ * whose absence says that nothing goes on.
+ */
+export const approvalTakerOf = (request) => (request?.state === "claimed" ? request.jobId : request?.state === "decided" && TAKEN_BY.includes(request.decision?.actor?.kind) ? request.decision.decisionId : null) ?? null;
+const TAKEN_BY = Object.freeze(["forge", "operator", "panel"]);
+
+/** Where that job is while it exists: its BullMQ hash, on the two queues the request's own host drains, the only host that takes one. */
+const takerKeys = (request) => ["pi-jobs", `pi-jobs@${request.host}`].map((queue) => queueKey(queue, approvalTakerOf(request)));
+
 const PUBLISH = `local prior = redis.call('GET', KEYS[1])
 if prior then
  local valid, r = pcall(cjson.decode, prior)
@@ -131,9 +151,17 @@ elseif op == 'cancel' then
  if r.state ~= 'pending' and r.state ~= 'decided' and r.state ~= 'claimed' then return {'refused', 'request-stale'} end
  if not r.decision then r.decision = {decisionId = 'revocation-' .. r.requestId, decision = 'declined', actor = {kind = 'system', id = 'revocation'}, text = '', at = at} end
  r.state = 'finished'; r.jobId = ARGV[3]; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
+elseif op == 'release' then
+ -- Issue #1357: a person ends a request whose taker's job is gone (a removal Valkey answered too late), judged in this one
+ -- step: the taker is still the one whose keys these are, and none of them holds a job.
+ local p = cjson.decode(ARGV[4])
+ local taker = r.state == 'claimed' and r.jobId or (r.state == 'decided' and r.decision and (${TAKEN_BY.map((kind) => `r.decision.actor.kind == '${kind}'`).join(" or ")}) and r.decision.decisionId) or nil
+ if not taker or taker ~= p.taker then return {'refused', 'not-claimed'} end
+ for i = 5, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'job-exists'} end end
+ r.state = 'finished'; r.jobId = ARGV[3]; r.endedAt = at; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
 else return {'refused', 'operation-invalid'} end
 raw = cjson.encode(r); redis.call('SET', KEYS[1], raw)
-if op == 'finish' or op == 'cancel' then redis.call('PEXPIRE', KEYS[1], ${APPROVAL_FINISHED_TTL_MS}) end
+if op == 'finish' or op == 'cancel' or op == 'release' then redis.call('PEXPIRE', KEYS[1], ${APPROVAL_FINISHED_TTL_MS}) end
 return {'ok', raw}`;
 
 const exposed = (raw) => {
@@ -168,9 +196,10 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (!got.request) return { refused: "request-missing" };
+		const jobs = op === "release" ? takerKeys(got.request) : [];
 		const at = now();
 		if (!instant(at)) return { refused: "clock-invalid" };
-		return decode(await redis.eval(MOVE, 4, key(id), approvalTargetKey(got.request), APPROVAL_DUE_KEY, approvalDueKey(got.request.host), op, String(at), marker, JSON.stringify(decision)));
+		return decode(await redis.eval(MOVE, 4 + jobs.length, key(id), approvalTargetKey(got.request), APPROVAL_DUE_KEY, approvalDueKey(got.request.host), ...jobs, op, String(at), marker, JSON.stringify(decision)));
 	});
 	return {
 		publish: (request) => safe(async () => {
@@ -199,6 +228,16 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		claim: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("claim", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),
 		finish: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("finish", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),
 		cancel: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("cancel", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),
+		/** Issue #1357: whether the job that took `request`'s decision is gone, `{ ok, taker, gone }`; a request none took is `{ ok, taker: null, gone: false }`. A read alone. */
+		taken: (request) => safe(async () => {
+			const taker = approvalTakerOf(request);
+			return taker === null ? { ok: true, taker, gone: false } : { ok: true, taker, gone: (await redis.exists(...takerKeys(request))) === 0 };
+		}),
+		/**
+		 * Issue #1357: end a request for `jobId` (a person, `approval-runtime.mjs`) whose decision's job `taker` is gone: refused
+		 * `job-exists` while it is on a queue, and `not-claimed` for a request another job, or none, took.
+		 */
+		release: ({ requestId, taker, jobId } = {}) => ID.test(jobId ?? "") && ID.test(taker ?? "") ? move("release", requestId, jobId, { taker }) : Promise.resolve({ refused: "job-invalid" }),
 		expire: (id) => move("expire", id),
 		hasPending: (host) => safe(async () => {
 			if (!word(host)) return { refused: "host-invalid" };

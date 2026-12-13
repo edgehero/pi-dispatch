@@ -336,12 +336,11 @@
 		/** The agent's first sentence, and the answer. The rest of its long question is the console's to show, not a film's. */
 		question: {
 			setup() {
-				const card = one(".qcard");
-				hide(one(".qcard__meta", card), one(".card__sub", card), one(".qcard__wait", card));
+				const card = one("#p-chat .wf-card");
+				hide(...all(".wf-card__end, .ny__top, .ny__s, .ny__f, .ny__after, .ny__acc", card));
 				const text = one("[data-run-question]", card);
 				text.textContent = text.textContent.split(/\n\s*\n/)[0];
-				for (const note of all(".qform__act ~ *, .qform p", card)) hide(note);
-				const answer = one("#run-answer", card);
+				const answer = one("textarea[name=text]", card);
 				answer.rows = 2;
 				// Narrow, so the same width of frame holds larger type.
 				card.style.width = "640px";

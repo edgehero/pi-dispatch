@@ -45,7 +45,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "c005e4d85fc438a05c17314e3a0f71757c02c5eb5ef3f9acda9d41f3c20fc8f3", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "ab159393745147ec023a273185abaef1bc517e1cc96ab33be102ccf85014fb87", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -950,18 +950,13 @@ test("the runs page's rules: the filter bar's pills, a chip row that scrolls ins
   assert.deepEqual(R.top["a.fpill"], { "text-decoration": "none" });
 });
 
-test("the question card's rules, the run page's: its id breaks before it widens the card, and nothing else moves with the width", () => {
+test("the Question card's rules, the run page's: the question on the parked tint, its form a grid, and nothing else moves with the width", () => {
   pageRulesHold("QCARD_CSS", QCARD_CSS, "run");
   const Q = rulesOf(QCARD_CSS);
   assert.deepEqual(Object.keys(Q.media), [], "the card's rules hold at every width");
-  // "<id> asks" gives way, its id breaking only when wider than its line; the wait keeps its width, in the parked ink.
-  assert.deepEqual(Q.top[".qcard__top>b"], { flex: "1 1 auto", "min-width": "0", "overflow-wrap": "anywhere" });
-  assert.deepEqual(Q.top[".qcard__top .code"], { display: "inline-block", "max-width": "100%", "font-size": "14px", "font-weight": "700", "white-space": "normal", "overflow-wrap": "anywhere" });
-  assert.equal(Q.top[".qcard__wait"].flex, "none");
-  assert.equal(Q.top[".qcard__wait"].color, "var(--parked-ink)");
-  assert.deepEqual(Q.top[".qcard__meta>*"], { "min-width": "0", "overflow-wrap": "anywhere" });
   assert.equal(Q.top[".qcard__body"].background, "var(--parked-tint)");
-  assert.equal(Q.top[".qform__act>.btn--answer"].flex, "1 1 auto");
+  assert.equal(Q.top[".qcard__body"]["overflow-wrap"], "anywhere");
+  assert.equal(Q.top[".qform"].display, "grid");
   // bundle.css's two columns, the side one --side-w, and one column on a phone.
   assert.match(PULSE_CSS, /\n\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\);/);
   assert.match(PULSE_CSS, /\n {2}\.cards-4, \.cards-3, \.cards-2, \.cols, \.cols--wide-side \{ grid-template-columns: minmax\(0, 1fr\); \}/);

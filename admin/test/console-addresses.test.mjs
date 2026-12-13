@@ -13,7 +13,7 @@ import { lookupRoute } from "../src/console/server.mjs";
 // this console answers.
 
 /** A subject for each page whose path carries one, as its query takes it. */
-const SUBJECTS = Object.freeze({ trigger: { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" } });
+const SUBJECTS = Object.freeze({ trigger: { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" }, task: { item: "github:acme/api#131" } });
 
 /** A query each page needs to open at all, beyond its subject: a kept file names its run and its file. */
 const NEEDS = Object.freeze({ ...SUBJECTS, artifact: { id: "gh-1", name: "report.html" }, "watch-board": { rule: "shop-5xx" } });
@@ -23,8 +23,8 @@ test("every page takes its path from the address table, and no two pages share o
   for (const [name, spec] of Object.entries(PAGES)) assert.equal(spec.path, PAGE_PATHS[name], name);
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
-  // The four pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "starter", "trigger"]);
+  // The pages that carry their subject in the path, and nothing else.
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "starter", "task", "trigger"]);
 });
 
 test("a trigger's address is its row number, its index plus one, and reads back as the index", () => {

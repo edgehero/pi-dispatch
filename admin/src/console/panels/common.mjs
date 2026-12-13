@@ -464,6 +464,19 @@ export const schedulesCount = (snapshot, noun = "schedule") => {
  * readers answer an outage.
  */
 const unreached = (read) => read !== null && typeof read === "object" && Boolean(read.unreachable);
+/** Whether the jobs in line were not read, or not whole: what of them is named is then a floor, and none named is not none. */
+export const lineUnread = (line) => !Array.isArray(line?.rows) || line.truncated === true || line.queuesShort === true;
+
+/**
+ * Whether the answer rules' results were not read. A triggers file that was read and is refused (`configuration: "invalid"`)
+ * does not load: the page says that, and it is not a read that failed.
+ */
+export const draftsUnread = (answerer) => answerer !== null && typeof answerer === "object" && typeof answerer.state === "string" && answerer.state !== "ok" && answerer.configuration !== "invalid";
+/**
+ * Whether a check that a request can be answered here could not be made, or is a refusal that is a read that failed (`unread`:
+ * a triggers file nobody could read), which the page draws in the check's own words.
+ */
+const checksUnread = (checks) => checks !== null && typeof checks === "object" && Object.values(checks).some((check) => unreached(check) || check?.unread === true);
 
 /**
  * Whether the fleet mirror's word says it did not answer: the one rule of `mirror-words.mjs`, which every reader of the
@@ -644,6 +657,8 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   tasks: (d, operator) => lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
+  // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
+  task: (d, operator) => draftsUnread(d.answerer) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
@@ -663,18 +678,14 @@ const PAGE_UNREAD = Object.freeze({
     // roadmaps), each said under the list where it was not read, and an operator's read of the requests' words.
     if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable)) return true;
     if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
-    const answerer = d.answerer;
-    // A triggers file that was read and is refused (`configuration: "invalid"`) does not load: the page says that, and
-    // it is not a read that failed.
-    if (answerer !== null && typeof answerer === "object" && typeof answerer.state === "string" && answerer.state !== "ok" && answerer.configuration !== "invalid") return true;
-    // A check that could not be made, and one whose refusal is a read that failed (`unread`: a triggers file nobody
-    // could read), which the page draws in the check's own words.
-    if (d.parkedChecks !== null && typeof d.parkedChecks === "object" && Object.values(d.parkedChecks).some((check) => unreached(check) || check?.unread === true)) return true;
+    if (draftsUnread(d.answerer) || checksUnread(d.parkedChecks)) return true;
     const rows = Array.isArray(d.snapshot?.parked) ? d.snapshot.parked : [];
     return rows.some((row) => row !== null && typeof row === "object" && Object.hasOwn(row, "pendingScan") && parkedVerdictOf(row.pendingScan).says === CHAT_REFUSALS.parkedUnknown);
   },
   runs: (d) => historyPartUnread(d.runsPage) || windowUnread(d.runsWindow),
   run: (d, operator) => {
+    // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
+    if (operator && d.waiting !== undefined && d.run?.record && lineUnread(d.waiting)) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
     // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
     // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a
@@ -766,6 +777,7 @@ const PAGE_PARTS = Object.freeze({
   timeline: ["active"],
   // Issue #1357: the running jobs, the parks and a registry that may hide a queue are each the lanes' own mark (above).
   tasks: [],
+  task: [],
   fleet: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],
@@ -1499,25 +1511,13 @@ function bannerCut(token) {
   return chars.length > BANNER_TOKEN_MAX ? `${chars.slice(0, BANNER_TOKEN_MAX).join("")}…` : String(token);
 }
 
-// ---- the parked answer form (the parked inbox's and the run page's Chat panel) ---------------------------------------
-
-/**
- * One parked run's answer form (issue #642): the `parked-answer` action, whose preview shows the answer and the reserve
- * and whose server refuses a pull request's park, expired job data and a trigger without `resume`. The parked inbox and
- * the run page's Chat panel (issue #647) draw this one form.
- */
-function parkedAnswerForm(jobId) {
-  return actForm("parked-answer", { hidden: [["jobId", jobId]], fields: area("text", "Your answer, as the reply on the issue", { rows: 4, required: true, max: 8192 }), label: "Preview the answer" });
-}
-
 // Shared with the screens' modules only; `../panels.mjs` does not re-export these.
 /** "1 slot", "2 slots": a count and its noun, agreed. */
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export {
   plural, SEC, MIN, cell, msOf, count, runLink, targetLink, titled, actForm, field, area, indexField, editor, table, facts,
-  fromSnapshot, costText, capMicrosOf, beatCell, blessedText, outcomeText, bannerCut,
-  parkedAnswerForm
+  fromSnapshot, costText, capMicrosOf, beatCell, blessedText, outcomeText, bannerCut
 };
 
 /**

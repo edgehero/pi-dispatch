@@ -16,7 +16,7 @@ LEGACY_COMPONENTS = LEGACY / "components"
 # old card: (the Work first card that replaces it, what of it moves there)
 REPLACED_BY = {
     # Start here
-    "JourneySetup": ("WorkFirstRun", "three steps"), "JourneyAnswer": ("WorkTask", "answering a question"),
+    "JourneySetup": ("WorkFirstRun", "three steps"),
     "JourneyFailure": ("WorkRunLive", "could not start, and recovering"),
     # Home
     "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
@@ -24,9 +24,6 @@ REPLACED_BY = {
     "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
     "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
-    # Parked
-    "ApprovalRequest": ("WorkTask", "yours to decide"), "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"),
-    "RequestAnatomy": ("WorkTask", "the question in full, and who writes and sees each part"), "RequestTool": ("WorkTask", "the fields a question carries"),
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),
@@ -64,7 +61,7 @@ REPLACED_BY = {
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec
     **{n: ("", "the phone is not designed now (#1352)") for n in ["RunsPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
-                                                                  "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "RoadmapPhone"]},
+                                                                  "ZeroTouchPhone", "ResidentsPhone", "RoadmapPhone"]},
     # Components
 }
 

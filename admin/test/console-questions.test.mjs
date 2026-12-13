@@ -84,14 +84,14 @@ test("Runs by project: the asking run keeps its green completed pill, and the qu
   assert.deepEqual(archive.map((i) => i.kind), ["ok"]);
 });
 
-test("Needs you: a purple row with the cue's words, the item linked, Answer to its task for an operator, and the headline counts it", () => {
+test("Needs you: a purple row with the cue's words, the item and Answer to its task for an operator, and the headline counts it", () => {
   const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
   const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const draw = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   const operator = draw("operator");
   assert.match(operator, /Awaiting owner decision/);
-  assert.match(operator, /href="https:\/\/github\.com\/acme\/web\/issues\/1360" rel="noreferrer noopener" target="_blank"/, "the item, linked out");
-  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\?open=github%3Aacme%2Fweb%231360#task-open"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
+  assert.match(operator, /<a class="ny__ref" title="acme\/web#1360" href="\/tasks\/github%3Aacme%2Fweb%231360">/, "the item, which leads to its task");
+  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fweb%231360"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
   assert.ok(!operator.includes("owner-only"), "no model text");
   const viewer = draw("viewer");
   assert.ok(!viewer.includes("Awaiting owner decision") && !viewer.includes('href="/run?id=gh-ask"'), "a viewer reads its kind, no words and no control");
@@ -101,11 +101,15 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   const view = (role, question, asked = { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" }) => ({ page: "run", role, readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: asked }) }, question } });
   const open = { question: { ...questionViewOf(record()), target: "acme/web#1360", kind: "github", flow: "review", text: "Merge <b>it</b>?" } };
   const operator = String(runQuestion(view("operator", open)));
-  assert.match(operator, /<b>Awaiting owner decision<\/b>: open, waiting for an answer\./);
-  assert.match(operator, /Asked 2 times, without a saved conversation/);
-  assert.match(operator, /This run asked it\./);
+  assert.match(operator, /Awaiting owner decision: open, waiting for an answer/);
+  // Issue #1239: while it is open the whole request stands here, answered on its own record.
+  assert.match(operator, /2 times in all/);
+  assert.match(operator, /pi asked in <span class="code">gh-ask<\/span>/);
+  assert.match(operator, /data-action="question-answer"[^]*name="generation" value="2"[^]*value="approve" data-key="decision"/);
+  assert.match(operator, /data-action="question-withdraw"/);
   assert.ok(operator.includes("Merge &lt;b&gt;it&lt;/b&gt;?"), "the private copy, escaped");
-  assert.ok(!String(runQuestion(view("viewer", open))).includes("Merge"), "never for a viewer");
+  const watcher = String(runQuestion(view("viewer", open)));
+  assert.ok(!watcher.includes("Merge") && !watcher.includes("data-action") && watcher.includes("Awaiting owner decision"), "never for a viewer, who reads its cue's fixed words");
   const continued = { question: { ...questionViewOf(record({ state: "claimed", answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } };
   assert.match(String(runQuestion(view("viewer", continued))), /answered, and its flow continued with the answer, as <a[^>]*href="\/run\?id=gh-question-eeeeeeeeeeee-2"/);
   const merged = { question: { ...questionViewOf(record({ state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
@@ -254,8 +258,15 @@ test("the console's day counts for a question come from the record store's const
   }
 });
 
-test("the run page offers an operator Withdraw on an answered question, saying a cancel of its queued run does not hold", async () => {
-  const { QUESTION_ANSWERED_STOP } = await import("../src/console/panels/run.mjs");
+test("issue #1436: the run page says a cancel of the run that carried its answer ended a question, and an agent's apart", () => {
+  const card = (closed) => String(runQuestion({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: questionViewOf(record({ state: "withdrawn", closed: { at: T0, ...closed } })) } } }));
+  assert.match(card({ cause: "cancel" }), /: withdrawn by an operator, who cancelled the run that carried its answer\./);
+  assert.match(card({ cause: "cancel", agent: true }), /: withdrawn by an agent, which cancelled the run that carried its answer\./);
+  assert.match(card({ cause: "operator" }), /: withdrawn by an operator\./);
+});
+
+test("the run page offers an operator Withdraw on an answered question, beside what a cancel of its queued run does", async () => {
+  const { QUESTION_ANSWERED_STOP, QUESTION_LOST_STOP } = await import("../src/console/panels/run.mjs");
   const view = (role, state, readOnly = false) => ({ page: "run", role, readOnly, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: { ...questionViewOf(record({ state, answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } } } });
   const operator = String(runQuestion(view("operator", "answered")));
   assert.match(operator, /<form class="act qform" data-action="question-withdraw"[^]*name="questionId" value="e{64}"[^]*name="generation" value="2"/);
@@ -263,6 +274,12 @@ test("the run page offers an operator Withdraw on an answered question, saying a
   assert.ok(!String(runQuestion(view("viewer", "answered"))).includes('data-action="question-withdraw"'), "never for a viewer");
   assert.ok(!String(runQuestion(view("operator", "answered", true))).includes('data-action="question-withdraw"'), "nor on a read-only console");
   assert.ok(!String(runQuestion(view("operator", "claimed"))).includes('data-action="question-withdraw"'), "a claimed question ran");
+  // Issue #1357: unless the run that took its answer is gone, which the reader says (`lost`).
+  const gone = (role, over) => { const v = view(role, "claimed"); return String(runQuestion({ ...v, data: { ...v.data, question: { question: { ...v.data.question.question, lost: true } } }, ...over })); };
+  assert.match(gone("operator"), /data-action="question-withdraw"[^]*name="questionId" value="e{64}"[^]*name="generation" value="2"/);
+  assert.ok(gone("operator").includes(QUESTION_LOST_STOP) && !gone("operator").includes("its flow continued"), gone("operator"));
+  assert.ok(gone("operator").includes("answered, but the run that took the answer is gone"));
+  for (const [role, over] of [["viewer", {}], ["operator", { readOnly: true }]]) assert.ok(!gone(role, over).includes('data-action="question-withdraw"'), role);
 });
 
 // ---- issue #1165: a choice question on the console ----

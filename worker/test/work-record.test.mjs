@@ -298,8 +298,8 @@ test("issue #1357: an item's title has a key of its own, kept 35 days, in neithe
 	assert.equal(await store.noteTitle("github:acme/titles#15", "Edited since", { asOf: clock.now() - 60_000 }), "ok");
 	// What anything with the Valkey's URL wrote is cleaned as it is read, and an item with none is left out.
 	await redis.set(workTitleKey("github:acme/titles#13", PREFIX), `a${String.fromCharCode(7)}b ghp_${"c".repeat(36)}`);
-	assert.deepEqual(await store.titlesOf([item, "github:acme/titles#13", "github:acme/titles#14", "nonsense", null]), { titles: { [item]: "Date format for <b>exports</b>", "github:acme/titles#13": "a b [redacted]" } });
-	assert.deepEqual(await store.titlesOf([]), { titles: {} });
+	assert.deepEqual(await store.titlesOf([item, "github:acme/titles#13", "github:acme/titles#14", "nonsense", null]), { titles: { [item]: "Date format for <b>exports</b>", "github:acme/titles#13": "a b [redacted]" }, openedBy: {} });
+	assert.deepEqual(await store.titlesOf([]), { titles: {}, openedBy: {} });
 	// A look that found the item unchanged keeps the title; one with none kept says so.
 	await redis.pexpire(workTitleKey(item, PREFIX), 1_000);
 	assert.equal(await store.keepTitle(item), "ok");
@@ -311,4 +311,27 @@ test("issue #1357: an item's title has a key of its own, kept 35 days, in neithe
 	assert.equal(await redis.exists(workTitleKey("github:acme/titles#40", PREFIX)), 0);
 	assert.equal(await store.noteTitle(item, " "), "unchanged");
 	assert.equal(await store.noteTitle("nonsense", "x").then((r) => r.error), "item-invalid");
+});
+
+test("issue #1357: who opened an item stands beside its title, in that key alone, checked for a login's shape on the way in and out", { skip }, async () => {
+	const { store } = await setup();
+	const at = (n) => `github:acme/openers#${n}`;
+	assert.equal(await store.noteTitle(at(1), "Export\nlimit", { openedBy: "lee" }), "ok");
+	assert.deepEqual(await store.titlesOf([at(1)]), { titles: { [at(1)]: "Export limit" }, openedBy: { [at(1)]: "lee" } });
+	// A run's start knows the title and not who opened it: the login it has stays. A look that knows it writes it.
+	assert.equal(await store.noteTitle(at(1), "Export limit, per key"), "ok");
+	assert.deepEqual(await store.titlesOf([at(1)]), { titles: { [at(1)]: "Export limit, per key" }, openedBy: { [at(1)]: "lee" } });
+	assert.ok((await redis.pttl(workTitleKey(at(1), PREFIX))) > WORK_KEPT_MS - 60_000);
+	assert.equal(await store.noteTitle(at(2), "By an app", { openedBy: "renovate[bot]" }), "ok");
+	assert.equal((await store.titlesOf([at(2)])).openedBy[at(2)], "renovate[bot]");
+	// Azure DevOps gives a mail address; a login has no space, no markup and an end.
+	for (const [i, bad] of ["lee@example.com", "lee smith", "<b>lee</b>", "l".repeat(65), "", 12, null].entries()) {
+		assert.equal(await store.noteTitle(at(10 + i), "Export limit", { openedBy: bad }), "ok");
+		assert.deepEqual((await store.titlesOf([at(10 + i)])).openedBy, {}, String(bad));
+		assert.equal(await redis.get(workTitleKey(at(10 + i), PREFIX)), "Export limit", `${bad} is not even stored`);
+	}
+	await redis.set(workTitleKey(at(3), PREFIX), "Written by hand\n<img src=x>");
+	assert.deepEqual(await store.titlesOf([at(3)]), { titles: { [at(3)]: "Written by hand" }, openedBy: {} });
+	assert.equal(await store.noteRun(workRunOf({ job: forgeJob({ repo: "acme/openers", target: { ...ISSUE, number: 1, title: "Export limit" } }), record: runRecord(), final: true, runId: "gh-o-1" })), "ok");
+	for (const key of [workRecordKey(at(1), PREFIX), workFactsKey(at(1), PREFIX)]) assert.ok(!(await redis.get(key)).includes("lee"), key);
 });

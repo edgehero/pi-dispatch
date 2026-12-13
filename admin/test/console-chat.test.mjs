@@ -84,18 +84,19 @@ test("Chat panel, live: the steer and follow-up forms MOVE here from the Inbox p
   assert.ok(!viewer.includes("data-action") && !viewer.includes("pi-dispatch chat") && !viewer.includes("#transcript"), "status only");
 });
 
-test("Chat panel, reply: the answer form the open task draws too (one action, the same fields) for an operator, status only for a viewer", () => {
+test("Chat panel, reply: the request the run waits on, with the answer form the open task posts too (one action, the same fields), for an operator; its kind and wait alone for a viewer", () => {
   const record = { ...RECORD, reason: "awaiting-input" };
   const data = { chat: chat("parked", "reply"), run: { record } };
   const op = String(runChat(view("operator", data)));
-  assert.match(op, /asks<\/b>/);
+  // Issue #1239: the whole request stands here, as on its task's page, which is a press away.
+  assert.match(op, /<h2>Needs you<\/h2>[^]*href="\/tasks\/github%3Aacme%2Fweb%2312">Open its task/);
   assert.match(op, /href="https:\/\/github.com\/acme\/web\/issues\/12"/);
-  const form = /<form class="act qform" data-action="parked-answer"[\s\S]*?<\/form>/.exec(op)?.[0];
+  const form = /<form class="act ny ny--full" data-action="parked-answer"[\s\S]*?<\/form>/.exec(op)?.[0];
   assert.ok(form, "the answer form");
   const parkedPage = openRequest([{ target: "acme/web#12", kind: "github", jobId: "gh-1", parkedAt: T0, ageMs: 0, chainCount: 1, pendingScan: { jobId: null } }], { now: T0, data: { parkedChecks: { "gh-1": { ok: true } } } });
   const parkedForm = /<form class="act field" data-action="parked-answer"[\s\S]*?<\/form>/.exec(parkedPage)?.[0];
   assert.ok(parkedForm, "the open task's answer form");
-  // Issue #1357: the open task draws the request's own box, the run page the kit's; both post the one
+  // Issue #1357: the open task beside the board draws a box of its own, the run page the request's form; both post the one
   // action with the same named fields, so the script and the planner read either alike.
   const named = (f) => [...f.matchAll(/<(input|textarea)\b[^>]*\sname="([^"]+)"[^>]*>/g)].map((m) => `${m[1]} ${m[2]}`).sort();
   assert.deepEqual(named(parkedForm), named(form));

@@ -1399,14 +1399,14 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ADD_NOT_SENT_WHY, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -1976,7 +1976,8 @@ export function envelopeJobCap({ settingsFile, env = {}, overlay = undefined, fs
 /**
  * What the run an answer starts may hold (issue #1357), for Needs you to name a cost before anyone presses:
  * `{ limitMicros }`, the rule's own limit under the deployment's, null where neither sets one; and for an approval
- * `raiseMicros`, the limit its trigger lets an approval raise the one run to, where it declares one. `{}` where the
+ * `raiseMicros`, the limit an approval raises the one run to, where one was declared. `run` is the comment trigger's entry,
+ * or for an approval the job that asked, whose terms its decision is held to (`APPROVAL_POLICY_MOVED`). `{}` where the
  * settings could not be read or hold a value nobody can parse: nothing is named then, and the preview says it.
  */
 export function answerLimitsOf(run, approval, { settingsFile, env = {}, fs = nodeFs }) {
@@ -3117,8 +3118,8 @@ export async function readHeldJobs({ url, limit = 20, redisFn = makeRedisClient,
  * `lifecycleFeed` (issue #1136) is the caller's job lifecycle feed (the console's, the panel's), where a removed job's
  * `ended` line is written; null writes none.
  *
- * Returns `{ ok: true, jobId, attemptsMade }`, `{ invalid }` (refused, or failed before anything was asked: nothing was
- * changed), or `{ invalid, partial: true }` once the removal was asked for and did not finish (issue #737): the bound
+ * Returns `{ ok: true, jobId, attemptsMade, approval?, question?, left? }` (`removeHeldJob`'s words of what ended with it),
+ * `{ invalid }` (refused, or failed before anything was asked: nothing was changed), or `{ invalid, partial: true }` once the removal was asked for and did not finish (issue #737): the bound
  * fired after that, or the job's removal failed after its hold was cleared (`heldClearedAnswer`, from its state read
  * again). Answers within `timeoutMs` whatever Valkey does: its clients' release is started, never awaited. An error's
  * own words (`removeHeldJob`'s refusal can be a client's error, or a parse of the job's data) reach the answer only
@@ -3175,7 +3176,8 @@ export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, que
       // re-implemented, which is this module's own rule for everything it shares with the worker.
       asked = true;
       const res = await removeHeldJob({ redis, queue, jobId, touchStore, touchOutbox, now, interventionOrigin, feed: lifecycleFeed });
-      if (res?.ok) return res;
+      if (res?.ok) return res.left === undefined ? res : { ...res, left: true };
+      if (res?.questionUnread !== undefined) return questionEndUnread(jobId);
       if (res?.cleared !== true) return heldRefused(jobId, res?.invalid);
       // The hold is gone and the job stayed (issue #737): never "nothing was changed", and never the error's own words.
       // Its state read again says whether a worker took it.
@@ -5609,6 +5611,10 @@ export function createFleetReader(
   const watchStore = makeWatchStore(redis, { now: nowFn });
   // Issue #1356: what `requestTexts` read, by request id, `{ at, value }`, kept REQUEST_TEXTS_KEEP_MS.
   const requestTextsKept = new Map();
+  // Issue #1357: what `answerBackCheck` read, by job id.
+  const answerBackKept = new Map();
+  // The audit row of each answer this console queued, by its job, for the page that says the answer (`answerRecorded`).
+  const answerRows = new Map();
   const watch = { ...watchStore,
     async listSources() {
       let config;
@@ -6474,12 +6480,12 @@ export function createFleetReader(
     work: makeWorkService({ redis }),
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),
-    // Issue #1357: the titles of `items`, `{ titles: { [item]: title } }`, or `{ unreachable: true }`: text a stranger chose,
+    // Issue #1357: the titles of `items` and who opened them, `{ titles: { [item]: title }, openedBy: { [item]: login } }`, or `{ unreachable: true }`: text a stranger chose,
     // for an operator's Tasks page and nothing else. A reader of its own, off the `work` service above, which the run page,
     // `/api/state` and `dispatch_work` read for every role, so a title is never in an answer nobody asked it of.
     async workTitles(items) {
       const got = await withTimeout(makeWorkStore({ redis }).titlesOf(items), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
-      return got?.titles !== undefined ? { titles: got.titles } : { unreachable: true };
+      return got?.titles !== undefined ? { titles: got.titles, openedBy: got.openedBy ?? {} } : { unreachable: true };
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
@@ -6493,6 +6499,7 @@ export function createFleetReader(
       questionsCache = null;
       approvalsCache = null;
       parkedPending = null;
+      answerBackKept.clear();
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
       // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
       forgetLanes();
@@ -7192,6 +7199,9 @@ export function createFleetReader(
     async transcriptMeta(jobId) {
       return readTranscriptMeta(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
+    async transcriptTail(jobId, { count = 3 } = {}) {
+      return readTranscriptTail(redis, jobId, { count, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
     // Run progress (issue #644), off the same held client: one job's whole snapshot (`readProgress`, phase names and
     // note included, for an operator's surface alone), and many jobs' in one MGET (`readProgressMany`). Never throw.
     async progress(jobId) {
@@ -7353,7 +7363,9 @@ export function createFleetReader(
         const choices = withText ? questionChoicesOf(got.record) : null;
         // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
-        return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
+        // Issue #1357: an operator's read says where its new run never went on, since a person can withdraw it then.
+        const lost = withText && got.record.state === "claimed" ? await questionRunLost(got.record, { redis, logsDir: paths.logsDir, fs, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS }) : false;
+        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
       } catch {
         return { unreachable: true };
       }
@@ -7452,7 +7464,8 @@ export function createFleetReader(
     /**
      * Issue #1356: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say in
      * words, for the Needs you item: `{ texts }`, id to `{ text?, summary?, request? }` (a question's text and its request
-     * fields, #1238 and its summary, #1356; an approval's summary and its request fields), each scrubbed by the worker,
+     * fields, #1238 and its summary, #1356; an approval's summary, its request fields and `expiresAt`, when it counts as
+     * declined, null where it has no deadline, #1357), each scrubbed by the worker,
      * with `partial` (`["questions"]` or `["approvals"]`) where one store could not be read, or `{ unreachable: true }`. Model text, private like a question's words: an operator's read only, drawn escaped, never a
      * viewer's, an agent's or a log's (REQ-CONSOLE-SECURITY (l)). At most `REQUEST_TEXTS_MAX` of each kind, the ones a
      * page draws, each kept `REQUEST_TEXTS_KEEP_MS`, so a live page asks Valkey for them at most that often. Never throws.
@@ -7494,7 +7507,7 @@ export function createFleetReader(
           if (!Array.isArray(got) || got.some((read) => typeof read?.error === "string")) throw new Error("unread");
           got.forEach((read, i) => {
             const r = read?.ok ? read.request : null;
-            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}) } : null;
+            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}), expiresAt: Number.isSafeInteger(r.expiresAt) ? r.expiresAt : null } : null;
             requestTextsKept.set(wantA[i], { at: t, value });
             if (value !== null) texts[wantA[i]] = value;
           });
@@ -7589,6 +7602,31 @@ export function createFleetReader(
         return { unreachable: true };
       }
     },
+    // Issue #1357: the withdraw planner's answer for job `jobId` (`planAnswerWithdraw`), which says whether the answer it
+    // carries can still be taken back and whose it is: for the page of the task it answers, and kept 3 s a job, since a
+    // live page asks while the answer waits in line. A job that carries no console's answer is `{ forge: true }`.
+    // Issue #1357: audit row `seq` holds the answer job `jobId` carries. Kept in this process for the newest 500 answers: a
+    // page after a restart, or another console's, says only that the log holds it.
+    answerRecorded(jobId, seq) {
+      if (typeof jobId !== "string" || !Number.isSafeInteger(seq)) return;
+      answerRows.set(jobId, seq);
+      answerBackKept.delete(jobId);
+      if (answerRows.size > 500) answerRows.delete(answerRows.keys().next().value);
+    },
+    async answerBackCheck(jobId, queue = null) {
+      const hit = answerBackKept.get(jobId);
+      if (hit && nowFn() - hit.at < ANSWER_BACK_KEEP_MS) return hit.got;
+      const epoch = questionsEpoch;
+      const out = await planAnswerWithdraw({ url: paths.valkeyUrl, jobId, queue, now: nowFn });
+      // A raise is named within the deployment's own cap, as its preview named it.
+      const said = out.plan?.said ?? out.answer?.said ?? null;
+      const raised = Number.isFinite(said?.raiseUsd) ? answerLimitsOf({ gateBudgetRaiseUsd: said.raiseUsd }, true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }).raiseMicros ?? null : null;
+      const about = { auditSeq: answerRows.get(jobId) ?? null, ...(raised === null ? {} : { raiseMicros: raised }) };
+      const got = out.plan ? { plan: out.plan, ...about } : out.why === undefined && out.refusal === ANSWER_WITHDRAW_REFUSALS.notAnswer ? { forge: true } : out.refusal !== undefined ? { refusal: out.refusal, ...(out.answer ? { answer: out.answer, why: out.why, ...about } : {}) } : { unreachable: true };
+      for (const [id, kept] of answerBackKept) if (nowFn() - kept.at >= ANSWER_BACK_KEEP_MS) answerBackKept.delete(id);
+      if (epoch === questionsEpoch) answerBackKept.set(jobId, { at: nowFn(), got });
+      return got;
+    },
     // Whether a parked run's retained job can take a console answer (issue #647): the planner's own predicate
     // (`parkedAnswerRefusalOf`) over the job's data and the triggers file, so the Chat panel offers the reply form
     // exactly where `planParkedAnswer` would plan it. `{ refusal }` (a sentence), `{ ok: true }` or `{ unreachable: true }`,
@@ -7608,6 +7646,7 @@ export function createFleetReader(
           const standing = await withTimeout(approvalStandingOf(lookup.requestId, { redis, triggersPath: paths.triggersPath ?? null, fs, now: nowFn }), FLEET_READ_TIMEOUT_MS, { unreachable: true });
           if (standing.unreachable) return { unreachable: true };
           if (standing.moved) return { refusal: APPROVAL_POLICY_MOVED, ends: lookup.requestId };
+          if (standing.lost) return { refusal: APPROVAL_JOB_GONE, ends: lookup.requestId, lost: true };
           if (standing.state !== null && standing.state !== "pending") return { refusal: APPROVAL_NOT_PENDING };
         }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
@@ -9404,6 +9443,26 @@ export async function readTranscriptMeta(redis, jobId, { timeoutMs = TRANSCRIPT_
   }, timeoutMs);
 }
 
+/**
+ * The last things a run's transcript holds (issue #1357, a task whose question cannot be answered here): at most `count`
+ * entries of what pi said and called, oldest first, as `{ entries: [{ kind, at, text }], length }`, each one line cut to 200
+ * characters, or `{ invalid }` / `{ unreachable }`. Model text, redacted by the worker as it wrote it: an operator's page
+ * alone, escaped again there. Read from the stream's end, so its length costs nothing. Never throws.
+ */
+export async function readTranscriptTail(redis, jobId, { count = 3, timeoutMs = TRANSCRIPT_TIMEOUT_MS } = {}) {
+  const refused = transcriptRefusal(jobId, null);
+  if (refused) return refused;
+  if (!redis) return { unreachable: "no Valkey client" };
+  const key = liveKeyFor(jobId);
+  return boundedTranscriptRead(async () => {
+    const [len, rows] = await Promise.all([redis.xlen(key), redis.xrevrange(key, "+", "-", "COUNT", 20)]);
+    const line = (text) => { const one = [...String(text ?? "").replace(/\s+/g, " ").trim()]; return one.length > 200 ? `${one.slice(0, 199).join("")}\u2026` : one.join(""); };
+    const said = (e) => (e.kind === "assistant" ? line(`pi: ${e.text ?? ""}`) : e.kind === "tool-call" ? line(`${e.tool} ${e.line ?? ""}`) : "");
+    const entries = (Array.isArray(rows) ? rows : []).map(transcriptEntryOf).filter((e) => e !== null).map((e) => ({ kind: e.kind, at: e.ts, text: said(e) })).filter((e) => e.text !== "").slice(0, count).reverse();
+    return { entries, length: Number.isSafeInteger(Number(len)) && Number(len) > 0 ? Number(len) : 0 };
+  }, timeoutMs);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Run progress (issue #644, INT-RUN-PROGRESS-KEY): the worker keeps a running job's progress summary in
 // `run:progress:<sanitized id>`, one JSON string. These read it, for the console and the `/dispatch` panel.
@@ -9813,6 +9872,9 @@ export const OPEN_QUESTIONS_MAX = 200;
  */
 export const REQUEST_TEXTS_MAX = 40;
 
+/** Issue #1357: how long `answerBackCheck` keeps what it read of one answer's job. */
+export const ANSWER_BACK_KEEP_MS = 3_000;
+
 /** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
 export const REQUEST_TEXTS_KEEP_MS = 10_000;
 /** Issue #1405: how long a page waits for other hosts, in all, to say whether its requests' images are still kept, how long
@@ -9958,27 +10020,29 @@ export function questionViewOf(record, asked = null) {
 }
 
 /**
- * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person }`, `at` when it was
- * decided or ended and `person` true where a person ended it (`APPROVAL_END_PREFIX`), or `{ unreachable }` where the store
- * did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
+ * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person, released?, lost? }`, `at` when it was
+ * decided or ended, `person` true where a person ended it (`APPROVAL_END_PREFIX`), `released` that its answer's job was gone then, and `lost` true where the job that took its
+ * decision is gone, so that it waits for a person again, or `{ unreachable }` where the store did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
  * of a request. Never throws.
  */
 export async function readApprovalStandings({ redis, ids, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   try {
     const store = makeApprovalStore({ redis });
-    const got = await withTimeout(Promise.all(ids.map((id) => store.read(id))), timeoutMs, null);
-    if (got === null || got.some((read) => read?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: Number.isSafeInteger(read.request.decision?.at) ? read.request.decision.at : null, person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX) }]] : []))) };
+    const one = async (id) => { const read = await store.read(id); return read.ok && read.request ? { ...read, taken: await store.taken(read.request) } : read; };
+    const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
+    if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
+    const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
+    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))) };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
 }
 
-/** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at }]`. */
+/** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at, released? }]`. */
 export function endedApprovalsOf(runs, approvals) {
   return (Array.isArray(runs) ? runs : []).flatMap((r) => {
     const standing = r?.reason === "awaiting-approval" ? approvals?.standings?.get(approvalRecordOf(r.approval)?.requestId) ?? null : null;
-    return standing?.person === true && typeof r.kind === "string" && typeof r.target === "string" ? [{ jobId: r.jobId ?? null, kind: r.kind, target: r.target, at: standing.at }] : [];
+    return standing?.person === true && typeof r.kind === "string" && typeof r.target === "string" ? [{ jobId: r.jobId ?? null, kind: r.kind, target: r.target, at: standing.at, ...(standing.released === true ? { released: true } : {}) }] : [];
   });
 }
 
@@ -10047,10 +10111,11 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     } else {
       answered = known && Number.isFinite(at) && latest.get(targetKeyOf(r.kind, r.target)) > at;
       // Issue #1357: an approval follows its request. While that is pending, no later run on the item answered it: each was
-      // refused over it. Once it finished, nobody is waited on, whether or not a run came after.
+      // refused over it, and so each is over one whose answer's job is gone. Once it finished, nobody is waited on, whether or
+      // not a run came after.
       const requestId = r.reason === "awaiting-approval" ? approvalRecordOf(r.approval)?.requestId ?? null : null;
       const standing = approvals?.standings instanceof Map && requestId !== null ? approvals.standings.get(requestId) ?? null : null;
-      if (standing?.state === "pending") answered = false;
+      if (standing?.state === "pending" || standing?.lost === true) answered = false;
       else if (standing?.state === "finished") answered = true;
       else if (answered && requestId !== null && approvals?.unreachable) answered = null;
     }

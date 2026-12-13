@@ -26,7 +26,7 @@ import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, canAct, count } from "./common.mjs";
-import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE, approvalEndForm, endsOf } from "../needs-you.mjs";
+import { approvalEndForm, endWords, endsOf } from "../needs-you.mjs";
 import { hrefTo } from "./overview.mjs";
 
 /** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
@@ -107,16 +107,6 @@ export function parkedChoiceIds(snapshot, only = null) {
 /** Issue #1238: the parked approvals among the snapshot's rows, by request id, whose named choices an operator's load reads. */
 export function parkedApprovalIds(snapshot, only = null) {
   return [...new Set(rowsOf(snapshot, only).filter((p) => p?.reason === "awaiting-approval" && ID_RE.test(p.approval?.requestId ?? "")).map((p) => p.approval.requestId))];
-}
-
-/**
- * Issue #1238: an approval's named choices beside Approve and Decline, `[{ key, label, effect? }]`, as the operator's
- * load read them for `requestId`, or `[]` where it read none (a request without choices, a viewer's load, a failed read):
- * the run page's approval form's.
- */
-export function approvalChoicesFor(requestId, view) {
-  const read = view.data?.approvalChoices?.choices;
-  return typeof requestId === "string" && read !== null && typeof read === "object" && Object.hasOwn(read, requestId) && Array.isArray(read[requestId]) ? read[requestId] : [];
 }
 
 /**
@@ -225,7 +215,7 @@ export function requestWays(p, view, { id, solid = true } = {}) {
   // Its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype.
   const checks = view.data?.parkedChecks;
   const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
-  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${APPROVAL_MOVED_TITLE}</h3><p class="ny__s">${APPROVAL_MOVED_SAYS}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
+  if (endsOf(check) !== null) return html`<h3 class="wf-h4">${endWords(check).title}</h3><p class="ny__s">${endWords(check).says}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
   if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
   if (check?.ok !== true) return html`<p class="ny__s">${check?.unreachable ? PARKED_CHECK_UNREAD : PARKED_CHECK_SKIPPED} <a class="link" href="${hrefTo(view, "run", { id: p.jobId })}">Open its run</a></p>${withdraw}`;
   const job = jobField(p.jobId);

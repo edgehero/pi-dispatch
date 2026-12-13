@@ -110,7 +110,7 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
         const projects = parseProjects(fs.readFileSync(paths.projectsPath, "utf8"), paths.projectsPath);
         if (projectOf(input.source, projects) !== input.project) return { draft: null, problem: "config-changed" };
       }
-      return { draft, problem: null };
+      return { draft, item: `${input.source.repo}#${input.source.target.number}`, problem: null };
     } catch { return { draft: null, problem: "source-unavailable" }; }
   };
   return {
@@ -148,7 +148,7 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
       if (name === "standing-answer-add") return planStandingAnswerAdd({ params, paths, fs, now });
       // The draft's read is the one thing here that throws when Valkey does not answer (the store's own timer, after 2
       // seconds, with an error that names no Valkey), so it is asked through `valkeyRead` (issue #987).
-      if (name === "answer-draft-drop") return using(async store => planAnswerDraftDrop({ params, draft: (await valkeyRead(currentDraft(store, params.runId))).draft }), { timed: true });
+      if (name === "answer-draft-drop") return using(async store => planAnswerDraftDrop({ params, ...await valkeyRead(currentDraft(store, params.runId)) }), { timed: true });
       return { refusal: "This answerer action is not available." };
     },
     async apply(name, entry) {
@@ -175,6 +175,10 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
         }
       }, { tracking: true });
       return { invalid: "This answerer action is not available." };
+    },
+    /** Issue #1357: the answer this draft was sent as was taken back before its run started: it counts as dropped. */
+    async takenBack({ runId, draftRunId, digest }) {
+      return using((store) => store.takeBack(runId, { draftRunId, draftDigest: digest }));
     },
     async sent({ runId, draftRunId, digest, text, by }) {
       return using(async store => {

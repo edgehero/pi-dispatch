@@ -188,8 +188,8 @@ in the form, so you can also tell its jobs what to do while they work. To let a 
 to the rule in `triggers.json`, which is a job for your technical person.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-question.png?v=2026-12-12.3" alt="A run that stopped to ask: what it found, three options with what each costs, what it recommends, and a box for your answer">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-13.4">
+  <img src="docs/images/console/console-question.png?v=2026-12-13.4" alt="A run that stopped to ask: the question in its own words, what it suggests and why, what waits on it, and the answers to pick from, each with what it does, or your own words">
 </picture>
 
 ### 3. Out of the loop: you review what comes back
@@ -375,16 +375,16 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([approval gates](docs/approval-gates.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-13">
-  <img src="docs/images/console/console-approval.png?v=2026-12-13" alt="A task open beside the board: the job asks to raise its limit from 5 to 8 dollars, with what it suggests, and buttons to approve, to decline or to take its named choice">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-13.4">
+  <img src="docs/images/console/console-approval.png?v=2026-12-13.4" alt="A task that asks to raise its limit from 5 to 8 dollars: why, what it suggests and what it blocks, then four ways to answer (approve, decline with a reason, ship what works, ask a question back), each with what it does">
 </picture>
 
 **Drafted answers:** a rule you write can have the agent draft an answer to a question from sources it read. You read it, and only
 you send it ([answer rules](docs/answer-rules.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-13">
-  <img src="docs/images/console/console-draft.png?v=2026-12-13" alt="A question open beside the board with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft or to write your own answer">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-13.4">
+  <img src="docs/images/console/console-draft.png?v=2026-12-13.4" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
 </picture>
 
 **Picking up where it stopped:** if a machine restarts or a job's box dies, a job that opted in continues from its last checkpoint

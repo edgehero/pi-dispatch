@@ -2109,10 +2109,11 @@ ${FIT_JS}
     return null;
   }
   // And in the side panel, whose update a minute's passing is enough for, the folds as the reader left them: More about a
-  // question, Under the hood. There alone: elsewhere a fold's state can be the server's to say.
+  // question, Under the hood. So too in a task's own page (p-wt-) and wherever a request stands whole (.ny__acc: the run
+  // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !el.closest(".wf-panel")) return out;
+    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc"))) return out;
     var folds = el.querySelectorAll("details.wf-fold");
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
@@ -2626,6 +2627,12 @@ ${FIT_JS}
     later(function () { getsRefresh(form); }, 0);
     getsPreviewGone(form);
   });
+  // Words typed for a way to answer pick that way, so they are never left out of what is previewed without a word.
+  document.addEventListener("input", function (event) {
+    var el = event.target, box = el && el.value ? closestOf(el, "[data-with]") : null;
+    var rows = box && el.form ? el.form.elements : [];
+    for (var i = 0; i < rows.length; i++) if (rows[i].type === "radio" && rows[i].value === box.getAttribute("data-with")) rows[i].checked = true;
+  });
   function bodyOf(form) {
     if (typeof form.getAttribute === "function" && form.getAttribute("data-structured") === "trigger-gets") return getsBody(form);
     var out = {};
@@ -2634,6 +2641,11 @@ ${FIT_JS}
       var el = els[i];
       if (!el.name || el.disabled || (typeof el.closest === "function" && el.closest("fieldset[disabled]"))) continue;
       if (el.type === "checkbox") { if (el.checked) out[el.name] = true; continue; }
+      // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
+      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.value; continue; }
+      var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;
+      for (var r = 0; of && r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) on = true;
+      if (!on) continue;
       var v = el.value;
       if (v === "") continue;
       var t = el.getAttribute("data-type");
@@ -3601,14 +3613,14 @@ ${FIT_JS}
   }
   // Agent-written text is copied only from the server-escaped entries. Setting textContent keeps a question that
   // contains markup as text; panels themselves carry empty slots, including after a live swap.
-  // A parked question is the hero, ahead of the main column's other cards. Move the existing panel node, never
+  // A request in full is the hero, ahead of the main column's other cards. Move the existing panel node, never
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
     var main = document.querySelector(".run-main");
     var side = document.querySelector(".run-side");
     if (!chat || !main || !side || typeof chat.querySelector !== "function") return;
-    var target = chat.querySelector(".qcard") ? main : side;
+    var target = chat.querySelector(".ny--full") ? main : side;
     if (chat.parentNode !== target && typeof target.insertBefore === "function") target.insertBefore(chat, target.firstChild);
   }
   function fillRunSlots() {

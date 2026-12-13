@@ -45,7 +45,6 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 const IN_SCOPE_CARDS = Object.freeze({
   WatchScreen: 763, WatchBoard: 763,
   ModelsScreen: 780,
-  ParkedAnswerer: 779, ParkedDraftViewer: 779, ParkedDraftPhone: 779,
   SandboxesScreen: 771,
   RunWorkspace: 790, RunWorkspaceStates: 790,
   RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800, TriggerEnvironment: 800, TriggerEnvironmentChange: 800,
@@ -75,8 +74,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
-  // Issue #1357: Tasks as a board and a list, with one task open beside it, and its Needs you.
-  WorkBoard: 1357, WorkRequests: 1357,
+  // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
+  WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
@@ -100,7 +99,6 @@ const IN_SCOPE_CARDS = Object.freeze({
 
 /** The cards outside #737, with the issues that build them (decided 2026-10-23): no ledger here. */
 const ISSUE_OWNED_CARDS = Object.freeze({
-  ApprovalRequest: Object.freeze([649]),
   ForkRun: Object.freeze([648]),
 });
 

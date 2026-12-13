@@ -78,7 +78,7 @@ const CARD_PROGRESS = Object.freeze({
   "gh-91c3": progress({ phase: { index: 0, done: null, total: null }, phases: ["Fix the checks", "Push", "Say what changed"], note: "Reading what the tests say" }),
 });
 
-const waitRow = (over) => ({ queue: "pi-jobs", state: "delayed", bucket: "none", why: null, known: false, dueAt: TASKS_NOW + 5_000, queuedAt: ago(10 * MIN), recordedAt: TASKS_NOW, untilAt: null, project: null, projectFrom: null, host: null, holder: null, endpoint: null, budgetWhy: null, trigger: null, attempt: null, attempts: null, attemptsMade: 0, stalled: 0, kind: "github", item: null, recovery: false, schedulerNext: false, held: null, ...over });
+export const waitRow = (over) => ({ queue: "pi-jobs", state: "delayed", bucket: "none", why: null, known: false, dueAt: TASKS_NOW + 5_000, queuedAt: ago(10 * MIN), recordedAt: TASKS_NOW, untilAt: null, project: null, projectFrom: null, host: null, holder: null, endpoint: null, budgetWhy: null, trigger: null, attempt: null, attempts: null, attemptsMade: 0, stalled: 0, kind: "github", item: null, recovery: false, schedulerNext: false, held: null, ...over });
 const CARD_WAITING = Object.freeze([
   waitRow({ jobId: "gh-c9e1", item: gh("api", 163), project: "api", state: "waiting", bucket: "slot", queuedAt: ago(4 * MIN) }),
   waitRow({ jobId: "gh-d4f0", item: gh("web", 433), project: "web", bucket: "run", why: "chained", known: true, holder: "gh-7b21", queuedAt: ago(HOUR) }),
@@ -162,10 +162,10 @@ const LIVE = Object.freeze({ target: "acme/web#520", kind: "github", flow: "fix"
 export const CHECKS = Object.freeze({ "gh-2f6a": { ok: true, limitMicros: 1_000_000 }, "gh-7b21": { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 }, "gh-6d3b": { ok: true, limitMicros: 1_000_000 } });
 
 /** The canned fleet over `snapshot`: each read the board's load makes, answered as the reader answers it. */
-export function tasksFleet(snapshot, { titles = TITLES, texts = TEXTS, taskProgress = CARD_PROGRESS, live = LIVE } = {}) {
+export function tasksFleet(snapshot, { titles = TITLES, openers = {}, texts = TEXTS, taskProgress = CARD_PROGRESS, live = LIVE } = {}) {
   return {
     snapshot: async () => snapshot,
-    workTitles: async (items) => (titles === null ? { unreachable: true } : { titles: Object.fromEntries(items.filter((i) => Object.hasOwn(titles, i)).map((i) => [i, titles[i]])) }),
+    workTitles: async (items) => (titles === null ? { unreachable: true } : { titles: Object.fromEntries(items.filter((i) => Object.hasOwn(titles, i)).map((i) => [i, titles[i]])), openedBy: Object.fromEntries(items.filter((i) => Object.hasOwn(openers, i)).map((i) => [i, openers[i]])) }),
     progressOfRuns: async (ids) => Object.fromEntries(ids.filter((id) => Object.hasOwn(taskProgress, id)).map((id) => [id, taskProgress[id]])),
     runHolds: async (id) => (Object.hasOwn(LIMITS, id) ? [{ seq: 1, state: "held", amountMicros: LIMITS[id] }] : null),
     runLiveFacts: async () => live,

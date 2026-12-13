@@ -1,4 +1,4 @@
-import { answererRun, standingAnswerEditor, offeredAnswerDraft } from "./answerer.mjs";
+import { answererRun, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
 import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 
@@ -41,11 +41,12 @@ import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/p
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
-import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workSpentTail } from "../../work-view.mjs";
+import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workItemOfRun, workRunText, workSpentTail } from "../../work-view.mjs";
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
-import { APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE, approvalEndForm, endsOf } from "../needs-you.mjs";
-import { approvalChoicesFor, PARKED_ELSEWHERE_TITLE, QUESTION_EXPIRY_DAYS } from "./parked.mjs";
+import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
+import { hrefTo } from "./overview.mjs";
+import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
 import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
@@ -64,7 +65,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { lineUnread, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, utcText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
@@ -685,7 +686,8 @@ function chatHeldBy(chat) {
  *
  *   - live: the live transcript section below (issue #643, an operator's) and the steer and follow-up forms, which move
  *     here from the Inbox panel while this panel shows them (`chatDrawsSteer`);
- *   - reply: the parked answer form, the very one the parked inbox draws (`parkedAnswerForm`);
+ *   - reply: the whole request this run waits on with every way to answer it (`runRequestHtml`, issue #1239), the very part
+ *     its task's own page draws;
  *   - fork: the exact `pi-dispatch chat <id>` command to fork the run's session on a host that holds the session store
  *     (shown to copy, never run, like the sandbox command), or why its session cannot be found from the record.
  *
@@ -709,6 +711,8 @@ export function runChat(view) {
   const answering = chat.state === "answered" && typeof chat.answeringJobId === "string";
   const status = html`<p>This run is ${answering ? "being answered" : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}`;
   if (!record && view.data?.run?.missing !== true && chat.state === "unknown") return titled(title, html`<p>The run's chat state is unknown while its record could not be read.</p>`);
+  // Issue #1239: what it waits for is on its page for every role, a viewer's without a word of it.
+  if (view.role !== "operator" && chat.mode === "reply" && requestOfRun(view.data) !== null) return runRequestHtml(view, requestOfRun(view.data));
   if (view.role !== "operator") return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
   if (chat.mode !== "live" && chat.mode !== "reply" && chat.mode !== "fork") return titled(title, html`${status}<p class="note">${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>${chatHeldBy(chat)}`);
   if (jobId === null) return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
@@ -731,20 +735,8 @@ export function runChat(view) {
     return titled(title, html`${status}${via}${send}${readOnly}`);
   }
   if (chat.mode === "reply") {
-    const offered = view.query?.id === view.data?.answerer?.privateDraft?.meta?.runId ? offeredAnswerDraft(view) : null;
-    const link = view.data?.run?.record ? targetLink(view.data.run.record, view.env) : "-";
-    // Issue #647: the form only where the planner would plan the answer (`parkedAnswerCheck`, its own predicate): a pull
-    // request's park, a forge without a reply route or expired job data shows the planner's sentence instead. A check that
-    // could not be read keeps the form and says so (the planner checks again before anything is queued).
-    const check = view.data?.chatAnswer ?? null;
-    const refusal = typeof check?.refusal === "string" ? check.refusal : null;
-    const why = check?.unreachable ? html`<p class="warn">Whether it can be answered from here could not be read; the preview checks again.</p>` : null;
-    const keptTranscript = view.data?.transcript?.exists === true;
-    // A transcript that could not be read is not one that expired (issue #962): the forge thread still holds the question.
-    const question = keptTranscript ? html`<div data-run-question></div><p class="card__sub">The question is the last assistant entry of the transcript <a href="#transcript">below</a>.</p>` : html`<p>Read the question on the forge thread: ${link}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
-    const answer = endsOf(check) !== null ? ui.banner({ status: "attention", sm: true, title: APPROVAL_MOVED_TITLE, body: APPROVAL_MOVED_SAYS, actions: canAct(view) ? approvalEndForm(endsOf(check)) : null }) : refusal !== null ? ui.banner({ status: "attention", sm: true, title: PARKED_ELSEWHERE_TITLE, body: refusal, actions: forgeLinkOf(record, view.env) ? ui.outLink({ href: forgeLinkOf(record, view.env), label: "Answer on the forge", btn: "primary" }) : null }) : canAct(view) ? record?.reason === "awaiting-approval" ? ui.approvalForms({ jobId, id: "run-approval", choices: approvalChoicesFor(record.approval?.requestId, view) }) : ui.answerForm({ jobId, id: "run-answer", hint: "Preview the answer before posting it and resuming the run.", guarded: Boolean(view.data?.answerer?.rules?.length), value: offered?.draft ?? "", draft: offered ? { draftRunId: offered.meta.draftRunId, digest: offered.digest } : null, keepStanding: Boolean(view.data?.answerer?.rules?.length && record?.project) }) : readOnly;
-    const gate = record?.reason === "awaiting-approval" ? html`<p>Awaiting approval for <span class="code">${record.approval?.action ?? "unknown action"}</span>.</p><p>${record.approval?.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}</p>` : null;
-    return ui.questionCard({ jobId, waited: Number.isFinite(msOf(record?.endedAt)) ? ageText(view.now - msOf(record.endedAt)) : null, project: record?.project, target: link, body: html`${gate}${question}${why}`, answer: html`${answer}${view.data?.answerer?.rules?.length && record?.project && changesOffered(view) && record?.reason !== "awaiting-approval" ? standingAnswerEditor({ id: "standing-from-answer", projects: [record.project], runId: jobId, repo: `${record.kind}:${String(record.target ?? "").split("#")[0]}` }) : null}` });
+    const request = requestOfRun(view.data);
+    return request === null ? titled(title, html`${status}<p class="note">What it waits for could not be read here. Reload the page, or answer on its issue.</p>`) : runRequestHtml(view, request);
   }
   // fork: whether the record names a session the host-local fork can find, said before the command is offered.
   const kept = sessionSavedOf(record);
@@ -753,12 +745,40 @@ export function runChat(view) {
   return titled(title, html`${status}<p class="note">Continue it in your own pi, as a fork of its session, on a host that holds the session store (PI_SESSIONS_DIR): its command is below. The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${terminal(jobId)}`);
 }
 
+/**
+ * The request a run waits on, whole on its own page (issue #1239), as its task's page draws it and in the same order; its
+ * task is a press away, and so is each thing only that page holds (a draft opened in the answer). Where its words were not
+ * kept, the last assistant entry of its transcript stands in (`data-run-question`, `script.mjs`).
+ */
+function runRequestHtml(view, p) {
+  const item = workItemOfRun(p);
+  const task = item === null ? null : hrefTo(view, "task", { item });
+  const run = (view.data?.work?.record?.runs ?? []).find((r) => r.runId === p.jobId) ?? null;
+  const record = view.data?.run?.record ?? {};
+  const asked = [typeof record.flow === "string" ? `flow ${record.flow}` : null, typeof record.host === "string" && record.host !== "" ? `on ${record.host}` : null].filter((x) => x !== null).join(" ");
+  const id = p.approval?.requestId ?? p.question?.id ?? null;
+  // Its words and choices are the request's read, and where that has none the ones this page reads of the question or the
+  // approval itself: an operator's either way.
+  const read = view.data?.requestTexts ?? null;
+  const own = read?.texts?.[id] ?? (typeof p.question?.text === "string" ? { text: p.question.text } : Array.isArray(view.data?.approvalChoices?.choices?.[id]) ? { request: { choices: view.data.approvalChoices.choices[id] } } : null);
+  const labels = view.data?.questionChoices ?? (Array.isArray(p.question?.choices) ? { choices: { [id]: p.question.choices } } : null);
+  const data = { ...view.data, parkedChecks: { [p.jobId]: view.data?.chatAnswer ?? null }, requestTexts: id === null || own === null ? read : { ...read, texts: { ...read?.texts, [id]: own } }, questionChoices: labels };
+  const worded = view.role !== "operator" || typeof own?.[p.approval ? "summary" : "text"] === "string";
+  const where = worded ? null : view.data?.transcript?.exists === true ? html`<div data-run-question></div><p class="ny__s">Its words are the last assistant entry of the transcript <a href="#transcript">below</a>.</p>` : html`<p class="ny__s">Read the question on the forge: ${targetLink(record, view.env)}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
+  // The other jobs in line on its item, as its task's page names them: an operator's load reads them while the run asks.
+  const line = view.data?.waiting ?? null;
+  const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
+  const body = requestFull(p, { ...view, data }, { id: "run-answer", at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>Needs you</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
+}
+
 /** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
 export const QUESTION_STATE_WORDS = Object.freeze({
   open: "open, waiting for an answer",
   "asked-again": "asked again by a later run since; the question is open under that newer ask",
   answered: "answered; the new run of its flow is queued",
   claimed: "answered, and its flow continued with the answer",
+  lost: "answered, but the run that took the answer is gone",
   superseded: "superseded by a newer question on the same item",
   withdrawn: "withdrawn",
   closed: "closed",
@@ -769,11 +789,17 @@ export const QUESTION_STATE_WORDS = Object.freeze({
   newer: "not known here: a newer release wrote its record",
 });
 
-/** Beside Withdraw on an answered question: cancelling its queued run does not hold; withdrawing the question does. */
-export const QUESTION_ANSWERED_STOP = `To stop the new run this answer queued, withdraw the question: cancelling the queued run does not hold, since the worker queues it again until the question is withdrawn or ${QUESTION_EXPIRY_DAYS} days pass.`;
+/** Beside Withdraw on an answered question: what stops its queued run, and that nobody is asked again after either act. */
+export const QUESTION_ANSWERED_STOP = "To stop the new run this answer queued, withdraw the question, or cancel that run: either ends the question, and nobody is asked again.";
+
+/** Beside Withdraw on an answered question whose new run never went on (issue #1357). */
+export const QUESTION_LOST_STOP = "The run that took the answer is on no queue and left no record, so pi does not go on. Withdraw the question, and its flow can ask it again.";
 
 /** Who ended a question, by its record's `closed.cause` (issue #917). */
-const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run", operator: "by an operator", policy: "because the trigger that asked changed", merged: "because its item was merged", closed: "because its item was closed", gone: "because its item is gone", cap: "", expiry: "", unclaimed: "" });
+const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run", operator: "by an operator", cancel: "by an operator, who cancelled the run that carried its answer", policy: "because the trigger that asked changed", merged: "because its item was merged", closed: "because its item was closed", gone: "because its item is gone", cap: "", expiry: "", unclaimed: "" });
+
+/** The same where an agent cancelled that run (`closed.agent`). */
+const QUESTION_AGENT_CANCEL = "by an agent, which cancelled the run that carried its answer";
 
 /** This run's part in its question (the record's `question.role`). */
 const QUESTION_ROLE_WORDS = Object.freeze({ ask: "This run asked it.", answer: "This run took the answer; it started no container and spent nothing.", continue: "This run continued the flow with the answer." });
@@ -787,15 +813,20 @@ const QUESTION_ROLE_WORDS = Object.freeze({ ask: "This run asked it.", answer: "
  */
 export function runQuestion(view) {
   const record = view.data?.run?.record ?? null;
+  const request = requestOfRun(view.data);
+  // A question asked without a conversation is answered on its record: its request stands here whole while it is open, where
+  // a saved conversation's stands in the Chat's place.
+  if (request?.question?.mode === "fresh") return runRequestHtml(view, request);
+  if (request !== null && view.data?.chat?.mode === "reply" && request.question) return html``;
   const asked = record?.question;
   if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) return html``;
   const got = view.data?.question ?? null;
   const q = got?.question ?? null;
   // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
-  const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read;
+  const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read === "claimed" && q?.lost === true ? "lost" : read;
   const cue = q?.cueWords ?? null;
-  const cause = q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
+  const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
   const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known"}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
   const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
@@ -806,9 +837,9 @@ export function runQuestion(view) {
   // Issue #1165: a choice question's choices, each key with its label (model text, escaped), and the one taken: an
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
-  // Answered and not yet claimed: Withdraw is how an operator stops the new run its answer queued. A cancelled job does
-  // not hold, since the sweep queues it again until the question is withdrawn or ends.
-  const stop = state === "answered" && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
+  // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
+  // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
+  const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? QUESTION_LOST_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
   return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${asks}${role}${where}${text}${choices}${stop}`);
 }
 
@@ -1673,6 +1704,19 @@ export function runWork(view) {
   // it continues.
   const record = view.data?.run?.record ?? null;
   const runId = got.runId ?? record?.recoveryOf ?? record?.jobId ?? view.query?.id ?? null;
+  // Issue #1357: the task's own page, which says what it needs now and answers it.
+  const task = typeof r.item === "string" ? hrefTo(view, "task", { item: r.item }) : null;
+  return ui.card({ title: WORK_TITLE, sub: WORK_SUB, end: task === null ? null : html`<a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a>`, body: workBody(r, view, { runId, heading: WORK_RUNS_HEADING }) });
+}
+
+/**
+ * What This work says of a task's record: its facts, every run on it, and when it was last looked at. The run page's card
+ * and the task's own page (issue #1357) draw the same; `heading` stands over the runs where the caller gives one, `now`
+ * makes its times relative, and `asked` says that a task with no pull request yet is one whose run asked first.
+ */
+export function workBody(r, view, { runId = null, heading = null, now = null, asked = false } = {}) {
+  // On a task's own page times are as old as they are (the WorkTask card), the instant on hover; the run page says the instant.
+  const when = (ms) => (Number.isFinite(now) && Number.isSafeInteger(ms) && now >= ms ? html`<time datetime="${new Date(ms).toISOString()}" title="${utcText(ms)}" data-ago>${ageText(now - ms)} ago</time>` : timeHtml(ms));
   const item = typeof r.item === "string" ? /^([a-z]+):(.+)([#!])([0-9]+)$/.exec(r.item) : null;
   const sep = item !== null && (item[1] === "gitlab" || item[1] === "azure") ? "!" : "#";
   // A record on a pull request is its own pull request, also before the first look says where it stands.
@@ -1686,20 +1730,16 @@ export function runWork(view) {
   const label = pr === null ? null : `${sep}${pr.number}`;
   const rows = [
     // Its own page on its forge opens apart (`outLink`): the forge gets no handle on this window and no Referer.
-    ["Pull request", pr === null ? "none yet" : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
+    ["Pull request", pr === null ? (asked ? "none yet: pi asked before it pushed" : "none yet") : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
     ["Checks", checks === null ? null : html`${checks.mark ? workMark(checks.mark) : null} ${checks.text}`],
     ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
     ["Merges", merges],
-    ["Spent on it", html`${moneyHtml(r.spentMicros)}${workSpentTail(r)}`],
+    ["Spent on it", html`<span>${moneyHtml(r.spentMicros)}${workSpentTail(r)}</span>`],
   ].filter(([, value]) => value !== null);
-  return ui.card({
-    title: WORK_TITLE,
-    sub: WORK_SUB,
-    body: html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-      <h3 class="wf-h3">${WORK_RUNS_HEADING}</h3>
-      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${timeHtml(run.endedAt)}` : null}</span></li>`)}</ul>
-      <p class="wf-sys__l">${look ?? html`Looked at ${timeHtml(r.lookedAt)}.`}</p>`,
-  });
+  return html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
+      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
+      <p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`;
 }
 
 /** The checks' mark, the WorkShell card's: its shape says the state, its word is its name and tooltip. */
@@ -1807,4 +1847,5 @@ function forkLine(r, view) {
 }
 
 /** Private answer-rule text is mounted only on operator run pages. */
-export const runAnswerDraft = answererRun;
+/** The draft on the page of the run that wrote it; on the asking run's, the request itself draws it, with every way to answer. */
+export const runAnswerDraft = (view) => (offeredAnswerDraft(view)?.meta.runId === view.query?.id && requestOfRun(view.data) !== null ? html`` : answererRun(view));

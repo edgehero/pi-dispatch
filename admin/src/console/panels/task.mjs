@@ -1,0 +1,359 @@
+/**
+ * A task's own page (issue #1357, the WorkTask card): one issue or pull request pi works on, by its reference
+ * (`/tasks/<item>`), in every lane it can be in. While it needs a person it leads with the request in full and every way to
+ * answer it (`request.mjs`); else with what happens now. Beside it its facts, what every run on it was and cost, and under
+ * it, while it asks, how a request is written and how an answer travels.
+ *
+ * WHERE EACH PART COMES FROM. The task is the board's card for that item (`task-board.mjs`, one rule for its lane), its work
+ * record (`data.task`) and the snapshot's rows; the words for each are the board's and its side panel's (`tasks.mjs`), so
+ * the two never say one task two ways. A task no lane holds is told from its record alone, and one with no record is said to
+ * be none.
+ *
+ * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
+ * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
+ */
+import { followUpFactText, followUpWhyText } from "../../follow-up-words.mjs";
+import { FORGE_LABELS, shortRef } from "../../words.mjs";
+import { forgeLinkOf } from "../../read-model.mjs";
+import { WORK_NEWER } from "../../work-view.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { foldHtml, needItemHtml } from "../needs-you.mjs";
+import { cardOf, requestsOf } from "../task-board.mjs";
+import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
+import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
+import { HOME_LANES } from "./home.mjs";
+import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
+import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
+import { workBody } from "./run.mjs";
+import { FIX_MARK, NO_MARK, RAISED_WORDS, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
+
+/** The page's own words, the WorkTask card's, for the ledger and the tests. */
+export const TASK_PAGE_WORDS = Object.freeze({
+  needs: "Needs you",
+  answered: "Its answer",
+  now: "Now",
+  story: "Story",
+  storySub: "what happened, in order, in UTC",
+  work: "This work",
+  open: "Open",
+  message: "Message pi",
+  partsTitle: "How a request is written, and who reads it",
+  journeyTitle: "How an answer travels",
+  journeySub: "and who moves each step on",
+  noRecord: "No task by this reference: pi has started nothing on it and nothing of it waits. A task begins with a trigger's label on an issue, or its phrase in a comment.",
+  recordOnly: "Nothing runs, waits or asks on this task now. What pi did on it is beside and below.",
+  notInCopy: "Nothing runs, waits or asks on this task now. Whether pi worked on it before is not in this copy of the page.",
+  oldRecord: "This console reads no work records, so what earlier runs did on this task is not shown.",
+  cancel: "Cancel the attempt",
+});
+
+/** The worker's reason for a job dropped at pickup because its item had closed (`item-closed.mjs`, held equal by a test). */
+export const ITEM_CLOSED = "item-closed";
+
+const operatorOf = (view) => view?.role === "operator";
+const itemOf = (view) => (typeof view?.query?.item === "string" ? view.query.item : "");
+const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+
+/** The page's view as the side panel's words take it: the task open is the one the page is of. */
+const boardView = (view) => ({ ...view, query: { ...view.query, open: itemOf(view) } });
+
+/**
+ * The task's card, in line once everything it asked has its answer there. The lanes leave a question asked without a
+ * conversation in Needs you until a worker takes its answer's run, since only an operator's own read finds that run.
+ */
+function withAnswers(card, requests, view) {
+  if (card?.lane !== "you" || requests.length === 0) return card;
+  const jobs = requests.map((p) => answeringJobOf(p, view));
+  const row = (Array.isArray(view.data?.snapshot?.waiting?.rows) ? view.data.snapshot.waiting.rows : []).find((r) => jobs.includes(r?.jobId));
+  return row === undefined || jobs.includes(null) ? card : { ...card, lane: "line", since: row.queuedAt ?? null, waits: [...new Set([row.jobId, ...card.waits])] };
+}
+
+/** What the page knows of its task: its card, its record, the run that says the rest, and the requests that wait on it. */
+function taskOf(view) {
+  const s = view.data?.snapshot ?? null;
+  const item = itemOf(view);
+  const task = view.data?.task ?? null;
+  const requests = requestsOf(s, item);
+  return { s, item, card: withAnswers(cardOf(s, item), requests, view), record: task?.work?.record ?? null, work: task?.work ?? null, run: task?.run ?? null, roadmap: task?.roadmap ?? null, requests };
+}
+
+/** Its heading: its title to an operator who may read it, else its reference. */
+export const taskTitle = (view) => titleOf(view, itemOf(view)) ?? shortRef(itemOf(view));
+
+/** The line under it: its project, its reference, who opened it (an operator's, as its title is), and how long pi has been on it. */
+export function taskHeadline(view) {
+  const { s, item, card, record } = taskOf(view);
+  const project = card?.project ?? record?.project ?? null;
+  const since = Number.isSafeInteger(record?.since) ? record.since : null;
+  const on = card === null || card.lane === "done" || since === null || !Number.isFinite(view.now) || view.now < since ? null : ` · pi has been on it ${ageText(view.now - since)}`;
+  // Where its heading is its reference already, its repository says the rest of it.
+  const named = titleOf(view, item) === null ? itemParts(item)?.repo ?? item : shortRef(item);
+  const by = openedByOf(view, item);
+  return html`${ptagOf(project, s)}${project === null ? null : " "}<span class="tk__ref" title="${item.replace(/^[a-z]+:/, "")}">${named}</span>${by === null ? null : ` · opened by ${by}`}${on}`;
+}
+
+/** The head's buttons: the task on its forge, and Message pi while its run takes a message. */
+export function taskHeadEnd(view) {
+  const { item, card } = taskOf(view);
+  const parts = itemParts(item);
+  const href = parts === null ? null : forgeLinkOf({ kind: parts.kind, target: item.slice(parts.kind.length + 1) }, view.data?.env ?? view.env ?? {});
+  let forge = null;
+  try {
+    forge = typeof href === "string" ? ui.outLink({ href, label: html`${ui.icon("globe", { size: "sm" })}Open on ${FORGE_LABELS[parts.kind] ?? "its forge"}`, btn: ["sm", "ghost"] }) : null;
+  } catch {
+    // An address the kit would not write as a browser reads it back: no button.
+  }
+  const working = card?.lane === "work" ? card.jobs[0] : null;
+  const row = working === null ? null : activeRow(view, working);
+  const message = canAct(view) && row?.steer === true && row.steerOpen === true ? ui.btn({ href: `${hrefTo(view, "run", { id: working })}#p-chat`, kind: ["sm"], icon: "steer", label: TASK_PAGE_WORDS.message }) : null;
+  return forge === null && message === null ? html`` : html`<div class="tk__acts">${forge}${message}</div>`;
+}
+
+// ---- the states a line says (the card's `p-wt-states`) -------------------------------------------------------------------------------
+
+/** One state as its tile: its mark, its title, its sentence and at most one action. */
+const tile = ({ mark = NO_MARK, title, text, acts = null }) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
+const ASK_MARK = html`<span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span>`;
+
+/**
+ * What stands over the page beside what it needs, each a line: a pull request that went wrong while a person is asked, its
+ * issue closed while pi works or before it started, its follow-ups, its draft, the task its pull request belongs to, and what
+ * could not be read. Nothing where nothing of it holds.
+ */
+export function taskStates(view) {
+  const { s, item, card, record, work, requests } = taskOf(view);
+  if (s === null) return html``;
+  const operator = operatorOf(view);
+  const said = [];
+  const asking = requests.filter((p) => answeringJobOf(p, view) === null);
+  for (const p of asking) {
+    const d = draftStateOf(p, view);
+    if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
+  }
+  const pr = card?.pr ?? record?.pr ?? null;
+  if (asking.length > 0 && pr?.state === "open" && (card?.mergeable ?? record?.mergeable) === "conflict") said.push(tile({ mark: ASK_MARK, title: "A conflict while it waits", text: `Its pull request no longer merges cleanly. ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+  const closed = closedWhileWorking(card);
+  if (closed !== null) {
+    const [cancel] = actsOf(card, boardView(view), { cancel: TASK_PAGE_WORDS.cancel }).slice(-1);
+    said.push(tile({ mark: FIX_MARK, title: closed, text: "The attempt keeps running unless a person cancels it.", acts: cancel ?? null }));
+  }
+  const last = card?.last ?? null;
+  const lastReason = last?.reason ?? (Array.isArray(record?.runs) ? record.runs[0]?.reason : null) ?? null;
+  if (lastReason === ITEM_CLOSED && card?.lane !== "work" && card?.lane !== "line") said.push(tile({ title: `Its ${(card?.type ?? record?.type) === "pull_request" ? "pull request" : "issue"} closed before it started`, text: "The waiting attempt was dropped at pickup. Nothing was spent on it." }));
+  said.push(...followUpTiles(view, card, record));
+  if (record !== null && record.item !== item) said.push(tile({ title: "Part of another task", text: html`This pull request is the job's own for <a class="link" href="${hrefTo(view, "task", { item: record.item })}">${shortRef(record.item)}</a>, where its runs and questions are.` }));
+  // Where nothing else of the task is drawn, the page's one card says its record was not read, and no tile says it again.
+  if (work?.unread && (card !== null || requests.length > 0)) said.push(tile({ mark: FIX_MARK, title: "Read in part", text: TASK_WORDS.recordUnread }));
+  if (work?.newer) said.push(tile({ mark: FIX_MARK, title: "Read in part", text: WORK_NEWER }));
+  if (s.parkedUnreachable) said.push(tile({ mark: FIX_MARK, title: "Not known whether it asks", text: TASK_WORDS.asksUnread }));
+  // A draft is an offer, so a page that could not read whether one stands says that and never that there is none.
+  if (asking.some((p) => p.reason !== "awaiting-approval") && draftsUnread(view.data?.answerer)) said.push(tile({ mark: FIX_MARK, title: "Not known whether a draft stands", text: `The answer rules' results could not be read. ${operator ? "You can answer without one." : "The next refresh tries again."}` }));
+  if (operator && view.data?.workTitles?.unreachable === true) said.push(tile({ mark: FIX_MARK, title: "No title", text: "Its title could not be read, so the page shows its reference. The next refresh tries again." }));
+  return said.length === 0 ? html`` : html`<div class="stts">${said}</div>`;
+}
+
+/**
+ * Where its follow-ups stand (#1309 part 3), from the record's closed words: going back to pi, stopped and why, or in
+ * shadow. Their buttons (Try once more, Stop following, Turn on) come with the follow-ups' own pages, and the tile says so
+ * nowhere: a page never draws a button that does nothing.
+ */
+function followUpTiles(view, card, record) {
+  const f = card?.followUp ?? record?.followUps ?? null;
+  if (f === null || f.word === null || f.word === undefined) return [];
+  const why = followUpWhyText(f);
+  const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
+  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, try ${f.try ?? 1} of ${f.of ?? 3}, within the task's limit.` })];
+  if (f.word === "stopped") return [tile({ mark: FIX_MARK, title: "Follow-ups stopped", text: why ?? "pi stops and hands it to a person." })];
+  if (f.word === "would" || f.word === "would-stop") return [tile({ title: "Follow-ups in shadow", text: why ?? `None is sent: ${followUpFactText(f)}.` })];
+  if (f.word === "unable") return [tile({ title: "No follow-up can go", text: why ?? "A person takes it from here." })];
+  return [];
+}
+
+// ---- what it needs, or what happens now ------------------------------------------------------------------------------------------------
+
+/** A card of the page: its heading, what stands beside it, and its body. */
+const wfCard = (title, sub, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
+
+/** Who asked, after the run's id: its flow and its machine, an operator's facts of the run that asked. */
+function whoAsked(view, p) {
+  const run = view.data?.requestRuns?.[p.jobId] ?? (view.data?.task?.run && requestsOf(view.data?.snapshot, itemOf(view))[0]?.jobId === p.jobId ? view.data.task.run : null);
+  if (run === null || run === undefined) return null;
+  const said = [run.flow === null ? null : `flow ${run.flow}`, run.host === null ? null : `on ${run.host}`].filter((x) => x !== null).join(" ");
+  return said === "" ? null : `, ${said}`;
+}
+
+/** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what happens on it now. */
+export function taskAsk(view) {
+  const { s, item, card, record, work, requests } = taskOf(view);
+  const operator = operatorOf(view);
+  if (s === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
+  if (requests.length > 0) {
+    const spentOf = (id) => (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === id)?.settledMicros ?? null;
+    const at = (over) => hrefTo(view, "task", { item, draft: null, ...over });
+    const behind = s.work?.read !== "whole" ? null : (card?.waits ?? []).filter((id) => !requests.some((p) => answeringJobOf(p, view) === id));
+    const title = titleOf(view, item);
+    const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId) } }));
+    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
+  }
+  if (card === null) {
+    // An agent's copy holds no work record, so it says that and never that there is no such task.
+    if (view.data?.task === undefined && s.work?.read === "whole" && !s.parkedUnreachable) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.notInCopy}</p>`);
+    if (record === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${work?.unread ? TASK_WORDS.recordUnread : work?.newer ? WORK_NEWER : s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : view.data?.task?.work === null ? `${TASK_PAGE_WORDS.noRecord} ${TASK_PAGE_WORDS.oldRecord}` : TASK_PAGE_WORDS.noRecord}</p>`);
+    return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : TASK_PAGE_WORDS.recordOnly}</p>`);
+  }
+  const at = boardView(view);
+  const lane = HOME_LANES[card.lane];
+  // A task that ended says when in its own line; its age beside it would be a second time for one thing.
+  const time = card.lane === "done" ? null : laneTime(card, at);
+  const line = (text, tail = null) => html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${tail}${time === null ? null : ` · ${time}`}</span></p>`;
+  if (card.lane === "you") {
+    const need = needOf(card, at, needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s)));
+    if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
+    return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, needItemHtml({ ...need.item, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: item.replace(/^[a-z]+:/, ""), refHref: null, at: need.item.at ?? card.since, title: operator ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: true }));
+  }
+  if (card.lane === "work") {
+    const p = progressOf(view, card.jobs[0]);
+    const step = taskStepOf(p, operator);
+    const back = followUpOf(card, at);
+    // "Step 3 of 5: Change the code" (#1355): the declared step's own name, for every role; a phase's name is pi's word.
+    const named = step === null || step.at === null ? null : `${step.word === "step" ? "Step" : "Phase"} ${stepWords(step).replace(/^\S+ /, "")}${step.name === null ? "" : `: ${step.name}`}`;
+    const lead = back !== null ? back.text : named ?? (operator ? doingWords(p, step) : "Working");
+    const note = operator ? (named !== null ? step.note ?? (typeof p?.note === "string" && p.note !== "" && p.note !== step.name ? p.note : null) : null) : null;
+    const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.cancel }).slice(-1);
+    const cancel = closedWhileWorking(card) === null ? acts : [];
+    return wfCard(lane.name, back === null ? null : back.tries, html`${line(lead)}${note === null ? null : html`<p class="wf-say"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> <span>${note}</span></p>`}${stepsPart(step, card.project)}${cancel.length === 0 ? null : html`<div class="tk__acts" data-slot-here>${cancel}</div>`}`);
+  }
+  if (card.lane === "line") {
+    const wait = waitLine(card, at);
+    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+    const acts = actsOf(card, at);
+    return wfCard(lane.name, null, html`${line(wait.text)}${more}${acts.length === 0 ? waitActs(wait, at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`}`);
+  }
+  return wfCard(lane.name, null, html`${line(card.lane === "done" ? endedHtml(card, at, true) : sayOf(card, at).text)}${card.lane === "merge" ? mergeActs(card, at) : null}`);
+}
+
+// ---- its story and its facts --------------------------------------------------------------------------------------------------------------
+
+/** An instant as the story's column holds it (the card's): the time of today, the day with it before that, whole on hover. */
+function storyWhen(ms, now) {
+  const iso = new Date(ms).toISOString();
+  const today = Number.isFinite(now) && new Date(now).toISOString().slice(0, 10) === iso.slice(0, 10);
+  const d = new Date(ms);
+  return html`<time datetime="${iso}" title="${utcText(ms)}" data-ago>${today ? iso.slice(11, 16) : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${iso.slice(11, 16)}`}</time>`;
+}
+
+/** `p-wt-story`: everything pi-dispatch keeps of what happened on the task, oldest first. */
+export function taskStory(view) {
+  const { card, record, requests } = taskOf(view);
+  const lines = card === null && record === null ? [] : storyOf(card, record, boardView(view), { max: Infinity, answers: answersOf(requests, record, view) });
+  if (lines.length === 0) return html``;
+  return wfCard(TASK_PAGE_WORDS.story, TASK_PAGE_WORDS.storySub, html`<ol class="wf-act wf-act--wide">${lines.map((l) => html`<li><span>${storyWhen(l.at, view.now)}</span>${ui.icon(l.icon, { size: "sm" })}<span>${l.text}</span></li>`)}</ol>`);
+}
+
+/** `p-wt-props`: about this task: where it stands, whose it is, what its runs were and cost, and what is under the hood. */
+export function taskProps(view) {
+  const { item, card, record, run, roadmap, requests } = taskOf(view);
+  if (card === null && record === null && requests.length === 0) return html``;
+  const at = boardView(view);
+  const facts = factsOf(at, item, { card, record, run, requests, roadmap, whole: true });
+  // What the run that asked spent of its own limit, where both are known: an operator's, as its answer's cost is.
+  const limit = requests.length === 0 || !operatorOf(view) ? null : view.data?.parkedChecks?.[requests[0].jobId]?.limitMicros ?? null;
+  const asking = (Array.isArray(record?.runs) ? record.runs : []).find((r) => r.runId === requests[0]?.jobId)?.settledMicros ?? null;
+  if (Number.isSafeInteger(limit) && Number.isSafeInteger(asking)) facts.splice(facts.findIndex(([k]) => k === "On the roadmap") === -1 ? facts.length : facts.findIndex(([k]) => k === "On the roadmap"), 0, ["Spent", html`<span>${moneyHtml(asking, { spent: true })} of its ${moneyHtml(limit)} limit</span>`]);
+  const runId = [card?.jobs[0], requests[0]?.jobId, card?.waits[0], card?.last?.runId, record?.runs?.[0]?.runId].find((id) => typeof id === "string" && RUN_ID_RE.test(id)) ?? null;
+  const work = record === null ? null : html`<h3 class="wf-h3">${TASK_PAGE_WORDS.work}</h3>${workBody(record, view, { now: view.now, asked: requests.length > 0 })}`;
+  return html`<aside class="wf-card wf-side2" aria-label="About this task"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${work}${hoodOf(at, item, { card, record, run, runId })}</aside>`;
+}
+
+// ---- how a request is written and how an answer travels (the card's `p-wt-parts` and `p-wt-journey`) ----------------------------------------
+
+/** Each part of a request, who writes it, what it holds and who reads it. */
+export const REQUEST_PARTS = Object.freeze([
+  ["Priority", "the agent", "blocking, high, normal or low", "everyone"],
+  ["The ask", "the agent", "the question, or the gate and what it asks for", "operators"],
+  ["In short", "the agent", "the request in one paragraph", "operators"],
+  ["Why you", "pi-dispatch, or the council (#1240)", "why a person decides, naming who disagreed and why", "operators; a viewer reads the outcome"],
+  ["pi suggests", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
+  ["Blocks", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
+  ["Choices", "the agent", "each with what happens if you choose it; Approve and Decline are the gate's own", "operators; a viewer reads how many"],
+  ["Details and images", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
+  ["Links", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
+  ["Council", "the council (#1240)", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
+  ["Checked by pi-dispatch", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
+  ["A draft", "the answer rule's job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
+].map((r) => Object.freeze(r)));
+
+/** The fields a call takes, their bounds, and what pi reads when one is wrong (`request-contract.mjs`'s own sentences). */
+export const REQUEST_FIELDS = Object.freeze([
+  ["priority", "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
+  ["blocks", "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
+  ["choices", "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate's own."],
+  ["recommendation", "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
+  ["details", "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
+  ["summary", "In short: plain text, up to 16,384 characters; an approval's is its ask", "summary is longer than 16,384 characters."],
+  ["links", "up to 8; https, or http on a self hosted forge's own host; a label of 60", "links[0] is not https."],
+].map((r) => Object.freeze(r)));
+
+/** Where each part goes beyond this page. */
+export const REQUEST_GOES = Object.freeze([
+  ["Priority", "yes", "yes", "yes", "no"],
+  ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
+  ["The suggestion", "yes", "that there is one", "the choice's key", "no"],
+  ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
+  ["In short", "yes", "no", "no", "pi posts it itself, as today"],
+].map((r) => Object.freeze(r)));
+
+const tableHtml = (heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${heads.filter((h) => h !== "").join(", ")}" tabindex="0"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((cells) => html`<tr>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
+const codeOf = (text) => html`<span class="code">${text}</span>`;
+/** Whether a request stands in front of a person on this page: the two parts under it are drawn only then. */
+const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, view) === null);
+
+/** `p-wt-parts`: how a request is written, and who reads it, folded. */
+export function taskParts(view) {
+  if (!asksNow(view)) return html``;
+  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: "7 fields, their bounds, what a refusal says" })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
+}
+
+/**
+ * The six steps of an answer, and who moves each on. A row whose words speak to the person who answers ends with the same
+ * three for a viewer, who answers nothing: what it is called, what happens and who moves it on. These are a question's whose
+ * run kept its conversation; `JOURNEY_OTHERS` are the rows that go another way for an approval, and for a question asked
+ * without a conversation.
+ */
+export const ANSWER_JOURNEY = Object.freeze([
+  ["parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"],
+  ["fleet", "Others look first", "The answer rule drafts an answer in words. A council's votes on named choices come with #1240.", "pi-dispatch"],
+  ["flag", "It reaches you", "On Home, the board and Needs you, the most urgent first.", "You open it", "It reaches a person", "On Home, the board and Needs you, the most urgent first.", "An operator opens it"],
+  ["comment", "You answer", "A choice, your own words, or the draft.", "You preview it", "A person answers", "A choice, their own words, or the draft.", "An operator previews it"],
+  ["done", "It is sent", "Your Confirm puts the run back in line; once it passes its checks, your answer is posted on the issue.", "You confirm it", "It is sent", "Their Confirm puts the run back in line; once it passes its checks, the answer is posted on the issue.", "An operator confirms it"],
+  ["running", "pi goes on", "In the same session, from where it stopped. Zero touch counts that it asked.", "pi-dispatch"],
+].map((r) => Object.freeze(r)));
+
+export const JOURNEY_OTHERS = Object.freeze({
+  approval: Object.freeze({
+    1: ["fleet", "Others look first", "A council's vote comes with #1240. No rule drafts a decision.", "pi-dispatch"],
+    3: ["comment", "You decide", "Approve, decline, one of pi's choices, or a question back.", "You preview it", "A person decides", "Approve, decline, one of pi's choices, or a question back.", "An operator previews it"],
+    4: ["done", "It is sent", "Your Confirm puts the run back in line. A worker applies your decision when it picks the run up, and not before.", "You confirm it", "It is sent", "Their Confirm puts the run back in line. A worker applies the decision when it picks the run up, and not before.", "An operator confirms it"],
+    5: ["running", "pi goes on", "In a new container, in the same session, with your decision. Zero touch counts that it asked.", "pi-dispatch", "pi goes on", "In a new container, in the same session, with the decision. Zero touch counts that it asked.", "pi-dispatch"],
+  }),
+  fresh: Object.freeze({
+    0: ["parked", "pi asks", "Its run ends and keeps no conversation. The question waits on its own record.", "pi-dispatch"],
+    1: ["fleet", "Others look first", "A council's votes on named choices come with #1240. No rule drafts an answer to this kind.", "pi-dispatch"],
+    3: ["comment", "You answer", "One of its choices, approve or decline, or your own words, as it asks.", "You preview it", "A person answers", "One of its choices, approve or decline, or their own words, as it asks.", "An operator previews it"],
+    4: ["done", "It is sent", "Your Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "You confirm it", "It is sent", "Their Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "An operator confirms it"],
+    5: ["running", "A new run starts", "Of the flow that asked, with the question and your answer. Zero touch counts that it asked.", "pi-dispatch", "A new run starts", "Of the flow that asked, with the question and the answer. Zero touch counts that it asked.", "pi-dispatch"],
+  }),
+});
+
+/**
+ * `p-wt-journey`: how the answer to the request on this page travels, and who moves each step on. Nothing where none can be
+ * answered here: the steps from You answer on are this console's, and its request says where to go instead.
+ */
+export function taskJourney(view) {
+  const p = taskOf(view).requests.find((r) => answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
+  if (p === null) return html``;
+  const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
+  const rows = ANSWER_JOURNEY.map((row, i) => others[i] ?? row);
+  return wfCard(TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
+}

@@ -87,12 +87,17 @@ export const APPROVAL_END_PREFIX = "console-end-";
  * nothing can decide any more: its trigger's policy changed since it asked, its gates are gone or another trigger took its place (`policy` is
  * `approvalPolicyOf`'s check of the live file, the sweep's and the pickup's own). Such a request with no deadline is never
  * swept, and while it stands every run on its item is refused `approval-pending`. One that still follows its trigger is
- * approved or declined, never ended; one a job claimed is being carried out. `{ newer: true }` and
+ * approved or declined, never ended; one a job took is being carried out, unless that job is gone (`taken`, the store's own
+ * read of it: a cancel removed it and Valkey did not answer the rest), since it alone could finish the request: that is
+ * `{ ok: true, lost: <the job> }`, whatever its trigger says. `{ newer: true }` and
  * `approval-policy-unavailable` pass through: what nobody could judge is not changed.
  */
-export async function judgeApprovalEnd(request, { policy }) {
+export async function judgeApprovalEnd(request, { policy, taken = null }) {
 	if (!request) return { refused: "approval-request-missing" };
 	if (request.state === "finished") return { refused: "approval-already-ended" };
+	const held = taken === null ? null : await taken(request);
+	if (held !== null && !held.ok) return failed(held);
+	if (held?.gone === true) return { ok: true, lost: held.taker };
 	if (request.state === "claimed") return { refused: "approval-state-conflict" };
 	const live = await policy(request.resumeJob, request);
 	if (live.newer === true) return { newer: true };
@@ -104,7 +109,8 @@ export async function judgeApprovalEnd(request, { policy }) {
  * End the request `requestId` for a person (issue #1357): judged again, then the store's own `cancel`, one compare-and-set
  * that frees the item. Nothing is approved and nothing is queued. `person` is a digest of who, kept as the record's job id,
  * so the same person's second press answers as the first. A forge reply, the sweep or another person that came first leaves
- * `approval-already-ended`; a reply queued before it finds its request gone and starts nothing. The wait's end is recorded as
+ * `approval-already-ended`; a reply queued before it finds its request gone and starts nothing. A request whose decision's job is
+ * gone is released instead (`release`, judged in the store's one step: never one whose job is on a queue). The wait's end is recorded as
  * the sweep records it; where that failed the end stands and says `touchWarning`.
  */
 export async function endChangedApproval({ requestId, person } = {}, { store, policy, touchStore = null, now = () => Date.now() } = {}) {
@@ -113,8 +119,13 @@ export async function endChangedApproval({ requestId, person } = {}, { store, po
 	const read = await store.read(requestId);
 	if (!read.ok) return failed(read);
 	if (read.request?.state === "finished" && read.request.jobId === jobId) return { ok: true, request: read.request };
-	const judged = await judgeApprovalEnd(read.request, { policy });
+	const judged = await judgeApprovalEnd(read.request, { policy, taken: store.taken });
 	if (!judged.ok) return judged;
+	// Its wait ended when its decision was taken, so nothing more is recorded of it.
+	if (judged.lost !== undefined) {
+		const released = await store.release({ requestId, taker: judged.lost, jobId });
+		return released.ok ? { ok: true, request: released.request } : released.refused === "request-stale" ? { refused: "approval-already-ended" } : failed(released);
+	}
 	const at = now();
 	const event = cleanTouch({ type: "wait-end", reason: "approval-policy-changed", runId: read.request.runId, at, parkedAt: read.request.createdAt, scopeId: touchScopeOf(read.request.resumeJob, read.request.host), nonce: requestId });
 	// The intent first, as `terminalMove` does: a later fault leaves a fact to repair, never a second end.

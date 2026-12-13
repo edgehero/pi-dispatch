@@ -208,12 +208,14 @@ test("dispatch_parked: a read that failed is said, never an empty inbox", async 
 
 test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, forty of each kind at most (a lane of the board, drawn whole), kept ten seconds, never thrown", async () => {
   const QN = "d".repeat(64);
+  const QE = "e".repeat(64);
   const question = (id, request) => JSON.stringify({ version: 1, id, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-q1", askedAt: NOW - H, firstAskedAt: NOW - H, expiresAt: NOW + 30 * 24 * H, runs: ["gh-q1"], text: "Which limit?", continueJobJson: "{}", sessionKey: "s", host: "mini1", request });
   const keys = {
     [`run:question:q:${QA}`]: question(QA, { askedRunId: "gh-q1", priority: "blocking", summary: "The export limit is 60 a minute." }),
     // Fields an earlier ask left behind are not this ask's (`questionRequestOf`): its words stay, its request does not.
     [`run:question:q:${QN}`]: question(QN, { askedRunId: "gh-older", summary: "old" }),
     [`run:approval:request:${QB}`]: JSON.stringify({ version: 1, state: "pending", requestId: QB, runId: "gh-a1", kind: "github", repo: "acme/api", target: { type: "issue", number: 5 }, action: "deploy", toolCallId: "t1", configDigest: "c1", sessionKey: "s1", host: "mini1", createdAt: NOW - H, summary: "Ship 2.4 to production.", request: { recommendation: { choice: "approve", sure: "likely", why: "tests pass" } } }),
+    [`run:approval:request:${QE}`]: JSON.stringify({ version: 1, state: "pending", requestId: QE, runId: "gh-a2", kind: "github", repo: "acme/api", target: { type: "issue", number: 6 }, action: "deploy", toolCallId: "t2", configDigest: "c1", sessionKey: "s2", host: "mini1", createdAt: NOW - H, expiresAt: NOW + 3 * H }),
   };
   let clock = NOW;
   let reads = 0;
@@ -221,10 +223,10 @@ test("issue #1356: the fleet reader's requestTexts, an operator's read of the wo
   const base = keyedRedis(keys);
   const fleet = reader({ ...base, async eval() { return null; }, async mget(...a) { reads += 1; return base.mget(...a); }, async get(key) { reads += 1; return base.get(key); } });
   try {
-    const got = await fleet.requestTexts({ questions: [QA, QN, "not-an-id", QC], approvals: [QB] });
-    assert.deepEqual(got, { texts: { [QA]: { text: "Which limit?", request: { priority: "blocking", summary: "The export limit is 60 a minute." } }, [QN]: { text: "Which limit?" }, [QB]: { summary: "Ship 2.4 to production.", request: { recommendation: { choice: "approve", sure: "likely", why: "tests pass" } } } } });
+    const got = await fleet.requestTexts({ questions: [QA, QN, "not-an-id", QC], approvals: [QB, QE] });
+    assert.deepEqual(got, { texts: { [QE]: { expiresAt: NOW + 3 * H }, [QA]: { text: "Which limit?", request: { priority: "blocking", summary: "The export limit is 60 a minute." } }, [QN]: { text: "Which limit?" }, [QB]: { summary: "Ship 2.4 to production.", request: { recommendation: { choice: "approve", sure: "likely", why: "tests pass" } }, expiresAt: null } } }, "an approval's end is its own record's, null where it has no deadline (#1357)");
     const once = reads;
-    assert.deepEqual(await fleet.requestTexts({ questions: [QA, QN, QC], approvals: [QB] }), got, "kept");
+    assert.deepEqual(await fleet.requestTexts({ questions: [QA, QN, QC], approvals: [QB, QE] }), got, "kept");
     assert.equal(reads, once, "a second load within ten seconds reads nothing again, a question's or an approval's");
     clock += 10_000;
     await fleet.requestTexts({ questions: [QA] });
@@ -400,7 +402,7 @@ test("dispatch_page: what the page shows the person's role, the page a message i
   assert.equal(viewer.page, "parked");
   assert.equal(viewer.path, "/parked");
   assert.equal(viewer.text, await pageText("/parked", "viewer"));
-  assert.ok(viewer.text.includes("web#12 (/tasks?open=github%3Aacme%2Fweb%2312#task-open)"), "a console link keeps its address");
+  assert.ok(viewer.text.includes("web#12 (/tasks/github%3Aacme%2Fweb%2312)"), "a console link keeps its address");
   assert.equal(viewer.text.includes("Should I ship"), false, "a viewer's page shows no resident's words");
   const operator = await pageForChat({ path: "/parked" }, fixture(), { role: "operator", about: "/fleet" });
   assert.ok(operator.text.includes("Should I ship the release?"), "the operator's page does, and a named path wins over the page in view");

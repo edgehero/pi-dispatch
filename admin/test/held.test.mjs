@@ -484,6 +484,7 @@ test("every cancel answer driven names its job once and last, after what happene
 					close: async () => {},
 				}),
 				removeQueuedJobFn: o.remove ?? (async () => ({ ok: true, held: false })),
+				...(o.alsoGuard === undefined ? {} : { alsoGuard: o.alsoGuard }),
 			});
 		};
 		// The seam answering one of the answers `removeQueuedJob` documents.
@@ -507,6 +508,12 @@ test("every cancel answer driven names its job once and last, after what happene
 			checkUnanswered: { getJob: never },
 			removed: {},
 			removedWithTrackingWarning: { remove: removeQueuedJob, job: { remove: async () => { warnedRemovalCalls++; } }, touchStore: { begin: async (event) => ({ ok: true, event }), write: async () => ({ error: "touch-index-unavailable" }), abort: async () => ({ ok: true }) } },
+			// Issue #1357: a removal that ended the approval request its job had taken says so.
+			removedWithApproval: { remove: answer({ ok: true, held: false, approval: "ended" }) },
+			// Issue #1436: one whose question ended with it, one that stayed in line though it did, and one that removed nothing.
+			removedWithQuestion: { remove: answer({ ok: true, held: false, question: "ended" }) },
+			questionEndedJobStayed: { remove: answer({ ok: true, held: false, question: "ended", left: "locked by another worker" }) },
+			questionUnread: { remove: answer({ invalid: `job ${id} was not removed`, questionUnread: "ETIMEDOUT" }) },
 			localCancelStored: { remove: answer({ localSignalChanged: "yes", raced: true }) },
 			localCancelUnknown: { remove: answer({ localSignalChanged: "unknown", raced: true }) },
 			removalThrew: { remove: () => { throw new Error("bug"); } },
@@ -520,6 +527,8 @@ test("every cancel answer driven names its job once and last, after what happene
 			guardSawCountsGone: { remove: removeQueuedJob, fresh: { attemptsMade: null, stalledCounter: null } },
 			guardReadThrew: { remove: removeQueuedJob, getState: states("delayed", () => Promise.reject(new Error("ECONNRESET"))) },
 			guardThrew: { remove: answer({ refused: null, error: new Error("ECONNRESET") }) },
+			// Issue #1357: a caller's own last look before the removal (taking an answer back asks the request's store).
+			guardAlso: { remove: removeQueuedJob, alsoGuard: async () => "the worker has taken this answer" },
 			clearedStarted: { remove: answer({ invalid: `Job ${id} could not be removed because it is locked by another worker`, cleared: true }), getState: states("delayed", "active") },
 			clearedStayed: { remove: answer({ invalid: "locked", cleared: true }), getState: states("delayed", "delayed") },
 			clearedUnanswered: { remove: answer({ invalid: "locked", cleared: true }), getState: states("delayed", never) },
@@ -543,13 +552,14 @@ test("every cancel answer driven names its job once and last, after what happene
 				url: o.url ?? "redis://x",
 				jobId: o.jobId ?? id,
 				timeoutMs: T,
+				...(o.interventionOrigin === undefined ? {} : { interventionOrigin: o.interventionOrigin }),
 				redisFn: () => {
 					if (o.clientThrows !== undefined) throw o.clientThrows;
-					return { on() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, hgetall: o.hgetall ?? (async () => ({ since: "1" })), async hexists() { return 0; }, get: async () => null, del: o.del ?? (async () => 1), srem: async () => 1, disconnect: o.disconnect ?? (() => {}) };
+					return { on() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, hgetall: o.hgetall ?? (async () => ({ since: "1" })), async hexists() { return 0; }, get: o.get ?? (async () => null), ...(o.eval === undefined ? {} : { eval: o.eval }), del: o.del ?? (async () => 1), srem: async () => 1, disconnect: o.disconnect ?? (() => {}) };
 				},
 				queueFn: (_c, { name }) => ({
 					name,
-					getJob: o.getJob ?? (async () => ({ getState: o.state ?? (async () => "delayed"), remove: o.removeJob ?? (async () => {}) })),
+					getJob: o.getJob ?? (async () => ({ data: o.data, getState: o.state ?? (async () => "delayed"), remove: o.removeJob ?? (async () => {}) })),
 					getJobState: o.after ?? (async () => "delayed"),
 					close: o.close ?? (async () => {}),
 				}),
@@ -557,6 +567,9 @@ test("every cancel answer driven names its job once and last, after what happene
 		const locked = async () => {
 			throw new Error(`Job ${id} could not be removed because it is locked by another worker`);
 		};
+		// Issue #1436: a held job that carries the answer to a question, whose store ends it when asked.
+		const question = { version: 1, id: "a".repeat(64), state: "answered", generation: 1, askCount: 1, runs: [], kind: "github", repo: "acme/web", target: { type: "issue", number: 1 }, flow: "review", key: "which-way", cue: "decision", options: "free-text", mode: "fresh", askedRunId: "gh-asked", askedAt: 1, expiresAt: 2, answer: { decisionId: "gh-answer", continuation: id } };
+		const carries = { data: { kind: "github", questionContinuation: { id: question.id, generation: 1 } }, get: async () => JSON.stringify(question), eval: async () => ["ok", JSON.stringify({ ...question, state: "withdrawn", closed: { cause: "cancel", at: 3 } })], interventionOrigin: "agent" };
 		const heldCases = {
 			noId: { jobId: "" },
 			badUrl: { url: "not a url" },
@@ -572,6 +585,8 @@ test("every cancel answer driven names its job once and last, after what happene
 			clearedUnread: { removeJob: locked, after: async () => { throw new Error("ECONNRESET"); } },
 			removalUnanswered: { del: never },
 			lookupUnanswered: { getJob: never },
+			questionEndedJobStayed: { ...carries, removeJob: locked },
+			questionUnread: { ...carries, get: async () => { throw Object.assign(new Error("Command timed out"), { code: "ETIMEDOUT" }); } },
 		};
 		for (const [name, o] of Object.entries(heldCases)) answers.push([`cancelHeldJob ${name}`, await held(o), o.jobId ?? id]);
 	} finally {
@@ -593,6 +608,13 @@ test("every cancel answer driven names its job once and last, after what happene
 	// The two doors say one thing of one outcome: a held job's removal asked for and not answered within the bound.
 	const said = Object.fromEntries(answers);
 	assert.deepEqual(said["cancelQueuedJob removedWithTrackingWarning"], { ok: true, jobId: id, queue: "pi-jobs", held: false, touchWarning: "touch-tracking-incomplete" }, "a successful removal retains its failed publication warning");
+	assert.deepEqual(said["cancelQueuedJob removedWithApproval"], { ok: true, jobId: id, queue: "pi-jobs", held: false, approval: "ended" });
+	// Issue #1436: the question a job answers, on both doors in the same words.
+	assert.deepEqual(said["cancelQueuedJob removedWithQuestion"], { ok: true, jobId: id, queue: "pi-jobs", held: false, question: "ended" });
+	assert.deepEqual(said["cancelQueuedJob questionEndedJobStayed"], { ok: true, jobId: id, queue: "pi-jobs", held: false, question: "ended", left: true });
+	assert.deepEqual(said["cancelHeldJob questionEndedJobStayed"], { ok: true, jobId: id, attemptsMade: 0, question: "ended", left: true }, "never the error's own words");
+	assert.deepEqual(said["cancelQueuedJob questionUnread"], { invalid: `the job was not removed: whether the question it answers ended could not be read; cancel it again (job ${id})`, partial: true });
+	assert.deepEqual(said["cancelHeldJob questionUnread"], said["cancelQueuedJob questionUnread"]);
 	assert.equal(said["cancelQueuedJob localCancelStored"].partial, true);
 	assert.match(said["cancelQueuedJob localCancelStored"].invalid, /cancellation was stored; queue removal is unconfirmed/);
 	assert.equal(said["cancelQueuedJob localCancelUnknown"].partial, true);
@@ -603,10 +625,11 @@ test("every cancel answer driven names its job once and last, after what happene
 	// The never-started rules refuse in their own words at the confirm as at the preview.
 	assert.deepEqual(said["cancelQueuedJob scheduled"], { invalid: cancelQueuedRefusal("scheduled", { jobId: SCHEDULED, scheduler: SCHEDULER }) });
 	assert.deepEqual(said["cancelQueuedJob retried"], { invalid: cancelQueuedRefusal("retried", { jobId: id, attempts: 2 }) });
+	assert.deepEqual(said["cancelQueuedJob guardAlso"], { invalid: "the worker has taken this answer" });
 	assert.deepEqual(said["cancelQueuedJob stalled"], { invalid: cancelQueuedRefusal("stalled", { jobId: id }) });
 	// The answers the two build in helpers are walked as theirs are: every helper of the module that builds one.
 	const builders = answerBuildersOf(coverage, jobActionsUrl, "cancelQueuedJob");
-	for (const helper of ["cancelQueuedRefusal", "heldClearedAnswer", "heldRefused", "movedSince", "neverStartedRefusal", "removalUnknown", "removalUnreadBack", "unreadBeforeRemoval"]) assert.ok(builders.includes(helper), `${helper} builds an answer of cancelQueuedJob's: ${builders}`);
+	for (const helper of ["cancelQueuedRefusal", "heldClearedAnswer", "heldRefused", "movedSince", "neverStartedRefusal", "questionEndUnread", "removalUnknown", "removalUnreadBack", "unreadBeforeRemoval"]) assert.ok(builders.includes(helper), `${helper} builds an answer of cancelQueuedJob's: ${builders}`);
 	assert.deepEqual([...blocksNotRun(coverage, jobActionsUrl, "cancelQueuedJob"), ...blocksNotRun(coverage, readModelUrl, "cancelHeldJob"), ...builders.flatMap((f) => blocksNotRun(coverage, jobActionsUrl, f))], [], "every path of the two, and of their job-actions helpers that name the job through jobLast or cancelQueuedRefusal, was driven");
 });
 

@@ -235,6 +235,18 @@ export async function runCancel(jobId, url, { write = (chunk) => process.stdout.
 		const queued = await removeQueuedJob({ redis: probe, queue: owner, job, jobId, touchStore, touchOutbox, now, feed: lifecycleFeed });
 		if (queued.localSignalChanged) return fail(`local event cancellation ${queued.localSignalChanged === "yes" ? "was stored" : "may have been stored"}, but removal of ${jobId} was not confirmed. Run \`pi-dispatch cancel ${jobId}\` again to remove or stop it; later matching events remain eligible.`);
 		if (queued.ok && queued.touchWarning) errWrite("warning: the job was removed; touch tracking is incomplete. Do not repeat the cancellation.\n");
+		// Issue #1357: a job that had taken an approval's decision takes the request with it, or its item would wait for ever.
+		if (queued.ok && queued.approval === "ended") write("the approval request it had taken ended with it, so pi does not go on. Run the work again, and it can ask again\n");
+		// Issue #1436: a cancel holds, so the question whose answer the job carries ends with it, and one a removal could not
+		// take out of line refuses itself: the cancel stands either way.
+		if (queued.ok && queued.question === "ended") write("the question it answers ended with it, so pi does not go on. Run the work again, and it can ask again\n");
+		if (queued.ok && queued.question === "unread") errWrite("warning: the job was removed. Whether the question it answers ended with it could not be read: while it stands answered, its run may be queued again. `pi-dispatch status` shows it then.\n");
+		if (queued.ok && queued.left !== undefined) {
+			write(`cancelled ${jobId}: it starts nothing. It could not be taken out of line (${boundedText(queued.left)}), so it refuses itself when a worker takes it\n`);
+			return 0;
+		}
+		if (queued.questionUnread !== undefined) return fail(`Valkey at ${urlShown(url)} did not say whether the question ${jobId} answers ended (${boundedText(queued.questionUnread)}), so the job was not removed. Run \`pi-dispatch cancel ${jobId}\` again once Valkey answers`);
+		if (queued.ok && queued.approval === "unread") errWrite("warning: the job was removed. Whether the approval request it had taken ended with it could not be read: until it ends, its item takes no other run.\n");
 		if (queued.ok && queued.held) {
 			// A hold consumes no attempt (`skipAttempt`), so a held job that ran is a retry held again by its conditions.
 			write(`cancelled ${jobId}: it was held on its wait condition, and ${ranBefore(queued)}\n`);

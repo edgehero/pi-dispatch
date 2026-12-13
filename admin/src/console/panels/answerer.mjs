@@ -6,9 +6,10 @@
 import { ANSWER_CLASSIFICATIONS } from "@edgehero/pi-dispatch/answerer";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { canAct, changesOffered, noChangeText, RUN_ID_RE } from "./common.mjs";
+import { canAct, RUN_ID_RE } from "./common.mjs";
 import { listed } from "../../words.mjs";
-import { actForm, area, field } from "./config-ui.mjs";
+import { actForm } from "./config-ui.mjs";
+import { askHref } from "./overview.mjs";
 
 export const ANSWERER_PASS_WORDS = Object.freeze({
   "product-decision": "a product decision", product_decision: "a product decision", security: "security", money: "money", scope: "scope", approval: "an approval", "category-not-allowed": "the category is outside this rule", "low-confidence": "the confidence is below the rule's minimum", "no-sources": "no cited source covers it", "not-answerable": "the sources do not cover it", "invalid-result": "the draft result was invalid", "source-unavailable": "the source is no longer retained", "rule-changed": "the reviewed answer rule changed", "classification-only": "this rule only classifies questions", "draft-expired": "the draft is no longer retained", "no-question": "the posted question is unavailable", "unsupported-forge": "this forge cannot supply a safe read-only source", "budget-refused": "the draft job was refused by its cap", failed: "the draft job could not finish", "outside-projects": "this run is outside the rule projects", "source-oversize": "the bounded source is too large", "category-disallowed": "the category is outside this rule", uncovered: "the cited sources do not cover it", "classify-only": "this rule only classifies", "config-changed": "the reviewed answer configuration changed", "output-invalid": "the model result was invalid", "cap-refused": "the draft job was refused by a cap", "choice-question": "it asks a person to pick one of its named choices",
@@ -18,7 +19,6 @@ export const ANSWERER_VIEWER_UNREAD = "The answer-rule results could not be read
 export const ANSWERER_READ_FAILURE = "Answer-rule results could not be read, so whether a draft is ready is not known. These questions still wait for a person.";
 /** A run's page, by its id in the code face, or by what opening it is called (`label`), which is a sentence's words. */
 const runLink = (id, label = null) => RUN_ID_RE.test(id ?? "") ? html`<a class="link${label === null ? " code" : ""}" href="${`/run?${new URLSearchParams({ id })}`}">${label ?? id}</a>` : html`<span class="code">${id}</span>`;
-const number = n => Number.isFinite(n) && n >= 0 ? n : 0;
 // Issue #844, three things Needs you and the rules' page may not have read, each its own: the parked runs (no snapshot, or its
 // parked fold unread), the answer-rule results (the store's state is `unavailable`; `configuration-unavailable` read
 // them and failed on the triggers file alone) and the standing answers (no list). None of them is drawn as a zero, an
@@ -54,25 +54,13 @@ export function answererSources(sources) {
 /** Whether a row's recorded classes are the whole closed list, each a probability and one in all: nothing less is drawn. */
 const wholeDistribution = (recorded) => Boolean(recorded) && typeof recorded === "object" && !Array.isArray(recorded) && Object.keys(recorded).sort().join() === [...ANSWER_CLASSIFICATIONS].sort().join() && Object.values(recorded).every(p => Number.isFinite(p) && p >= 0 && p <= 1) && Math.abs(Object.values(recorded).reduce((sum, p) => sum + p, 0) - 1) <= 0.000001;
 
-// The card's form writes the triggers file, so it asks `changesOffered` (issue #988). The rules' page draws this card beside
-// what it could not read, which is the one state a deployment with no answer rule draws it in.
-export function answererStanding(view) {
-  if (view.role !== "operator") return null;
-  const state = view.data?.answerer;
-  const listed = Array.isArray(state?.standing);
-  const rows = listed ? state.standing : [];
-  // How often an answer was cited is counted over the results, so it is said only where they were read.
-  const cited = answer => resultsRead(state) ? `${number(answer.used) === 1 ? "cited once" : `cited ${number(answer.used)} times`} in retained results` : "citations not known";
-  return ui.card({ title: "Standing answers", sub: "Adopted by you", body: html`<ul class="pa-sts">${rows.map(answer => html`<li class="pa-st"><span class="pa-st__n">${ui.icon("flag", { size: "sm" })}<b>${answer.title}</b></span><span class="pa-st__a">${answer.text}</span><span class="pa-st__m">${answer.adoptedAt ? `adopted ${answer.adoptedAt}` : "adoption date not recorded"}; ${cited(answer)}</span></li>`)}</ul>${!listed ? html`<p>${fileRefused(state) ? ANSWERER_STANDING_REFUSED : ANSWERER_STANDING_UNREAD}</p>` : !rows.length ? html`<p>No standing answer has been adopted.</p>` : null}${changesOffered(view) ? standingAnswerEditor({ id: "standing-new", projects: [...new Set((state?.rules ?? []).flatMap(r => r.projects))] }) : canAct(view) ? html`<p class="muted">${noChangeText(view)}</p>` : null}<p class="pa-foot">A standing answer is reviewed in its own preview and Confirm. Adding one sends no reply.</p>` });
-}
-
 export function standingAnswerEditor({ id, projects = [], runId = null, text = "", repo = "" }) {
-  return html`<details class="pa-standing-editor" data-standing-adoption><summary class="link">Add a standing answer</summary><form class="act" data-action="standing-answer-add" autocomplete="off"><fieldset data-answerer-control disabled>${runId ? html`<input type="hidden" name="runId" value="${runId}">` : null}<label class="field__l" for="${`${id}-title`}">Name</label><input class="input" id="${`${id}-title`}" name="title" required maxlength="120"><label class="field__l" for="${`${id}-projects`}">Projects</label><input class="input" id="${`${id}-projects`}" name="projects" value="${projects.join(", ")}" required data-type="list"><label class="field__l" for="${`${id}-repo`}">Repository (forge:owner/repository)</label><input class="input" id="${`${id}-repo`}" name="repo" value="${repo}" required maxlength="300"><label class="field__l" for="${`${id}-text`}">Standing answer</label>${ui.textarea({ id: `${id}-text`, name: "text", value: text, rows: 4, maxlength: 8192, required: true })}${ui.btn({ type: "submit", label: "Preview standing answer" })}</fieldset><noscript><p>Reading and navigation work without JavaScript; adopting a standing answer requires it.</p></noscript></form></details>`;
+  return html`<details class="wf-fold" data-standing-adoption data-slot-here><summary>${ui.icon("chev-r", { size: "sm" })}<b>Add a standing answer</b></summary><div class="wf-fold__b"><form class="act" data-action="standing-answer-add" autocomplete="off"><fieldset data-answerer-control disabled>${runId ? html`<input type="hidden" name="runId" value="${runId}">` : null}<label class="field__l" for="${`${id}-title`}">Name</label><input class="input" id="${`${id}-title`}" name="title" required maxlength="120"><label class="field__l" for="${`${id}-projects`}">Projects</label><input class="input" id="${`${id}-projects`}" name="projects" value="${projects.join(", ")}" required data-type="list"><label class="field__l" for="${`${id}-repo`}">Repository (forge:owner/repository)</label><input class="input" id="${`${id}-repo`}" name="repo" value="${repo}" required maxlength="300"><label class="field__l" for="${`${id}-text`}">Standing answer</label>${ui.textarea({ id: `${id}-text`, name: "text", value: text, rows: 4, maxlength: 8192, required: true })}${ui.btn({ type: "submit", label: "Preview standing answer" })}</fieldset><noscript><p>Reading and navigation work without JavaScript; adopting a standing answer requires it.</p></noscript></form></div></details>`;
 }
 
 /** Issue #1013: a rule's declared provider keys, by name: those its draft jobs receive, and apart from them those neither
  * of its models' providers reads, which the worker does not pass (`secretsNotPassed`). Never a reference. */
-function keyFacts(rule) {
+export function keyFacts(rule) {
   const names = rule.secretNames ?? [];
   const notPassed = names.filter(name => (rule.secretsNotPassed ?? []).includes(name));
   const passed = names.filter(name => !notPassed.includes(name));
@@ -84,36 +72,7 @@ function keyFacts(rule) {
 
 /** Issue #1293 (PR 7): who changes an answer rule, and where. It said to edit answerRules in triggers.json by hand. */
 export const ANSWER_RULE_PERSON_TEXT = "Only a person changes this rule, here: each change is previewed, confirmed and audited, and no tool can set this rule.";
-const RULE_PLACEHOLDER = '{"id": "docs", "projects": ["web"], "categories": ["how-to"], "confidence": 0.8, "mode": "draft", "flow": "answer", "model": "anthropic/claude-haiku-4-5", "decisionModel": "anthropic/claude-haiku-4-5", "maxCostUsd": "0.50"}';
-/** The file's own read of the answer rules, for a person's form, or null where none is drawn. */
-const ruleForms = (view) => (changesOffered(view) && view.data?.fileForms && !view.data.fileForms.unread ? view.data.fileForms.answerRules : null);
-/**
- * A person's forms for the answer rules (`answer-rule-set`, issue #1293 PR 7): each rule changed as JSON or deleted, and
- * one added. Never a tool's (REQ-PARKED-ANSWERER): the action is a person's, and no kept page asks for it.
- */
-function answerRuleForms(view) {
-  const list = ruleForms(view);
-  // A file that could not be read, or does not load, draws no form: the cards above already say which, in their words.
-  if (list === null) return null;
-  const change = (r) => html`<details class="config-editor"><summary>Change rule ${r.id}</summary><div class="stack">${actForm("answer-rule-set", { hidden: [["id", r.id], ["expectedDigest", r.digest]], fields: area("rule", "The rule, as JSON", { type: "json", rows: 8, required: true, value: JSON.stringify(r.rule, null, 2) }), label: "Preview the change" })}${actForm("answer-rule-set", { hidden: [["id", r.id], ["expectedDigest", r.digest], ["rule", "null", "json"]], label: `Preview deleting ${r.id}`, danger: true })}</div></details>`;
-  const add = html`<details class="config-editor"><summary>Add an answer rule</summary><div class="stack">${actForm("answer-rule-set", { fields: html`${field("id", "Its id", { required: true, max: 64, id: "answer-rule-id" })}${area("rule", "The rule, as JSON, with the same id", { type: "json", rows: 6, required: true, placeholder: RULE_PLACEHOLDER })}`, label: "Preview the add" })}</div></details>`;
-  return html`<div class="stack">${list.map(change)}${add}</div>`;
-}
-/** A narrowing proposal as a person's form: the rule as the file holds it, less one category (or classify only). */
-function narrowForm(view, id, category) {
-  const r = (ruleForms(view) ?? []).find((x) => x.id === id);
-  if (!r || !Array.isArray(r.rule?.categories)) return null;
-  const narrowed = r.rule.categories.length > 1 ? { ...r.rule, categories: r.rule.categories.filter((value) => value !== category) } : { ...r.rule, mode: "classify" };
-  return actForm("answer-rule-set", { hidden: [["id", id], ["expectedDigest", r.digest], ["rule", JSON.stringify(narrowed), "json"]], label: `Preview: stop drafting ${category}` });
-}
-export function answererRules(view) {
-  if (view.role !== "operator") return null;
-  const state = view.data?.answerer;
-  const rules = state?.rules ?? [];
-  const stats = state?.stats;
-  return html`${rules.map(rule => { const stats = resultsRead(state) ? rule.stats ?? state?.stats : null; return ui.card({ title: `Answer rule: ${rule.id}`, sub: "Drafts, you send", body: html`<div id="${`rule-${rule.id}`}"></div><p class="pa-purpose">Draft from what is already decided for ${rule.projects.join(", ")}.</p>${ui.facts([["When", "A question from one of these projects parks; never an approval"], ["Starts", `flow ${rule.flow}, ${rule.model}, read-only tools, $${rule.maxCostUsd} a job, no status comments`], ["Classifies", `decision model ${rule.decisionModel}, a tool call inside the job's reserve`], ...keyFacts(rule), ["Sources", "Your standing answers, the default-branch repository and earlier admitted replies"]], { cols: 1 })}${stats ? html`<p class="pa-h pa-h--top">Last 30 days, retained results</p><ul class="pa-stats"><li><b>${stats.sent}</b><span>sent as drafted</span></li><li><b>${stats.edited}</b><span>edited, then sent</span></li><li><b>${stats.dropped}</b><span>dropped for your own</span></li><li><b>${stats.passed}</b><span>passed to you</span></li></ul><p class="pa-rate">${stats.jobs} draft jobs cost ${stats.costPartial ? "at least " : ""}$${stats.costUsd.toFixed(4)}.${state.partial ? " Retained history is partial." : ""}</p>` : html`<p>History could not be read; no count is inferred.</p>`}` }); })}${ui.card({ title: "How much it may do", sub: "Per project, set by you", body: html`${rules.map(rule => html`<div class="pa-lvlrow"><span class="pa-lvlrow__p">${rule.projects.join(", ")}</span><ol class="pa-lvl" aria-label="${`${rule.id}: ${rule.mode === "classify" ? "Classify only" : "Draft for me"}`}"><li${rule.mode === "classify" ? html` aria-current="true"` : null}>Classify only</li><li${rule.mode === "draft" ? html` aria-current="true"` : null}>Draft for me</li><li class="pa-lvl--locked">${ui.icon("shield", { size: "sm" })}Send without me</li></ol></div><p>May draft: ${rule.categories.join(", ")}. Minimum confidence: ${rule.confidence.toFixed(2)}.</p><details><summary class="link">Read rule ${rule.id}</summary><pre class="code pa-rule-code">${JSON.stringify({ ...rule, stats: undefined, secretsNotPassed: undefined }, null, 2)}</pre></details>`)}<p class="pa-locked">${ui.icon("shield", { size: "sm" })}<span>Send without me is not allowed: <a class="link" href="https://github.com/edgehero/pi-dispatch/issues/753" rel="noreferrer noopener" target="_blank">OQ-051</a>.</span></p><p>Never: product decisions, security, money, scope, approvals or a question the sources do not cover.</p><p class="pa-ro">${ANSWER_RULE_PERSON_TEXT}</p>${answerRuleForms(view)}` })}`;
-}
-
+export const RULE_PLACEHOLDER = '{"id": "docs", "projects": ["web"], "categories": ["how-to"], "confidence": 0.8, "mode": "draft", "flow": "answer", "model": "anthropic/claude-haiku-4-5", "decisionModel": "anthropic/claude-haiku-4-5", "maxCostUsd": "0.50"}';
 // ---- one question's draft (issue #1357) --------------------------------------------------------------------------------------
 
 /** What the answer rule has of the question run `p` asked: `{ row, rule, draft }`, or null where it has nothing to say. */
@@ -136,12 +95,12 @@ export function draftLine(view, p) {
   return d.draft ? { text: "Drafted for you", draft: true } : { text: passText(d.row), draft: false };
 }
 
-/** The page that holds a question's draft, where Open the draft fills its answer. */
-export const draftHref = (p) => `/run?${new URLSearchParams({ id: p.jobId })}`;
+/** Where a question's draft is opened: its task's own page with the draft in the answer, or its run's page for a run on no task. */
+export const draftHref = (view, p) => askHref(view, p, { draft: "open" });
 
 /**
  * A question's draft on its open task (the WorkTask card's "pi drafted an answer"): what it cites, why it might draft it,
- * and Open the draft, which fills the answer box on the run's page; or why none was made. The words themselves are never here.
+ * and Open the draft, which fills the answer on the task's own page; or why none was made. The words themselves are never here.
  */
 export function draftPart(view, p) {
   const d = draftOf(view, p);
@@ -159,8 +118,8 @@ export function draftPart(view, p) {
     ["When you send it", "it posts as your console token's answer, naming the draft run it came from"],
     ["Drafted", html`by ${runLink(row.draftRunId)}`],
   ];
-  const acts = html`${ui.btn({ href: draftHref(p), kind: ["sm", "answer"], icon: "edit", label: "Open the draft" })}${rule === null ? null : ui.btn({ href: `/parked/rules#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`, kind: ["sm", "ghost"], label: "Don't draft these" })}`;
-  return html`<h3 class="wf-h4">Drafted for you</h3><p class="ny__s">The question and the draft are on the run's page, where the draft fills your answer.</p><dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><div class="ny__acts">${acts}</div>${decidedFold(row)}`;
+  const acts = html`${ui.btn({ href: draftHref(view, p), kind: ["sm", "answer"], icon: "edit", label: "Open the draft" })}${rule === null ? null : ui.btn({ href: `/parked/rules#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`, kind: ["sm", "ghost"], label: "Don't draft these" })}`;
+  return html`<h3 class="wf-h4">Drafted for you</h3><p class="ny__s">The question and the draft are on the task's own page, where the draft fills your answer.</p><dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><div class="ny__acts">${acts}</div>${decidedFold(row)}`;
 }
 
 /** Every class the draft job weighed, folded; only a whole, well-formed distribution is drawn. */
@@ -198,19 +157,40 @@ export function answererNotes(view) {
   return [...failed, ...sentToday(view).map((row) => sentLine(row, view.role === "operator"))];
 }
 
-// ---- the rules' own page -------------------------------------------------------------------------------------------------------
+/**
+ * A drafted answer on its question's own page (issue #1357, the WorkTask card's `p-wt-draft`): its words quoted with the
+ * sources they cite under them, then why it might draft it, what sending it does, and which run wrote it. An operator's
+ * alone: the caller holds the draft only then (`offeredAnswerDraft`). `row` is its public row, `rule` the rule as it is now.
+ */
+export function draftFactsHtml(draft, row, rule, { item }) {
+  const n = (v) => (Number.isFinite(v) ? v.toFixed(2) : "not recorded");
+  const sources = draft.sources ?? draft.meta?.sources ?? [];
+  const bar = !Number.isFinite(rule?.confidence) ? null : row.confidence >= rule.confidence && row.answerableConfidence >= rule.confidence ? `: both reach the rule's ${n(rule.confidence)}` : `; the rule asks ${n(rule.confidence)} of both now`;
+  const cost = Number.isFinite(row.costUsd) ? `, for $${row.costUsd.toFixed(row.costUsd < 0.01 ? 4 : 2)}` : "";
+  const facts = [
+    ["Why it may draft", `${row.category ?? "no class recorded"}, ${n(row.confidence)}, and answerable from its sources, ${n(row.answerableConfidence)}${bar ?? ""}`],
+    ["When you send it", `it posts on ${item} as yours, naming the draft run it came from`],
+    ["Drafted", html`by ${runLink(draft.meta.draftRunId)}${cost}`],
+  ];
+  return html`<blockquote class="ny__q"><p>“${draft.draft}”</p><footer>From ${sources.map((s, i) => html`${i === 0 ? null : i === sources.length - 1 ? " and " : ", "}${draftSource(s)}`)}</footer></blockquote><dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+}
 
-/** `/parked/rules`, an operator's: each rule with what it did, how much it may do, today's answers from a draft, the standing answers and the narrower rule each category offers. */
-export function answerRulesPage(view) {
-  const state = view.data?.answerer;
-  if (view.role !== "operator") return html``;
-  if (!state?.rules?.length) {
-    const card = ui.card({ title: "Answer rules", body: state?.state === "ok" ? html`No answer rule is configured. Add one here before drafts can start; standing answers do not enable drafting by themselves.${answerRuleForms(view)}` : fileRefused(state) ? ANSWERER_FILE_REFUSED : ANSWERER_VIEWER_UNREAD });
-    return state?.state === "ok" || !state ? card : html`<div class="stack">${card}${answererStanding(view)}</div>`;
-  }
-  const sent = sentToday(view);
-  const sentCard = resultsRead(state) ? ui.card({ title: "Sent from a draft today", body: sent.length ? sent.map((row) => html`<p>${sentLine(row, true)}</p>`) : html`<p>No retained answer from a draft today.</p>` }) : null;
-  return html`<div class="stack">${answererRules(view)}${sentCard}${answererStanding(view)}${state.rules.map(rule => ui.card({ title: "Don't draft questions like this", body: html`<p>Choose the category you no longer want drafted, and preview the narrower rule: only a person applies it, and no tool can set this rule.</p>${rule.categories.map(category => html`<section id="${`narrow-${rule.id}-${category}`}"><h3>Stop drafting ${category}</h3><p>${rule.categories.length > 1 ? `Remove ${category}; keep every other field unchanged.` : "This is the final allowed category. Classify only stops all drafts and preserves the rule's other bounds."}</p><pre class="code pa-rule-code">${JSON.stringify(rule.categories.length > 1 ? { id: rule.id, categories: rule.categories.filter(value => value !== category) } : { id: rule.id, mode: "classify", categories: rule.categories }, null, 2)}</pre>${narrowForm(view, rule.id, category)}</section>`)}<p>This page proposes no wider category; a rule changes only when you confirm it.</p>` }))}</div>`;
+/** A source a draft cites, linked where it has an address, with the revision it was read at. */
+function draftSource(source) {
+  let link = null;
+  try { link = source?.url ? ui.outLink({ href: source.url, label: sourceName(source) }) : null; } catch { link = null; }
+  const revision = typeof source?.revision === "string" && source.kind !== "standing" ? source.revision : null;
+  return html`${source?.kind === "standing" ? html`the standing answer <b>${sourceName(source)}</b>` : link ?? sourceName(source)}${revision === null ? null : html` at <span class="code">${/^[a-f0-9]{40,64}$/.test(revision) ? revision.slice(0, 7) : revision}</span>`}`;
+}
+
+/** Every class the draft job weighed, folded (the card's What Jev decided); only a whole distribution is drawn. */
+export function draftDecidedHtml(row, rule = null) {
+  const recorded = row.probabilities;
+  if (!wholeDistribution(recorded)) return null;
+  const order = [...ANSWER_CLASSIFICATIONS].sort((a, b) => (b === row.category) - (a === row.category));
+  const rows = order.map((label) => html`<tr><td>${label === row.category ? ui.icon("done", { size: "sm" }) : null}</td><td>${label === row.category ? html`<b>${label}</b>` : label}</td><td class="num">${recorded[label].toFixed(2)}</td></tr>`);
+  const at = Number.isFinite(row.answerableConfidence) ? row.answerableConfidence : null;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>What ${/(?:^|\/)jev-/.test(rule?.decisionModel ?? "") ? "Jev" : rule?.decisionModel ?? "the decision model"} decided</b><span>pi-dispatch · ${row.category} ${recorded[row.category]?.toFixed(2) ?? ""}</span></summary><div class="wf-fold__b"><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Its class</th><th scope="col" class="num">Probability</th></tr></thead><tbody>${rows}</tbody></table></div>${at === null ? null : html`<p class="ny__s">Is it answerable from its sources: yes ${at.toFixed(2)}, no ${(1 - at).toFixed(2)}. Two decisions, inside the draft job's own limit.</p>`}</div></details>`;
 }
 
 export function answererRun(view) {
