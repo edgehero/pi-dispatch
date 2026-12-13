@@ -703,6 +703,9 @@ Evidence convention as in `constitution.md`.
 
 - **Answer draft receipt (#772)**: A successful no-post answer job may additionally carry `answerDraftDigest`, a lowercase SHA256 hex of the exact structured result bytes, in its authenticated exit-0 line. The trusted submit tool alone creates the result and receipt. The host imports no draft without a verified, code-matched digest and independent schema/source checks. No question, draft, probabilities or source text rides an exit line or PII-free record. New policy reasons are `answer-draft-refused`, `answer-draft-config-changed`, `answer-draft-unavailable` and `job-image-answer-draft-unsupported`; only infrastructure failures throw for retry. Existing numeric exit meanings and MAC framing are UNCHANGED, checked.
 
+**Extension (#1240):** a project's council adds `councilDigest` to its exit line, whatever the code, and the exit-2 reasons
+`council-refused` and `council-over-cap`, both before any provider call (`INT-COUNCIL-JOB`).
+
 **Extension (#770):** `INT-QUESTION-GROUPS` defines classifier-only execution under the existing authenticated exit and meter. `question-group-refused` and `question-group-unanswered` are determinate policy results; the exit and signing protocol is unchanged.
 
 - **Roles (#717)**: invalid/missing role inputs and a shadowed role subagent tool are terminal exit 2 reasons `model-roles-invalid` and `model-roles-shadowed`. A local subagent refusal instead returns tool error output and bounded authenticated `modelRoles` telemetry, leaving the parent running.
@@ -1984,6 +1987,8 @@ refactor apart.
   the transcript as standing configuration, or the run record. Its read-only protection is the job-input
   protection of the selected venue. No new mount, environment setting or persistent store is introduced.
 
+- **A project's council (#1240)**: its job receives `/job/council.json`, 0444, with an empty read-only workspace, an empty prompt
+  and no session, and leaves `/outbox/council.json`. `INT-COUNCIL-JOB` is their contract.
 - **Merge review (#834)**: A merge grant's review receives `/job/merge-review.json` (or the copying layout's
   `/sandbox/job/merge-review.json`), mode 0444, exactly `{"version":1,"head":"<40 lowercase hex>"}` and a newline. The
   runner reads it before any project code; absent means no review, and malformed or unreadable input is a runner
@@ -9449,6 +9454,13 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
 
 - **Draft/cancel metadata (#766, #772)**: A validated answer helper carries `purpose: "answer-draft"` and `answerDraft: {sourceRunId,ruleId}` identifiers only. It has its own ordinary metered run record but never counts as answering/superseding the source or as a zero-touch workload. Delegated cancellations add catalog reason `agent-cancel` (cancelled outcome display), distinct from a human’s `operator-cancel`. No draft/question, source text, persona or arbitrary model output enters the record.
 
+**Extension (#1240):** a project's council carries `purpose: "council"` and `council: { id }`, the council's 64-hex id and
+nothing else of it, with its item as `target` and the asking run's project as `project`. A pickup that ends before the
+reference resolves keeps `kind: null` and `target: null`. An agent reads it as that id, and never as the project's settings of
+the same name. It is outside workload rates and the zero-touch report, and no
+item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count and the cost per member are
+`INT-COUNCIL-RECORD`'s.
+
 **Extension (#770):** `INT-TOUCH-INDEX` defines optional tracking facts, preserved retry uncertainty and internal grouping purpose. Unresolved grouping references retain `kind:null`; resolved executions use the existing local kind. The forge/local vocabulary is unchanged.
 
 - **Roles/canary (#717)**: optional `modelRole` is a validated mapped operator role of 1 to 32 lowercase letters/digits/underscore/dash. `provider`/`model` remain physical. Optional `modelRoles:{refusals:[{agentHash,reason}]}` is rebuilt from an authenticated exit only: at most eight 64-character lowercase SHA-256 hashes and fixed `unknown-role`, `model-not-allowed`, `unknown-agent`, `invalid-arguments`, `aborted` or `subscription-child-unsupported` reasons (the last since issue #946: a child on a subscription that the runner could not run inside itself, refused before it started). Arbitrary agent names never enter history. Optional canary lineage follows the rebuilt source job id, role and candidate reference contract implemented by `recordedCanary`; it names a separate paid run and never replaces an original.
@@ -13175,6 +13187,21 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   `PROJECTS_FIELD_VERSIONS.followUps` is 3: the admin's writers stamp and carry it through every write, and a file that holds
   it under a lower `version` is refused, since an older admin would read such a file and drop the field. It joins the
   host's `fpProjects` input where it is set, so two hosts that disagree on it are told apart.
+- **AMENDED 2026-12-13 (#1240)**: a project may hold `council` (`REQ-PROJECT-COUNCIL`, `parseCouncilSettings`,
+  `worker/src/council-settings.mjs`): `mode` one of `off`, `advise`, `shadow`, with `decide` refused by name; `members`, 2 to 5 of
+  `{ role, model, looksFor? }`, `role` 1 to 24 lowercase letters, digits, spaces and `-` and once each, `model` one `provider/model` and no role, once
+  each by the model itself, whatever its provider, vendor path, thinking level or release date (`councilModelOf`), `looksFor` at
+  most 200 characters; `rounds` 1 or 2 (2); `maxCostUsd` ("0.30") and `dayUsd` ("3.00"), money strings, the
+  day never below one council; `maxMinutes` 1 to 30 (5); `mandate` `{ classes?, gates? }`, `classes` of `convention`, `how-to`,
+  `decided`, `scope`, `product` and `gates` of `budget-raise`, both empty when absent; `notes` at most 2,000 characters;
+  `decisionModel`, one `provider/model`. Any other key, a near miss of `council`, and `security` or `money` in the mandate refuse
+  the file. `PROJECTS_VERSION` is 4 and `PROJECTS_FIELD_VERSIONS.council` is 4: every writer of the admin's carries the block whole
+  and stamps the version, and a file that holds it under a lower one is refused. A digest of the block joins the host's
+  `fpProjects` input where the council is on, so two hosts that disagree on it are told apart, and no text of it leaves the
+  file. Each mode, mandate class and mandate gate has the file version that brought it, all 4 here (`COUNCIL_MODE_VERSIONS`,
+  `COUNCIL_MANDATE_CLASS_VERSIONS`, `COUNCIL_MANDATE_GATE_VERSIONS`): a file is written at the highest its words need and refused below
+  it. The agents' project read names the mode, the members' roles and models, the caps and the mandate, and never `notes` or
+  `looksFor`.
 - **AMENDED 2026-12-06 (#1254)**: a project may hold `roadmap`: `{ mode, goals?, hour?, nowLimit?, movesPerUpdate?,
   alone? }` (`parseRoadmapSettings`): `mode` one of `off`, `advise`, `keep`, `drive`; `goals` 1 to 600 characters, new
   lines allowed and no other control character, never echoed in a refusal; `hour` 0 to 23; `nowLimit` 1 to 10 (2);
@@ -20060,6 +20087,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `QUESTION_OPTIONS` is `free-text`, `approve-decline` and `choice`, and the leaf adds `QUESTION_CHOICE_KEY_RE`
   (`^[a-z][a-z0-9-]{0,23}$`), `QUESTION_CHOICES_MIN` (2), `QUESTION_CHOICES_MAX` (4), `QUESTION_CHOICE_LABEL_MAX` (40),
   `questionChoiceLabel` and `normalizeChoices`.
+- **Who answered (AMENDED 2026-12-13, #1240)**: a record whose `answer.actor.kind` is `council`, with the council's 64-hex id, is
+  read and shown (`actorKind`) as any other. `answer` still refuses it at its door and no release up to this one writes it.
 - **Keys** (`@edgehero/pi-dispatch/question-record`, `QUESTION_PREFIX` `run:question:`): `run:question:q:<id>` the record
   (JSON); `run:question:item:<sha256 of [kind, repo lowercased, type, number]>` a set of the item's open ids;
   `run:question:open` a sorted set of open ids by their latest ask (the console's index); `run:question:due` open ids by
@@ -20234,6 +20263,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **Public record**: optional `approval` is rebuilt as `{requestId, action, decision?, actorKind?, actorId?, decidedAt?}`.
   Request IDs are 64 hex; actions must be declaration tokens. A decided record carries approved/declined/question,
   forge/operator/panel/system actor kind, SHA-256 actor identifier (or `expiry`/`revocation` for system), and integer milliseconds.
+  AMENDED 2026-12-13 (#1240): every reader accepts the actor kind `council` too, in the private state and in the public
+  record, with the council's 64-hex id and nothing else (`DECISION_ACTOR_KINDS`, `worker/src/decision-actor.mjs`). `decide`
+  still refuses it and no release up to this one writes it; a worker of this release beside a later one reads that one's
+  decision as a decision.
   Model summaries, human reasons, names and arbitrary nested fields are discarded. No approval is inferred from
   job data when building a record.
 - **Expiry**: only a persisted system decline and the exact `approval-expiry-<requestId>` job, carrying the same
@@ -20257,6 +20290,107 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **Traces to**: `REQ-APPROVAL-GATES`, `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`,
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-SESSION-STORE-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
+
+## INT-COUNCIL-JOB
+
+**worker -> queue -> worker -> job container -> worker.** One council of `REQ-PROJECT-COUNCIL`.
+
+- **On the queue**: `{ kind: "council", council: { id }, dataVersion: 22 }`, job id `council-<first 40 hex of id>`, one attempt, on the
+  shared queue. The id is `INT-COUNCIL-RECORD`'s. A reference and no more: what the members read is never in Valkey's queue, nor is
+  it added when a deferral writes the job's data back.
+- **At pickup** (`council-runtime.mjs resolve`) it becomes a local job with `purpose: "council"`, no folder, `packages: false`,
+  `secretBundle: false`, `github: false`, `maxTurns: 1`, the members' models (and the decision model) as `models` and
+  `auxiliaryModels`, the council's `maxCostUsd`, and its minutes plus five for the container. It runs under the asking run's
+  project. Ends before any spend: `council-not-needed`, `council-late` (asked more than 6 hours ago), `council-taken-over`,
+  `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-day-cap`, `council-unavailable`. A triggers file or a record of a later release holds it
+  (`newer-release`, `council`).
+- **Input**, `/job/council.json`, exactly `{ version: 1, members: [{ role, looksFor, model: { provider, id } }], rounds, limitMs,
+  decisionModel, choices, asks, data, earlier }`. `choices` are the keys a vote may name, exactly those of `data.request.choices`.
+  `data` is what the members read: `request` whole (at most 10 KB) with `imagesLeftOut`, how many pictures it showed, where it
+  showed any; `item` (`{ title, body, comments, cut?, commentsLeftOut?, changedSince?, asOfNow?, commentsSince? }`, below, null where there
+  is nothing of it at all); `project` (`files`, each `{ name, text, cut? }` or `{ name, missing: true }` for one that is there and could
+  not be read, `answers`, `answersLeftOut?`); `person` (`notes`, whole) and an empty `earlier`. `earlier` beside it holds up to 50 rows, newest first, each
+  `{ class?, gate?, agent: { asked, choice? }, person: { chose, said? }, cut? }` of at most `COUNCIL_EARLIER_ROW_BYTES`, a fifth of
+  `COUNCIL_EARLIER_BYTES` (3 KB), the room `data` leaves for them. With them it is at most 20 KB of JSON
+  (`COUNCIL_CONTEXT_MAX_BYTES`): the cost guard counts a byte as a token, so this bound is what a vote can cost. `asks` are the three
+  texts the decision model classes, as JSON and to the letter what the members read: `{ request: { question, choices } }`,
+  `{ request }` and `{ request, item }`. They and
+  `decisionModel` are both null where none is named or where the request has no class (`read.classed`, `INT-COUNCIL-RECORD`).
+- **The item** (`councilItem`): title and body are the asking run's own copy, `target.title` and `target.body` of its job, cleaned as any
+  forge text is and kept with the council's text when it asks. The forge is read once, before the council starts: its title
+  and body are compared with that copy by a digest of their words, and `changedSince` says they differ. Two forges hand out one text
+  in two ways, and only there is it compared otherwise (`comparable`): Azure DevOps' work items by their words without tags and
+  entities, and on GitLab an uploaded image by the path of its upload, where its webhook writes the project's address before it. A
+  job with no copy has the forge's text as it reads then, marked `asOfNow`; on Azure DevOps that is each whose event brought no
+  description. `comments` are the forge's that were there when the agent asked;
+  `commentsSince` counts those written after that or changed since (`commentOf`'s `editedAt`), whose words are nowhere. What
+  pi-dispatch writes by itself is not counted, by its whole words (`isOwnComment`, `own-comments.mjs`: a run's status, its files, a
+  park, a receipt, a refusal, a follow-up) and the worker's own account (`by`) together. That account may be a person's, so
+  anything else it wrote is counted, the trail of an answer among it, and where the worker does not know its account everything is. NOT SEEN: a text changed and
+  changed back, a comment taken away, and any past the newest 20 but by the count of those left out.
+- **The runner** (`image/runner/src/council.mjs`): refuses before any call with `council-refused` (an input, a model or a key it
+  cannot use) or `council-over-cap` (every class and a member's dearest vote, the second round's with every earlier decision it has
+  room for, could together pass the whole cap; its log line `council_over_cap` says whose, `needsMicros` and `capMicros`); classes
+  each of `asks` in a call of its own, unless one is more bytes than the model's window has tokens; fills `data.earlier`
+  with the rows that name a choice, those on the request's gate or of its one class first and each newest first, then those that
+  name none, while they fit their room; then asks each member in turn, round by round, the second round with the others' votes
+  and reasons of the first. Each call goes through pi's `completeSimple` at the model's lowest thinking level, with an output cap
+  of 1,200 tokens where that is `off` (`COUNCIL_VOTE_MAX_TOKENS`), 4,000 at `minimal` or `low` (`COUNCIL_THINKING_MAX_TOKENS`) and
+  16,000 above (`COUNCIL_DEEP_THINKING_MAX_TOKENS`), and is bounded in time and by the cost guard, with a council's own bound
+  (`councilCostBound`, `DES-DOLLAR-RESERVE-AND-SETTLE`). A vote is one JSON object with no key twice: a choice's key or `person`, `sure` one of
+  `sure`, `likely`, `unsure`, `enough`, `flagged`, and a reason of at most 600 characters. Anything else is no answer. It stops at
+  the first flagged vote, the first member that gives no answer, the time or the cap. Its log says only who voted in which
+  round (`council_vote`), and its exit line a code and a reason, never `message`.
+- **Output**, `/outbox/council.json`, `{ version: 1, stop, classed, earlier, votes }`: `stop` null when every vote is in, else `flagged`,
+  `unanswered`, `time`, `cost` or `lost`; `classed` null or `{ question, request, issue }`, each `{ category, confidence, probabilities }`, and null where any
+  did not come; `earlier` how many earlier decisions
+  with a choice the members read; `votes` in the order they were
+  asked, each `{ member, round, choice, sure, enough, flagged, reason, costMicros, ms }`. It is written after the class and after
+  each vote, with `stop: "lost"` until the end, so a container that is stopped leaves what it had.
+- **Signed.** The exit line carries `councilDigest`, the file's sha256, whatever its code once the file is there, and the worker reads
+  the file only where that line verified and the bytes match, as a regular file of at most 64 KB, in exactly that shape and order
+  and as `JSON.stringify` writes it (`council-output.mjs`). A file that is nearly right is no votes, and neither is one that holds a
+  class where the input asked for none.
+- **Image**: capability `council`, with `exitAuth`, `costCap` and `modelPolicy`; without it `job-image-council-unsupported`, before any
+  spend. `image/verify-image.sh` runs five councils against a stand-in provider inside the image and reads what was sent: the
+  three texts to class, the whole request with its choices' keys, each member's role and the rule to flag, one round where one is
+  asked for, and an end at the council's own time.
+
+## INT-COUNCIL-RECORD
+
+**worker -> Valkey -> worker and, from a later release, the console** (`worker/src/council-record.mjs`). One record per request a
+project's council was asked about.
+
+- **Id**: sha256 of `[kind, id, generation]`: `approval` or `question`, that store's id, and the question's generation (0 for an
+  approval). A question asked again is another council.
+- **Keys**, under `council:`: `r:<id>` the record, `t:<id>` its private half, `i:<id>` the issue as the run was given it, `p:<project>` the project's ids by when they were asked
+  (the newest 200), `day:<project>:<UTC day>` `{ held, spent, councils }` in micro-dollars, `d:<project>` the earlier decisions, `open`
+  and `waiting` the ids a sweep looks at. A record, its text and the index live 35 days from the asking, however often it is
+  written; a day 3 days; a decision 90 days, the newest 50. The issue lives 7 hours (`COUNCIL_ITEM_KEPT_MS`), as long as a council can
+  wait and vote, and the write that finishes a record deletes it, however the council ended.
+- **The record**, `v` 1, no text: `project`, `mode`, `state` (`pending`, `queued`, `voting`, `finished`), `request` (kind, id, generation, run
+  id, item, gate, the choices' keys), `members` (role, model), `rounds`, the caps, `mandate`, `setup` (the sha256 of the members with
+  what each looks for, the rounds, the mandate, the notes and the decision model: which council this was), `at`, `startedAt`, `deadlineAt`, `endedAt`, `read`
+  (which files with their size, whether they were cut and why one is `missing`: `link`, `large` or `unreadable`; counts of standing
+  answers, decisions, comments, comments `since` the asking and images; notes or not; the item `read`, `cut` or `unread`; and `classed`,
+  whether the request could be classed: `whole`, or why not, the first of `elsewhere`, `long`, `images`, `unread`, `as-of-now`,
+  `changed`, `commented` and `cut`; `decisions` there is what the runner's result says the members read), `classed` (the three classes, as the
+  output has them), `votes` (no reason), `costMicros`, `conditions`, `outcomes`, `stop`, `lean`, `would`, `why`, and
+  `person` `{ choice, by, at, ended, agreed }` once the request is done. Three digests, of the request, of the settings it was asked
+  under and of the issue as the run was given it, whether a class was asked for, and the hold are stored beside them and handed to
+  no reader.
+- `lean` is the choice most members of the last round named; `would` the one a council that may decide would have settled, else
+  null. `person.agreed` compares the person's choice with `would`, and is null where the council would have settled nothing
+  or was not first.
+- **The private half**, for operators: the request's question, summary and choices as judged, and each vote's reason, redacted;
+  and while its key lives `item` `{ title, body, cut }`, the issue as the run was given it, redacted and at most 6 KB.
+- **An earlier decision**: `{ at, kind, class, gate, choice, label, by, who, ask, said, runId }`, `by` `person` (or, from a later release,
+  `council`), `who` the stores' digest, `ask` and `said` redacted and at most 280 characters. `choice` is null for an answer in the
+  person's own words; `class` is the one all three texts had, else null. A question asked again is written again, and read once
+  (`distinctDecisions`): by its words, its kind and its gate, the newest answer.
+- **Writes** are one script each: a compare-and-set on the record's bytes with the day's money, the indexes and the decision it
+  adds. A hold is taken only while `held + spent` with it stays within `dayUsd`. The change is judged again on every loss.
+- A reader rebuilds a record field by field; one with a later `v` is `{ newer: true }`.
 
 ## INT-REQUEST-FIELDS-CONTRACT
 
@@ -22407,3 +22541,4 @@ is said before a run draws it.
 | 2026-12-13 (#1238, characters nobody sees) | **`INT-REQUEST-FIELDS-CONTRACT` CORRECTED**: every text of a request, an approval's summary, a question and its choices' labels is judged by the redactor as it is READ, without the characters that draw nothing (`scrubModelText`, `worker/src/unseen.mjs`); a secret split by one passed it and reached the page whole to a reader's eye. A text that holds no secret stays as written, joiners, variation selectors and flags with it, less what is there for nothing. A link or ref the cleaning changes is held back, a text of them alone is empty, and the limits are named. **`INT-RESIDENT-RUNTIME-CONTRACT` CORRECTED**: every text of a resident's page, its questions and their choices among them, is judged the same way, and one that holds no secret stays exactly as written. `INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` UNCHANGED, checked: the same fields, under the same bounds. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
 | 2026-12-13 (#1405, images in a request's details) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `details[].images`, 2 a detail and 4 a request, each a kept file's name and a caption; offered under `PI_REQUEST_IMAGES`; what is stored of each and why one is held back. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**: a manifest entry's `request: true`, which makes the manifest version 2, so every earlier reader refuses it whole instead of dropping the mark and serving the file. **`INT-ARTIFACTS-CHANNEL` AMENDED**: a chunk of a marked file only to a request with `operator: true`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_IMAGES`. **`INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` AMENDED**: the private request holds them with no version, as it holds every field of it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.images`, a count, present only where there is one, so no record shape moves and `v` stays 1. **`INT-CONSOLE-STATE-API` AMENDED**: a parked row's `request`, counts alone. **`INT-ARTIFACT-PINS-KEY` AMENDED**: such a file is not pinned; keys and scripts unchanged. **`INT-CONSOLE-CHAT-API` AMENDED**: the fleet chat's page reads hold how many images a request shows and nothing of them, for an operator too. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: the names ride the files the line's two digests already cover. `INT-HISTORY-READ-TRANSPORT` UNCHANGED, checked: it carries records. `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked: a resident parks no request and its pages' manifest stays version 1. |
 | 2026-12-13 (#1357, Needs you) | **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers `items` in Needs you's order (blocking, high, then the longest waiting; the ones a run answers now last) and says so in `order`, where it was the newest first; its fields, its bound and `roadmaps`' rows are the same, `roadmaps` now from the snapshot. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the snapshot's new `roadmapsWaiting` (a project, two counts, a mark and a time; absent where no project keeps a roadmap) is not copied into it, and `counts` and `parked` hold what they held, with an approval among them for as long as its request waits. `INT-CONSOLE-EVENT-STREAM` UNCHANGED, checked: the page streams its own panels under their ids, and its page of the list is a `part`, never the stream's `page`. `INT-ROADMAP-STATE`, `INT-QUESTION-STATE-CONTRACT` and `INT-WORK-RECORD` UNCHANGED, checked: read, never written. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: a person's end of a request its trigger left behind, under its own job ID; the state, the scripts and the version are what they were, and the console reads a request's `expiresAt` and state. The snapshot's new `approvalsEnded` (a run, its item and a time; absent where there is none) is not copied into `INT-CONSOLE-STATE-API` either. **Code evidence**: worker/src/approval-runtime.mjs -> endChangedApproval; admin/src/chat-reads.mjs -> parkedForChat; admin/src/read-model.mjs -> roadmapsWaitingOf, answerLimitsOf; admin/src/console/panels/needs.mjs -> needsPageOf. |
+| 2026-12-13 (#1240, the council, its job and count) | **`INT-COUNCIL-JOB` NEW**: the queue reference (`dataVersion` 22), the local job it becomes, `/job/council.json`, `/outbox/council.json`, the `councilDigest` on the exit line and the `council` image capability. **`INT-COUNCIL-RECORD` NEW**: the `council:` keys, the record, its private half, the day's money and the earlier decisions. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `council`, at version 4, its words versioned one by one, its digest in `fpProjects`. **`INT-APPROVAL-STATE-CONTRACT` and `INT-QUESTION-STATE-CONTRACT` AMENDED**: readers accept the actor kind `council`, which nothing writes yet. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose: council`, `council: { id }`, the council actor and eleven reasons. **`INT-CONTAINER-JOB-INPUTS` and `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the input file, the digest and two reasons. **`INT-DEFER-REASON-KEY` AMENDED**: `newer` gains `council`. `INT-WORK-RECORD` UNCHANGED in shape, checked: a council is among the purposes it never lists. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: no field, and its standing answers are read as they are. `INT-HOST-REGISTRY-CONTRACT` UNCHANGED, checked: `fpProjects` keeps its field and its reader. |

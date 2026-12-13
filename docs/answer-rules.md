@@ -10,7 +10,8 @@ a skill that asked in a pull request review has no comment id to pass, and leave
 resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job. A choice
 question (`options: "choice"`) asks a person to pick one of its named choices, which no draft answers: its park passes
 as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and its
-row in [Needs you](console.md#needs-you) says so.
+row in [Needs you](console.md#needs-you) says so. In a project with a [council](council.md) no draft starts for a question
+that council looks at.
 
 A person writes rules at `/parked/rules`, where each is added, changed or deleted after a preview, a Confirm and an audit row, with an Undo (`answer-rule-set`), or in the deployment’s `triggers.json`. Each narrowing the page proposes is a form there too.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.

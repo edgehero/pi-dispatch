@@ -352,7 +352,8 @@ the question names.
 In resume mode the same question resumes the saved conversation: a console button sends `Chosen: fix (Fix it in this
 pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule
 ([answer-rules](answer-rules.md)) starts no draft for a choice question in either mode: the pick is a person's, and
-its park passes as `choice-question` before anything is spent.
+its park passes as `choice-question` before anything is spent. A project's [council](council.md) does look at one, as it
+does at an approve or decline question, and a person still answers it.
 
 ## Reasons
 

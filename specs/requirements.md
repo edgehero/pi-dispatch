@@ -9463,6 +9463,10 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   `draft` rule alike, and starts no draft job; a fresh-mode choice question starts none already. Its row in Needs you
   and its task name the pass ("it asks a person to pick one of its named choices").
 
+- **A council's question takes no draft (AMENDED 2026-12-13, #1240)**: where the project has a council that looks at the
+  question (`REQ-PROJECT-COUNCIL`), no answer rule is asked about it: one request is never both voted on and drafted for.
+  A free text question is never a council's, and goes to the rule as before.
+
 - **Bounds and evidence (#772)**: A park captures the exact authenticated question comment reference, not a transcript tail; a legacy or unavailable reference passes loudly without buying a draft. Approvals never enqueue one. Rules require explicit generation and decision models, a flow, cap, project scope, closed categories and confidence above 0.5. Category probabilities must be normalized; a separate source-answerability classification must pass before submission. Product, security, money, scope, approval and uncovered choices never draft. Standing answers additionally match a forge-qualified repository; repository citations name the prepared default-branch SHA; earlier reply citations are admitted-author, pre-park and digest-bound. Output without a real read citation or authenticated result digest is refused. Config, project membership, source identity and draft digest are checked again before offering/sending. All private inputs, drafts and indexes have bounded retention, at most 90 days; oversized inputs fail explicitly. Draft helper runs do not answer/supersede a workload in pending, parked or same-target folds and are excluded from zero-touch denominators. No model/provider knowledge is itself a citation.
 
 - **Status**: **IMPLEMENTED** (2026-10-31, issue #772), bounded answer drafting with person-confirmed sending. The
@@ -9540,6 +9544,93 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
     the person.
   - **Spend.** A draft job refused by a cap spends nothing.
   - **No text off the run pages.** No list, no hub panel and no `/api/state` body carries the question or the draft.
+
+## REQ-PROJECT-COUNCIL
+
+- **Status**: **PARTIAL** (2026-12-13, issue #1240): the project's setting, the job, its runner, the count, the record and the
+  earlier decisions. In this release a council settles nothing: `decide` is refused by name, every request still waits for a
+  person, and no page shows a council. The pages, the settings form and `decide` are later pieces of #1232.
+- **Statement**: A project may have a **council**: 2 to 5 members, each a role on a model of its own, who vote on what the
+  project's runs ask before a person does. The models vote; code counts.
+- **Off unless written.** `council` in the project's entry (`INT-PROJECTS-FILE-CONTRACT`) with a mode: `off`, `advise` (the
+  votes are advice) or `shadow` (the record says what the council would have settled, and what the person then chose). A
+  project without one behaves as it did: no job and no key. The worker's sweep reads its two indexes each minute, empty where
+  no project has or had a council.
+- **What it is asked about**: an approval, or a question of either mode with named choices (`approve-decline`, `choice`). Not a
+  free text question, not a resident's, and not one with a choice keyed `person`, the members' own word for "ask a person".
+- **What it knows.** The request whole; `AGENTS.md`, `README.md` and the project's reviewed standing answers for that
+  repository; the issue or pull request as the asking run was given it, with the comments that were there when the agent asked;
+  the operator's notes, whole; and what the project's people chose before, requests of the same class or on the same gate first.
+  Read by the worker with tokens that never leave the host, the files at the commit the run started from and never from its
+  workspace, whose files its agent could have written. A comment written or changed after the request is counted and not shown,
+  since it may be the person's answer. A picture is counted and not shown. What was cut, left out, changed since or could not
+  be read is marked in the members' own data and in the record.
+- **Whose words are whose.** Under `person` stands only what the person wrote. An earlier request is an agent's words with the
+  person's answer beside them, and is handed over as the two.
+- **Too little to go on is known before it costs anything.** No notes, fewer than five different earlier decisions of a person
+  that name a choice (`COUNCIL_DECISIONS_MIN`; one question answered five times is one), a run with no commit to read the project's
+  files at, or a request the members could not read whole (no words, over 10 KB, or a field this release hands them nothing of)
+  ends the council `thin-context` with nothing queued; the last says `request-unreadable`. A repository that gives neither
+  `AGENTS.md` nor `README.md` as a file ends it before its container, `council-no-files`. After the votes the same condition is judged
+  on what the members READ, which the runner's signed result says.
+- **Every request is classed, and three times.** The decision model is asked about the question with its choices alone, an
+  approval's words as a question's, about all the agent wrote, and about that with the whole title, text and comments of the
+  item, in three calls all counted before the first. The worst of the three counts for the floor, and a mandate holds a class
+  only where all of them give it. One call that fails or cannot be read leaves no class.
+- **What does not say what it asks for has no class**, and a request without one is in no mandate, an approval neither, so the
+  council advises and a person decides. The decision model is not asked where the request points elsewhere by its own text
+  (`pointsElsewhere`: an address, another item, a commit, a linked or attached thing, "the option Sam picked", a file said to lay
+  down what to do); where the question, or the labels and effects of its choices together, is over 600 characters
+  (`COUNCIL_QUESTION_MAX`), long enough to dilute its own class; where it shows a picture; where the issue was changed or commented on since, by anybody but pi-dispatch itself; where the run's job held no copy
+  of it or the forge could not be read; or where any of either text was cut, left out or more than the model's window. LEFT
+  OPEN: the words the first rule knows are English, and no list of words is whole; an address, a number and a commit are known in
+  any language. What passes it is left to the members, who are asked whether they had enough, and `decide` mode (#1241) has a bar
+  of its own: what a council got right in `shadow`.
+- **The earlier decisions are recorded from the first council on**, for every request a council was asked about, the thin ones
+  too: the class or gate, the choice, who by the stores' digest, and at most 280 redacted characters of what was asked and of
+  the person's own words, whichever choice they stand beside. The newest 50 of a project, 90 days, for operators only. A reply to
+  an approval that asks something back is none, and one that names no choice does not count towards the five. What a council
+  itself settles in a later release never counts as a person's.
+- **The count** (`worker/src/council-count.mjs`, `DES-COUNCIL-COUNT-IS-CODE`). Seven conditions, each recorded as held, not held
+  or never judged: every member answered, once a round; inside the caps; enough read, and no member in any round short of
+  context; no member flagged the text; not the floor; one same choice in the last round with every member `sure` or `likely`;
+  inside the mandate, for a question by one class at least 80% likely in all three texts, for an approval by its gate and a class of each text that is `money`,
+  `approval` or one the mandate names, as likely. Every rule is judged as if the council already decided
+  alone: a doubt, a missing word or a vote that does not add up is on the person's side. The outcome words, all that apply,
+  in one fixed order: `settled` (never in this release), `would-settle`, `advised`, `split`, `unsure`, `thin-context`,
+  `flagged`, `outside-mandate`, `floor`, `cap-reached`, `failed`, `taken-over`, `request-changed`.
+- **The floor is code.** Security and money, by the decision model's class of any text or where it holds the two TOGETHER for at
+  least a fifth likely, for an approval as for a question; every gate pi-dispatch does not enforce itself; and an approval that
+  offers any choice beyond approve and decline, since the agent named that choice. No setting, role, note or vote moves it, and
+  the settings parser refuses both words in a mandate. A budget raise is the one gate past it, up to the raise the trigger
+  declares: that amount check decides its money, so `money` alone does not put one on the floor, and `security` at a fifth does.
+- **Members on different models.** One model reached by two providers, at two speeds (`-fast`, `-batch`), as a `-chat` or a `-thinking` of itself, under a
+  dated or a moving name, or at two thinking levels, is one model (`councilModelOf`, `sameCouncilModel`), and is refused. By its names: one that
+  two providers call by unlike names is not known for one.
+- **The mandate is empty until written**, so a council with none only ever records `outside-mandate`.
+- **The caps, taken before the first token.** A cap on one council (`maxCostUsd`, $0.30), on the project's councils in a UTC day
+  (`dayUsd`, $3.00) and on its minutes (`maxMinutes`, 5). The whole cap is held on the day before the container starts and
+  settled after it; a cap with no room is `cap-reached` and spends nothing; a council whose worker died keeps its hold spent.
+  The council's run is the project's: its limits, share and spend count it.
+- **Once.** One council per request and asking, one job, one attempt. A Retry of one buys nothing.
+- **A person is always first.** A decision, a reply already held or waiting for a slot, an expiry or a withdrawal is
+  `taken-over`; the request asked again or worded again, the council's settings changed, the item's repository no longer the
+  project's, or the trigger no longer declaring the gate or no longer asking questions as it did (`council-trigger-changed`, a
+  reason of its own), is `request-changed`. All of it is asked at pickup, at the hold and
+  after the votes. Either leaves the votes as advice. One found before the first vote costs nothing.
+- **One council's record is one council's.** A record keeps a digest of who answered and by what (`setup`: members, models, what
+  each looks for, rounds, mandate, notes, decision model), so how often a council agreed is never counted across two.
+- **Text that instructs a member** makes it flag the request: the vote stops there, the outcome is `flagged`, and no choice of any
+  member counts. An answer that says one of its keys twice is no answer, so a flag cannot be taken back inside it.
+- **Acceptance**: each outcome word has a test that makes it (`council-count`, `council-runtime`); `cap-reached` spends nothing at
+  the project's day, the deployment's own caps and the runner's first bound; twenty holds at once never pass the day's cap
+  (a real Valkey); a decision between the last read and the write still wins; a request that instructs its readers is flagged by
+  a stand-in model, offline; a runner that ignores its input fails the image's proof. An approval that says security in its own
+  words, one that asks for money to do what is the product's to decide, a request whose details or issue are filled with words of another class, one that points elsewhere, one whose issue moved or was
+  commented on since, one that shows a picture and one whose trigger changed each settle nothing, whatever the members say.
+- **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
+  `INT-PROJECTS-FILE-CONTRACT`, `REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE`, `CONST-ISSUE-TEXT-IS-DATA`,
+  `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## REQ-STEER-RUNNING-JOB
 
@@ -13770,3 +13861,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1357, the Tasks board) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Tasks": `/tasks` is the WorkBoard card, the six lanes as cards or a list with one task open beside it, live, for both roles; a task's follow-up in the card's words (`REQ-FOLLOW-UPS` UNCHANGED, checked: nothing is sent or stopped from here); the one shell's Tasks opens it and Home's lanes lead to it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on the board the confirm slot goes above the lanes with the card that asked ringed, and in the open task right under what asked; on every page a preview's Confirm and Cancel open in the window, clear of the phone's tab bar, and no change around it moves it there. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet: titles are an operator's alone, and no viewer, agent, fleet chat, `/api/state`, tool or log holds one. **`REQ-RUN-PROGRESS` (g) AMENDED**: pi's note and phase names are drawn on the Tasks page too, to an operator alone. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the board draws the lanes, a first run that still waits is in line, a run that could not start for the setup and a question however old are in Needs you, and the title is kept beside the record. UNCHANGED, checked: `CONST-MERGE-NEVER-AUTOMATIC` (Merge is a link to the forge), `REQ-STEER-RUNNING-JOB` and the actions' previews (the board posts the existing ones), `REQ-ADMIN-VIA-PI-EXTENSION` (`dispatch_work` keeps its shape). |
 | 2026-12-13 (#1405, images in a request's details) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension "a request may show what it means": where its worker writes `PI_REQUEST_IMAGES`, a detail of either request tool names up to 2 kept files with a caption, 4 a request; each is shown only where the attempt kept it and its bytes are an image, else held back by one closed reason and counted. **`REQ-APPROVAL-GATES` AMENDED** on the same terms. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l) and the kept-file route: a file a request names is an operator's alone, on every page, at both routes, from another host and against a pin; everyone else reads how many. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Tasks board counts them on a card and draws them in the task open beside it. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**: that file is the exception to a run's files being its reviewer's too. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: the kept files' comment leaves it out. `REQ-QUESTION-LIFECYCLE` UNCHANGED, checked: a question's states, answers and expiry do not read its images. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no tool and no action is added, and `artifact-pin` refuses one more file. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: a caption is model text, scrubbed and escaped, and no model reads a request's images back. |
 | 2026-12-13 (#1357, Needs you) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "Needs you", and (d) REWRITTEN: `/parked` is the WorkRequests card, one list of everything a person can clear in Home's order, 20 rows to a page, with a waiting roadmap a row that counts here, in Home's headline and in Tasks' badge, what the board's lane raises itself, pi-dispatch's own facts of the most urgent request, how a request gets here and the fifteen states; a request is answered on its task, where every form of the Parked page's cards now is; `/parked/rules` keeps its address. **`REQ-OPERATOR-CONSOLE-ACTIONS` (r) AMENDED**: on Needs you the slot goes above the rows, the row that asked ringed. Every answer's preview and banner name the item and the run it is for (the Needs you bullet). **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet under clause (l): where a request's words are drawn and that a waiting roadmap's are an operator's. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_parked` lists requests in that order. **`REQ-APPROVAL-GATES` AMENDED**: no decision typed into the console or the panel on a request whose trigger's policy changed since it asked, as the worker refuses it; a person ends such a request (`approval-end`, NEW in **`REQ-OPERATOR-CONSOLE-ACTIONS`**); an approval waits while its request does; its amounts and its end are the request's. **`REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE` and `REQ-AWAIT-INPUT` AMENDED**, words only: where each shows. UNCHANGED, checked: how long a check is kept, who may answer, the actions that answer and what they post (none posts a new field), `REQ-ROADMAPS` (Decide opens the tab, which decides as before), `REQ-WORK-ITEMS` (the lanes place what they placed), `REQ-ZERO-TOUCH-RATE`, `REQ-ADMIN-VIA-PI-EXTENSION` (no tool added or renamed). |
+| 2026-12-13 (#1240, the council, its job and count) | **`REQ-PROJECT-COUNCIL` NEW**, PARTIAL: a project's council in `advise` and `shadow`, its members, caps, mandate, notes and earlier decisions, its seven conditions, judged on what was read and as if it already decided alone, and thirteen outcome words, every request classed on its question, on all of its words and again with its issue, and the races a person always wins; `decide`, the pages and the settings form are later rows of #1232. **`REQ-PARKED-ANSWERER` AMENDED**: no draft starts for a question a council looks at. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: a request opens, waits, is answered and expires as it did, and nothing of a council's writes to either store. `REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page is added, and what a council reads or says as text is in an operators-only key no console reads yet. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool is added; the project tools carry the block unchanged and show neither its notes nor what its members look for. |

@@ -238,7 +238,9 @@ Two consequences worth internalising before you design anything:
   store version tables (`DES-STORE-VERSION-WHEN-NEEDED`: `SETTINGS_KEY_VERSIONS`,
   `PAUSE_WINDOW_FIELD_VERSIONS`, `TRIGGER_RUN_FIELD_VERSIONS`, `TRIGGERS_BLOCK_VERSIONS`, `JOB_DATA_FIELD_VERSIONS`,
   `SANDBOX_MANIFEST_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS`, and the kept files' `ARTIFACTS_MANIFEST_FIELD_VERSIONS`,
-  in `worker/test/request-images.test.mjs`), each held to its store's known fields and to its
+  in `worker/test/request-images.test.mjs`, and the words inside a project's council, `COUNCIL_MODE_VERSIONS`,
+  `COUNCIL_MANDATE_CLASS_VERSIONS` and `COUNCIL_MANDATE_GATE_VERSIONS`, each word at the projects file version that first
+  knew it, in `worker/test/council-settings.test.mjs`), each held to its store's known fields and to its
   `*_VERSION` by `versionTableProblems`, and the value tables beside them (`SETTINGS_VALUE_VERSIONS`,
   `JOB_DATA_VALUE_VERSIONS`, `PAUSE_WINDOW_VALUE_VERSIONS`, `TRIGGER_VALUE_VERSIONS`, `TRIGGER_RUN_VALUE_VERSIONS`,
   `TRIGGERS_BLOCK_VALUE_VERSIONS`), each held to its store's known fields by `valueTableProblems`, with
@@ -322,6 +324,17 @@ Two consequences worth internalising before you design anything:
   - Images in a request (#1405): why one is held back, `REQUEST_IMAGE_HELD` (`artifacts-record.mjs`), against the words an
     operator reads for each (`console-needs-you.test.mjs`) and against `INT-REQUEST-FIELDS-CONTRACT`, and the file name the
     contract takes, `REQUEST_IMAGE_FILE_RE`, against the store's own `ARTIFACT_NAME_RE` (`request-images.test.mjs`).
+  - A project's council (#1240). The two sides of its job, which cannot import each other when they run: the vote for a person,
+    the certainties, the three texts of a class, the room for earlier decisions and the classes, in the runner's `council.mjs`
+    against the worker's `council-count.mjs`, `council-context.mjs` and `answerer.mjs` (`image/runner/test/council.test.mjs`), and
+    the input the image's proof carries against what the worker writes (`council-runtime.test.mjs`). The hosts a council's own cost
+    bound trusts, `THINKING_IN_THE_CAP`, against pi's catalog and the request pi builds, with every other job's bound held
+    over the same catalog (`image/runner/test/council-guard.test.mjs`). The reasons against `COUNCIL_REASONS`, and the closed words in `docs/council.md`,
+    `docs/upgrading.md`, `REQ-PROJECT-COUNCIL` and `INT-COUNCIL-RECORD` against their lists (`worker/test/council-docs.test.mjs`,
+    `council-runtime.test.mjs`).
+  - The comments pi-dispatch writes on an item by itself, `isOwnComment` (`own-comments.mjs`), against every place in
+    `worker/src` that posts one, read out of the source (`worker/test/own-comments.test.mjs`): a new writer, a new wording or a
+    third way to a forge fails there until its words are known, or it is named as one that holds a person's.
   And the film's words against the README's rules and its real screens against "Sample data." (`admin/test/video.test.mjs`).
   Add a table, add its bolt. Where the relation is NOT real, say so in the test
   rather than manufacturing one: `PR_ACTION_VOCAB.dflt` is deliberately unpinned, with a line explaining

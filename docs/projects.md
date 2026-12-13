@@ -41,6 +41,9 @@ and the worker logs `projects_reload_invalid`.
   follow-up is a paid job pi-dispatch starts by itself when a job's own pull request goes red, and they are on for every
   project that does not say so. The file then needs `"version": 3`, so that an older console refuses it rather than drop
   the line; the console writes the version itself. A near miss of the name (`followups`) refuses the file.
+- `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
+  ([councils](council.md)). A project without one has none. The file then needs `"version": 4`. An edit from the console or
+  from pi keeps it as it is.
 
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.
