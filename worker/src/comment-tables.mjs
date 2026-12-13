@@ -149,6 +149,9 @@ export const QUESTION_COMMENTS = Object.freeze({
 // how to reply. Fixed words, no quote of the reply, no mention.
 export const HELD_TAKEN_COMMENT = "The run had asked a question and took the reply above as the answer, so it continues from here.";
 
+/** What a finished label job's receipt says under its marker (`terminalReceipt`). A run that asked in fresh mode has one too. */
+export const TERMINAL_RECEIPT_SENTENCE = "pi-dispatch finished this job. This receipt records scheduling completion only; it does not verify the work.";
+
 // Issue #502: the `model-unknown` refusal's comment. Names no model: the reader may be an issue author.
 export const MODEL_UNKNOWN_COMMENT = "Refused: this job names an AI model that this deployment does not know (it is in neither pi's model catalog nor the overlay models.json), so no container was started and nothing was spent. Ask the operator to check the trigger's model settings. Not run.";
 

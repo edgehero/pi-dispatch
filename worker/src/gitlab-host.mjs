@@ -271,7 +271,7 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 			if (!Array.isArray(body)) throw new InfraRetry(`gitlab-host: project ${id} notes came back without a list`);
 			for (const note of body) {
 				if (note?.system === true) continue;
-				if (out.length < FORGE_COMMENTS_MAX) out.push(commentOf(note?.author?.username, note?.created_at, note?.body));
+				if (out.length < FORGE_COMMENTS_MAX) out.push(commentOf(note?.author?.username, note?.created_at, note?.body, { by: note?.author?.id, editedAt: note?.updated_at }));
 				else past += 1;
 			}
 			const next = /^[1-9][0-9]{0,5}$/.exec(String(headers?.get?.("x-next-page") ?? ""));

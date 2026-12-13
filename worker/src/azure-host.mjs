@@ -335,7 +335,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 			const when = (c) => (typeof c?.publishedDate === "string" ? Date.parse(c.publishedDate) : NaN);
 			all.sort((a, b) => (Number.isFinite(when(a)) ? when(a) : 0) - (Number.isFinite(when(b)) ? when(b) : 0));
 			const kept = all.slice(-FORGE_COMMENTS_MAX);
-			return { comments: kept.map((c) => commentOf(c?.author?.displayName, c?.publishedDate, c?.content)), older: all.length - kept.length };
+			return { comments: kept.map((c) => commentOf(c?.author?.displayName, c?.publishedDate, c?.content, { by: c?.author?.id, editedAt: c?.lastContentUpdatedDate ?? c?.lastUpdatedDate })), older: all.length - kept.length };
 		}
 		const answer = await get(`/${encodeURIComponent(project)}/_apis/wit/workItems/${encodeURIComponent(target?.number)}/comments?$top=${FORGE_COMMENTS_MAX}&order=desc&api-version=${COMMENTS_API_VERSION}`, token);
 		if (!Array.isArray(answer?.comments)) throw new InfraRetry("azure-host: a work item's comments came back without a list");
@@ -346,7 +346,7 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		// Older ones left out: those on this page past the 20, and those its `totalCount` says the page did not hold; where
 		// it says no count and hands a continuation, some were left out and it did not say how many.
 		const beyond = Number.isSafeInteger(answer.totalCount) ? Math.max(0, answer.totalCount - answer.comments.length) : typeof answer.continuationToken === "string" && answer.continuationToken !== "" ? null : 0;
-		return { comments: kept.map((c) => commentOf(c?.createdBy?.displayName, c?.createdDate, c?.text)).reverse(), older: beyond === null ? null : beyond + (live.length - kept.length) };
+		return { comments: kept.map((c) => commentOf(c?.createdBy?.displayName, c?.createdDate, c?.text, { by: c?.createdBy?.id, editedAt: c?.modifiedDate })).reverse(), older: beyond === null ? null : beyond + (live.length - kept.length) };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };

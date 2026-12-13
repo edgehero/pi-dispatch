@@ -323,7 +323,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			const total = /^[0-9]{1,9}$/.exec(String(headers?.get?.("x-total-count") ?? ""));
 			return { list: body, link: headers?.get?.("link") ?? null, ...(total ? { total: Number(total[0]) } : {}) };
 		});
-		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body)), older };
+		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at })), older };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };

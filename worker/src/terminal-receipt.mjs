@@ -1,3 +1,4 @@
+import { TERMINAL_RECEIPT_SENTENCE } from "./comment-tables.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { textMayMatchPhrase } from "./artifacts-comment.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
@@ -35,7 +36,7 @@ export function terminalReceipt({ job, result }) {
 	if (result?.outcome !== "completed" || result.exitCode !== 0 || result.reason != null || result.aborted === true || result.detached === true || result.lingering === true) return null;
 	const bound = labelDelivery(job);
 	if (bound === null) return null;
-	const text = `<!-- pi-dispatch-terminal:v1 job=${job.id} -->\npi-dispatch finished this job. This receipt records scheduling completion only; it does not verify the work.`;
+	const text = `<!-- pi-dispatch-terminal:v1 job=${job.id} -->\n${TERMINAL_RECEIPT_SENTENCE}`;
 	return textMayMatchPhrase(bound.phrase, text) ? null : text;
 }
 

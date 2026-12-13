@@ -294,7 +294,7 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 			if (!Array.isArray(data)) throw new InfraRetry(`github-host: the comments of ${owner}/${name} came back without a list`);
 			return { list: data, link: headers?.link };
 		}, FORGE_COMMENTS_MAX, { perPage: COMMENTS_PER_PAGE });
-		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body)), older };
+		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at })), older };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };

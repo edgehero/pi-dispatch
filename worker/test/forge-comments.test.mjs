@@ -150,3 +150,22 @@ test("Azure DevOps: a work item's newest comments in one page, deleted ones left
 	const continued = makeAzureHost({ orgUrl: "https://dev.azure.com/acme", fetchFn: async () => json({ continuationToken: "abc", comments: [...comments].reverse() }) });
 	assert.equal((await continued.readComments(ref, { type: "issue", number: 31 }, "pat")).older, null);
 });
+
+test("a comment says who wrote it and when it was last changed, where its forge does: each forge's own names for them (#1240)", async () => {
+	const changed = at(9);
+	const read = async (host, ref, target) => (await host.readComments(ref, target, "t")).comments.map(({ body: _body, author: _author, ...rest }) => rest);
+	const issue = { type: "issue", number: 1 };
+	const gh = (rows) => makeGitHubHost({ log: () => {}, octokitFor: () => ({ request: async () => ({ data: rows, headers: {} }) }) });
+	const row = (over) => ({ user: { login: "pi", id: 41 }, created_at: at(1), updated_at: at(1), body: "b", ...over });
+	assert.deepEqual(await read(gh([row(), row({ updated_at: changed }), row({ user: null, updated_at: "nope" })]), "acme/api", issue), [{ at: at(1), by: "41" }, { at: at(1), by: "41", editedAt: changed }, { at: at(1) }], "one never changed says nothing");
+	assert.deepEqual(await read(makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: async () => json([row({ updated_at: changed })]) }), "acme/api", issue), [{ at: at(1), by: "41", editedAt: changed }]);
+	assert.deepEqual(await read(makeGitLabHost({ apiUrl: "https://gl.test", fetchFn: async () => json([{ author: { username: "pi", id: 41 }, created_at: at(1), updated_at: changed, body: "b" }]) }), 7, issue), [{ at: at(1), by: "41", editedAt: changed }]);
+	const azure = makeAzureHost({ orgUrl: "https://dev.azure.com/acme", fetchFn: async (url) => {
+		if (url.includes("/workItems/")) return json({ comments: [{ text: "b", createdBy: { displayName: "pi", id: "9f-GUID" }, createdDate: at(1), modifiedDate: changed }] });
+		if (url.includes("/repositories/web?")) return json({ id: "r" });
+		return json({ value: [{ comments: [{ author: { displayName: "pi", id: "9f-GUID" }, content: "b", commentType: "text", publishedDate: at(1), lastContentUpdatedDate: changed, lastUpdatedDate: at(20) }, { author: { displayName: "pi" }, content: "b", commentType: "text", publishedDate: at(2), lastUpdatedDate: changed }] }] });
+	} });
+	const ref = { repo: "proj/web", azure: { project: "proj", repository: "web" } };
+	assert.deepEqual(await read(azure, ref, issue), [{ at: at(1), by: "9f-GUID", editedAt: changed }]);
+	assert.deepEqual(await read(azure, ref, { type: "pull_request", number: 8 }), [{ at: at(1), by: "9f-GUID", editedAt: changed }, { at: at(2), editedAt: changed }]);
+});
