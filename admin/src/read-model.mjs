@@ -8312,6 +8312,8 @@ function dayRunOf(r) {
     startedAt: msOf(r.startedAt),
     endedAt: msOf(r.endedAt),
     parentJobId: typeof r.parentJobId === "string" && RUN_ID_RE.test(r.parentJobId) ? r.parentJobId : null,
+    // Issue #1240: a project's council, which did no work on its item: it looked at what another run asked there.
+    ...(r.purpose === "council" ? { ofCouncil: true } : {}),
   };
 }
 

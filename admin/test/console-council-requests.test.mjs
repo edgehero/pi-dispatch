@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { councilJobId } from "@edgehero/pi-dispatch/council-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, COUNCIL_SETTLED_MS, COUNCILS_SETTLED_SHOWN, councilHas, makeCouncilReads } from "../src/council-view.mjs";
 import { councilOutcomeText, councilViewerText, councilWhy } from "../src/console/council-part.mjs";
@@ -371,6 +372,17 @@ test("a run's own page draws its request with its council, for each role, and th
   assert.equal(Object.hasOwn((await drawWith("run", "id=gh-2f6a", { world, fleet, who: { chat: true } })).data, "councilReasons"), false, "a load made for the fleet chat holds none");
   const { data } = await drawWith("run", "id=gh-2f6a", { world: await councilWorld({ unread: true }), fleet });
   assert.equal(data.councilsUnreachable, true);
+});
+
+test("a council's own run is no work on an item: Home says that a council looked, or votes, and never that pi finished what still waits", async () => {
+  const world = await councilWorld();
+  const id = councilJobId("a1".repeat(32));
+  const run = (over) => ({ jobId: id, kind: null, target: "github:acme/api#131", project: "api", host: "mini1", outcome: "completed", reason: null, startedAt: NOW - 4 * MIN, endedAt: NOW - 2 * MIN, parentJobId: null, ofCouncil: true, ...over });
+  const of = async (over, active = []) => (await drawWith("overview", "", { world: { ...world, snapshot: { ...world.snapshot, active, runsDay: { runs: [run(over)], floor: false, partial: false } } } })).html;
+  for (const [over, words] of [[{}, "A council looked at api#131"], [{ outcome: "policy", reason: "council-day-cap" }, "A council did not run on api#131"], [{ outcome: "failed" }, "A council failed on api#131"], [{ outcome: "policy", reason: "operator-cancel" }, "A council was stopped on api#131"]]) assert.ok(said(await of(over), "p-wh-activity").includes(words), `${words}: ${said(await of(over), "p-wh-activity").slice(0, 200)}`);
+  assert.ok(said(await of({ ofCouncil: undefined }), "p-wh-activity").includes("pi finished api#131"));
+  const work = panel(await of({}, [{ jobId: id, queue: "pi-jobs", startedAt: NOW - MIN, host: "mini1", project: "api" }]), "p-wh-work");
+  assert.ok(text(work).includes("A council Votes on what a run asked") && work.includes(`title="${id}"`) && !text(work).includes(id));
 });
 
 test("a project's page says whether a council votes on its requests first and leads to what its councils came to", async () => {

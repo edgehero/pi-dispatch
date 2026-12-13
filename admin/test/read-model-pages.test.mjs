@@ -1761,10 +1761,12 @@ test("createFleetReader: the day's runs, today's settled spend per UTC hour and 
   writeLocal(logsDir, rec("gh-r6", AT + 5 * MIN, { dollars: dollars(5) })); // dated ahead of the clock
   writeLocal(logsDir, rec("gh-r7", AT - 13 * HOUR, { outcome: "policy", reason: "soft-hold" })); // yesterday's soft hold
   writeLocal(logsDir, rec("gh-r8", AT - 2 * HOUR, { kind: "<b>", target: "acme/web#1\u001b[2J", project: "Shop", host: "bad host", outcome: "weird", reason: "NOT A TOKEN", parentJobId: "a b" }));
+  writeLocal(logsDir, rec("council-1", AT - 4 * HOUR, { kind: null, target: "github:acme/web#1", purpose: "council", council: { id: "c".repeat(64) }, dollars: dollars(0) })); // no work on its item (#1240)
   writeLocal(logsDir, rec("gh-r9", AT - 3 * HOUR, { dollars: { reservedMicros: 1, settledMicros: -5, basis: "metered" } }));
   writeLocal(logsDir, rec("gh-r10", AT + 6 * MIN, { outcome: "policy", reason: "soft-hold", dollars: null })); // a soft hold dated ahead of the clock
   const snap = await fleetOf(logsDir, emptyRedis()).snapshot();
-  assert.deepEqual(snap.runsDay.runs.map((r) => r.jobId), ["gh-r3", "gh-r1", "gh-r2", "gh-r8", "gh-r9", "gh-r4", "gh-r7"], "the last 24 hours, newest first");
+  assert.deepEqual(snap.runsDay.runs.map((r) => r.jobId), ["gh-r3", "gh-r1", "gh-r2", "gh-r8", "gh-r9", "council-1", "gh-r4", "gh-r7"], "the last 24 hours, newest first");
+  assert.deepEqual(snap.runsDay.runs.filter((r) => Object.hasOwn(r, "ofCouncil")).map((r) => [r.jobId, r.ofCouncil]), [["council-1", true]], "a council's run says that it was one, and no other run says anything");
   assert.deepEqual(snap.runsDay.runs.find((r) => r.jobId === "gh-r2"), { jobId: "gh-r2", kind: "github", target: "acme/web#1", project: null, host: "hosta", outcome: "failed", reason: "container-lost", startedAt: AT - 91 * MIN, endedAt: AT - 90 * MIN, parentJobId: "gh-r0" });
   assert.equal(snap.runsDay.runs.find((r) => r.jobId === "gh-r1").project, "shop");
   const bad = snap.runsDay.runs.find((r) => r.jobId === "gh-r8");

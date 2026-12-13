@@ -251,10 +251,12 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const ref = typeof row.target === "string" && row.target !== "" ? row.target : row.jobId;
     const p = row.progress ?? null;
     const tool = typeof p?.running?.tool === "string" && p.running.tool !== "" && p.ended !== true ? p.running.tool : null;
-    const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${tool === null ? "Working" : `${tool} running`}</span></p>` : null;
+    // A project's council is a job too (#1240), and no work on an item: its row names what it is, its id on hover.
+    const council = COUNCIL_JOB_RE.test(row.jobId);
+    const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${council ? "Votes on what a run asked" : tool === null ? "Working" : `${tool} running`}</span></p>` : null;
     const limit = Number.isSafeInteger(holds[row.jobId]) ? html`<span>limit ${moneyHtml(holds[row.jobId])}</span>` : null;
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
-    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${shortRef(ref) === ref ? null : html` title="${ref}"`}>${shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
+    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
   const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
@@ -306,6 +308,8 @@ export function homePins(view) {
   return wfCard({ title: HOME_WORDS.pinsTitle, sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, body: html`${items.length > 0 ? html`<ul class="pins">${items}</ul>` : null}${more}` });
 }
 
+/** The job ids of councils (`councilJobId`, worker/src/council-record.mjs). */
+const COUNCIL_JOB_RE = /^council-[a-f0-9]{40}$/;
 /** Each outcome's icon in What pi did (the card's: a question asked as Parked, a refusal as Refused). */
 const ACTIVITY_ICONS = Object.freeze({ completed: "done", "awaiting-input": "parked", "awaiting-approval": "parked", refused: "refused", failed: "failed", cancelled: "cancel" });
 
@@ -316,8 +320,10 @@ function activityHtml(r, view) {
   const ref = shortRef(name) === name ? html`<b>${name}</b>` : html`<b title="${name}">${shortRef(name)}</b>`;
   const on = typeof r.host === "string" ? ` on ${r.host}` : "";
   const key = outcomeKey(r.outcome, r.reason);
-  const glyph = ACTIVITY_ICONS[key] ?? "info";
-  const sentence = key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
+  const council = r.ofCouncil === true;
+  const glyph = council && key === "completed" ? "fleet" : ACTIVITY_ICONS[key] ?? "info";
+  // A council's run is no work on the item (#1240): it looked at what another run asked there, and the question may still wait.
+  const sentence = council ? html`${key === "completed" ? "A council looked at" : key === "refused" ? "A council did not run on" : key === "cancelled" ? "A council was stopped on" : "A council failed on"} ${ref}` : key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
   return html`<li><span class="wf-act__t">${agoText(view.now - r.endedAt)}</span>${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
 }
 
