@@ -99,7 +99,7 @@ test("an item's answers, as the card draws them: one row of small buttons, pi's 
   assert.deepEqual(buttons(approval), ["Ship what works:btn btn--sm btn--answer", "Approve:btn btn--sm", "Decline:btn btn--sm"]);
   assert.match(approval, /<input type="hidden" name="decision" value="approve">[^]*<input type="hidden" name="decision" value="decline">/);
   assert.equal((approval.match(/data-action="parked-answer"/g) ?? []).length, 3, "each its own form, through the same preview");
-  assert.ok(!approval.includes("textarea"), "a decline's reason is the Parked page's");
+  assert.ok(!approval.includes("textarea"), "a decline's reason is on the open task");
   assert.throws(() => needAnswerForms({ jobId: "gh-2f6a", choices: [] }), TypeError);
 });
 

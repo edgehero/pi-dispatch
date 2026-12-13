@@ -187,7 +187,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
   for (const key of ["overview.operator", "overview.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
-    assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question and 2 to fix\. 4 jobs running\.<\/span>/, key);
+    assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question, 1 roadmap to decide and 2 to fix\. 4 jobs running\.<\/span>/, key);
     // Issue #1356: the machinery is the System page's now, and drawn there whole (below).
     for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(!first[key].html.includes(`id="${id}"`), `${key}: no ${id}`);
   }
@@ -214,10 +214,13 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
   // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count; since
   // #1356 it is Tasks' badge in the sidebar.
-  const parkedPill = /<a href="\/tasks"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">1<\/span><span class="sr">1 needs you<\/span><\/span><\/span><\/a>/;
-  for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the fixture's one parked run`);
-  assert.match(first["parked.viewer"].html, /href="https:\/\/github\.com\/acme\/api\/issues\/131" rel="noreferrer noopener" target="_blank">acme\/api#131<\/a>/, "the parked run links to its issue");
-  assert.match(first["parked.viewer"].html, /github, resumed 2 times/, "with the session store's chain count");
+  const parkedPill = /<a href="\/tasks"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">2<\/span><span class="sr">2 need you<\/span><\/span><\/span><\/a>/;
+  // Issue #1357: a roadmap that waits for a person is in it too.
+  for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the fixture's one parked run, and billing's roadmap`);
+  for (const role of ["operator", "viewer"]) {
+    assert.match(first[`parked.${role}`].html, /<a class="link" href="\/tasks\?open=github%3Aacme%2Fapi%23131#task-open" title="acme\/api#131">api#131<\/a>/, `${role}: the parked run's reference opens its task`);
+    assert.match(first[`parked.${role}`].html, /<a class="link" href="\/projects\/billing\/roadmap#p-roadmap-waiting">billing&#39;s roadmap<\/a>/, `${role}: the roadmap beside it`);
+  }
   assert.match(first["run.viewer"].html, /awaiting-input/);
   // Issue #643: the live transcript section, outside every panel. The fixture's run has ended and Valkey holds no
   // stream for it, so the operator reads why and nothing is opened; a viewer reads that transcripts are operators'.
@@ -327,10 +330,15 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
   assert.match(q("nope", "").refusal, /no such page/);
   assert.match(q("__proto__", "").refusal, /no such page/);
-  for (const name of ["parked", "answer-rules", "fleet", "config", "secrets", "updates", "devices", "trigger-check"]) {
+  for (const name of ["answer-rules", "fleet", "config", "secrets", "updates", "devices", "trigger-check"]) {
     assert.deepEqual(q(name, "").query, {});
     assert.match(q(name, "x=1").refusal, /takes no query parameters/);
   }
+  // Issue #1357: Needs you takes the page of its list, a whole number from 1; nothing else, and an odd one is refused unechoed.
+  assert.deepEqual(q("parked", "").query, {});
+  assert.deepEqual([q("parked", "part=1").query, q("parked", "part=3").query], [{}, { part: 3 }], "the first page has one address");
+  for (const bad of ["part=0", "part=-1", "part=1.5", "part=ZZZ", "part=99999999999"]) assert.equal(q("parked", bad).refusal, "part must be a page of the list, from 1", bad);
+  assert.match(q("parked", "x=1").refusal, /takes only part/);
   // Issue #1293 (PR 4): connections takes the host whose settings its environment card changes, a checked worker name.
   assert.deepEqual(q("connections", "").query, {});
   assert.deepEqual(q("connections", "host=mini2").query, { host: "mini2" });
@@ -508,7 +516,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     assert.ok(calls.snapshot <= 1, `${name}: snapshot at most once`);
     // Issue #737: a screen that reads no snapshot reads the navigation's Parked count, once; one that does takes it from
     // the snapshot, so no screen reads both.
-    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], "project-skills": ["snapshot"], automation: ["snapshot"] }[name];
+    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot", "waiting"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "roadmap"], "project-skills": ["snapshot"], automation: ["snapshot"] }[name];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
     assert.equal(data.parkedCount, expected.includes("parkedCount") ? 2 : undefined, `${name}: the count is in the data where it was read`);
@@ -850,27 +858,33 @@ test("the run page's children carry a reason only when it is a token", async () 
   assert.ok(!html.includes("/repos/acme/secret"), "no child's free text on the page");
 });
 
-test("issue #1165: the Parked page reads the labels of its open choice questions only for a load a form can be drawn from, and only where one is listed", async () => {
+test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the fleet chat, never Needs you's own list (#1357)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const QID = "e".repeat(64);
   const choiceRow = { target: "acme/web#1", kind: "github", jobId: "gh-ask", parkedAt: 1, ageMs: 0, answered: false, chainCount: null, project: null, question: { id: QID, state: "open", mode: "fresh", options: "choice", choiceKeys: ["fix", "skip"], cue: "decision", generation: 1 } };
   const plainRow = { ...choiceRow, question: { ...choiceRow.question, id: "f".repeat(64), options: "free-text", choiceKeys: undefined } };
   const asked = [];
   const fleetOf = (rows) => ({ snapshot: async () => ({ parked: rows }), parkedAnswerCheck: async () => ({ ok: true }), questionChoices: async (ids) => (asked.push(ids), { choices: { [QID]: [{ key: "fix", label: "Fix it" }, { key: "skip", label: "Leave it" }] } }) });
-  for (const [who, read] of [[{ role: "operator" }, true], [{}, true], [{ role: "viewer" }, false], [{ role: "operator", readOnly: true }, false]]) {
+  const open = { open: "github:acme/web#1" };
+  for (const [page, query, who, read] of [
+    ["tasks", open, { role: "operator" }, true], ["tasks", open, { live: true }, true], ["tasks", open, { role: "viewer" }, false], ["tasks", open, { role: "operator", readOnly: true }, false],
+    ["parked", {}, { role: "operator", chat: true }, true], ["parked", {}, { role: "viewer", chat: true }, false],
+    ["parked", {}, { role: "operator" }, false], ["parked", {}, { live: true }, false], ["parked", {}, { role: "viewer" }, false],
+  ]) {
     asked.length = 0;
-    const data = await loadPageData("parked", {}, { fleet: fleetOf([choiceRow, plainRow]), now: () => 1 }, who);
-    assert.deepEqual(asked, read ? [[QID]] : [], JSON.stringify(who));
-    assert.equal(Object.hasOwn(data, "questionChoices"), read, JSON.stringify(who));
+    const data = await loadPageData(page, query, { fleet: fleetOf([choiceRow, plainRow]), now: () => 1 }, who);
+    const said = `${page} ${JSON.stringify(who)}`;
+    assert.deepEqual(asked, read ? [[QID]] : [], said);
+    assert.equal(Object.hasOwn(data, "questionChoices"), read, said);
     if (read) assert.deepEqual(data.questionChoices.choices[QID].map((c) => c.label), ["Fix it", "Leave it"]);
   }
   asked.length = 0;
-  const data = await loadPageData("parked", {}, { fleet: fleetOf([plainRow]), now: () => 1 }, { role: "operator" });
+  const data = await loadPageData("tasks", open, { fleet: fleetOf([plainRow]), now: () => 1 }, { role: "operator" });
   assert.deepEqual(asked, [], "no read where no choice question is listed");
   assert.equal(Object.hasOwn(data, "questionChoices"), false);
 });
 
-test("the Parked page reads its planner checks only for a load a form can be drawn from: an operator's, or one that does not say, on a console that takes changes (#737)", async () => {
+test("Needs you reads its planner checks only for a load a form can be drawn from: an operator's, or one that does not say, on a console that takes changes (#737)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const row = (jobId) => ({ target: "acme/web#1", kind: "github", jobId, parkedAt: 1, ageMs: 0, answered: false, chainCount: 1, project: null, pendingScan: { jobId: null } });
   const asked = [];

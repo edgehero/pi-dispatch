@@ -578,6 +578,9 @@ const overlayUnread = (s) => {
  */
 const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h === null || s.runsDay === null || s.runsDay?.partial === true || s.spendByHour === null);
 
+/** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
+const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
+
 /**
  * What each live page reads beside the three parts of a snapshot the rule holds for every page, and when one of those
  * reads failed in a way a panel of that page words as "could not be read" (issue #988): the marks are the readers'
@@ -637,10 +640,10 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
-  tasks: (d, operator) => (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work?.read !== "whole") || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
+  tasks: (d, operator) => lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
@@ -655,7 +658,11 @@ const PAGE_UNREAD = Object.freeze({
   residents: (d) => residentsUnread(d.snapshot),
   // Issue #1266: and its message thread where Valkey did not answer it (its Messages card says Not known).
   resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true || d.residentThread?.state === "unknown",
-  parked: (d) => {
+  parked: (d, operator) => {
+    // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes and the
+    // roadmaps), each said under the list where it was not read, and an operator's read of the requests' words.
+    if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable)) return true;
+    if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
     const answerer = d.answerer;
     // A triggers file that was read and is refused (`configuration: "invalid"`) does not load: the page says that, and
     // it is not a read that failed.
@@ -726,14 +733,15 @@ const PAGE_UNREAD = Object.freeze({
  * Which of the three parts of a snapshot a live page draws (issue #962's parts, held page by page since issue #988):
  * the host registry (`queue.fleetDegraded`), the active jobs (`activeUnreachable`) and the parked runs
  * (`parkedUnreachable`). Every live page was judged by all three, so a page that draws nothing of a part said Not live
- * for it with no word of what it lacks: Parked over a registry that was not read, the setup guide over an active list
- * or over the run history, Fleet and a host over the parked runs.
+ * for it with no word of what it lacks: the Parked page of then over a registry that was not read, the setup guide over an
+ * active list or over the run history, Fleet and a host over the parked runs.
  *
- *   - overview: all three (its Hosts and Running cards, its Parked card and the day beside it).
+ *   - overview: all three (its Hosts and Running cards, its Needs you card and the day beside it).
  *   - fleet, host: the registry and the active jobs. Neither draws a parked run. A host's page lacks a running job
  *     only where its own row names one that is not drawn, or cannot say (`hostActiveGap`).
  *   - setup: the registry, which its "Start a worker" step is told from.
- *   - parked: the parked runs.
+ *   - parked (Tasks' Needs you): the parked runs, and the registry, since its list holds a machine whose doctor fails and an
+ *     automation that stopped (issue #1357). The lanes it lists from are judged beside these parts (`lanesUnread`).
  *   - run: the registry, on the two cards of a run refused before it started, which an operator alone is drawn.
  *     For these three and a host, a registry read in part is a part unread only where the page draws a row that read
  *     did not reach (`registryUnreadOn`).
@@ -761,7 +769,7 @@ const PAGE_PARTS = Object.freeze({
   fleet: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],
-  parked: ["parked"],
+  parked: ["parked", "registry"],
   run: [],
   runs: [],
   sandboxes: [],
@@ -1513,7 +1521,7 @@ export {
 };
 
 /**
- * Issue #1166: what a panel draws of residents' questions' words, on Parked and on a resident's page. A question may hold
+ * Issue #1166: what a panel draws of residents' questions' words, on a resident's page. A question may hold
  * 4,000 characters, and escaping can make each six bytes (`&quot;`), so a panel that drew every one whole outgrew the
  * live stream's buffer (`LIVE_DEFAULTS.maxBufferBytes`) and was cut and sent again for ever. So a panel draws each
  * question's words whole while they fit what is left of `RESIDENT_WORDS_BUDGET` (escaped bytes, in the order it draws

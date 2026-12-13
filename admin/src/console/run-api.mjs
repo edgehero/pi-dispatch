@@ -315,7 +315,7 @@ const answerCheckCache = new WeakMap();
  * refusal, are kept for the short floor from when they came (`FAILED_READ_KEEP_MS`, issue #1073), never the window:
  * a refusal such as "the triggers file does not load" or "does not exist" is an operator's to fix, and was said under a
  * Live pill for up to 15 s after the fix. Not dropped at once (issue #737): one read again on every tick sent a Valkey
- * that was already failing a queue lookup per run per tick, and the Parked page has twenty runs. A request retries an
+ * that was already failing a queue lookup per run per tick, and Needs you has twenty runs. A request retries an
  * unreadable answer: the live load may have asked an incomplete set of queues (#747).
  */
 async function parkCheckCached(cache, fleet, id, record, now, read, { reuseUnreachable = true } = {}) {
@@ -347,17 +347,17 @@ async function pendingRead(fleet, id, record) {
 
 /**
  * The planner's own check on whether parked run `id` can take a console answer (`fleet.parkedAnswerCheck`: `{ refusal }`,
- * `{ ok: true }` or `{ unreachable: true }`), reused by the run page loop and the Parked page for `PARK_CHECK_CACHE_MS`
+ * `{ ok: true }` or `{ unreachable: true }`), reused by the run page loop and Needs you for `PARK_CHECK_CACHE_MS`
  * per run id while `record` is the same one (`now` the clock), an unreadable answer and a refusal for the short floor
  * alone (`parkCheckCached`, issue #1073). `lookup` is
- * the load's question for the reader's by-id lookup (`{ live }` or `{ asked }`, pages.mjs `loadPageData`). Null without
- * the reader.
+ * the load's question for the reader's by-id lookup (`{ live }` or `{ asked }`, pages.mjs `loadPageData`); whether the run
+ * asked for an approval is the record's `reason`. Null without the reader.
  */
 export async function parkedAnswerCheckOf(fleet, id, record, { now = Date.now, lookup = {} } = {}) {
   if (typeof fleet?.parkedAnswerCheck !== "function") return null;
   const read = async () => {
     try {
-      return await fleet.parkedAnswerCheck(id, lookup);
+      return await fleet.parkedAnswerCheck(id, typeof record?.reason === "string" ? { ...lookup, approval: record.reason === "awaiting-approval" } : lookup);
     } catch {
       return { unreachable: true };
     }

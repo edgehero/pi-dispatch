@@ -285,9 +285,10 @@ test("Needs you counts a failing doctor only of a host in the registry: a gone h
 test("Needs you: questions, failed jobs and failing doctors, each with its project and one action; the day's failures as the foot", () => {
   const op = draw(homeYou, snapshot());
   assert.match(op, /<h2>Needs you<\/h2>/);
-  // The question (issue #1356, the Needs you item): its project from its record, its item, its kind, Answer on its run page.
+  // The question (issue #1356, the Needs you item): its project from its record, its item, its kind, Answer on its task beside the board
+  // (`askHref`, issue #1357).
   assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="https:\/\/github\.com\/acme\/api\/issues\/12" rel="noreferrer noopener" target="_blank">api#12<\/a><span class="ny__kind">Question<\/span>/);
-  assert.match(op, /<a class="btn btn--sm" href="\/run\?id=gh-2f6a"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
+  assert.match(op, /<a class="btn btn--sm" href="\/tasks\?open=github%3Aacme%2Fapi%2312#task-open"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
   // The failed job: Retry as the card draws it, with the fields the action reads and what its preview says; never
   // BullMQ's text.
   assert.match(op, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm" type="submit"><svg[^>]*><use href="#i-rerun"><\/use><\/svg>Retry<\/button><\/form>/);

@@ -68,7 +68,7 @@ export const APPROVAL_REQUEST_MAX_BYTES = 192 * 1024;
 /**
  * Issue #1238: a request's named choices beside Approve and Decline, `[{ key, label, effect? }]`, held to the request
  * contract's rule once more (a key of its shape, never approve or decline, a label of one line), or null for a request
- * without any. An operator's read only (the approval form's buttons on Parked and the run page), never a viewer's, an
+ * without any. An operator's read only (the approval's buttons in Needs you and on the run page), never a viewer's, an
  * agent's or a log's: the labels and effects are model text.
  */
 export function approvalChoicesOf(request) {

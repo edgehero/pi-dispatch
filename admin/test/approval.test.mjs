@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { PAGES } from "../src/console/pages.mjs";
-import { parkedApprovalIds, parkedQuestions } from "../src/console/panels/parked.mjs";
+import { APPROVAL_ADVISORY, APPROVAL_ENFORCED, APPROVAL_GRANTS, parkedApprovalIds } from "../src/console/panels/parked.mjs";
+import { openRequest } from "./helpers/open-request.mjs";
 import { runChat } from "../src/console/panels/run.mjs";
 import { safeRunOf } from "../src/console/run-api.mjs";
 import { readParkedRuns } from "../src/read-model.mjs";
@@ -24,30 +25,33 @@ test("approval parks stay in the shared inbox, carry only identifiers, and leave
 
 test("approval controls share the answer confirmation action, and viewers and read-only consoles have none", () => {
   const [row] = readParkedRuns({ runs: [approval], now: () => AT });
-  const draw = (role, readOnly = false, action = "budget-raise") => String(parkedQuestions({ pages: PAGES, role, readOnly, now: AT, data: { snapshot: { parked: [{ ...row, approval: { ...row.approval, action }, pendingScan: { jobId: null } }] }, parkedChecks: { "gh-approval": { ok: true } } } }));
+  const draw = (role, readOnly = false, action = "budget-raise") => openRequest([{ ...row, approval: { ...row.approval, action }, pendingScan: { jobId: null } }], { role, readOnly, now: AT, data: { parkedChecks: { "gh-approval": { ok: true } } } });
   const op = draw("operator");
-  assert.match(op, /Awaiting approval for/);
-  assert.match(op, /Worker-enforced/);
+  assert.match(op, /Approval for <span class="code">budget-raise/);
+  assert.ok(op.includes(APPROVAL_ENFORCED));
   assert.match(op, /name="decision" value="approve"/);
   assert.match(op, /name="decision" value="decline"/);
-  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 3);
-  assert.match(op, /question and no approval is granted/);
-  assert.match(draw("operator", false, "deploy:staging"), /Advisory: the worker does not enforce/);
+  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 4, "approve, decline, a decline with its reason and a question back");
+  assert.ok(op.includes(APPROVAL_GRANTS));
+  assert.ok(draw("operator", false, "deploy:staging").includes(APPROVAL_ADVISORY));
   assert.ok(!op.includes("PRIVATE-SUMMARY"));
-  for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /<form|name="decision"/);
+  for (const out of [draw("viewer"), draw("operator", true)]) {
+    assert.doesNotMatch(out, /<form|name="decision"/);
+    assert.ok(out.includes(APPROVAL_ENFORCED), "who enforces it is pi-dispatch's own fact, for every role");
+  }
 });
 
 test("issue #1238: an approval's named choices draw one button each for an operator, with their effects, and none for a viewer", () => {
   const [row] = readParkedRuns({ runs: [approval], now: () => AT });
   const choices = { ["a".repeat(64)]: [{ key: "ship-what-works", label: "Ship <what> works", effect: "Opens the pull request & files checkout." }, { key: "wait", label: "Wait" }] };
-  const draw = (role, readOnly = false, read = { choices }) => String(parkedQuestions({ pages: PAGES, role, readOnly, now: AT, data: { snapshot: { parked: [{ ...row, pendingScan: { jobId: null } }] }, parkedChecks: { "gh-approval": { ok: true } }, ...(read ? { approvalChoices: read } : {}) } }));
+  const draw = (role, readOnly = false, read = choices) => openRequest([{ ...row, pendingScan: { jobId: null } }], { role, readOnly, now: AT, data: { parkedChecks: { "gh-approval": { ok: true } }, ...(read ? { requestTexts: { texts: Object.fromEntries(Object.entries(read).map(([id, choices]) => [id, { request: { choices } }])) } } : {}) } });
   const op = draw("operator");
   assert.match(op, /name="choice" value="ship-what-works"/);
   assert.match(op, /name="choice" value="wait"/);
   assert.match(op, /Ship &lt;what&gt; works/, "a label is model text, escaped");
   assert.match(op, /Opens the pull request &amp; files checkout\./);
-  assert.match(op, /A named choice resumes the run with that choice and approves nothing\./);
-  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 5, "approve, decline, two choices and the question back");
+  assert.ok(op.includes(APPROVAL_GRANTS));
+  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 6, "approve, decline, two choices, a decline with its reason and the question back");
   assert.doesNotMatch(draw("operator", false, null), /name="choice"/, "no choices read, the form it always was");
   for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /name="choice"|Ship &lt;what/);
   assert.deepEqual(parkedApprovalIds({ parked: [row, { ...row, approval: { requestId: "bad" } }, { reason: "awaiting-input", approval: { requestId: "b".repeat(64) } }] }), ["a".repeat(64)]);

@@ -652,7 +652,7 @@ export const CHAT_ANSWERED_WORDS = "through the fleet chat";
 /**
  * Whether `given` (`chat:answered:*`) is this run's answer now: a parked run's, where the run that takes or took its answer
  * (`chat.answeringJobId`, else `chat.newer.jobId`) is the job the confirm queued; a question's, where its record is answered
- * at the generation the card answered, by that answer's decision id. Anything else (asked again since, answered on Parked
+ * at the generation the card answered, by that answer's decision id. Anything else (asked again since, answered in Needs you
  * or the forge after, a read that could not say) draws no line.
  */
 export function chatAnsweredNow(given, { chat = null, question = null } = {}) {

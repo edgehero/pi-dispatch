@@ -11,7 +11,7 @@
  *                     the mark written back: the Undo, a person marking it spent as the contract allows.
  *   watch-rule-set    a watch rule added, changed or deleted (`rule` null), by its id, on Watch.
  *   watch-source-set  a watch source added, changed or deleted, by its id, on Watch.
- *   answer-rule-set   an answer rule (`answerRules`) added, changed or deleted, by its id, on Parked's answerer.
+ *   answer-rule-set   an answer rule (`answerRules`) added, changed or deleted, by its id, on the answer rules' page.
  *
  * NO TOOL REACHES THIS MODULE, the owner's decision of 2026-12-09 ("no agent tool gets any of it"): only the console's own
  * `cli.mjs` builds it and hands it to the actions through `ctx.a.fileForms`, which no tool's context carries, and the

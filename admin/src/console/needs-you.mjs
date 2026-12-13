@@ -17,7 +17,8 @@
  * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
  * `unsuggested` that pi was asked for a suggestion and gave none, `answerHref` where its one Answer leads, `titleHref`
- * the task its title opens and `meta` the numbers under it. `detail` is a smaller line under what it says first, in a lane
+ * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every other way to answer it,
+ * already drawn (`panels/parked.mjs` `requestWays`). `detail` is a smaller line under what it says first, in a lane
  * and in full.
  *
  * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l), the design README's viewer rule). An operator reads a request's words, each
@@ -49,6 +50,8 @@ export const NEED_KINDS = Object.freeze({
   "subscription-used": Object.freeze({ mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
   "wait-unclear": Object.freeze({ mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
   resident: Object.freeze({ mark: "fix", word: "Always on", request: false, since: "Stopped" }),
+  // Issue #1357: a project's roadmap whose flow may not make a change alone (#1254).
+  roadmap: Object.freeze({ mark: "decide", word: "Roadmap", request: false, since: "Asked" }),
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
   "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
   "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
@@ -56,6 +59,10 @@ export const NEED_KINDS = Object.freeze({
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
   setup: Object.freeze({ mark: "fix", word: "Setup problem", request: false, since: "Refused" }),
 });
+
+/** A kind's word for who reads it: a viewer clears nothing, so nothing is said to wait for them. */
+const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "merge-left": "A merge left to a person" });
+export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[kind] : null) ?? NEED_KINDS[kind]?.word ?? kind;
 
 /** Why each kind came to a person: the item's Why you, pi-dispatch's words. The council's count joins it with #1240. */
 export const NEED_WHY = Object.freeze({
@@ -68,6 +75,7 @@ export const NEED_WHY = Object.freeze({
   "subscription-used": "the jobs wait until the subscription resets or a person changes what they run on",
   "wait-unclear": "a wait check nobody can read keeps its jobs waiting until a person looks",
   resident: "an always-on automation that needs a person stays as it is until one acts",
+  roadmap: "only a person makes this change to a roadmap",
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
   "checks-failed": "its pull request has a failed check, and nothing runs on it",
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
@@ -212,7 +220,7 @@ export function heldImagesText(request) {
 export const heldUnnamedOf = (request) => (Number.isSafeInteger(request?.held?.images?.secret) ? request.held.images.secret : 0);
 
 /** An item's mark: its shape says the kind, its colour repeats it (the WorkShell card's marks). */
-function markHtml(kind) {
+export function markHtml(kind) {
   const mark = NEED_KINDS[kind]?.mark ?? "fix";
   const words = MARK_WORDS[mark];
   const inner = mark === "ask" ? "?" : mark === "decide" ? "!" : ui.icon("attention", { size: "sm" });
@@ -248,8 +256,8 @@ function whenHtml(at, now, since) {
 }
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
-function topHtml(item, now, { kind = true } = {}) {
-  return html`<div class="ny__top">${markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${NEED_KINDS[item.kind]?.word ?? item.kind}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+function topHtml(item, now, { kind = true, viewer = false } = {}) {
+  return html`<div class="ny__top">${markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**
@@ -368,7 +376,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (viewer && request) {
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
-    const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card" }) : null;
+    const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", viewer }) : null;
     if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></div>`;
     return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></li>`;
   }
@@ -405,7 +413,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (size === "full") {
     const parts = moreParts(item.more, item.checked);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${parts?.acc ?? null}${parts === null ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item)}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null ? null : sourceHtml(item, parts)}</div>`;
   }
-  return html`<li class="ny">${topHtml(item, now)}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
+  return html`<li class="ny">${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

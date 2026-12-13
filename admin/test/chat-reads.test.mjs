@@ -46,6 +46,7 @@ function snapshot({ parked = null } = {}) {
       { target: "acme/api#5", kind: "github", jobId: "gh-a1", project: "api", parkedAt: NOW - 5 * H, ageMs: 5 * H, answered: false, chainCount: 0, reason: "awaiting-approval", approval: { requestId: QB, action: "deploy" }, request: { priority: "high", blocks: 1, choices: 1, details: 0, links: 0 }, pendingScan: { jobId: null } },
       { target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 6 * H, ageMs: 6 * H, answered: false, chainCount: null, question: { id: QC, state: "open", mode: "page", options: "choice", choiceKeys: ["yes", "no"], askCount: 1, generation: 1, cueWords: "Awaiting input" } },
     ],
+    roadmapsWaiting: { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: NOW - 3 * H }] },
     triggers: { triggers: [{ index: 0, type: "cron", id: "nightly", cron: "0 3 * * *", flow: "triage", task: `use ${TOKENS.trigger}` }, { index: 1, type: "label", forge: "github", flow: "fix", mergeGrant: { mode: "shadow" } }] },
     schedulerStalls: { nightly: 2 },
     schedulerStallMax: 3,
@@ -126,25 +127,25 @@ async function pageText(path, role, d = fixture()) {
 
 // ── Parked ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("dispatch_parked: Parked's own order and facts, the same as the viewer's page, and the operator's page the same for an operator", async () => {
+test("dispatch_parked: Needs you's own order and facts, the same as the viewer's page, and the operator's page the same for an operator", async () => {
   for (const role of ["viewer", "operator"]) {
     const answer = await parkedForChat({}, fixture(), { role });
     const text = await pageText("/parked", role);
     assert.equal(answer.read, true);
     assert.deepEqual(answer.items.map((i) => i.run ?? i.resident), ["gh-q1", "gh-a1", "triage"], role);
-    // The page's cards in the same order, each with its run, its project, its item and how long it has waited.
-    const order = answer.items.map((i) => text.indexOf(`${i.run ?? i.resident} (`));
-    assert.ok(order.every((at, n) => at >= 0 && (n === 0 || at > order[n - 1])), `${role}: the page lists them in the answer's order`);
-    for (const item of answer.items) {
-      assert.match(text, new RegExp(`waiting ${ageText(item.waitedMs)}`), role);
-      if (item.project) assert.ok(text.includes(item.project), role);
-      if (item.item && item.kind !== "resident") assert.ok(text.includes(item.item), role);
+    // The page's rows in the same order, each naming its item or who asks, how much it blocks and how long it has waited.
+    const order = answer.items.map((i) => text.indexOf(`${i.item && i.kind !== "resident" ? i.item.split("/")[1] : i.resident} (`));
+    assert.ok(order.every((at, n) => at >= 0 && (n === 0 || at > order[n - 1])), `${role}: the page lists them in the answer's order: ${order}`);
+    for (const [n, item] of answer.items.entries()) {
+      const row = text.slice(order[n], order[n + 1] ?? text.length);
+      assert.match(row, new RegExp(ageText(item.waitedMs)), role);
+      assert.match(row, new RegExp(`\\b${item.priority}\\b`, "i"), role);
     }
     assert.deepEqual(answer.items.map((i) => [i.kind, i.priority, i.blocks]), [["question", "blocking", 2], ["approval", "high", 1], ["resident", "normal", 0]]);
     assert.deepEqual(answer.items.map((i) => i.page), ["/run?id=gh-q1", "/run?id=gh-a1", "/automation/residents/triage"]);
     assert.deepEqual(answer.items[1].approval, { action: "deploy" });
     assert.deepEqual(answer.roadmaps, [{ project: "web", requests: 1, proposal: false, goals: false, page: "/projects/web/roadmap" }]);
-    assert.ok(text.includes("1 request"), `${role}: the page's Roadmaps card says what waits`);
+    assert.match(text, /web's roadmap \(\/projects\/web\/roadmap#p-roadmap-waiting\) It waits with 1 request/, `${role}: the roadmap that waits is a row of the same list`);
   }
 });
 
@@ -155,7 +156,6 @@ test("dispatch_parked: an operator reads what the operator's page shows of a res
   assert.equal(r.text, `Should I ship the release? ${TOKENS.words}`);
   assert.ok(text.includes("Should I ship the release?"), "the operator's page shows the resident's words");
   assert.deepEqual(r.choices.map((c) => c.text), ["Yes, ship it", "No"]);
-  assert.ok(text.includes("Yes, ship it"), "and the choices' labels");
   assert.deepEqual(a.choices, [{ key: "later", text: "Later", effect: "waits a day" }]);
   assert.deepEqual(q.blocking, [{ ref: "#30", kind: "item", roadmapRef: "github:acme/web#30", text: "the release needs this first" }]);
   assert.equal(holdsOutsideText(operator), true, "an operator's answer holds text from outside");
@@ -400,14 +400,14 @@ test("dispatch_page: what the page shows the person's role, the page a message i
   assert.equal(viewer.page, "parked");
   assert.equal(viewer.path, "/parked");
   assert.equal(viewer.text, await pageText("/parked", "viewer"));
-  assert.ok(viewer.text.includes("gh-q1 (/run?id=gh-q1)"), "a console link keeps its address");
+  assert.ok(viewer.text.includes("web#12 (/tasks?open=github%3Aacme%2Fweb%2312#task-open)"), "a console link keeps its address");
   assert.equal(viewer.text.includes("Should I ship"), false, "a viewer's page shows no resident's words");
   const operator = await pageForChat({ path: "/parked" }, fixture(), { role: "operator", about: "/fleet" });
   assert.ok(operator.text.includes("Should I ship the release?"), "the operator's page does, and a named path wins over the page in view");
   assert.equal(holdsOutsideText(operator), true, "a page's text is text from outside");
   assert.deepEqual(await pageForChat({ path: "/nope" }, fixture(), { role: "operator" }), { refusal: "the console has no page at /nope" });
   assert.deepEqual(await pageForChat({ path: "https://example.com/" }, fixture(), { role: "operator" }), { refusal: "a page is an address of this console, starting with one /" });
-  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes no query parameters" });
+  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only part" });
   assert.deepEqual(await pageForChat({ path: "/settings/audit" }, fixture(), { role: "viewer" }), { refusal: `Audit log is ${CHAT_OPERATORS_ONLY}` });
   assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Remembered browsers is a person's page: an agent's session does not open it" });
   assert.match((await pageForChat({}, fixture(), { role: "viewer" })).refusal, /this message is about no page/);
@@ -498,7 +498,7 @@ test("every answer stays within the bound a tool's answer may take, its longest 
   assert.equal(answer.cut, true);
   assert.equal(answer.cutNote, CHAT_READ_CUT);
   assert.ok(answer.items.length > 100 && answer.items.length < 4000, "as many as fit, never none");
-  assert.deepEqual(answer.items[0].run, "gh-p0", "Parked's order kept");
+  assert.deepEqual(answer.items[0].run, "gh-p3999", "the list's order kept: the longest waiting first");
   // A list longer than a spread may take is measured by a loop, never `Math.max(...list)`.
   const huge = fitAnswer({ rows: new Array(200_000).fill(1) });
   assert.ok(huge.cut === true && Buffer.byteLength(JSON.stringify(huge)) <= CHAT_READ_MAX_BYTES);
@@ -563,7 +563,7 @@ test("every section read answers within its call's deadline over reads that neve
   const hung = { ...fixture(), pages: { loadPageData: never, renderPage, PAGES, pageOfPath, parsePageQuery } };
   const page = await timed((w) => pageForChat({ path: "/parked" }, hung, { role: "viewer", ...w }));
   assert.ok(page.ms < DEADLINE + 250);
-  assert.deepEqual(page.out, { page: "parked", path: "/parked", title: "Parked inbox", unread: CHAT_DEADLINE_UNREAD });
+  assert.deepEqual(page.out, { page: "parked", path: "/parked", title: "Needs you", unread: CHAT_DEADLINE_UNREAD });
 });
 
 test("dispatch_projects reads the run history once for every project, all of them together", async () => {
@@ -642,7 +642,7 @@ test("through the chat service: the turn keeps the person's role and the page in
   const chat = await service();
   const who = `p${randomBytes(5).toString("hex")}`;
   people.push(who);
-  const v = await chat.startTurn({ person: who, role: "viewer", text: "what blocks me?", about: { title: "Parked inbox", path: "/parked" } });
+  const v = await chat.startTurn({ person: who, role: "viewer", text: "what blocks me?", about: { title: "Needs you", path: "/parked" } });
   turns.push(v.turn);
   const row = JSON.parse(await redis.get(`${CHAT_TURN_PREFIX}${v.turn}`));
   assert.deepEqual([row.role, row.about], ["viewer", "/parked"]);

@@ -41,9 +41,10 @@ export function answererLongNames(model) {
 export async function renderAnswererState(state = "populated", role = "operator", { now, readOnly = false } = {}) {
   const { renderPage } = await import("../../src/console/pages.mjs");
   const model = answererFixture(now);
-  let page = "parked";
+  // Issue #1357: the rules, what they did and the standing answers are the rules' own page; what one did with a question is
+  // that question's row and its open task (`needs-goldens.mjs`, `task-goldens.mjs`).
+  let page = "answer-rules";
   const parked = answererParkedRows(now);
-  if (state === "rules") page = "answer-rules";
   if (["run", "stale", "dropped"].includes(state)) page = "run";
   if (state === "empty") { model.rows = []; model.rules = []; model.standing = []; parked.length = 0; }
   if (state === "unavailable") { model.state = "unavailable"; model.partial = true; model.rows = []; }
@@ -65,9 +66,9 @@ export async function renderAnswererState(state = "populated", role = "operator"
   return String((await renderPage(page, { session: { name: role === "operator" ? "ops" : "watcher", role }, data, query, readOnly })).html);
 }
 
-const states = ["populated", "rules", "run", "stale", "dropped", "empty", "unavailable", "partial", "shadow", "pending", "refused", "no-sources", "long-names"];
+const states = ["rules", "run", "stale", "dropped", "empty", "unavailable", "partial", "shadow", "long-names"];
 const { NOW } = await import("../../../launch/fixture-deployment.mjs");
-export const ANSWERER_DRAW = Object.fromEntries([...states.map(state => [`answerer-${state}.operator`, () => renderAnswererState(state, "operator", { now: NOW })]), ["answerer-populated.viewer", () => renderAnswererState("populated", "viewer", { now: NOW })], ["answerer-no-snapshot.operator", () => renderAnswererState("no-snapshot", "operator", { now: NOW })], ["answerer-no-snapshot.viewer", () => renderAnswererState("no-snapshot", "viewer", { now: NOW })], ["answerer-readonly.operator", () => renderAnswererState("populated", "operator", { now: NOW, readOnly: true })]]);
+export const ANSWERER_DRAW = Object.fromEntries([...states.map(state => [`answerer-${state}.operator`, () => renderAnswererState(state, "operator", { now: NOW })]), ["answerer-no-snapshot.operator", () => renderAnswererState("no-snapshot", "operator", { now: NOW })], ["answerer-readonly.operator", () => renderAnswererState("rules", "operator", { now: NOW, readOnly: true })]]);
 export const ANSWERER_PANEL_STATES = Object.freeze(Object.keys(ANSWERER_DRAW));
 
 export const AGENT_OVERVIEW_DRAW = Object.fromEntries(["populated", "partial", "unavailable"].map(state => [`agent-writes-${state}.operator`, async () => {

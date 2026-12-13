@@ -836,8 +836,8 @@ test("issue #1166: Needs a look names a resident that asks questions on its page
   const rows = [{ name: "triage", state: "crash-loop" }, { name: "labeler", state: "running" }];
   const needs = residentNeeds(rows, asks);
   assert.deepEqual(needs.map((n) => [n.r.name, n.icon, n.act]), [["triage", "failed", "resume"], ["labeler", "parked", "open"]]);
-  assert.equal(needs[1].said, "asks 2 questions on its page, which a person answers there or on the Parked page");
-  assert.equal(residentNeeds([{ name: "labeler", state: "running" }], { read: true, counts: new Map([["labeler", 1]]) })[0].said, "asks a question on its page, which a person answers there or on the Parked page");
+  assert.equal(needs[1].said, "asks 2 questions on its page, which a person answers there");
+  assert.equal(residentNeeds([{ name: "labeler", state: "running" }], { read: true, counts: new Map([["labeler", 1]]) })[0].said, "asks a question on its page, which a person answers there");
   assert.deepEqual(residentNeeds(rows), residentNeeds(rows, { read: false, counts: new Map() }), "no asks given, none counted");
   const card = (parked, extra = {}) => String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: { state: "read", rows: [], unreadable: null }, parked, ...extra } } }));
   assert.match(card(undefined), /whether one asks a question is not known, since the parked questions could not be read/);

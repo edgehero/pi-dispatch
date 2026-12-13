@@ -147,8 +147,8 @@ const ROLE_WORDS = Object.freeze({ operator: "Operator", viewer: "Viewer", agent
 const mayOpen = (name, role) => PAGES[name].auth !== "operator" || role === "operator";
 
 /**
- * The Parked count a page's data knows, or null. From the snapshot when the page read one (`snapshot.parked`, the
- * unanswered parked runs the parked inbox lists; null when the snapshot or its parked list could not be read), else
+ * The count beside Tasks that a page's data knows, or null: the questions and approvals that wait and the roadmaps that do.
+ * From the snapshot when the page read one (null when the snapshot, its parked list or its roadmaps could not be read), else
  * from the fleet reader's `parkedCount` (`loadPageData` reads it for the pages that read no snapshot), the same rule
  * off the same cached window, so the count is the same on every page.
  */
@@ -157,8 +157,12 @@ export function navParkedCount(data) {
   if (Object.hasOwn(d, "snapshot")) {
     const s = d.snapshot;
     if (!s || s.parkedUnreachable || !Array.isArray(s.parked)) return null;
-    // Issue #917: and the open questions past the console's read bound, which Parked counts aloud.
-    return s.parked.length + (Number.isSafeInteger(s.parkedQuestionsMore) && s.parkedQuestionsMore > 0 ? s.parkedQuestionsMore : 0);
+    // Issue #1357: a roadmap that waits for a person counts, as it does in Needs you; one nobody could read leaves the count
+    // unknown, as an unread question does.
+    if (s.roadmapsWaiting?.unreadable) return null;
+    const roadmaps = Array.isArray(s.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.length : 0;
+    // Issue #917: and the open questions past the console's read bound, which Needs you counts aloud.
+    return s.parked.length + roadmaps + (Number.isSafeInteger(s.parkedQuestionsMore) && s.parkedQuestionsMore > 0 ? s.parkedQuestionsMore : 0);
   }
   return Number.isSafeInteger(d.parkedCount) && d.parkedCount >= 0 ? d.parkedCount : null;
 }

@@ -84,7 +84,7 @@ import { projectSkillsView, skillMembersOf, skillsForAgent, triggerMembers } fro
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, sectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
-import { nowByProject, parkedRoadmap, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
+import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
@@ -136,7 +136,6 @@ import {
   parkedChoiceIds,
   parkedApprovalIds,
   parkedResidentIds,
-  parkedQuestions,
   runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer,
   runChat,
   runQuestion,
@@ -162,14 +161,16 @@ import { chatFactsOf, parkedAnswerCheckOf, rerunCheckOf, sandboxCheckOf } from "
 import { parseRunPath, RUN_PATH_PREFIX, runPathLink } from "./run-path.mjs";
 import { runTranscriptSection } from "./transcript.mjs";
 import { WHATIF_MODEL_RE } from "./whatif.mjs";
-import { SPEND_TITLE, VENUE_LABEL, recordReason } from "../words.mjs";
+import { SPEND_TITLE, VENUE_LABEL, recordReason, shortRef } from "../words.mjs";
 import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
-import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNew, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou, shortRef } from "./panels/home.mjs";
+import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNew, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
-import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead } from "./task-board.mjs";
+import { answerRulesPage } from "./panels/answerer.mjs";
+import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
+import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
@@ -205,7 +206,7 @@ export const PAGES = Object.freeze({
   // Issue #1357: Tasks, every task by where it stands (the WorkBoard card). `crumb` names the section's first page, which
   // has a name of its own beside the section's.
   tasks: Object.freeze({ path: PAGE_PATHS["tasks"], auth: "viewer", live: true, title: "Tasks", nav: "Tasks", icon: "issue", section: "tasks", crumb: "Board" }),
-  parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Parked inbox", nav: null, icon: "parked", section: "tasks" }),
+  parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Needs you", nav: null, icon: "parked", section: "tasks", crumb: "Needs you" }),
   "answer-rules": Object.freeze({ path: PAGE_PATHS["answer-rules"], auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked", section: "tasks" }),
   insights: Object.freeze({ path: PAGE_PATHS["insights"], auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend", section: "spend" }),
   "insights-budget-split": Object.freeze({ path: PAGE_PATHS["insights-budget-split"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
@@ -330,8 +331,9 @@ const PAGE_PANELS = Object.freeze({
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
-  parked: [["p-questions", parkedQuestions], ["p-parked-roadmap", parkedRoadmap]],
-  "answer-rules": [["p-questions", parkedQuestions]],
+  // Issue #1357: Tasks > Needs you, the WorkRequests card, at the address the Parked inbox had.
+  parked: [["p-wrq-needs", needsList], ["p-wrq-council", needsCouncil], ["p-wrq-settled", needsSettled], ["p-wrq-checked", needsChecked], ["p-wrq-how", needsHow], ["p-wrq-states", needsStates]],
+  "answer-rules": [["p-questions", answerRulesPage]],
   ...SPEND_PANELS,
   fleet: [["p-fleet-tabs", fleetSectionTabs], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
   // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
@@ -453,6 +455,12 @@ const PAGE_LAYOUT = Object.freeze({
     Object.freeze({ cls: "cols", items: Object.freeze(["p-waiting", "p-active"]) }),
     Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
   ]),
+  // Issue #1357: the WorkRequests card's layout: the list and what the council holds beside what was checked and how a
+  // request gets here, then every state across the page.
+  parked: Object.freeze([
+    Object.freeze({ cls: "wf-cols wf-cols--list", items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wrq-needs", "p-wrq-council", "p-wrq-settled"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wrq-checked", "p-wrq-how"]) })]) }),
+    "p-wrq-states",
+  ]),
   // Issue #1356: the run timeline, the WorkRunTimeline card's chart across the page.
   timeline: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-wrt-chart"]) })]),
 });
@@ -506,7 +514,8 @@ const PAGE_PARAMS = Object.freeze({
   models: [],
   // Issue #1357: the view, the two filters, the lane drawn whole and the task open beside the board.
   tasks: ["view", "project", "who", "all", "open"],
-  parked: [],
+  // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
+  parked: ["part"],
   "answer-rules": [],
   insights: ["range", "project", "whatif", "flow", "runs", "paths"],
   "insights-budget-split": ["range", "project", "paths"],
@@ -856,6 +865,11 @@ export function parsePageQuery(name, searchParams) {
       if (open !== null && !WORK_ITEM_RE.test(open)) return { refusal: "open must be a task's reference, its forge, repository and number (github:acme/web#12), with the # written %23" };
       return { query: Object.freeze({ ...(view === "list" ? { view } : {}), ...(project === null ? {} : { project }), ...(who === null ? {} : { who }), ...(all === null ? {} : { all }), ...(open === null ? {} : { open }) }) };
     }
+    case "parked": {
+      const part = one("part");
+      if (part !== null && !/^[1-9][0-9]{0,3}$/.test(part)) return { refusal: "part must be a page of the list, from 1" };
+      return { query: Object.freeze(part === null || part === "1" ? {} : { part: Number(part) }) };
+    }
     default:
       return { query: Object.freeze({}) };
   }
@@ -1017,7 +1031,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "work", "activeHolds", "weekSpend", "pins", "roadmapNow", "parkedChecks", "questionChoices", "requestTexts"],
+  overview: ["snapshot", "waiting", "work", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
@@ -1027,7 +1041,9 @@ export const PAGE_READS = Object.freeze({
   // Issue #1357: the board: the lanes with their cards, then for the cards drawn alone each title, running job's limit and
   // progress, and open request's words, and for the task open beside it its record, its run and its place on the roadmap.
   tasks: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts"],
-  parked: ["snapshot", "parkedChecks", "questionChoices", "approvalChoices", "roadmapWaiting"],
+  // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
+  // whether it can be answered here, and what each waiting roadmap asks.
+  parked: ["snapshot", "waiting", "workCards", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
   "insights-budget-split": ["insights", "parkedCount"],
@@ -1186,7 +1202,7 @@ export async function childrenOf(fleet, record, { readPage = (opts) => fleet.run
 }
 
 /**
- * Whether a load's page can draw an answer form (issue #737, the Parked page's planner checks): a console that takes
+ * Whether a load's page can draw an answer form (issue #737, Needs you's planner checks): a console that takes
  * changes (`readOnly` not true), seen by an operator or by a session the load does not name. A `who` without a role (a
  * caller that does not say) reads as one an operator may see, so the checks are read rather than silently left out.
  */
@@ -1283,14 +1299,14 @@ async function together(reads) {
  *     its time by hand; `PAGE_DEADLINE_MS` on the monotonic clock where none is given.
  *
  * `who` is who will see the page (`{ role, readOnly, live }`, `readOnly` the console's own): the spend screen's
- * `paths=full` reads full paths for an operator's request alone, so a viewer's page data never holds them, and the
- * Parked page reads its planner checks only where a form can be drawn (`formsDrawn`). The server passes the request's
+ * `paths=full` reads full paths for an operator's request alone, so a viewer's page data never holds them, and
+ * Needs you reads its planner checks only where a form can be drawn (`formsDrawn`). The server passes the request's
  * role; the live hub (`live.mjs`) passes `{ readOnly, live: true }`, with `role: "viewer"` for a load no operator's
  * stream shows, and never an operator's role, since one load serves every role watching it (insights, which reads full
  * paths, is not live).
  *
  * A KEYSPACE SCAN FOR AN ABSENCE IS A REQUEST'S, NEVER THE LIVE HUB'S (issue #737). The by-id lookups of one load (the
- * chat facts, the re-run check, the parked answer checks: the run and Parked pages) ask one question: a request's
+ * chat facts, the re-run check, the parked answer checks: the run page and Needs you) ask one question: a request's
  * (`fleet.lookupQuestion`, read once here) costs at most one keyspace scan however many of them miss, and they run
  * together, so a load waits for that scan once; a live load's (`who.live`) costs none, and keeps what the request was
  * told of an absence (the reader's `lookUp`).
@@ -1456,8 +1472,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   }
   // Issue #1293 (PR 7): the watch rules, watch sources and answer rules as the file holds them, with the digest each form
   // carries, for an operator's form alone: a rule names secrets and queries no other role's page shows. The live hub's
-  // load for an operator's page reads them too (`answererRead`'s rule), so a redraw of Parked keeps its forms.
-  if (["watch", "parked", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
+  // load for an operator's page reads them too (`answererRead`'s rule), so a redraw keeps them.
+  if (["watch", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
     data.fileForms = readFileFormEntries({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs });
   }
   if (name === "fleet") {
@@ -1487,7 +1503,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }, { unavailable: true });
   };
   const answererRead = async () => {
-    if (["parked", "answer-rules", "run"].includes(name) && deps.answerer) {
+    // Issue #1357: and the task open beside the board, whose question a rule may have drafted an answer for.
+    if ((["parked", "answer-rules", "run"].includes(name) || (name === "tasks" && typeof q.open === "string")) && deps.answerer) {
       const operatorRead = who?.role === "operator" || who?.live === true && who?.role === undefined;
       try { data.answerer = await drawn(() => deps.answerer.read({ role: operatorRead ? "operator" : who?.role ?? "viewer", ...(name === "run" && operatorRead ? { runId: q.id } : {}), within })); }
       catch { data.answerer = { state: "unavailable", partial: true, rows: [] }; }
@@ -1639,8 +1656,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
-  // Issue #1254: a project's Roadmap tab reads its store; Parked asks which roadmaps wait for a person (the projects
-  // whose roadmap is on, from the snapshot). A read that does not answer is said, never drawn as an empty roadmap.
+  // Issue #1254: a project's Roadmap tab reads its store. A read that does not answer is said, never drawn as an empty roadmap.
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
     if (reads.includes("roadmap")) data.roadmap = await askedOr(() => deps.roadmap.read(q.id), { unreadable: "timeout" });
@@ -1653,9 +1669,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // No snapshot, no projects file read: the roadmaps are unread, never an empty fleet.
       data.roadmaps = !data.snapshot ? { unreadable: "snapshot" } : ids.length > 0 ? await askedOr(() => deps.roadmap.readAll(ids), { unreadable: "timeout" }) : { rows: [] };
     }
-    if (reads.includes("roadmapWaiting")) {
-      const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
-      if (ids.length > 0) data.roadmapWaiting = await askedOr(() => deps.roadmap.waiting(ids), { unreadable: "timeout" });
+    if (reads.includes("roadmapWaiting") && data.snapshot) {
+      // Issue #1357: which roadmaps wait is the snapshot's (its counts are every role's, and the badge's); what each asks in
+      // words is read for those alone, for an operator's page or a live load an operator's tab may draw.
+      const waiting = data.snapshot.roadmapsWaiting ?? null;
+      const words = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+      if (waiting?.unreadable) data.roadmapWaiting = { unreadable: waiting.unreadable };
+      else if (waiting !== null) {
+        const ids = waiting.rows.map((r) => r.project);
+        data.roadmapWaiting = words && ids.length > 0 ? await askedOr(() => deps.roadmap.waiting(ids, { words: true }), { unreadable: "timeout" }) : { rows: waiting.rows };
+      }
     }
   };
   // Central lists: every declared list (with its lanes, on the fleet's Timeline), and on the Lists tab the one drawn
@@ -2016,36 +2039,50 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // the rows `parkedCheckRows` names. Not for a load no form is drawn from (a viewer's, a read-only console's): the
       // panel draws a form for an operator on a console that takes changes alone.
       // Issue #1357: on the board, the questions of the cards drawn, however many runs parked after them: the lane shows
-      // the most urgent and the oldest, and Parked's first rows are the newest.
-      const rows = parkedCheckRows(data.snapshot, name === "tasks" ? boardAsks(data.snapshot, q) : null);
+      // the most urgent and the oldest, and the snapshot's first rows are the newest.
+      // Issue #1357: and on Needs you, the rows of the page it draws; the fleet chat's read of that page names every request.
+      const rows = parkedCheckRows(data.snapshot, name === "tasks" ? boardAsks(data.snapshot, q) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
-      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target }, { now: () => now, lookup }), unread)));
+      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input" }, { now: () => now, lookup }), unread)));
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
     }
   };
   const questionChoicesRead = async () => {
-    // Issue #1165: the labels of the open choice questions Parked lists, for an operator's buttons alone (`formsDrawn`,
+    // Issue #1165: the labels of the open choice questions a page draws buttons for, for an operator's buttons alone (`formsDrawn`,
     // the planner checks' rule): a label is model text, and a viewer's or a read-only console's load never holds one.
     // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
-    // Issue #1166: and a resident's question's own words, in the same read, on the same terms.
-    if (!reads.includes("questionChoices") || !data.snapshot || !formsDrawn(who) || typeof deps.fleet?.questionChoices !== "function") return;
+    // Issue #1166: and a resident's question's own words, in the same read; those an operator's read-only console keeps too, as
+    // it keeps any request's ask (REQ-CONSOLE-SECURITY (l)), on the two pages that draw them, with no choice among them.
+    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks");
+    if (!reads.includes("questionChoices") || !data.snapshot || !(formsDrawn(who) || asksOnly) || typeof deps.fleet?.questionChoices !== "function") return;
     // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
     // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
     const choiceIds = parkedChoiceIds(data.snapshot);
-    // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words.
+    // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words;
+    // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
+    const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
     const shown = name === "overview" ? needsYouRequestIds(data.snapshot).questions : name === "tasks" ? boardRequestIds(data.snapshot, q).questions : null;
-    const ids = shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(name === "tasks" ? parkedResidentIds(data.snapshot) : [])])];
-    if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
+    const ids = list !== null ? list.residents : asksOnly ? parkedResidentIds(data.snapshot) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(name === "tasks" ? parkedResidentIds(data.snapshot) : [])])];
+    if (ids.length === 0) return;
+    const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
+    data.questionChoices = asksOnly && got?.words ? { choices: {}, words: got.words } : got;
   };
   const approvalChoicesRead = async () => {
-    // Issue #1238: the named choices of the parked approvals a page draws an approval form for (Parked's rows, or the run
+    // Issue #1238: the named choices of the parked approvals a page draws an approval form for (the fleet chat's rows, or the run
     // page's own parked approval), with their labels and effects, for an operator's buttons alone (`formsDrawn`, the
     // question labels' rule): model text a viewer's or a read-only console's load never holds. A read that fails draws
     // the form without the choices, which the forge's /choose still answers.
-    if (!reads.includes("approvalChoices") || !formsDrawn(who) || typeof deps.fleet?.approvalChoices !== "function") return;
+    // Issue #1357: on Needs you the fleet chat's read alone (`dispatch_parked`, an answer card): its list draws none of them.
+    if (!reads.includes("approvalChoices") || (name === "parked" && who?.chat !== true) || !formsDrawn(who) || typeof deps.fleet?.approvalChoices !== "function") return;
     const ids = name === "run" ? (data.run?.record?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(data.run.record.approval?.requestId ?? "") ? [data.run.record.approval.requestId] : []) : data.snapshot ? parkedApprovalIds(data.snapshot) : [];
     if (ids.length > 0) data.approvalChoices = await askedOr(() => deps.fleet.approvalChoices(ids), { unreachable: true });
+  };
+  const approvalEndsRead = async () => {
+    // Issue #1357: when the approval the Checked panel is about ends by itself, off its own request: a time, for every role.
+    if (!reads.includes("approvalEnds") || !data.snapshot || typeof deps.fleet?.approvalEnds !== "function") return;
+    const { ends } = needsReads(data.snapshot, q, now);
+    if (ends.length > 0) data.approvalEnds = await askedOr(() => deps.fleet.approvalEnds(ends), { unreachable: true });
   };
   const requestTextsRead = async () => {
     // Issue #1356: what the open requests Needs you draws say in words (`requestTexts`), for an operator alone, as the
@@ -2053,17 +2090,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
     if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const ids = name === "tasks" ? boardRequestIds(data.snapshot, q) : needsYouRequestIds(data.snapshot);
+    const ids = name === "tasks" ? boardRequestIds(data.snapshot, q) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot);
     if (ids.questions.length + ids.approvals.length === 0) return;
-    const read = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
+    const read = await askedOr(() => deps.fleet.requestTexts({ questions: ids.questions, approvals: ids.approvals }), { unreachable: true });
     const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
     // A read-only console carries no choice, label, effect or suggestion among them (REQ-CONSOLE-SECURITY (l), AMENDED
     // 2026-12-06): they are dropped as they are read, so no page of it holds them.
     data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
     // Issue #1405: whether the files their images show are still kept, read once their words say which runs kept them.
     // On the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so its run's
-    // files alone are asked after, however many cards are drawn.
-    const open = name === "tasks" ? (cardOf(data.snapshot, q.open)?.asks ?? []) : null;
+    // files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by its item
+    // where the lanes were not read. Needs you's list draws no image (issue #1357), so it asks no machine for one.
+    if (name === "parked") return;
+    const open = name === "tasks" ? requestsOf(data.snapshot, q.open).map((p) => p.jobId) : null;
     const runs = needsYouImageRuns(data.snapshot, got?.texts ?? null).filter((run) => open === null || open.includes(run.runId));
     if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
   };
@@ -2204,7 +2243,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, requestTextsRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,
@@ -2713,7 +2752,7 @@ export async function renderPage(name, ctx) {
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
-  const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
+  const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
   const titleOptions = configOptions ?? triggerListOptions ?? (name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.

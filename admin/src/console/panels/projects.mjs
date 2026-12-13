@@ -90,7 +90,7 @@ export function projectsStuck(view) {
 /** One project's view, as its settings page reads it, or null. */
 const projectData = (view) => view?.data?.projectView ?? null;
 
-/** `p-project-waiting`: what of this project waits for a person, each linked to its run; decided on Parked. */
+/** `p-project-waiting`: what of this project waits for a person, each linked to its run; decided in Tasks' Needs you. */
 export function projectWaiting(view) {
   const s = view?.data?.snapshot ?? null;
   const id = view?.query?.id;
@@ -100,7 +100,7 @@ export function projectWaiting(view) {
   const body = mine.length === 0
     ? html`<p class="muted">Nothing of ${id} waits for a person.</p>`
     : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : "asks a question"}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
-  return ui.card({ title: "What waits for you", sub: `${mine.length} parked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide on Parked</a></p>` });
+  return ui.card({ title: "What waits for you", sub: `${mine.length} parked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
 }
 
 /** `p-project-settings-sum`: its members and limits in short, and the way to its settings. */

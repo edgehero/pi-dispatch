@@ -62,14 +62,14 @@
       "el": "Waiting for you: roadmap changes the flow may not make alone, as requests on Parked",
       "kind": "readme",
       "status": "new",
-      "panel": "p-parked-roadmap",
-      "source": "admin/src/console/panels/roadmap.mjs#parkedRoadmap",
+      "panel": "p-wrq-needs",
+      "source": "admin/src/console/panels/overview.mjs#needsItemsOf",
       "golden": [
         "parked.operator",
         "parked.viewer"
       ],
-      "shows": "Decide on its roadmap",
-      "reason": "Parked lists each project whose roadmap waits, linked to its tab, where each request is applied or kept as is; a question record a council can settle comes with #1242"
+      "shows": "/projects/billing/roadmap#p-roadmap-waiting",
+      "reason": "a waiting roadmap is a row of Tasks' Needs you (issue #1357), with Decide, which opens its tab, where each request is applied or kept as is; it counts there, on Home and in Tasks' badge; a question record a council can settle comes with #1242"
     },
     {
       "el": "Each item's title from the issue",

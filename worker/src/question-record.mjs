@@ -654,7 +654,7 @@ export function questionRequestOf(record) {
 
 /**
  * A choice question's choices with their labels (issue #1165), `[{ key, label }]`, or null for any other record: an
- * operator's read only (the run page's private copy, Parked's buttons), never a viewer's, an agent's or a log's.
+ * operator's read only (the run page's private copy, Needs you's buttons), never a viewer's, an agent's or a log's.
  */
 export function questionChoicesOf(record) {
 	if (!record || record.newer === true || record.options !== "choice") return null;

@@ -38,7 +38,8 @@ import { answeredWith, discoveryRedis, keyedRedis, noAnswer, quietQueue, registr
 import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
-import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, parkedQuestions, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { openRequest } from "./helpers/open-request.mjs";
+import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
@@ -533,6 +534,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.ok(!/^Cannot be undone/.test(v), `${k}: the bar says "No undo:" before it`);
   const U = UNDO_SENTENCES;
   const twice = (s) => [s, s];
+  const approvalPlan = (body, over = {}) => ({ jobId: "gh-p", target: "acme/web#415", approval: { action: "budget-raise", ...over }, job: { trigger: { comment: { body } } } });
   const DEL = [U.delete, U.deleteAfter];
   const id = "a".repeat(32);
   const json = (v) => JSON.stringify(v);
@@ -696,11 +698,17 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every host to go back to pi-lint@1.4.2"],
     ["rerun", { target: "gh-r", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Re-run for up to $2.00", "Queued a re-run of gh-r"],
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
-    ["parked-answer", { target: "gh-p", reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", "Answered parked run gh-p"],
-    ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", `Answered question ${"b".repeat(12)}`],
+    // Issue #1357: every banner after an answer names its task, as its preview did.
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered web#415 (gh-p)"],
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: { jobId: "gh-p" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered gh-p"],
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/approve") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your approval of web#415 (gh-p)"],
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/decline too much") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your decline of web#415 (gh-p)"],
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("What is it for?") } }, twice(U.answer), null, "Answer for up to $2.00", "Sent your question about web#415 (gh-p)"],
+    ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { plan: approvalPlan("/choose later", { choice: { key: "later", label: "Wait a day" } }) } }, twice(U.answer), null, "Answer for up to $2.00", 'Sent your choice "Wait a day" for web#415 (gh-p)'],
+    ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.answer), null, "Answer for up to $2.00", "Answered the question on web#1360 (gh-ask)"],
     // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
-    ["question-answer", { target: "e".repeat(64), free: true, reserve: null }, twice(U.residentAnswer), null, "Send the answer", `Answered question ${"e".repeat(12)}`],
-    ["question-withdraw", { target: "b".repeat(64) }, twice(U.questionWithdrawn), null, "Confirm", `Withdrew question ${"b".repeat(12)}`],
+    ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
+    ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3718,23 +3726,23 @@ test("issue #917: question-answer previews the asking trigger's cap and the answ
   const { paths } = deployment();
   const qid = "c".repeat(64);
   const calls = [];
-  const answerPlan = { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "/decline answer-canary" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const answerPlan = { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "/decline answer-canary" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
   const rm = {
     ...RM,
     planQuestionAnswer: async (opts) => (calls.push(["plan-answer", opts.id, opts.generation, opts.decision, opts.text, opts.by]), { plan: answerPlan }),
     enqueueQuestionAnswer: async (plan) => (calls.push(["enqueue-answer", plan.id]), { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }),
-    planQuestionWithdraw: async (opts) => (calls.push(["plan-withdraw", opts.id, opts.generation]), { plan: { kind: "question-withdraw", id: qid, generation: 2, target: "acme/web#1360", cue: "owner-decision" } }),
+    planQuestionWithdraw: async (opts) => (calls.push(["plan-withdraw", opts.id, opts.generation]), { plan: { kind: "question-withdraw", id: qid, generation: 2, forge: "gitlab", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" } }),
     withdrawQuestion: async (plan, opts) => (calls.push(["withdraw", plan.id, opts.by]), { ok: true }),
   };
   const c = await start({ paths, a: { rm } });
   const answered = (await c.act("question-answer", { questionId: qid, generation: 2, decision: "decline", text: "answer-canary" })).json();
-  assert.ok(answered.html.includes("Decide the question on acme/web#1360"), answered.html);
+  assert.ok(answered.html.includes("Decide the question on web#1360 (gh-ask), as alice</p>") && answered.html.includes("<li>That is acme/web#1360 on GitHub.</li>"), answered.html);
   assert.ok(answered.html.includes("$1.50"), "the asking trigger's cap is the preview's reserve");
   assert.deepEqual(calls[0], ["plan-answer", qid, 2, "decline", "answer-canary", "alice"]);
   assert.equal((await c.confirm("question-answer", answered.ticket)).status, 200);
   assert.deepEqual(calls.at(-1), ["enqueue-answer", qid]);
   const withdraw = (await c.act("question-withdraw", { questionId: qid, generation: 2 })).json();
-  assert.ok(withdraw.html.includes("Withdraw the question on acme/web#1360"), withdraw.html);
+  assert.ok(withdraw.html.includes("Withdraw the question on web#1360 (gh-ask)</p>") && withdraw.html.includes("<li>That is acme/web#1360 on GitLab.</li>"), withdraw.html);
   assert.equal((await c.confirm("question-withdraw", withdraw.ticket)).status, 200);
   assert.deepEqual(calls.at(-1), ["withdraw", qid, "alice"], "the record keeps who withdrew it, from the session, never the body");
   assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve, decline or choice; nothing was queued");
@@ -3748,7 +3756,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   const fid = "c".repeat(64);
   const rid = "e".repeat(64);
   const calls = [];
-  const paidPlan = { kind: "question-answer", id: fid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", job: { questionAnswer: { id: fid, generation: 2 }, trigger: { comment: { body: "/approve" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const paidPlan = { kind: "question-answer", id: fid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: fid, generation: 2 }, trigger: { comment: { body: "/approve" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
   const freePlan = { kind: "question-answer", resident: "triage", id: rid, generation: 3, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "declined", text: "not <now>", by: "alice", target: null, free: true };
   const rm = {
     ...RM,
@@ -3825,7 +3833,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
   const seen = [];
   let ack = { ack: "build3" };
   const fleet = { snapshot: async () => ({}), cancelActive: async () => ack, forgetLanes: () => seen.push("forget"), forgetQuestions: () => seen.push("questions") };
-  const rm = { ...RM, planStartNow: async () => startPlan("gh-s1"), startNowJob: async () => ({ ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" }) };
+  const rm = { ...RM, planStartNow: async () => startPlan("gh-s1"), startNowJob: async () => ({ ok: true, jobId: "gh-s1", queue: "pi-jobs@build3", skip: "check" }), planFailedBulk: async () => ({ jobs: [{ jobId: "gh-f1", queue: "pi-jobs", attemptsMade: 1, finishedOn: 5 }], more: 0, examinedAll: true }), retryFailedJob: async () => ({ ok: true, queue: "pi-jobs" }), retryFailedJobs: async () => ({ results: [{ jobId: "gh-f1", ok: true }] }) };
   const c = await start({ paths, a: { rm, fleet, readJobsData: async () => new Map() }, hub: { tick: () => seen.push("tick"), forget: () => seen.push("hub-forget"), endSession() {} } });
   const both = async (name, body) => { const p = (await c.act(name, body)).json(); return (await c.confirm(name, p.ticket)).status; };
   assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 200);
@@ -3834,8 +3842,13 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
   assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"]);
   ack = { timeout: true };
   assert.equal(await both("cancel-active", { jobId: "gh-a1" }), 409);
-  assert.deepEqual(seen, ["forget", "hub-forget"], "the cancel may still land");
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now"], "every action that cancels or starts a job in line");
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget"], "the cancel may still land");
+  // A retried job is no failure any more: kept, its task would say it failed for a while after the retry.
+  for (const [name, body] of [["retry-failed", { jobId: "gh-f1" }], ["retry-all-failed", {}]]) {
+    assert.equal(await both(name, body), 200, name);
+    assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
+  }
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed"], "every action that cancels, starts, retries or removes a job of a task");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
@@ -3853,7 +3866,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   const { paths } = deployment();
   const qid = "d".repeat(64);
   const calls = [];
-  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", job: { questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
   const real = RM.planQuestionAnswer;
   const rm = {
     ...RM,
@@ -3862,7 +3875,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   };
   const c = await start({ paths, a: { rm } });
   const previewed = (await c.act("question-answer", { questionId: qid, generation: 3, decision: "choice", choice: "fix" })).json();
-  assert.ok(previewed.html.includes("Choose &quot;Fix &lt;it&gt; now&quot; (fix) for the question on acme/web#1360"), previewed.html);
+  assert.ok(previewed.html.includes("Choose &quot;Fix &lt;it&gt; now&quot; (fix) for the question on web#1360 (gh-ask), as alice"), previewed.html);
   assert.deepEqual(calls[0], ["plan-answer", "choice", "fix", ""]);
   assert.equal(previewed.afterDigest, sha256("/choose fix"));
   assert.equal((await c.confirm("question-answer", previewed.ticket)).status, 200);
@@ -3903,13 +3916,16 @@ test("rerun and parked-answer previews show the forge run fields the plan takes 
 test("the Tasks board's browser check opens the real previews of a choice and of an approval", async () => {
   const { paths } = deployment();
   const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "5.00", secretsProfile: "web-prod", image: "ghcr.io/acme/job-web:2026-10-01", backend: "docker" };
-  const plan = (jobId, body, over) => ({ plan: { kind: "parked-answer", forge: "github", jobId, deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 5_000_000, capMicros: 5_000_000, zeroRated: false }, ...over } });
+  const plan = (jobId, target, body, over) => ({ plan: { kind: "parked-answer", forge: "github", jobId, target, deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 5_000_000, capMicros: 5_000_000, zeroRated: false }, ...over } });
   const plans = {
-    "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)"),
-    "gh-7b21": plan("gh-7b21", "/approve", { approval: { requestId: "7b".repeat(32), action: "budget-raise", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
+    "gh-2f6a": plan("gh-2f6a", "acme/api#131", "Chosen: per-key (Per API key)"),
+    "gh-7b21": plan("gh-7b21", "acme/web#415", "/approve", { approval: { requestId: "7b".repeat(32), action: "budget-raise", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
   };
   const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId] } } });
   const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" })).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" })).json().html };
+  // Issue #1357: several requests can carry the same words, so each preview names its task first.
+  assert.ok(drawn.approval.includes("Decide approval for web#415 (gh-7b21), as alice</p>") && drawn.approval.includes("<li>That is acme/web#415 on GitHub.</li>"), drawn.approval);
+  assert.ok(drawn.choice.includes("Answer api#131 (gh-2f6a), as alice</p>") && drawn.choice.includes("<li>That is acme/api#131 on GitHub.</li>"), drawn.choice);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.approval.includes("Approval permits an absolute resumed-job cap of $8"), JSON.stringify(drawn));
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
   if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(drawn, null, 2)}\n`);
@@ -4434,8 +4450,8 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
     parked: [{ jobId: "gh-4", kind: "github", target: "o/r#2", parkedAt: 1, ageMs: 1, pendingScan: { jobId: null } }],
     triggers: { triggers: [] },
   };
-  const panels = [fleetQueues, fleetActive, fleetHeld, fleetFailed, parkedQuestions];
-  // The parked answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
+  const panels = [fleetQueues, fleetActive, fleetHeld, fleetFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
+  // The open request's answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
   assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");
   for (const role of ["viewer", "operator"]) assert.doesNotMatch(String(configTriggers(view(role, true))), /href="\/automation\/triggers\/new"/, "read-only hides the add action");
@@ -9845,7 +9861,7 @@ test("issue #1293: a watch source added and deleted on Watch, each with its Undo
   assert.match(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, /^rejected: /);
 });
 
-test("issue #1293: an answer rule set by a person on Parked, never a tool, its cap raised on its own line, and its Undo", async () => {
+test("issue #1293: an answer rule set by a person on the rules' page, never a tool, its cap raised on its own line, and its Undo", async () => {
   const raised = { ...FF_ANSWER, maxCostUsd: "0.10" };
   await fileFormRound("answer-rule-set", { id: "docs", rule: raised, expectedDigest: fileFormValueDigest(FF_ANSWER) }, {
     bad: { id: "docs", rule: { ...raised, confidence: 0.2 }, expectedDigest: fileFormValueDigest(FF_ANSWER) },

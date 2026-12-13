@@ -23,7 +23,7 @@
  *   2. a stream whose socket buffer holds more than `maxBufferBytes` (a reader that stopped reading) is cut, so one
  *      stalled browser cannot grow this process's memory; it reconnects to a fresh snapshot;
  *   3. `loadPageData` runs ONCE per distinct page + data key, however many streams show it, and for a page with a
- *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Parked and resident pages) at most once per that many ms. The
+ *      `pageMinMs` (the setup, Sandboxes, runs, run, Tasks, Needs you and resident pages) at most once per that many ms. The
  *      data key is the part of the query the page's data depends on (`dataQueryOf`, issue #737): the overview's
  *      grouping, zoom and project only regroup one snapshot, so every overview query shares one load; any other
  *      page's is its whole query. The loads of a tick are started together (issue #988), and each key then waits for
@@ -120,9 +120,9 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * reads its record, its children (up to three runs pages), two Valkey keys and (issue #646) the job's inbox per load, so
  * it is held to 2 s; the worker writes progress at most once a second, so a 2 s view misses nothing an operator could
  * read. The Tasks board (issue #1357) reads a whole snapshot, whose lanes the reader keeps 15 seconds, and one read per
- * running card it draws: 2 s keeps a run's step as current there as on its own page. The Parked page (issue #737) reads
- * a whole snapshot and up to twenty planner checks per load, and what it draws moves slower than either: its rows are the parked fold and its pending-answer scans, which the reader refreshes at
- * most once per 15 s, so it is held to 5 s. A resident's page (issue #1167) reads, beside the snapshot, its living page
+ * running card it draws: 2 s keeps a run's step as current there as on its own page. Needs you (issues #737, #1357) reads
+ * a whole snapshot and up to twenty planner checks per load, and what it draws moves slower than either: its rows are the
+ * parked fold and its pending-answer scans, which the reader refreshes at most once per 15 s, so it is held to 5 s. A resident's page (issue #1167) reads, beside the snapshot, its living page
  * and its questions' records from Valkey, its files on its host (the triggers file, its feed copy, its audit rows) and
  * up to twelve run checks per load, so it is held to 2 s, as a run's page is: its worker reads page.json once a minute
  * and ticks every 5 s, so a 2 s view misses nothing a person could act on. A project's skills
@@ -156,7 +156,7 @@ export const TOKENS_BACK_LINE = "console: the tokens file is read again; live st
  * The hub. `loadPageData(page, query, who)` resolves the page's data (the CLI binds its deps), called with
  * `dataQueryOf(page, query)` and `who`, what the load knows of who will see it (pages.mjs `loadPageData`):
  * `{ readOnly, live: true }`, and `role: "viewer"` when no operator's stream shows it, never an operator's role, since
- * one load serves every role watching it (so the Parked page reads no planner check that no form is drawn from). `live`
+ * one load serves every role watching it (so Needs you reads no planner check that no form is drawn from). `live`
  * marks the load as the hub's: its by-id job lookups start no keyspace scan, however many pages and ids are open
  * (pages.mjs, the reader's `lookUp`); only a request's lookups (a page GET's, `/api/run`'s) scan for an absence. A load
  * made for viewers alone is not reused once an operator's stream shows the page. `pagePanels(page, ctx)` resolves `[{id, html}]` with
@@ -814,7 +814,7 @@ export function makeLiveHub({
 
     /**
      * Issue #1175: drop every kept load (each page's `pageMinMs` reuse), after a write this console made that they may
-     * not show, an answer or a withdrawal. The next tick reads every open page again, so Parked, a run's page and a
+     * not show, an answer or a withdrawal. The next tick reads every open page again, so Needs you, a run's page and a
      * resident's page never redraw, over the page the browser reloads, the panels they held before the write. A load in
      * flight is drawn by its tick but not kept.
      */

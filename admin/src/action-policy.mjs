@@ -127,7 +127,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "trigger-arm": rule("person", "Arming a spent one-shot again lets it start another paid run; only a person arms it, on its page."),
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
-  "answer-rule-set": rule("person", "An answer rule is a person's, on Parked; no tool can set this rule."),
+  "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),
   "secret-profile-remove": rule("person", "Resolver declarations belong to the operator."),

@@ -66,6 +66,7 @@ const READS = {
   "fleet.runLiveFacts": ["valkey", () => null],
   "fleet.rerunCheck": ["valkey", () => ({ ok: true })],
   "fleet.parkedAnswerCheck": ["valkey", () => ({ ok: true })],
+  "fleet.approvalEnds": ["valkey", () => ({ ends: {} })],
   "fleet.triggerSkew": ["bound", () => ({ ok: true })],
   "fleet.runHolds": ["valkey", () => []],
   // Issue #1357: the Tasks board's titles and its running jobs' whole progress.
@@ -329,6 +330,8 @@ const CASES = [
   { ...run(RECORD, { answers: { "fleet.jobStatus": () => ({ found: true, state: "completed", continuesAs: "gh-1.r1" }) }, starts: { "fleet.progressOfRun": [1, 2], "fleet.runLiveFacts": [2] } }), label: "a run that goes on as a recovery" },
   { ...run(RECORD, { without: ["fleet.progressOfRun"] }), label: "a reader with no progressOfRun" },
   { page: "parked" }, { page: "answer-rules" },
+  // Issue #1357: an approval's own end is read for the one Checked by pi-dispatch is about.
+  { page: "parked", label: "an approval first", answers: { "fleet.snapshot": () => { const s = READS["fleet.snapshot"][1](); return { ...s, parked: [{ ...s.parked[0], reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } }] }; } } },
   // Issue #1357: the board with a running task open beside it, every read of it started once the snapshot names the task.
   { page: "tasks", label: "nothing in flight" },
   { page: "tasks", qs: "open=github:acme/web%237", label: "a running task open", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), active: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", startedAt: NOW }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [{ item: "github:acme/web#7", lane: "work", since: NOW, project: "web", jobs: ["gh-7"], waits: [], asks: [] }], you: [], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runLiveFacts": [1] } },
@@ -683,7 +686,7 @@ const STARTS = {
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
   // What takes the snapshot.
-  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
+  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
   // What is keyed on a run's record.
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
@@ -816,7 +819,7 @@ test("what a read needs is in its hand when it is started: the snapshot for its 
   const secretsOf = [];
   await loaded("secrets", {}, OP, { takes: slow("fleet.snapshot"), answers: { "fleet.snapshot": () => snapshot } }, { wire: { secretsView: (read, files) => { secretsOf.push([read === snapshot, files]); return { bundles: [] }; } } });
   assert.deepEqual(secretsOf, [[true, null]]);
-  // The Parked page's answer checks are for the parked runs the snapshot lists.
+  // Needs you's answer checks are for the parked runs the snapshot lists.
   const parked = await loaded("parked", {}, OP, { takes: slow("fleet.snapshot") });
   assert.deepEqual([startOf(parked.calls, "fleet.parkedAnswerCheck"), Object.keys(parked.data.parkedChecks)], [3 * T, ["gh-9"]]);
 

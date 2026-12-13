@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread, hostLoadsOf } from "../src/console/panels/common.mjs";
-import { ANSWERER_FILE_REFUSED, ANSWERER_READ_FAILURE, ANSWERER_STANDING_REFUSED, ANSWERER_STANDING_UNREAD } from "../src/console/panels/answerer.mjs";
+import { ANSWERER_FILE_REFUSED, ANSWERER_READ_FAILURE, ANSWERER_VIEWER_UNREAD, ANSWERER_STANDING_REFUSED, ANSWERER_STANDING_UNREAD } from "../src/console/panels/answerer.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { parkedAnswerRefusalOf } from "../src/job-actions.mjs";
 import { SANDBOX_CONFIG_UNREAD, SANDBOX_NO_TRIGGERS_FILE, sandboxConfigRefusal } from "../src/sandbox-data.mjs";
@@ -128,10 +128,11 @@ test("a registry that answered once and not again: the refused run's cards say i
   }
 });
 
-test("a triggers file that does not exist is an empty document on Parked, Watch and Sandboxes; one nobody could read could not be read, and one that was read and is refused does not load", async () => {
+test("a triggers file that does not exist is an empty document on Needs you, the answer rules' page, Watch and Sandboxes; one nobody could read could not be read, and one that was read and is refused does not load", async () => {
   const on = (files) => consoleOn({ redis: healthy(HOST), records: [RUN], files });
-  // Parked: the answer rules and the standing answers are the file's.
+  // The answer rules and the standing answers are the file's: Needs you says what it did not read, their own page both.
   const parked = async (files) => drawn("parked", "", on(files), "operator");
+  const rulesPage = async (files) => drawn("answer-rules", "", on(files), "operator");
   for (const files of [{}, { triggers: "absent" }]) {
     const got = await parked(files);
     assert.equal(got.data.answerer.state, "ok", JSON.stringify(files));
@@ -145,8 +146,15 @@ test("a triggers file that does not exist is an empty document on Parked, Watch 
     const got = await parked({ triggers: state });
     assert.deepEqual([got.data.answerer.state, got.data.answerer.configuration], ["configuration-unavailable", state], state);
     assert.ok(!Object.hasOwn(got.data.answerer, "standing"), `${state}: no list of standing answers, which would read as none adopted`);
-    assert.deepEqual([got.words.includes(ANSWERER_READ_FAILURE), got.words.includes(ANSWERER_STANDING_UNREAD), got.words.includes(ANSWERER_FILE_REFUSED), got.words.includes(ANSWERER_STANDING_REFUSED)], state === "unreadable" ? [true, true, false, false] : [false, false, true, true], state);
-    assert.deepEqual([got.pill, got.marked, saysUnread(got.words)], state === "unreadable" ? [true, true, true] : [false, false, false], state);
+    const rules = await rulesPage({ triggers: state });
+    // Needs you lists the questions that still wait, so its sentence speaks of them; the rules' page lists none.
+    const says = (words, unread = ANSWERER_READ_FAILURE) => [unread, ANSWERER_STANDING_UNREAD, ANSWERER_FILE_REFUSED, ANSWERER_STANDING_REFUSED].map((sentence) => words.includes(sentence));
+    assert.deepEqual(says(got.words), state === "unreadable" ? [true, false, false, false] : [false, false, true, false], state);
+    assert.deepEqual(says(rules.words, ANSWERER_VIEWER_UNREAD), state === "unreadable" ? [true, true, false, false] : [false, false, true, true], `${state}: the rules' page, the standing answers too`);
+    // Needs you lists the automations that are always on too (issue #1357), as Home does: which those are is in this file, so
+    // with none of it read its list may be short, and it says so under a pill that is not live.
+    assert.deepEqual([got.pill, got.marked, got.words.includes("The residents could not be read whole, so a resident that needs a person may not be counted.")], [true, true, true], state);
+    assert.equal(saysUnread(rules.words), state === "unreadable", `${state}: a page with no pill`);
   }
 
   // Watch: the sources are the file's, and a file that is not there names none.
@@ -517,8 +525,8 @@ test("one word per case wherever a page words a file: Models, a project's page, 
   const notJson = judged({ triggers: "invalid" });
   assert.ok(notJson.refusal.includes("triggers.json") && !notJson.refusal.includes(notJson.dir), notJson.refusal);
   assert.deepEqual([judged({ triggers: "unreadable" }).unread, notJson.unread, judged({ triggers: "absent" }).unread], [true, undefined, undefined]);
-  assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [] }, parkedChecks: { "gh-1": { refusal: "the triggers file could not be read (EACCES); nothing was queued", unread: true } } }), true);
-  assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [] }, parkedChecks: { "gh-1": { refusal: "the triggers file does not load (x); nothing was queued" } } }), false);
+  assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [], work: { read: "whole" } }, parkedChecks: { "gh-1": { refusal: "the triggers file could not be read (EACCES); nothing was queued", unread: true } } }), true);
+  assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [], work: { read: "whole" } }, parkedChecks: { "gh-1": { refusal: "the triggers file does not load (x); nothing was queued" } } }), false);
   // A project's page: the scoped-limits file and the envelope file, each in the word of its case.
   const projectWith = async (set) => { const deps = on({}); set(deps.paths, deps.paths.triggersPath.slice(0, deps.paths.triggersPath.lastIndexOf("/"))); return (await drawn("project", "id=web", deps, "operator")).words; };
   const { writeFileSync: write, chmodSync: chmod } = await import("node:fs");

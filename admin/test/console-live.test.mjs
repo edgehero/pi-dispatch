@@ -1353,13 +1353,13 @@ test("the REAL loadPageData cut by its deadline is a failed load to the hub: nev
 });
 
 test("a load whose deadline cut a read beside the page's own is unread to the hub, never fresh (issue #988), on a page with no marks of its own", async () => {
-  // The Parked page's own read, the snapshot, answers; the answer rules never do. The load is back at its deadline
+  // Needs you's own read, the snapshot, answers (its lanes whole); the answer rules never do. The load is back at its deadline
   // with the rules said unread. The pill's rule knows a load its deadline cut on any page (`deadlineSpent`), so the
   // stream is told `unread`, where it was told `fresh` over a panel that said a read could not be made.
   const time = handTime();
   const answered = async () => ({ state: "ok", rows: [] });
   let rules = answered;
-  const fleet = { snapshot: async () => ({ parked: [] }), parkedAnswerCheck: async () => ({ ok: true }) };
+  const fleet = { snapshot: async () => ({ parked: [], work: { read: "whole", cards: [], lanes: {} } }), parkedAnswerCheck: async () => ({ ok: true }) };
   const now = clock();
   const seen = [];
   const h = hubOn({

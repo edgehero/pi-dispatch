@@ -12,7 +12,7 @@ import * as ui from "../kit.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { ARTIFACT_PINS_MAX } from "@edgehero/pi-dispatch/artifact-pins";
 import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
-import { outcomeKey } from "../../words.mjs";
+import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
@@ -129,15 +129,6 @@ function agoText(ms) {
   return `${Math.floor(ms / 3_600_000)}h ago`;
 }
 
-/**
- * A reference as the card writes it, the repository's own name and its number ("web#455" for
- * `github:acme/web#455` or `acme/web#455`); anything else as it is (`local:site`, a job id).
- */
-export function shortRef(ref) {
-  const text = String(ref).replace(/^(?:github|gitlab|forgejo|azure):/, "");
-  const m = /^(?:[^#!\s]*\/)?([^/#!\s]+)([#!][0-9]+)$/.exec(text);
-  return m === null ? text : `${m[1]}${m[2]}`;
-}
 /** A project's tag in the card's colour (`projectSlot`). */
 function ptagHtml(project, s) {
   if (typeof project !== "string") return null;
@@ -213,8 +204,8 @@ export function homeNew(view) {
 }
 
 /**
- * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (Tasks' Needs you,
- * the Parked page); All clear where every read was made and nothing needs you.
+ * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (Tasks' Needs
+ * you, which lists them all); All clear where every read was made and nothing needs you.
  */
 export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const need = needsOf(s, { now: view.now });

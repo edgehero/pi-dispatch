@@ -430,10 +430,10 @@ test("an always-on automation's question sits under the lane's tasks in its own 
   assert.match(you, /aria-label="Needs you, 4"/);
   assert.match(you, /And 1 question from an automation that is always on<\/p><div class="ln__cards">/);
   assert.match(you, /Support issue 88 names two products\. Which team owns it\?/);
-  assert.match(you, /href="\/parked"[^>]*>(?:(?!<\/a>).)*Answer<\/a><a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">/s);
+  assert.match(you, /href="\/automation\/residents\/inbox-desk\?question=[0-9a-f]{64}#lp-q-[0-9a-f]{12}"[^>]*>(?:(?!<\/a>).)*Answer<\/a><a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">/s);
   assert.ok(!(await drawTasks({ query: "project=web" })).includes("always on"), "under a project's filter the board is that project's");
   const failed = await tasksSnapshot({ over: { failed: { rows: [{ jobId: "gh-5d10", attemptsMade: 3, queue: "pi-jobs", endedAt: ago(60 * MIN), reason: null }], more: 0 } } });
-  assert.match(await drawTasks({ snapshot: failed }), /And 1 more thing needs you and is not on the board: see <a class="link" href="\/#p-wh-you">Home<\/a>/, "a task's own failed job is one of them, so it is never called no task");
+  assert.match(await drawTasks({ snapshot: failed }), /And 1 more thing needs you and is not on the board: see <a class="link" href="\/parked">Needs you<\/a>/, "a task's own failed job is one of them, so it is never called no task");
 });
 
 test("a wait only a person can clear is marked on its card, with the page where it is cleared", async () => {
@@ -554,10 +554,11 @@ test("an open task that needs a person carries what it needs: the question whole
   assert.ok(asks.indexOf("ny--full") < asks.indexOf("wf-props"), "before the facts: on a narrow window the panel stands over the lane");
   const approval = await sideOf({ query: openOf("github:acme/web#415") });
   assert.match(approval, /<b>pi asks for your approval<\/b>/);
-  assert.match(approval, /Approval for <span class="code">budget-raise<\/span>/);
-  assert.equal((approval.match(/data-action="parked-answer"/g) ?? []).length, 3, "Approve, Decline and its named choice");
-  // A question with no choices leads to where it takes words, and one a console may not answer draws no button.
-  assert.match(await sideOf({ query: openOf("github:acme/docs#88") }), /<a class="btn btn--sm btn--answer" href="\/run\?id=gh-6d3b">[^]*Answer<\/a>/);
+  assert.match(approval, /<b class="ny__t">Raise the limit from \$5\.00 to \$8\.00 for one run<\/b>/, "what it approves, in money");
+  assert.equal((approval.match(/data-action="parked-answer"/g) ?? []).length, 5, "Approve, Decline, its named choice, a decline with its reason and a question back");
+  assert.match(approval, /type="submit"><svg[^]*?<\/svg>Approve \$8\.00<\/button>/);
+  // A question with no choices takes its words right here (issue #1357), and one a console may not answer draws no button.
+  assert.match(await sideOf({ query: openOf("github:acme/docs#88") }), /<form class="act field"[^>]*data-action="parked-answer"[^]*<textarea[^>]*name="text"[^]*Preview the answer<\/button>/);
   const readOnly = await sideOf({ readOnly: true, query: openOf("github:acme/api#131") });
   assert.match(readOnly, /The issue mentions both/);
   assert.ok(!readOnly.includes("<form") && !readOnly.includes("pi suggests") && readOnly.includes("This console is read-only"), readOnly);
@@ -580,6 +581,11 @@ test("of the requests on the board, only the open task's images are drawn, so on
   assert.deepEqual(calls, [[[{ runId: "gh-2f6a", host: "mini2" }], true]], "and not web#415's, which its card counts");
   await load(`open=${encodeURIComponent("github:acme/api#131")}`, { live: true });
   assert.equal(calls[1][1], false, "a live tick asks no other host");
+  // Where the lanes were not read the panel finds the request by its item (issue #1357), and so is its run asked after.
+  const unread = { ...s, work: { read: "unreadable", lanes: null, items: [], cards: null } };
+  const { data } = await load(`open=${encodeURIComponent("github:acme/api#131")}`, { snapshot: unread });
+  assert.deepEqual(calls.splice(2), [[[{ runId: "gh-2f6a", host: "mini2" }], true]]);
+  assert.ok(data.requestImages);
   await load(`open=${encodeURIComponent("github:acme/api#131")}`, { role: "viewer" });
   assert.equal(calls.length, 2);
   const page = await drawTasks({ snapshot: s, fleet });

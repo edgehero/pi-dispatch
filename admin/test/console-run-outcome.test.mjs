@@ -6,12 +6,12 @@ import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dis
 import { CHAT_REFUSALS } from "@edgehero/pi-dispatch/chat-mode";
 import { loadPageData, pagePanels, panelIds, renderPage } from "../src/console/pages.mjs";
 import { refusedBeforeStart, runOutcome } from "../src/console/panels.mjs";
-import { RUN_PATH_STATES, rerunCheckOf, sandboxCheckOf } from "../src/console/run-api.mjs";
+import { RUN_PATH_STATES, parkedAnswerCheckOf, rerunCheckOf, sandboxCheckOf } from "../src/console/run-api.mjs";
 import { makeLiveHub } from "../src/console/live.mjs";
 import { createFleetReader, fleetQueuesOn, readFleetQueues, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUN_PLACES, RUN_RECORD_UNREAD, targetKeyOf } from "../src/read-model.mjs";
 import { runUnreadText, runUntoldText } from "../src/console/panels/run.mjs";
 import { sandboxRetentionOf } from "../src/sandbox-verdict.mjs";
-import { parkedAnswerRefusalOf, RERUN_DATA_KEPT_MS, RERUN_DATA_KEPT_TEXT, RERUN_KEPT_SLACK_MS, rerunRefusalOf } from "../src/job-actions.mjs";
+import { APPROVAL_POLICY_MOVED, parkedAnswerRefusalOf, RERUN_DATA_KEPT_MS, RERUN_DATA_KEPT_TEXT, RERUN_KEPT_SLACK_MS, rerunRefusalOf } from "../src/job-actions.mjs";
 import { FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_FAILED_S } from "@edgehero/pi-dispatch/retention";
 import { DOCS_ROOT } from "../src/words.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -312,6 +312,39 @@ test("an approval reply for a gated, label-matched GitLab merge request is built
     assert.equal(said.refusal, undefined, `${what}: ${said.refusal}`);
     assert.deepEqual([said.kind, said.approval, said.rule?.index], [kind, true, 0], what);
   }
+});
+
+// Issue #1357: the worker binds a decision to the policy its request was asked under (`approval-policy-changed`), so a console
+// that still drew Approve offered today's amount for yesterday's request, and the worker refused it.
+test("an approval whose trigger changed its gates, deadline, raise or cap, or whose place another trigger took, is refused here as the worker refuses it (issue #1357)", () => {
+  const dir = tempDir("pd-1357-policy-");
+  const triggersPath = join(dir, "triggers.json");
+  const on = { type: "label", any: ["pi:frontend"] };
+  const asked = { kind: "github", flow: "fix", resume: true, gates: ["budget-raise"], gateTimeout: 7, maxCostUsd: 5, gateBudgetRaiseUsd: 8 };
+  const data = { ...asked, repo: "acme/web", target: { type: "issue", number: 415 }, trigger: { matched: { index: 0, type: "label", label: "pi:frontend" } } };
+  const said = (run, rest = {}) => { writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on, run: { ...asked, ...run } }] })); return parkedAnswerRefusalOf({ jobId: "gh-7b21", data: { ...data, ...rest }, triggersPath, approval: true }); };
+  assert.equal(said({}).refusal, undefined, "as it was asked");
+  assert.equal(said({ flow: "other", model: "anthropic/claude-x" }).refusal, undefined, "what else a trigger says is no part of the policy");
+  for (const [what, run] of [["raise", { gateBudgetRaiseUsd: 20 }], ["deadline", { gateTimeout: undefined }], ["cap", { maxCostUsd: 6 }], ["gates", { gates: ["budget-raise", "deploy:staging"] }]]) {
+    assert.equal(said(run).refusal, APPROVAL_POLICY_MOVED, what);
+  }
+  assert.match(APPROVAL_POLICY_MOVED, /approval-policy-changed.*nothing was queued$/);
+});
+
+test("the fleet reader's parkedAnswerCheck says the request's own amounts, refuses one whose policy moved, and answers a gated run's question as a question (issue #1357)", async () => {
+  const dir = tempDir("pd-1357-check-");
+  const triggersPath = join(dir, "triggers.json");
+  const write = (raise) => writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: raise } }] }));
+  const data = { kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, flow: "fix", resume: true, gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8, trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } };
+  const reader = readerOn({ jobs: { "gh-7b21": data }, paths: { triggersPath } });
+  const record = (reason) => ({ jobId: "gh-7b21", kind: "github", target: "acme/web#415", reason, endedAt: iso(NOW) });
+  write(8);
+  assert.deepEqual(await reader.parkedAnswerCheck("gh-7b21", { approval: true }), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
+  write(20);
+  assert.deepEqual(await reader.parkedAnswerCheck("gh-7b21", { approval: true }), { refusal: APPROVAL_POLICY_MOVED }, "never today's $20 for a request asked at $8");
+  // The same run's question is answered through the comment trigger, whatever its gates say now.
+  assert.deepEqual(await parkedAnswerCheckOf(reader, "gh-7b21", record("awaiting-input"), { now: () => NOW }), { ok: true, limitMicros: 5_000_000 });
+  assert.deepEqual(await parkedAnswerCheckOf(readerOn({ jobs: { "gh-7b21": data }, paths: { triggersPath } }), "gh-7b21", record("awaiting-approval"), { now: () => NOW }), { refusal: APPROVAL_POLICY_MOVED });
 });
 
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------

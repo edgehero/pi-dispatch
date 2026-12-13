@@ -44,9 +44,10 @@ const card = (got, id) => { const at = got.whole.indexOf(`id="${id}"`); const en
 test("the pill holds the three parts of a snapshot page by page: a part no card of a page draws does not mark it", () => {
   const registry = { queue: { fleetDegraded: "Command timed out" }, hostsReadAt: null };
   const marks = { registry, active: { activeUnreachable: true }, parked: { parkedUnreachable: "the run mirror could not be read" } };
-  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["parked"], runs: [], sandboxes: [], run: [] };
+  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["registry", "parked"], runs: [], sandboxes: [], run: [] };
   for (const [name, parts] of Object.entries(drawnBy)) {
-    for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
+    // Needs you lists what the lanes raise too (issue #1357), so the lanes are read here: what is asked is one part at a time.
+    for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot: name === "parked" ? { ...snapshot, work: { read: "whole" } } : snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
   }
   // Data on no page that has a pill is judged by every part, as before.
   for (const snapshot of Object.values(marks)) assert.equal(dataUnread({ snapshot }), true);

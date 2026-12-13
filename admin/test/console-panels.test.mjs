@@ -162,13 +162,14 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   assert.match(some, /at least 7 failed/);
   assert.match(some, /fleet as it was last seen/);
   assert.ok(!some.includes("gh-<x>"), "a hostile job id is text");
-  // a parked fold that failed is said on both the overview and the inbox, never shown as zero or "Nothing is parked"
+  // a parked fold that failed is said on both the overview and the inbox, never shown as zero or an empty list
   const lost = { ...snapshot(), parked: [], parkedUnreachable: "the runs could not be read" };
   const overview = (await pagePanels("overview", ctxOf("viewer", { snapshot: lost }))).map((p) => p.html).join("");
   assert.match(overview, /The parked runs could not be read, so the questions are not counted\./);
   const inbox = (await pagePanels("parked", ctxOf("viewer", { snapshot: lost }))).map((p) => p.html).join("");
-  assert.match(inbox, /this is not an empty inbox/);
-  assert.doesNotMatch(inbox, /Nothing is parked/);
+  assert.match(inbox, /The parked runs could not be read, so the questions are not counted\./);
+  assert.match(inbox, /<span class="wf-card__sub">at least \d+<\/span>/, "what was read is a floor");
+  assert.doesNotMatch(inbox.slice(0, inbox.indexOf("Every state a request can be in")), /Nothing needs you|All clear/);
 });
 
 test("pages are a function of (data, now): no renderer reads the clock", async () => {

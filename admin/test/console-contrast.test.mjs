@@ -8,7 +8,7 @@ import { CONFIG_CSS } from "../src/console/config-css.mjs";
 import { capsule } from "../src/console/kit.mjs";
 import { PAGE_CSS, SHELL_CSS, cssBlocks, pageCss, splitSelectors } from "../src/console/page-css.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
-import { PARKED_CSS } from "../src/console/parked-css.mjs";
+import { QCARD_CSS } from "../src/console/parked-css.mjs";
 import { RUNS_CSS } from "../src/console/runs-css.mjs";
 import { ROADMAP_CSS } from "../src/console/roadmap-css.mjs";
 
@@ -433,7 +433,7 @@ test("on the Timeline page (the overview's until #1356) a running pill's host is
 const TONE_INKS = [...new Set(Object.values(TONE_RULES_PINNED).map((rule) => rule.ink))];
 
 /**
- * Where the runs and parked pages' own rules (PR 4: `runs-css.mjs`, `parked-css.mjs`) put a colour, and on what: every
+ * Where the runs page's own rules and the run page's question card (PR 4: `runs-css.mjs`, `parked-css.mjs`) put a colour, and on what: every
  * declaration that sets a colour, by selector, property and value, with the pairs it draws (the ink on the ground it
  * sits on, or the inks drawn on a ground it sets). A `--tone-ink` ink is each tone's (`TONE_INKS`). The filter bar is on
  * the page's canvas, the strip and the question card on a card's `surface` (the strip's items on `surface-2` when a
@@ -456,7 +456,7 @@ const PAGE_COLOURS = Object.freeze({
     [".tbl .tbl-group>th", "background", "var(--surface-2)", ["ink-muted on surface-2"]],
     [".tbl .tbl-group>th", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
   ],
-  parked: [
+  "question card": [
     [".qcard__wait", "color", "var(--parked-ink)", ["parked-ink on surface"]],
     [".qcard__meta", "color", "var(--ink-muted)", ["ink-muted on surface"]],
     [".qcard__body", "background", "var(--parked-tint)", ["ink on parked-tint"]],
@@ -464,9 +464,9 @@ const PAGE_COLOURS = Object.freeze({
   ],
 });
 
-test("the runs and parked pages' own colours are pinned pairs: each colour rule placed, each pair passing in both themes (a placement check)", () => {
+test("the runs page's and the question card's own colours are pinned pairs: each colour rule placed, each pair passing in both themes (a placement check)", () => {
   const COLOUR_PROPS = new Set(["color", "background", "background-color", "outline", "fill", "stroke", "box-shadow", "border", "border-color"]);
-  for (const [page, css] of [["runs", RUNS_CSS], ["parked", PARKED_CSS]]) {
+  for (const [page, css] of [["runs", RUNS_CSS], ["question card", QCARD_CSS]]) {
     // Every declaration of the page's rules that names a colour token, as `selector property value`.
     const found = rulesIn(css).flatMap(([sel, body]) => body.split(";").filter((d) => d.includes(":")).map((d) => [sel, d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]))
       .filter(([, prop, value]) => COLOUR_PROPS.has(prop) && /var\(--(?!space-|radius-|control-h|side-w|font-)/.test(value));

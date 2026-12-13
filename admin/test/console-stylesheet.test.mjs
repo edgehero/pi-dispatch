@@ -28,7 +28,7 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { LIVE_GLYPHS, LIVE_STATES } from "../src/console/shell.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
 import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
-import { PARKED_CSS, PARKED_LAYOUT, PARKED_PHONE_MAX, QCARD_CSS } from "../src/console/parked-css.mjs";
+import { QCARD_CSS } from "../src/console/parked-css.mjs";
 import { RESIDENT_CSS, RESIDENT_PAGE_LAYOUT } from "../src/console/residents-css.mjs";
 import { CHAT_DOCK_PHONE_CSS, FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
 
@@ -95,11 +95,11 @@ test("the shell and configuration declarations hold no colour literal: every col
   assert.match(SHELL_CSS, /(?:^|\n)main:focus\{outline:none\}/, "main is the skip link's target");
 });
 
-test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs, parked), each served only under its own body", () => {
+test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger", "runs", "parked", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger", "runs", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "starters", "starter", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
-  assert.equal(PAGE_CSS.parked, PARKED_CSS + ANSWERER_CSS);
+  assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
   assert.equal(PAGE_CSS.login, PAGE_CSS["login-code"], "the two sign-in pages are one card's rules");
   // The audit log's viewer refusal draws the error card inside the signed-in frame, on the audit page's body.
@@ -950,13 +950,8 @@ test("the runs page's rules: the filter bar's pills, a chip row that scrolls ins
   assert.deepEqual(R.top["a.fpill"], { "text-decoration": "none" });
 });
 
-test("the parked page's rules: the question card wherever it is drawn, the ApprovalRequest frame's two columns, one below 1200 px", () => {
-  assert.equal(PARKED_PHONE_MAX, SHELL_LAYOUT.phoneMax);
-  assert.deepEqual(PARKED_LAYOUT, { stackMax: OVERVIEW_LAYOUT.stackMax }, "the overview's breakpoint for its two columns, for the same side column");
-  assert.ok(Object.isFrozen(PARKED_LAYOUT));
-  pageRulesHold("PARKED_CSS", PARKED_CSS, "parked");
+test("the question card's rules, the run page's: its id breaks before it widens the card, and nothing else moves with the width", () => {
   pageRulesHold("QCARD_CSS", QCARD_CSS, "run");
-  assert.ok(PARKED_CSS.startsWith(QCARD_CSS), "the parked page serves the card's rules first");
   const Q = rulesOf(QCARD_CSS);
   assert.deepEqual(Object.keys(Q.media), [], "the card's rules hold at every width");
   // "<id> asks" gives way, its id breaking only when wider than its line; the wait keeps its width, in the parked ink.
@@ -967,9 +962,6 @@ test("the parked page's rules: the question card wherever it is drawn, the Appro
   assert.deepEqual(Q.top[".qcard__meta>*"], { "min-width": "0", "overflow-wrap": "anywhere" });
   assert.equal(Q.top[".qcard__body"].background, "var(--parked-tint)");
   assert.equal(Q.top[".qform__act>.btn--answer"].flex, "1 1 auto");
-  const P = rulesOf(PARKED_CSS);
-  assert.deepEqual(Object.keys(P.media), [`@media (max-width: ${PARKED_LAYOUT.stackMax}px)`, PHONE]);
-  assert.deepEqual(P.media[`@media (max-width: ${PARKED_LAYOUT.stackMax}px)`][".cols"], { "grid-template-columns": "minmax(0,1fr)" });
   // bundle.css's two columns, the side one --side-w, and one column on a phone.
   assert.match(PULSE_CSS, /\n\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\);/);
   assert.match(PULSE_CSS, /\n {2}\.cards-4, \.cards-3, \.cards-2, \.cols, \.cols--wide-side \{ grid-template-columns: minmax\(0, 1fr\); \}/);

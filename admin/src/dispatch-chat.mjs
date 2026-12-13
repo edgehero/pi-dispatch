@@ -370,6 +370,8 @@ async function reply(io, { id, doc, question }) {
   const reserve = reserveText(p.reserve);
   const message = [
     `Answer parked run ${id} on ${String(p.forge)}, from the panel.`,
+    // Issue #1357: which task it answers, as the console's preview says it.
+    ...(typeof p.target === "string" && p.target !== "" ? [`That is ${p.target}.`] : []),
     `It resumes the parked transcript on queue ${String(p.queue)}; once the job passes every check and reserve, the worker posts one comment on the issue saying it was answered from an operator's /dispatch panel, quoting the answer.`,
     ...runFieldsLines(p.runFields, "It runs as the comment trigger says now"),
     ...(reserve ? [reserve] : []),

@@ -10,7 +10,7 @@
  * It takes a project, so a project's Overview draws its own board from the same parts (#1309).
  */
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
-import { workIsPeoples } from "../work-view.mjs";
+import { workIsPeoples, workItemOfRun } from "../work-view.mjs";
 
 /** How many cards a lane draws, and how many once the reader asks for all of it (`?all=<lane>`). */
 export const TASK_LANE_SHOWN = 10;
@@ -75,8 +75,19 @@ export function cardsToRead(snapshot, query = {}) {
   return open === null || drawn.some((card) => card.item === open.item) ? drawn : [...drawn, open];
 }
 
-/** The runs whose question or approval stands on a card a load reads for: whether each can be answered here is asked for these. */
-export const boardAsks = (snapshot, query = {}) => new Set(cardsToRead(snapshot, query).flatMap((card) => card.asks ?? []));
+/**
+ * The open questions and approvals on `item`, the oldest first, those being answered now among them: the ones its card in
+ * Needs you names, and any whose own item it is. So a task opened from a request draws that request although the lanes were
+ * not read, or were kept from before it was asked.
+ */
+export function requestsOf(snapshot, item) {
+  if (typeof item !== "string" || snapshot?.parkedUnreachable) return [];
+  const asks = cardOf(snapshot, item)?.asks ?? [];
+  return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || workItemOfRun(p) === item)).sort((a, b) => (a.parkedAt ?? Infinity) - (b.parkedAt ?? Infinity));
+}
+
+/** The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is asked for these. */
+export const boardAsks = (snapshot, query = {}) => new Set([...cardsToRead(snapshot, query).flatMap((card) => card.asks ?? []), ...requestsOf(snapshot, query?.open).map((p) => p.jobId)]);
 
 /**
  * The open requests of the cards a load reads for, by store (`requestTexts`' argument): what each asked in words is read

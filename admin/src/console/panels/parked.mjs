@@ -1,82 +1,56 @@
 /**
- * The Parked page's panel (issue #737: the ParkedPhone card, and on a wide screen the Parked frame the ApprovalRequest
- * card draws, with its Questions tab alone), split out of `../panels.mjs`, which re-exports what this module exports.
- * The rules every panel keeps (one pure, deterministic renderer per region, every value through `html`, the role and
- * run-text rule, the action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. Drawn in the
- * Pulse kit's markup: the screen left the legacy layer with this module.
+ * One request, answered (issue #1357): everything a person can do about one question or approval that waits, as the open
+ * task draws it under the request itself (`tasks.mjs` `taskPanel`), and the rules that say which of a page's requests are
+ * checked and read for it. It was the Parked page's own card until Tasks' Needs you (`needs.mjs`) took its address; each
+ * answer is still the same action through the same preview and Confirm. The rules every panel keeps are in `../panels.mjs`.
  *
- * ONE PANEL, `p-questions` (`parkedQuestions`): questions and approval requests in one inbox with its count, then a
- * card per parked run nobody has answered, newest first, and beside them how answers work. Approval choices reuse
- * the same audited answer action; their model-written request remains on the forge and in the run transcript.
- *
- * NO QUESTION TEXT (REQ-CONSOLE-SECURITY clause l). The question is the run's last assistant message, which is
- * transcript text, and transcript text is shown only in the run page's transcript section. The parked fold reads run
- * records, and a record holds no free text by construction, so a card has no question to show: it says where the
- * question is read instead (`PARKED_QUESTION_WHERE`), for both roles.
- *
- * EACH CARD'S ANSWER, in this order:
- *   1. a run queued or running on its target takes the answer (`parkedVerdictOf`'s `answeringJobId`): that run, linked;
- *   2. the pending-answer scan could not tell (`parkedVerdictOf`'s sentence, the run page's Chat panel's own): said;
- *   3. a viewer, or a console that takes no changes: nothing more (cards without forms);
- *   4. the planner's own check (`data.parkedChecks[jobId]`, `parkedAnswerCheckOf`'s answer, which the page reads for
- *      the first `PARKED_CHECKS_MAX` rows `parkedCheckRows` names): ok draws the answer form (`ui.answerForm`); a
- *      refusal draws the attention banner (`PARKED_ELSEWHERE_TITLE`) with the planner's sentence; a check that could
- *      not be read, or none read, says so and leaves the answer to the run page, whose Chat panel checks again.
- * The form follows an ok alone: a pull request's park, expired job data or a comment trigger without `run.resume` is
+ * WHAT IS DRAWN, in this order (`requestWays`):
+ *   1. a run queued or running on its item takes the answer now (`parkedVerdictOf`'s `answeringJobId`): that run, linked;
+ *   2. the pending-answer scan could not tell: its sentence, the run page's Chat panel's own;
+ *   3. a viewer, or a console that takes no changes: nothing more;
+ *   4. a question asked without a saved conversation (#917) is answered on its record, while that was read and is open;
+ *   5. any other by the planner's own check (`data.parkedChecks[jobId]`): ok draws the answer in words, or for an approval a
+ *      reason for declining and a question back (its Approve, Decline and choices are the item's own buttons); a refusal
+ *      draws why, whole, and where it can be answered; a check that could not be read says so and names the run's page.
+ *   6. Withdraw, for any question with an open record.
+ * A form follows an ok alone: a pull request's question, expired job data or a comment trigger without `run.resume` is
  * refused by the planner whatever the page draws, and a box that refuses after the answer is typed wastes the typing.
  *
- * A RESIDENT'S QUESTION (issue #1166) is a card of its own: the resident asks (its name linked to its page), the cue's
- * fixed words, and where its answer goes. A resident asked it on its living page, so there is no run page to read it on:
- * an operator's card shows the question's own words, escaped, read on this load alone (`parkedResidentIds`, beside the
- * choices' labels), and its answer forms, which post `question-answer` and start nothing; a viewer sees the state, the
- * time and the cue's words, never the resident's. No withdraw form: it goes when the resident takes it off its page.
- *
- * THE BANNER'S SENTENCE IS THE PLANNER'S, whole. Each of `parkedAnswerRefusalOf`'s sentences already says what to do
- * where something can be done ("answer on the forge instead"), and for the trigger's refusals (no comment trigger, a
- * command, no `run.resume`) a reply on the forge would not resume the run either (the receiver's rule), so the banner
- * adds no "answer on the forge" of its own.
+ * THE REFUSAL'S SENTENCE IS THE PLANNER'S, whole. Each of `parkedAnswerRefusalOf`'s sentences already says what to do where
+ * something can be done ("answer on the forge instead"), so the banner adds no advice of its own beside the forge's link.
  */
-import { answererParked } from "./answerer.mjs";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
-import { DEFER_PROJECT_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { capitalised } from "../../words.mjs";
+import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RESIDENT_WORDS_WHOLE, RUN_ID_RE, ageText, canAct, count, residentQuestionHref, residentWordsOf, residentWordsWhole, snapshotMissingText } from "./common.mjs";
-import { OVERVIEW_LINKS, questionsNotShown, questionsNotShownText } from "./overview.mjs";
-import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
+import { RUN_ID_RE, canAct, count } from "./common.mjs";
+import { hrefTo } from "./overview.mjs";
 
 /** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
 export const QUESTION_EXPIRY_DAYS = Math.round(QUESTION_EXPIRY_MS / 86_400_000);
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
-/** Where a parked run's question is read: never on this page (see the header). */
+/** Where a question whose words this page does not hold is read: a request of an older runner, or a read that failed. */
 export const PARKED_QUESTION_WHERE = "The question is the run's last message: read it on its issue or pull request, or on its run page while its live transcript is kept (24 hours after the run).";
-
-/**
- * Where a question a skill asked in fresh mode is read (issue #917): the skill posted it on the item, and the private copy
- * it handed the worker is shown, escaped, to an operator on the run page of the run that asked. Never on this page.
- */
+/** The same for a question a skill asked without a saved conversation (issue #917), whose private copy is on that run's page. */
 export const PARKED_FRESH_QUESTION_WHERE = "The question is posted on its issue or pull request; an operator reads the copy the skill handed over on the run page of the run that asked.";
 
 /** The line under a fresh question's answer box (issue #917): what the answer starts. */
 export const QUESTION_ANSWER_HINT = "Nothing is sent until you confirm. The answer starts a new run of the flow that asked, with the question and your answer, and is posted on its item as a comment.";
-
 /** The line under a choice question's buttons (issue #1165), in fresh mode and in resume mode. */
 export const QUESTION_CHOICE_HINT = "Nothing is sent until you confirm. The choice starts a new run of the flow that asked, with the question and your choice, and is posted on its item as a comment.";
 export const PARKED_CHOICE_HINT = "Nothing is sent until you confirm. The run continues its saved conversation with your choice, which is posted on its item as a comment.";
-/**
- * Issue #1166: where a resident's question is from and where its answer goes, for both roles; and the line under its
- * answer forms, an operator's.
- */
-export const RESIDENT_QUESTION_WHERE = "A resident asked this on its living page. Its answer reaches the resident as a file in its read-only /inbox: within seconds while it runs, or when it next starts.";
-export const RESIDENT_ANSWER_HINT = "Nothing is sent until you confirm. The answer starts no run and spends nothing.";
-/** Before a resident's question's own words, on an operator's card. */
-export const RESIDENT_QUESTION_WORDS = "The question as the resident wrote it on its page (an operator's view only):";
-/** The words of a resident's question that this load could not read: its forms are still drawn, by its cue's words. */
-export const RESIDENT_QUESTION_UNREAD = "Its words could not be read here: reload the page to read them before you answer.";
+/** The line under the answer box: what happens after the preview. */
+export const PARKED_ANSWER_HINT = "Nothing is sent until you confirm. The answer resumes the run as a reply on its issue would, and is posted there as a comment.";
+/** Under an approval's buttons: which of them grants something; and the line under its two boxes. */
+export const APPROVAL_GRANTS = "Only Approve grants anything: a named choice, a decline or a question back resumes the run and approves nothing.";
+export const APPROVAL_WORDS_HINT = "Nothing is sent until you confirm. The run goes on with your reason or your question.";
+/** Who holds an approval to what it grants (#649): the worker, for a raise; nobody, for an action outside it. */
+export const APPROVAL_ENFORCED = "Worker-enforced: approval permits the declared run cap, subject to deployment and scoped budgets.";
+export const APPROVAL_ADVISORY = "Advisory: the worker does not enforce this external action.";
 
 /** A choice question whose choices this page could not read (issue #1165): its buttons are not drawn. */
 export const QUESTION_CHOICES_UNREAD = "Its choices could not be read here: reload the page, or answer on its item with the comment phrase, /choose and a key.";
@@ -87,72 +61,56 @@ export function askedText(n) {
   return n === 1 ? "asked once" : `asked ${count(n)} times`;
 }
 
-/** The banner's title over the planner's refusal, where the answer form would be. */
+/** The title over the planner's refusal, where the answer form would be. */
 export const PARKED_ELSEWHERE_TITLE = "This question cannot be answered here";
-
-/**
- * How answers work, the side column's card. One sentence true on every console, so it names the console that can take
- * an answer rather than saying "here": a read-only console draws the same card, and no answer can be given from it.
- */
-export const PARKED_HOW = `A parked run asked a question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked page of a console that takes changes. A question a skill asked without a saved conversation starts a new run of its flow once it is answered, and shows here until it is answered, withdrawn, its item closes or merges, or it expires after ${QUESTION_EXPIRY_DAYS} days.`;
-
-/** The empty state: no parked run waits for an answer. */
-export const PARKED_EMPTY = "Nothing is parked.";
-
-/** The line under the answer box: what happens after the preview. */
-export const PARKED_ANSWER_HINT = "Nothing is sent until you confirm. The answer resumes the run as a reply on its issue would, and is posted there as a comment.";
 
 /** Before the link to the run that takes the answer now. */
 export const PARKED_ANSWERING = "Being answered by the run queued or running on its target now:";
 
 /** The planner's check of this question could not be read this time. */
 export const PARKED_CHECK_UNREAD = "Whether this question can be answered here could not be read; the next refresh checks again.";
-
-/** No planner check was read for this question (past the page's first `PARKED_CHECKS_MAX`, or no reader for it). */
+/** No planner check was read for this question. */
 export const PARKED_CHECK_SKIPPED = "Whether an answer can be built here was not checked on this page; its run page checks, and takes the answer there.";
 
-/** The parked fold that could not be read, with the reader's reason: never an empty inbox. */
-export const parkedUnreadText = (reason) => `The parked runs could not be read (${reason}); this is not an empty inbox.`;
+/** What is said of a question whose record this page could not read, or a newer release wrote, for every role. */
+export const QUESTION_STATE_UNREAD = Object.freeze({ unreachable: "Its question's state could not be read, so it may be answered already. The next refresh tries again.", unknown: "Its question's state is not known, so it may be answered already.", newer: "Its question was written by a newer release: it is answered from a console of that release." });
+/** That sentence for one request, or null where its record was read, or it has none. */
+export const questionStateText = (p) => (typeof p?.question?.state === "string" && Object.hasOwn(QUESTION_STATE_UNREAD, p.question.state) ? QUESTION_STATE_UNREAD[p.question.state] : null);
 
-// ---- the planner checks the page reads -----------------------------------------------------------------------------------
+// ---- what a page reads for its requests ------------------------------------------------------------------------------------
 
 /**
- * The most rows a Parked page asks the planner's check for (`pages.mjs`, through `parkedAnswerCheckOf`, cached per run
- * for its `PARK_CHECK_CACHE_MS`): each is a read of one job's data and the triggers file, so a page of a hundred parks
- * does not read a hundred jobs a tick. A row past it gets `PARKED_CHECK_SKIPPED` and its run page.
+ * The most rows the fleet chat's read of every request asks the planner's check for (`parkedAnswerCheckOf`, cached per run
+ * for its `PARK_CHECK_CACHE_MS`): each is a read of one job's data and the triggers file. Tasks' Needs you asks for the
+ * requests on the page it draws, the same number at most (`needs.mjs` `NEEDS_ROWS`).
  */
 export const PARKED_CHECKS_MAX = 20;
 
 /** A parked row's verdict, from its pending-answer scan (`parkedVerdictOf`, the Chat panel's rule). */
-const verdictOf = (p) => parkedVerdictOf(p?.pendingScan);
+export const verdictOf = (p) => parkedVerdictOf(p?.pendingScan);
 
 /** Whether a row's job id is one `/run?id=` and the answer action take. */
 const idOk = (p) => typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId);
+const ID_RE = /^[a-f0-9]{64}$/;
+const rowsOf = (snapshot, only) => (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => only === null || only(p));
 
 /**
  * Issue #1165: the open choice questions among the snapshot's parked rows, by record id, whose choices and labels an
- * operator's load reads (`data.questionChoices`) for the buttons. ONE rule, so the page reads labels for exactly the
- * rows whose card draws buttons.
+ * operator's load reads (`data.questionChoices`) for the buttons. `only(p)`, where given, names the rows a page draws.
  */
-export function parkedChoiceIds(snapshot) {
-  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
-  return [...new Set(rows.filter((p) => p?.question?.options === "choice" && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "")).map((p) => p.question.id))];
+export function parkedChoiceIds(snapshot, only = null) {
+  return [...new Set(rowsOf(snapshot, only).filter((p) => p?.question?.options === "choice" && p.question.state === "open" && ID_RE.test(p.question.id ?? "")).map((p) => p.question.id))];
 }
 
-/**
- * Issue #1238: the parked approvals among the snapshot's rows, by request id, whose named choices an operator's load
- * reads (`data.approvalChoices`) for the approval form's buttons. ONE rule, so the page reads choices for exactly the
- * rows whose card draws an approval form.
- */
-export function parkedApprovalIds(snapshot) {
-  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
-  return [...new Set(rows.filter((p) => p?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).map((p) => p.approval.requestId))];
+/** Issue #1238: the parked approvals among the snapshot's rows, by request id, whose named choices an operator's load reads. */
+export function parkedApprovalIds(snapshot, only = null) {
+  return [...new Set(rowsOf(snapshot, only).filter((p) => p?.reason === "awaiting-approval" && ID_RE.test(p.approval?.requestId ?? "")).map((p) => p.approval.requestId))];
 }
 
 /**
  * Issue #1238: an approval's named choices beside Approve and Decline, `[{ key, label, effect? }]`, as the operator's
- * load read them for `requestId`, or `[]` where it read none (a request without choices, a viewer's load, a failed read).
- * Shared with the run page's approval form.
+ * load read them for `requestId`, or `[]` where it read none (a request without choices, a viewer's load, a failed read):
+ * the run page's approval form's.
  */
 export function approvalChoicesFor(requestId, view) {
   const read = view.data?.approvalChoices?.choices;
@@ -171,209 +129,123 @@ function choicesOf(q, view) {
 }
 
 /**
- * Issue #1166: the open resident's questions among the snapshot's parked rows, by record id, whose own words an
+ * Issue #1166: the open always-on automations' questions among the snapshot's parked rows, by record id, whose own words an
  * operator's load reads (`data.questionChoices.words`, the same read as the choices' labels). ONE rule, so the page reads
- * the words for exactly the cards that show them.
+ * the words for exactly the rows that show them.
  */
-export function parkedResidentIds(snapshot) {
-  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
-  return [...new Set(rows.filter((p) => typeof p?.resident === "string" && p.question?.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "")).map((p) => p.question.id))];
+export function parkedResidentIds(snapshot, only = null) {
+  return [...new Set(rowsOf(snapshot, only).filter((p) => typeof p?.resident === "string" && p.question?.state === "open" && ID_RE.test(p.question.id ?? "")).map((p) => p.question.id))];
 }
 
 /**
- * The rows whose planner check the page reads (`data.parkedChecks`): the snapshot's parked rows that could take an
- * answer now (a run id, and `parkedVerdictOf` says reply), in its order, at most `PARKED_CHECKS_MAX`. ONE rule, so the
- * page reads a check for exactly the rows whose card asks for one. `only` (issue #1357), a set of run ids, names the rows
- * instead, every one that could take an answer: the board's, which are the cards it draws and not the newest parks.
+ * The rows whose planner check a load reads (`data.parkedChecks`): the snapshot's parked rows that could take an answer now
+ * (a run id, and `parkedVerdictOf` says reply), in its order. `only` (issue #1357), a set of run ids, names the rows, every
+ * one that could take an answer: the ones the page draws, and not the newest parks. Without it, the fleet chat's, the first
+ * `PARKED_CHECKS_MAX`.
  */
 export function parkedCheckRows(snapshot, only = null) {
-  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
   // Issue #917: a fresh-mode question is answered on its record, so the planner's check of a parked run is not asked.
-  const could = rows.filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply" && (only === null || only.has(p.jobId)));
+  const could = rowsOf(snapshot, null).filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply" && (only === null || only.has(p.jobId)));
   return only === null ? could.slice(0, PARKED_CHECKS_MAX) : could;
 }
 
-// ---- the panel ---------------------------------------------------------------------------------------------------------
-
-/** A page's link from the caller's page table (`view.pages`, `pages.mjs`' `PAGES`), else the overview's copy of it. */
-function hrefTo(view, name, query = null) {
-  const pages = view?.pages !== null && typeof view?.pages === "object" ? view.pages : OVERVIEW_LINKS;
-  return ui.pageHref(pages, name, query) ?? ui.pageHref(OVERVIEW_LINKS, name, query);
-}
-
-/** A project id as the projects file spells one, or null. */
-const projectOf = (p) => (typeof p?.project === "string" && DEFER_PROJECT_RE.test(p.project) ? p.project : null);
-
-/**
- * A row's target, linked to its issue on the forge where `forgeLinkOf` builds a link from the deployment's own env
- * (`ui.outLink`, the one shape of a link out of the console), else in the code face; null for a row with none.
- */
-function targetOf(p, env) {
-  if (typeof p?.target !== "string" || p.target === "") return null;
-  const href = forgeLinkOf(p, env ?? {});
-  if (typeof href === "string") {
-    try {
-      return ui.outLink({ href, label: p.target, code: true });
-    } catch {
-      // A link the kit would not write as a browser reads it back: the target as text instead.
-    }
-  }
-  return html`<span class="code">${p.target}</span>`;
-}
+// ---- one request's answer ------------------------------------------------------------------------------------------------
 
 /** How many times the row's session was resumed (the session store's count), or nothing where it is not known here. */
-function chainText(n) {
+export function chainText(n) {
   if (!Number.isSafeInteger(n) || n < 0) return null;
   if (n === 0) return "not resumed yet";
   return n === 1 ? "resumed once" : `resumed ${count(n)} times`;
 }
 
-/** The meta line's last part: the forge and how often the session was resumed. */
-function whereOf(p) {
-  const parts = [typeof p?.kind === "string" && p.kind !== "" ? p.kind : null, chainText(p?.chainCount)].filter((x) => x !== null);
-  return parts.length > 0 ? parts.join(", ") : null;
+/**
+ * One answer in words: a box, what Preview does, and the line under it. The action takes the names every answer posted.
+ * `data-slot-here`: its preview opens right under it, not under the whole request with its details.
+ */
+function wordsForm({ action, hidden, id, label, placeholder, required = false, rows = 3, submit, kind, icon = null, hint = null, guarded = false }) {
+  const control = guarded ? html` data-answerer-control disabled` : null;
+  const glyph = icon === null ? null : ui.icon(icon, { size: "sm" });
+  return html`<form class="act field" data-action="${action}" autocomplete="off" data-slot-here>${hidden}<label for="${id}">${label}</label>${ui.textarea({ id, name: "text", rows, maxlength: ui.ANSWER_MAX, placeholder, required, describedBy: hint === null ? null : `${id}-hint` })}<div class="ny__acts"><button class="btn btn--sm${kind === null ? "" : ` btn--${kind}`}" type="submit"${control}>${glyph}${submit}</button></div>${hint === null ? null : html`<p class="field__hint" id="${id}-hint">${hint}</p>`}</form>`;
 }
 
-/**
- * Issue #917: the answer slot of a row that stands for a question record. A fresh one is answered on its record (the
- * question id and the generation drawn); either mode may be withdrawn by an operator while it is open. Nothing for a
- * viewer or a console that takes no changes, and nothing while its record could not be read.
- */
-function questionAnswerOf(p, i, view) {
-  const q = p.question;
-  if (!canAct(view) || q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
-  const withdraw = ui.questionWithdrawForm({ questionId: q.id, generation: q.generation });
-  if (q.mode !== "fresh") return withdraw;
+const jobField = (jobId) => html`<input type="hidden" name="jobId" value="${jobId}">`;
+const decisionField = (decision) => html`<input type="hidden" name="decision" value="${decision}">`;
+const questionFields = (q) => html`<input type="hidden" name="questionId" value="${q.id}"><input type="hidden" name="generation" value="${String(q.generation)}" data-type="int">`;
+
+/** Whether an operator can act on a question's own record now. */
+const recordOpen = (q) => q?.state === "open" && ID_RE.test(q.id ?? "") && Number.isSafeInteger(q.generation);
+
+/** Withdraw (issue #917), for any question with an open record: a person says its item no longer needs it. */
+const withdrawForm = (q) => ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: "Withdraw the question", kind: ["sm", "ghost"] });
+
+/** A fresh question's answer (issue #917), on its record: approve and decline, a choice each, or words. */
+function freshAnswer(q, view, id, solid) {
+  const hidden = questionFields(q);
+  const answer = solid ? "answer" : null;
   if (q.options === "choice") {
     const choices = choicesOf(q, view);
-    if (choices.length === 0) return html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>${withdraw}`;
-    return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, choices, id: `question-${i + 1}`, hint: QUESTION_CHOICE_HINT })}${withdraw}`;
+    if (choices.length === 0) return html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>`;
+    const kinds = (i) => (solid && i === 0 ? ["sm", "answer"] : ["sm"]);
+    return html`<div class="ny__acts" data-slot-here>${choices.map((c, i) => html`<form class="act" data-action="question-answer" autocomplete="off">${hidden}${decisionField("choice")}<input type="hidden" name="choice" value="${c.key}">${ui.btn({ type: "submit", kind: kinds(i), label: typeof c.label === "string" && c.label !== "" ? c.label : c.key })}</form>`)}</div><p class="field__hint">${QUESTION_CHOICE_HINT}</p>`;
   }
-  return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: QUESTION_ANSWER_HINT })}${withdraw}`;
+  if (q.options === "approve-decline") {
+    return html`<div class="ny__acts" data-slot-here><form class="act" data-action="question-answer" autocomplete="off">${hidden}${decisionField("approve")}${ui.btn({ type: "submit", kind: solid ? ["sm", "answer"] : ["sm"], icon: "done", label: "Approve" })}</form></div>${wordsForm({ action: "question-answer", hidden: html`${hidden}${decisionField("decline")}`, id, label: "Reason for declining, if you want to say", placeholder: "Why not?", rows: 2, submit: "Decline", kind: null, hint: QUESTION_ANSWER_HINT })}`;
+  }
+  return wordsForm({ action: "question-answer", hidden, id, label: "Your answer", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: answer, icon: "comment", hint: QUESTION_ANSWER_HINT });
 }
 
-/** Issue #1166: the words this load read of a resident's question, an operator's, or null. */
-function wordsOf(p, view) {
-  const id = p?.question?.id ?? "";
-  const read = view.data?.questionChoices?.words;
-  return typeof p?.resident === "string" && canAct(view) && read !== null && typeof read === "object" && Object.hasOwn(read, id) ? read[id] : null;
+/** Why a request cannot be answered here, the planner's sentence whole, and its item on its forge where that has a page. */
+function elsewhereHtml(p, refusal, view) {
+  const said = refusal.trim();
+  const href = typeof p?.target === "string" ? forgeLinkOf(p, view.env ?? {}) : null;
+  let link = null;
+  try {
+    link = typeof href === "string" ? ui.outLink({ href, label: `Answer on ${FORGE_LABELS[p.kind] ?? "its forge"}`, btn: ["sm"] }) : null;
+  } catch {
+    // A link the kit would not write as a browser reads it back: the sentence alone.
+  }
+  const mark = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+  return html`<h3 class="wf-h4">${PARKED_ELSEWHERE_TITLE}</h3><p class="wf-say">${mark} <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${link === null ? null : html`<div class="ny__acts">${link}</div>`}`;
 }
 
 /**
- * Issue #1166: a resident's question's card body: its cue's words, where it is from, and for an operator its own words,
- * escaped, where this load read them: whole while the panel's budget lasts (`wholeWords`, the ids `parkedQuestions`
- * drew whole), else cut at `RESIDENT_WORDS_SHOWN` with a link to read them whole on its page.
+ * Every way to answer the request `p` beside its own buttons (see the header), or null where there is none to draw. `id` is
+ * the fields' id, unique on the page; `solid` whether its answer may be the solid button.
  */
-function residentBodyOf(p, view) {
-  const q = p.question;
-  const words = wordsOf(p, view);
-  const shown = residentWordsOf(words?.text, { whole: view.wholeWords?.has(q?.id) === true });
-  const whole = shown.cut ? html` <a class="link" href="${residentQuestionHref(p.resident, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
-  // Quoted inside the card's own tinted body, which already sets it apart: no style of its own.
-  const text = typeof words?.text === "string" ? html`<p class="card__sub">${RESIDENT_QUESTION_WORDS}</p><blockquote><p>${shown.text}${whole}</p></blockquote>` : canAct(view) && q?.state === "open" ? html`<p class="muted">${RESIDENT_QUESTION_UNREAD}</p>` : null;
-  return html`${questionLineOf(p)}${text}<p>${RESIDENT_QUESTION_WHERE}</p>`;
-}
-
-/**
- * Issue #1166: a resident's question's answer slot: its forms (approve or decline, a choice, or text), posting
- * `question-answer`, which starts nothing; no withdraw. Nothing for a viewer, a console that takes no changes, or a
- * record that could not be read.
- */
-function residentAnswerOf(p, i, view) {
-  const q = p.question;
-  if (!canAct(view) || q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
-  if (q.options === "choice") {
-    const choices = choicesOf(q, view);
-    if (choices.length === 0) return html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>`;
-    return ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, choices, id: `question-${i + 1}`, hint: RESIDENT_ANSWER_HINT });
-  }
-  return ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: RESIDENT_ANSWER_HINT });
-}
-
-/** Issue #1166: a resident's question as its card: the resident asks, linked to its page. */
-function residentCardOf(p, i, view) {
-  return ui.questionCard({
-    jobId: p.resident,
-    runHref: hrefTo(view, "resident", { name: p.resident }),
-    waited: Number.isFinite(p?.ageMs) && p.ageMs >= 0 ? ageText(p.ageMs) : null,
-    where: "resident",
-    body: residentBodyOf(p, view),
-    answer: residentAnswerOf(p, i, view),
-  });
-}
-
-/** A row's question line (issue #917): its cue's fixed words, how often it was asked, or the state its record is in. */
-function questionLineOf(p) {
-  const q = p.question;
-  if (!q) return null;
-  const said = q.state === "unreachable" ? "its question's state could not be read" : q.state === "unknown" ? "its question's state is not known" : q.state === "newer" ? "its question was written by a newer release" : askedText(q.askCount);
-  return html`<p><b>${q.cueWords ?? "Awaiting input"}</b>${said ? html`, ${said}` : null}.</p>`;
-}
-
-/** A card's answer slot (see the header's order), or null. */
-function answerOf(p, i, view) {
-  if (p?.question?.mode === "fresh") return questionAnswerOf(p, i, view);
+export function requestWays(p, view, { id, solid = true } = {}) {
+  const q = p?.question ?? null;
+  const withdraw = canAct(view) && recordOpen(q) ? html`<div class="ny__acts" data-slot-here>${withdrawForm(q)}</div>` : null;
+  if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${freshAnswer(q, view, id, solid)}${withdraw}` : null;
   const v = verdictOf(p);
-  if (v.answeringJobId !== null) {
-    const href = hrefTo(view, "run", { id: v.answeringJobId });
-    return html`<p class="muted">${PARKED_ANSWERING} ${href === null ? html`<span class="code">${v.answeringJobId}</span>` : html`<a class="link code" href="${href}">${v.answeringJobId}</a>`}.</p>`;
-  }
-  if (v.mode !== "reply") return html`<p class="muted">${v.says}</p>`;
+  if (v.answeringJobId !== null) return html`<p class="ny__s">${PARKED_ANSWERING} <a class="link code" href="${hrefTo(view, "run", { id: v.answeringJobId })}">${v.answeringJobId}</a>.</p>`;
+  if (v.mode !== "reply") return html`<p class="ny__s">${v.says}</p>${withdraw}`;
   if (!canAct(view) || !idOk(p)) return null;
   // Its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype.
   const checks = view.data?.parkedChecks;
   const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
-  // Issue #1165: a parked run whose question is a choice question is answered with one of its choices.
-  if (check?.ok === true && p.reason !== "awaiting-approval" && p.question?.options === "choice" && p.question.state === "open") {
-    const choices = choicesOf(p.question, view);
-    return choices.length === 0 ? html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>` : ui.parkedChoiceForms({ jobId: p.jobId, choices, id: `choice-${i + 1}`, hint: PARKED_CHOICE_HINT });
+  if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
+  if (check?.ok !== true) return html`<p class="ny__s">${check?.unreachable ? PARKED_CHECK_UNREAD : PARKED_CHECK_SKIPPED} <a class="link" href="${hrefTo(view, "run", { id: p.jobId })}">Open its run</a></p>${withdraw}`;
+  const job = jobField(p.jobId);
+  const guarded = Boolean(view.data?.answerer?.rules?.length);
+  if (p.reason === "awaiting-approval") {
+    const boxes = html`${wordsForm({ action: "parked-answer", hidden: html`${job}${decisionField("decline")}`, id: `${id}-why`, label: "Reason for declining, if you want to say", placeholder: "Why should pi change course?", rows: 2, submit: "Decline with this reason", kind: null })}${wordsForm({ action: "parked-answer", hidden: job, id: `${id}-back`, label: "Your question, if you ask one back", placeholder: "What do you want to know?", required: true, rows: 2, submit: "Ask it", kind: null, icon: "comment", hint: APPROVAL_WORDS_HINT })}`;
+    return html`<p class="field__hint">${APPROVAL_GRANTS}</p><details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>Decline with a reason, or ask a question back</b></summary><div class="wf-fold__b">${boxes}</div></details>`;
   }
-  if (check?.ok === true) return p.reason === "awaiting-approval" ? ui.approvalForms({ jobId: p.jobId, id: `approval-${i + 1}`, choices: approvalChoicesFor(p.approval?.requestId, view) }) : ui.answerForm({ jobId: p.jobId, id: `answer-${i + 1}`, hint: PARKED_ANSWER_HINT, guarded: Boolean(view.data?.answerer?.rules?.length), runHref: hrefTo(view, "run", { id: p.jobId }) });
-  if (typeof check?.refusal === "string") {
-    const said = check.refusal.trim();
-    return ui.banner({ status: "attention", title: PARKED_ELSEWHERE_TITLE, body: `${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}` });
-  }
-  return html`<p class="muted">${check?.unreachable ? PARKED_CHECK_UNREAD : PARKED_CHECK_SKIPPED}</p>`;
-}
-
-/** One parked row as its card (`ui.questionCard`). */
-function cardOf(p, i, view) {
-  if (typeof p?.resident === "string") return residentCardOf(p, i, view);
-  const jobId = typeof p?.jobId === "string" && p.jobId !== "" ? p.jobId : "-";
-  return ui.questionCard({
-    jobId,
-    runHref: idOk(p) ? hrefTo(view, "run", { id: p.jobId }) : null,
-    waited: Number.isFinite(p?.ageMs) && p.ageMs >= 0 ? ageText(p.ageMs) : null,
-    project: projectOf(p),
-    target: targetOf(p, view.env),
-    where: whereOf(p),
-    body: p.reason === "awaiting-approval" ? html`<p>Awaiting approval for <span class="code">${p.approval?.action ?? "unknown action"}</span>.</p><p>${p.approval?.action === "budget-raise" ? "Worker-enforced: approval permits the declared run cap, subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}</p><p>${PARKED_QUESTION_WHERE}</p>` : p.question ? html`${questionLineOf(p)}<p>${p.question.mode === "fresh" ? PARKED_FRESH_QUESTION_WHERE : PARKED_QUESTION_WHERE}</p>` : PARKED_QUESTION_WHERE,
-    answer: p?.question && p.question.mode !== "fresh" ? html`${answerOf(p, i, view) ?? ""}${questionAnswerOf(p, i, view) ?? ""}` : answerOf(p, i, view),
-  });
+  // Issue #1165: a choice question is answered with one of its choices, the item's own buttons.
+  if (q?.options === "choice" && q.state === "open") return html`${choicesOf(q, view).length === 0 ? html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>` : html`<p class="field__hint">${PARKED_CHOICE_HINT}</p>`}${withdraw}`;
+  return html`${wordsForm({ action: "parked-answer", hidden: job, id, label: "Your answer, as the reply on the issue", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: solid ? "answer" : null, icon: "comment", hint: PARKED_ANSWER_HINT, guarded })}${guarded ? html`<noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript>` : null}${withdraw}`;
 }
 
 /**
- * `p-questions`: the Questions tab, the cards (or the fold's unread sentence, the snapshot's, or the empty state) in the
- * main column, and how answers work in the side one. A count is drawn on the tab only where the list was read whole.
+ * Who enforces an approval, where a request's words are read, and how often it was asked and resumed: a small line for every
+ * role, of what the item itself does not hold (`held` says it has the words).
  */
-export function parkedQuestions(view) {
-  const prepared = answererParked(view, { manualAnswer: (row, i) => answerOf(row, i, view) });
-  if (prepared !== null) return prepared;
-  const s = view?.data?.snapshot ?? null;
-  const unread = s === null ? snapshotMissingText(view) : typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "" ? parkedUnreadText(s.parkedUnreachable) : null;
-  const rows = s !== null && unread === null && Array.isArray(s.parked) ? s.parked : [];
-  const approvals = rows.filter((p) => p.reason === "awaiting-approval").length;
-  // Issue #917: the open questions the read did not reach are counted aloud, never cut silently.
-  const more = unread === null ? questionsNotShown(s) : 0;
-  // Issue #1166: which residents' questions' words this panel draws whole, in its own order, within its budget.
-  const picked = residentWordsWhole(rows.map((p) => wordsOf(p, view)?.text ?? null));
-  view = { ...view, wholeWords: new Set(rows.filter((_, i) => picked.has(i)).map((p) => p.question?.id)) };
-  const tabs = ui.tabs([{ label: approvals > 0 ? "Questions and approvals" : "Questions", count: unread === null ? rows.length + more : null, href: hrefTo(view, "parked"), current: true }], { label: "Parked" });
-  const main = unread !== null
-    ? ui.banner({ status: "attention", title: unread })
-    : rows.length === 0 && more === 0
-      ? ui.card({ body: ui.empty({ status: "ok", icon: "done", title: PARKED_EMPTY }) })
-      : html`${rows.map((p, i) => cardOf(p, i, view))}${more > 0 ? ui.banner({ status: "attention", sm: true, title: questionsNotShownText(more) }) : null}`;
-  const how = ui.card({ title: "How answers work", body: html`<p class="muted">${PARKED_HOW}</p>` });
-  return html`${tabs}<div class="cols"><div class="stack">${main}</div><div class="stack">${how}</div></div>`;
+export function requestFacts(p, { held = false } = {}) {
+  const asked = Number.isSafeInteger(p?.question?.askCount) && p.question.askCount > 1 ? askedText(p.question.askCount) : null;
+  const resumed = Number.isSafeInteger(p?.chainCount) && p.chainCount > 0 ? chainText(p.chainCount) : null;
+  const said = [asked, resumed].filter((x) => x !== null);
+  const gate = p?.reason !== "awaiting-approval" ? null : p.approval?.action === "budget-raise" ? APPROVAL_ENFORCED : APPROVAL_ADVISORY;
+  const where = held ? null : p?.question?.mode === "fresh" ? PARKED_FRESH_QUESTION_WHERE : PARKED_QUESTION_WHERE;
+  const lines = [gate, questionStateText(p), said.length === 0 ? null : `${capitalised(said.join(", "))}.`, where].filter((x) => x !== null);
+  return lines.length === 0 ? null : html`<p class="ny__s">${lines.join(" ")}</p>`;
 }
