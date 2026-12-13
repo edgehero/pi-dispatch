@@ -1,4 +1,4 @@
-"""Run refused, run parked, approval request (#649) and fork a run (#648), on the Pulse kit."""
+"""Run refused, run parked and fork a run (#648), on the Pulse kit."""
 import os
 from pulse import *
 from gen_runs import RUN_PATH_STYLE, run_path
@@ -178,50 +178,8 @@ From the fixture: gh-2f6a, acme/api#131, triage on mini1, local, trigger 7 (inde
 
 # ======================================================================
 # 3. Approval request (#649)
-# ======================================================================
-SEG_A = '<div class="seg" role="group" aria-label="Show"><button aria-pressed="false">Questions <b>1</b></button><button aria-pressed="true">Approvals <b>2</b></button></div>'
-
-def approval():
-    main = f"""<section class="card card--ring tone-parked" id="p-questions" data-panel>
-  <div class="card__head"><span class="tile tone-parked">{ic('shield')}</span><h2><span class="code">gh-3c90</span> asks</h2><span class="end">{chip('waiting 12m', 'parked', 'clock')}</span></div>
-  <p>{tag('billing')} acme/billing#261</p>
-  <p>Awaiting approval for <span class="code">budget-raise</span>.</p>
-  <p>Worker-enforced: approval permits the declared run cap, subject to deployment and scoped budgets.</p>
-  <p class="muted">Read the agent's request on its issue or on its run page. Model text is never copied into this inbox.</p>
-  <div class="stack">{btn('Preview approval', 'primary', 'done', sm=False)}
-    <label for="approval-reason">Reason for declining (optional)</label><textarea id="approval-reason" class="textarea" rows="2" placeholder="Why should the agent change course?"></textarea>
-    {btn('Preview decline', 'danger', sm=False)}
-    <label for="approval-question">Your question</label><textarea id="approval-question" class="textarea" rows="3" placeholder="Write your question"></textarea>
-    {btn('Preview the answer', 'answer', 'comment', sm=False)}
-    <p class="muted">Ask a question back: the run resumes with your question and no approval is granted.</p>
-  </div>
-</section>"""
-    how = card("How decisions work", "<p>Every decision previews and confirms through the existing audited answer action. The run resumes in a new container after all budget and policy checks.</p><p>External actions such as deploy:staging are advisory. Push to the default branch and PR-open gates are refused until they can be enforced.</p>")
-    body = shell("Parked", f'<div class="cols"><div class="stack">{main}</div><div class="stack">{how}</div></div>', "Parked", sub="Runs that stopped to wait for a person", end='<span class="muted">1 question, 2 approvals</span>', parked=3)
-    write("ApprovalRequest", card_marker("Screens", 1200, 1440, "Approval gates (#649): preview an approval, decline or question"), "Parked, approvals", body, COMMON)
-    readme("ApprovalRequest", """
-The Parked page shows typed approval requests alongside parked questions. The gate action and its enforcement boundary are visible; the agent's summary stays on its issue and run transcript.
-
-## How a person uses it
-- Read the request on the forge or run page, then preview approval, preview a decline with an optional reason, or ask a question.
-- Every choice uses the existing audited preview and confirmation action. A question resumes the agent without granting approval.
-- Budget raises use the trigger's declared cap within deployment and scoped limits. External actions are advisory. Default-branch pushes and PR-open gates are refused until they can be enforced.
-- Viewers and read-only consoles show the request without decision controls.
-
-## Panels
-`p-questions`.
-
-## The server provides
-Run id, target, project, parked time, declared gate action and whether the existing answer planner permits a reply. Model text is never stored in the run record or copied into the inbox.
-
-## Fixture note
-The budget-raise request is illustrative. The production inbox uses the existing question-card and answer-form kit, and shows both request kinds together rather than hiding either behind a tab.
-
-## Planned successor
+# 4. Fork a run (#648)
 #1232 designs a richer request that explains itself: its priority, what it blocks, named choices with what each does and the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. #1238 to #1242 build it. See WorkRequests, RequestAnatomy and ProjectCouncil.
-""")
-
-# ======================================================================
 # 4. Fork a run (#648)
 # ======================================================================
 def fork_run():
@@ -255,5 +213,5 @@ The run is the completed gh-9575 on acme/web#490. Entry identifiers and saved po
 """)
 
 if __name__ == "__main__":
-    run_refused(); run_parked(); approval(); fork_run()
+    run_refused(); run_parked(); fork_run()
     print("parked screens written")

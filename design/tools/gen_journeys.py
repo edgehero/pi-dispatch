@@ -21,29 +21,6 @@ STATUS = {"Built": ("ok", "done"), "Planned": ("running", "clock"), "Proposed": 
 # One journey is a list of steps: (card, selectors to try, focus selector or None, caption, status, issue, next)
 # `next` says what moves it on: ("person" or "system" or "branch", the words).
 JOURNEYS = {
-    "JourneyAnswer": dict(
-        title="A run asks a question",
-        sub="A run stops to ask, a draft is waiting, you send it, and the run carries on.",
-        steps=[
-            ("WorkHome", ["#p-wh-you"], None,
-             "Needs you puts the question first, with its project and how long it has waited.", "Built", "#1356",
-             ("person", "You open it")),
-            ("ParkedAnswerer", ["#p-drafted"], None,
-             "On Parked, an answer rule has drafted an answer and lists its sources.", "Proposed", "#772",
-             ("person", "Read and send on the run page")),
-            ("RunParked", ["#p-chat"], None,
-             "The run page shows the question beside the operator's answer box; draft prefill remains proposed under #772.", "Built", "#747",
-             ("person", "Preview answer")),
-            ("RunParked", ["#p-chat .confirm", "#p-chat"], None,
-             "The preview says what it posts, where, and what the resumed run may cost.", "Built", "#747",
-             ("system", "Confirm: the worker posts it and the run resumes")),
-            ("RunLive", ["#p-progress"], None,
-             "The run picks up from its session and reports its phases as it goes.", "Built", "#747",
-             ("system", "It is counted")),
-            ("ZeroTouchScreen", ["#p-zt-handled", "#p-zt-rate"], None,
-             "Zero touch counts it as a touch: a quicker one, because the draft was ready.", "Proposed", "#770",
-             None),
-        ]),
     "JourneyFailure": dict(
         title="A run is refused or goes wrong",
         win={0: 1000, 1: 1000},
@@ -222,22 +199,6 @@ CSS = """
 """
 
 README = {
-    "JourneyAnswer": """A guide card: what happens when a run stops to ask a question, step by step, from the Overview to Zero touch. Each step is a thumbnail of the real card it comes from, with that screen's design status.
-
-**How a person uses it.**
-- Read the six steps in order:
-  1. Overview's Needs you;
-  2. the Parked card with a draft ready;
-  3. the run page with the answer box;
-  4. the answer's preview;
-  5. the run carrying on;
-  6. Zero touch counting the answer.
-- Under each step, the next line says who moves it on: *you* (an action on the screen), *pi-dispatch* (what the system does next), or *or* (another route).
-- The ribbon on each step says whether that screen is built, planned or proposed, and its issue. Open the named card for the full screen.
-
-**Panels.** The strip of steps (`j-strip`); there are no console panels on a guide card.
-
-**Fixture note.** The thumbnails are cut from the named cards each time `gen_journeys.py` runs, by panel (`#p-needs`, `#p-drafted`, `#p-chat`, `#p-chat .confirm`, `#p-progress`, `#p-zt-handled`), in both themes. The steps follow gh-2f6a's question; the draft step and the live step show gh-6e1d and gh-b3d7, the runs those cards draw.""",
     "JourneyFailure": """A guide card: what a person does when a run is refused or goes wrong. Find out why, fix the cause, re-run it, or open what it built. Each step is a thumbnail of the real card it comes from, with that screen's design status.
 
 **How a person uses it.**
@@ -271,7 +232,6 @@ README = {
 }
 
 SUBTITLE = {
-    "JourneyAnswer": "A run asks a question: from Needs you to a draft, its preview, the run resuming, and Zero touch counting it",
     "JourneyFailure": "A run is refused or goes wrong: the reason, the fix, the re-run preview, or its workspace in your terminal",
     "JourneySetup": "Set up a deployment: one command, Getting ready from the page, the first trigger, the first run",
 }

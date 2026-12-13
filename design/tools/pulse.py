@@ -208,11 +208,12 @@ def diff(title, lines):
     body = "".join(f'<span class="d-{k}">{E(t)}</span>' for k, t in lines)
     return f'<div class="diff"><div class="diff__h">{ic("config", "ic ic--sm")}{title}</div><div class="diff__b">{body}</div></div>'
 
-def confirm(kind, title, items, undo, confirm_text, extra="", expires="4:52", undoable=True):
+def confirm(kind, title, items, undo, confirm_text, extra="", expires="4:52", undoable=True, about=""):
     k = {"safe": ("", "btn--confirm"), "paid": (" confirm--paid", "btn--confirm-paid"), "danger": (" confirm--danger", "btn--confirm-danger")}[kind]
     lis = "".join(f"<li>{i}</li>" for i in items)
+    said = f'\n  <p class="confirm__note">{about}</p>' if about else ""   # what it is about, where the title cannot say it
     return f"""<div class="confirm{k[0]}" role="region" aria-live="polite" aria-label="Preview">
-  <p class="confirm__h">{ic({'safe': 'done', 'paid': 'spend', 'danger': 'attention'}[kind])}{title}</p>
+  <p class="confirm__h">{ic({'safe': 'done', 'paid': 'spend', 'danger': 'attention'}[kind])}{title}</p>{said}
   <ul class="confirm__list">{lis}</ul>
   {extra}
   <p class="confirm__undo">{ic('rerun', 'ic ic--sm')}{f"<span>Undo: <b>{undo}</b></span>" if undoable else f"<span>No undo: {undo}</span>"}</p>

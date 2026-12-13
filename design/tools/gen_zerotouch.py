@@ -555,7 +555,7 @@ A second tab on Runs that counts how often a run needed a person, per project an
   - the project and repository each run recorded;
   - park source and answer-receipt times recorded by #770, not inferred from pickup time.
 - New:
-  - approvals decided (with ApprovalRequest);
+  - approvals decided (on their task, WorkTask);
   - linking a configuration change to the refusal it answered;
   - question groups from a decision model over the question text, named by a person;
   - confirmed draft-answer provenance from #772, counted once per source run; standing-answer text remains on the Parked rules page;

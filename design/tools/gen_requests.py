@@ -3,11 +3,9 @@ its choices and the agent's recommendation, with details and links in accordions
 it first, so a person sees only what the council could not settle.
 
 Cards:
-- RequestAnatomy: one request with every section open and numbered: who writes each part, its bounds, who sees it.
 - CouncilRun: a council's run page: the request it judged, its members' votes and reasons, and the count.
 - ProjectCouncil: a project's council: members, the mandate (set here or by the fleet chat), what it knows about the
   project and the person, the shadow record, the floor, and switching to decide.
-- RequestTool: what an agent sends, what it gets back, and where each part goes.
 Tasks > Needs you, with every state a request can be in, is WorkRequests (#1357), which replaced the page's own cards here.
 
 Agent text is shown to operators alone, as plain text, in parts marked "the agent". Council text is marked "the
@@ -39,15 +37,6 @@ WHO = {"agent": ("edit", "the agent"), "council": ("fleet", "the council"), "che
 def by(kind):
     glyph, word = WHO[kind]
     return f'<span class="rq-by rq-by--{kind}">{sm(glyph)}<span>{word}</span></span>'
-
-
-PRIO = {"blocking": ("failed", "attention", "Blocking"), "high": ("attention", "attention", "High"),
-        "normal": ("idle", "minus", "Normal"), "low": ("idle", "chev", "Low")}
-
-
-def prio(p):
-    tone, glyph, word = PRIO[p]
-    return f'<span class="chip tone-{tone} rq-prio">{sm(glyph)}{word}</span>'
 
 
 def text(body):
@@ -98,158 +87,6 @@ A = dict(
              ("Expires", "30 days after it was asked, or when acme/api#131 closes"),
              ("Held back", "no secrets found; 3 links, all https")],
 )
-
-def head(r, hid, n=None):
-    n = n or {}
-    glyph = "shield" if r["kind"] == "approval" else "parked"
-    end = f'{num(n.get("prio"))}{prio(r["prio"])}{chip("waiting " + r["wait"], "parked", "clock")}'
-    asked = f'<span>{r["asked"]}</span>' if r["asked"] else ""
-    return f"""<div class="rq-head">
-    <span class="tile tone-parked">{ic(glyph)}</span>
-    <div class="rq-head__t"><p class="rq-kicker">{code(r["jid"])} asks<span>{r["cue"]}</span></p><h2 id="{hid}">{r["title"]}</h2></div>
-    <span class="rq-head__end">{end}</span>
-  </div>
-  <p class="rq-meta">{tag(r["project"])}<a class="link" href="#">{r["target"]}</a><span>{r["what"]}</span>{asked}</p>"""
-
-
-def in_short(r, n=""):
-    return f'<div class="rq-short"><p class="rq-lbl">{num(n)}In short{by("agent")}</p><p class="rq-text">{E(r["summary"])}</p></div>'
-
-
-def strip(r):
-    parts = "".join(f'<span>{k} <b>{v}</b></span>' for k, v in r["strip"])
-    return f'<p class="rq-strip">{by("checked")}{parts}</p>'
-
-
-def blocks(r, n=""):
-    rows = "".join(f'<li>{sm("chain")}<a class="link code" href="#">{ref}</a><span class="rq-text">{E(why)}</span></li>' for ref, why in r["blocks"])
-    return f'<div class="rq-blocks"><p class="rq-lbl">{num(n)}What it blocks{by("agent")}</p><ul>{rows}</ul></div>'
-
-
-def verdict(r, n=""):
-    tone, title, sentence = r["verdict"]
-    return banner(tone, "fleet", f'{num(n)}{title}', sentence, f'<a class="link" href="#">Council run {code(r["council"])}</a>', small=True)
-
-
-def label_of(r, key):
-    return next(c[1] for c in r["choices"] if c[0] == key)
-
-
-def recommendation(r, n=""):
-    key, sure, why, change = r["rec"]
-    return f"""<div class="rq-rec">
-    <p class="rq-rec__h">{num(n)}<span class="rq-rec__t">{sm("flag")}<b>Recommends: {E(label_of(r, key))}</b></span><span class="chip">{sure}</span>{by("agent")}</p>
-    <p class="rq-text">{E(why)}</p>
-    <p class="rq-rec__c"><b>Would change its mind:</b> <span class="rq-text">{E(change)}</span></p>
-  </div>"""
-
-
-def choices(r, n="", form_id="", tallies=True):
-    rec = r["rec"][0]
-    name = f'{r["jid"]}-{form_id or "choice"}'
-    rows = []
-    for key, label, votes, effect, cost in r["choices"]:
-        is_rec = key == rec
-        marks = (f'<span class="badge tone-parked">{sm("flag")}Recommended</span>' if is_rec else "") + \
-                (f'<span class="rq-tally">{sm("fleet")}{votes} of 3</span>' if tallies else "") + \
-                (f'<span class="rq-cost">{sm("shield")}{cost}</span>' if cost else "")
-        extra = ""
-        if key == "decline":
-            extra = (f'<span class="rq-ch__x"><input id="{name}-why" class="input" aria-label="Reason, if you decline"'
-                     f' placeholder="Reason, if you decline (optional)"></span>')
-        rows.append(f'<label class="rq-ch{" rq-ch--rec" if is_rec else ""}"><input type="radio" name="{name}" value="{key}"{" checked" if is_rec else ""}>'
-                    f'<span class="rq-ch__l">{E(label)}<span class="rq-ch__e rq-text">{E(effect)}</span></span><span class="rq-ch__m">{marks}</span>{extra}</label>')
-    rows.append(f'<label class="rq-ch rq-ch--own"><input type="radio" name="{name}" value="own"><span class="rq-ch__l">{r["own"]}</span>'
-                f'<span class="rq-ch__m"></span><span class="rq-ch__x"><textarea id="{name}-own" class="textarea" rows="2" aria-label="{r["own"]}"'
-                f' placeholder="{r["own_hint"]}"></textarea></span></label>')
-    return (f'<fieldset class="rq-choices"><legend class="rq-lbl">{num(n)}Choices{by("agent")}</legend>{"".join(rows)}</fieldset>')
-
-
-def actions(r, open_run=True):
-    run = btn("Open run", "ghost", sm=False) if open_run else ""
-    return f'<div class="rq-act">{btn(r["preview"], "answer", "parked", sm=False)}{run}<span class="rq-hint">Nothing is sent until you confirm.</span></div>'
-
-
-def details_accs(r, open_set, n=""):
-    return "".join(acc(t, text(body), "agent", meta, f"d{i}" in open_set, n if i == 0 else "")
-                   for i, (t, body, meta) in enumerate(r["details"]))
-
-
-def links_acc(r, open_=False, n=""):
-    rows = "".join(f'<li>{sm("globe")}<span><a class="link" href="#">{E(lbl)}</a><span class="rq-link__h"><b>{host}</b>{E(path)}</span></span></li>'
-                   for lbl, host, path in r["links"])
-    hosts = ", ".join(sorted({h for _, h, _ in r["links"]}))
-    body = f'<ul class="rq-links">{rows}</ul><p class="rq-note">Each opens in a new tab. The console never fetches a link, and shows its host so a label cannot hide where it goes.</p>'
-    return acc(f'Links <b class="rq-cnt">{len(r["links"])}</b>', body, "agent", hosts, open_, n)
-
-
-def council_acc(r, open_=False, n=""):
-    rows = "".join(f'<li><span class="rq-v__who"><b>{role}</b>{code(model)}</span><span class="rq-v__vote"><b>{E(vote)}</b><span class="chip">{sure}</span></span>'
-                   f'<p class="rq-text rq-v__why">{E(why)}</p></li>' for role, model, vote, sure, why in r["votes"])
-    tallied = {}
-    for _, _, vote, _, _ in r["votes"]:
-        tallied[vote] = tallied.get(vote, 0) + 1
-    meta = ", ".join(f"{E(v)}: {c}" for v, c in sorted(tallied.items(), key=lambda kv: -kv[1]))
-    body = f'<ul class="rq-votes">{rows}</ul><p class="rq-note">Votes after the second round, where each member saw the others&#39; first votes. <a class="link" href="#">Council run {code(r["council"])}</a></p>'
-    return acc("Council", body, "council", meta, open_, n)
-
-
-def checked_acc(r, open_=False, n=""):
-    return acc("Checked by pi-dispatch", facts(r["checked"], 1), "checked", f'{len(r["checked"])} facts', open_, n)
-
-
-def request_card(r, id_, open_set=frozenset(), numbered=False, confirm_html="", open_run=True):
-    """One request as an operator reads it. `numbered` draws RequestAnatomy's markers."""
-    n = {k: v for k, v in zip(["prio", "short", "verdict", "blocks", "rec", "choices", "details", "links", "council", "checked"], range(1, 11))} if numbered else {}
-    hid = f"{id_}-h"
-    return f"""<section class="card card--ring tone-parked rq" id="{id_}" data-panel aria-labelledby="{hid}">
-  {head(r, hid, n)}
-  {in_short(r, n.get("short", ""))}
-  {strip(r)}
-  {verdict(r, n.get("verdict", ""))}
-  {blocks(r, n.get("blocks", ""))}
-  {recommendation(r, n.get("rec", ""))}
-  {choices(r, n.get("choices", ""), id_)}
-  {actions(r, open_run)}
-  {confirm_html}
-  <div class="rq-accs">
-    {details_accs(r, open_set, n.get("details", ""))}
-    {links_acc(r, "links" in open_set, n.get("links", ""))}
-    {council_acc(r, "council" in open_set, n.get("council", ""))}
-    {checked_acc(r, "checked" in open_set, n.get("checked", ""))}
-  </div>
-</section>"""
-
-
-# ---------------------------------------------------------------- RequestAnatomy
-LEGEND = [
-    ("Priority", "agent", "blocking, high, normal or low", "everyone, viewers too"),
-    ("In short", "agent", "the request&#39;s summary, which the agent also posts on the issue", "operators"),
-    ("Why it came to you", "council", "the outcome in plain words, naming the member that disagreed and its reason", "operators; viewers see the outcome word"),
-    ("What it blocks", "agent", "up to 4 items on this forge, 140 characters each; pi-dispatch adds the runs waiting behind it", "operators; viewers see the count"),
-    ("Recommendation", "agent", "one of its choices, how sure, why (280), what would change its mind (200)", "operators"),
-    ("Choices", "agent", "2 to 4 named choices, each with what happens if chosen (140); on an approval, Approve and Decline plus up to 2 more; pi-dispatch adds what each reserves", "operators; viewers see the count"),
-    ("Details", "agent", "up to 6 sections, a title of 60 and 2,000 characters each, plain text", "operators"),
-    ("Links", "agent", "up to 8, https (http on a self hosted forge&#39;s own host), host always shown", "operators"),
-    ("Council", "council", "each member&#39;s vote, how sure, whether it had enough context, and a reason of 280 characters", "operators; viewers see the counts"),
-    ("Checked by pi-dispatch", "checked", "the wait, the expiry, the cost of each choice, what was held back", "operators; viewers see wait and expiry"),
-]
-
-
-def anatomy_page():
-    main = request_card(A, "p-anatomy-request", frozenset({"d0", "d1", "d2", "links", "council", "checked"}), numbered=True)
-    rows = "".join(f'<li><span class="rq-n">{i}</span><span><span class="rq-lg__h"><b>{w}</b>{by(who)}</span><span class="rq-lg__b">{bounds}</span><span class="rq-lg__s">{sm("eye")}{sees}</span></span></li>'
-                   for i, (w, who, bounds, sees) in enumerate(LEGEND, 1))
-    legend = card("What each part is", f'<ol class="rq-legend">{rows}</ol>', sub="numbered on the request", id_="p-anatomy-legend")
-    safe = card("Reading it safely", """<ul class="rq-safe">
-  <li>Every part says who wrote it: <b>the agent</b>, <b>the council</b> or <b>pi-dispatch</b>. Only pi-dispatch&#39;s parts are facts.</li>
-  <li>Agent and council text is plain text, escaped, scrubbed with the job&#39;s secret redactor and cut to its bound. Nothing in it is a link or markup.</li>
-  <li>The agent read issue text anyone can write. A request is data: a council member that finds instructions in it flags it, and it comes to you marked.</li>
-  <li>Operators read the text. Viewers, <span class="code">/api/state</span> and agent reads get the priority, counts and the council&#39;s outcome.</li>
-</ul>""", id_="p-anatomy-safe")
-    inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{legend}{safe}</div></div>'
-    return shell_next("Parked", inner, "A request, every part open", sub="gh-2f6a on acme/api#131, as an operator reads it", back="Parked", parked=2)
-
 
 # ---------------------------------------------------------------- CouncilRun
 COUNT = [
@@ -419,66 +256,6 @@ def project_page():
                       tabs_html=section_tabs("Project views", PROJECT_TABS, "Council"))
 
 
-# ---------------------------------------------------------------- RequestTool
-CALL = """request_approval({
-  "action": "budget-raise",
-  "summary": "Raise this run's cap from $2.00 to $6.00 to finish the browser tests.",
-  "priority": "high",
-  "blocks": [
-    { "ref": "acme/web#415", "why": "The fix is half done: 2 commits on pi/issue-415." }
-  ],
-  "choices": [
-    { "key": "ship-what-works", "label": "Ship what works",
-      "effect": "Opens the pull request with the 2 commits and files checkout on its own." }
-  ],
-  "recommendation": {
-    "choice": "approve",
-    "sure": "likely",
-    "why": "The suite stopped at 3 of 4 browser jobs when the cap ran out.",
-    "change": "If checkout is flaky, ship what works and file the flake."
-  },
-  "details": [
-    { "title": "What ran out", "body": "The unit suite passed in 4 minutes. ..." }
-  ],
-  "links": [
-    { "label": "Failing browser job", "url": "https://ci.acme.dev/runs/8812/jobs/4" }
-  ]
-})"""
-
-RULES = [
-    ("priority", "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."),
-    ("blocks", "up to 4; ref is an issue, pull request or run on this forge; why up to 140", "blocks[1].ref is not an item on this forge."),
-    ("choices", "a question: 2 to 4. An approval: up to 2 beside Approve and Decline. Key in lower case and dashes, label up to 40, effect (what happens if chosen) up to 140", "choices[0].key is taken: approve and decline are the gate's own."),
-    ("recommendation", "choice names a choice, or approve or decline; sure is sure, likely or unsure; why 280, change 200", "recommendation.choice names no choice."),
-    ("details", "up to 6; title up to 60, body up to 2,000, plain text", "details[3].body is longer than 2,000 characters."),
-    ("links", "up to 8; https, or http on a self hosted forge&#39;s own host; no user or password in it; label up to 60", "links[0] is not https."),
-]
-
-WHERE = [
-    ("Priority", "yes", "yes", "yes", "no"),
-    ("Blocks, choices, details, links", "yes", "their counts", "their counts", "no"),
-    ("Recommendation", "yes", "that there is one", "the choice&#39;s key", "no"),
-    ("Council votes and reasons", "yes", "outcome and counts", "outcome and counts", "a fixed line when it settles"),
-    ("Summary", "yes, as In short", "no", "no", "posted by the agent, as today"),
-]
-
-
-def tool_page():
-    send = card("What the agent sends", f'<pre class="rq-pre">{E(CALL)}</pre><p class="rq-note">{code("await_human_input")} takes the same fields beside its key, cue and options. Every field is optional: a call without them parks as today.</p>',
-                sub="one call, then the run ends", id_="p-tool-call")
-    rules = table([("Field", ""), ("Bounds", ""), ("What the agent reads when it is wrong", "")],
-                  [[(code(f), ""), (b, ""), (f'<span class="rq-text">{E(s)}</span>', "")] for f, b, s in RULES], caption="Request field bounds", stack=True)
-    back = card("What it gets back", rules + '<p class="rq-note rq-pad">A call that breaks any bound is refused whole, with every broken bound named, and the run can call again. Nothing parks until a call passes. Then the worker scrubs every text with the job&#39;s secret redactor and keeps it in the request&#39;s private state, never in the run record.</p>',
-                flush=True, id_="p-tool-back")
-    wt = table([("Part", ""), ("Operators", ""), ("Viewers", ""), ("/api/state, agent reads", ""), ("The forge", "")],
-               [[(p, ""), (o, ""), (v, ""), (a, ""), (f, "")] for p, o, v, a, f in WHERE], caption="Where each part goes", stack=True)
-    where = card("Where each part goes", wt, flush=True, id_="p-tool-where")
-    desc = card("The tool&#39;s description, as the agent reads it", '<blockquote class="rq-quote">Ask a person to decide on a declared action. Write the summary so it explains the request on its own. Say how urgent it is in priority and what it holds up in blocks, give each choice what happens if it is chosen in effect, and say which answer you recommend in recommendation, how sure you are and what would change your mind. Put longer explanations in details and sources in links. Every field is optional. A call that breaks a bound is refused with every broken bound named, nothing waits, and you can call again. First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool&#39;s result. Approve and decline are the person&#39;s own answers. A person picks a named choice with /choose and its key, so name each choice&#39;s key in the summary you post. A named choice comes back as decision question with the text Chosen: &lt;key&gt; (&lt;label&gt;), and approves nothing. External actions remain advisory to your skill.</blockquote>',
-                id_="p-tool-desc")
-    inner = f'<div class="cols rq-two"><div class="stack">{send}</div><div class="stack">{desc}</div></div><div class="stack">{back}{where}</div>'
-    return shell_next("Parked", inner, "How an agent writes a request", sub="request_approval and await_human_input, with the fields #1238 adds", back="Parked", parked=2)
-
-
 # ---------------------------------------------------------------- style
 CSS = COMMON_CSS + """
 .rt-id { font-family: var(--font-mono); font-weight: 700; letter-spacing: -0.04em; }
@@ -566,7 +343,6 @@ CSS = COMMON_CSS + """
 .banner__t .rq-n { margin-right: 8px; vertical-align: 1px; }
 .rq-lg__h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card > ul + .rq-note, .card > ol + .rq-note, .card > pre + .rq-note, .card > .tbl-wrap + .rq-note, .card > table + .rq-note, .rq-pad.rq-note { margin-top: 10px; }
-#p-tool-back td:first-child, #p-tool-where td:first-child { white-space: nowrap; }
 .rq-n { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
 .rq-st { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--tone-ink); font-weight: 600; line-height: 18px; }
 .rq-st .ic { margin-top: 2px; flex: none; }
@@ -600,8 +376,7 @@ CSS = COMMON_CSS + """
 .rq-pre { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; overflow-x: auto; }
 .rq-quote { padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13.5px; line-height: 21px; }
 .rq-quote--sm { font-size: 12.5px; line-height: 19px; padding: 10px 12px; }
-#p-anatomy-request .rq-lbl .rq-n, #p-anatomy-request .rq-rec__h .rq-n { margin-right: 2px; }
-.rq .fact, #p-council-run .fact, #p-project-council .fact, #p-elsewhere-facts .fact { grid-template-columns: 130px minmax(0, 1fr); }
+.rq .fact, #p-council-run .fact, #p-project-council .fact { grid-template-columns: 130px minmax(0, 1fr); }
 .rq .code, #p-council-run .code, #p-project-council .code, .confirm__list .code { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .rq-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
@@ -619,9 +394,9 @@ CSS = COMMON_CSS + """
   .rq-blocks li .rq-text { grid-column: 2; }
   .rq-c { grid-template-columns: minmax(0, 1fr); }
   .rq-oname { white-space: normal; }
-  .rq .fact, #p-council-run .fact, #p-project-council .fact, #p-elsewhere-facts .fact { grid-template-columns: minmax(0, 1fr); }
-  #p-council-votes .tbl--stack tr, #p-council-outcomes .tbl--stack tr, #p-tool-back .tbl--stack tr, #p-tool-where .tbl--stack tr { grid-template-columns: minmax(0, 1fr); }
-  #p-council-votes .tbl--stack td[data-l]::before, #p-council-outcomes .tbl--stack td[data-l]::before, #p-tool-back .tbl--stack td[data-l]::before, #p-tool-where .tbl--stack td[data-l]::before { display: block; margin-bottom: 2px; }
+  .rq .fact, #p-council-run .fact, #p-project-council .fact { grid-template-columns: minmax(0, 1fr); }
+  #p-council-votes .tbl--stack tr, #p-council-outcomes .tbl--stack tr { grid-template-columns: minmax(0, 1fr); }
+  #p-council-votes .tbl--stack td[data-l]::before, #p-council-outcomes .tbl--stack td[data-l]::before { display: block; margin-bottom: 2px; }
 }
 """
 
@@ -633,25 +408,6 @@ def planned(issues, what):
 
 
 README = {
-"RequestAnatomy": f"""One request with every part open and numbered (#1232): who writes each part, its bounds, and who sees it.
-
-{planned("#1239", "it")}
-
-**How a person uses it.** It is the reference for the request card. The numbers match the legend: 1 priority, 2 in short, 3 why it came to you, 4 what it blocks, 5 the recommendation, 6 the choices, 7 details, 8 links, 9 the council's votes, 10 what pi-dispatch checked.
-
-**Panels.** `p-anatomy-request`, `p-anatomy-legend`, `p-anatomy-safe`.
-
-**The server provides.** The request's fields from its private state, for operators alone: its summary, priority, what it blocks, its choices and their effects, the recommendation, details and links; the council's outcome, tallies and votes; the worker's own facts (the wait, the expiry, what each choice reserves, the runs queued on the same item, what was held back).
-
-**Who sees what.** Operators read every part (decided 5 Dec: amends REQ-CONSOLE-SECURITY (l)). Viewers see the priority, the counts and the council's outcome, never the text, and have no actions. `/api/state` and agent reads carry the same as a viewer. The legend's last line says it per part.
-
-**Why it works this way.**
-- Details are accordions so a long request stays one screen: the decision sits above them, and the evidence is one click down.
-- Links show their host beside the label, so a label cannot hide where it goes. The console never fetches a link.
-- Agent text is plain text: no markup, no links inside it. Links go in links, where they are checked.
-
-**Fixture note.** gh-2f6a, acme/api#131 and triage on mini1 come from the fixture. The request's fields, the council and every count are sample data.
-""",
 "CouncilRun": f"""A council's run page (#1232): the request it judged, what it knew, its members' votes and reasons, and the count worker code makes.
 
 {planned("#1240", "it")}
@@ -705,32 +461,11 @@ README = {
 
 **Fixture note.** api and its triggers come from the fixture. The council, the mandate, the decision notes, the record and gh-6e2c's miss are sample data.
 """,
-"RequestTool": f"""How an agent writes a request (#1232): the fields `request_approval` and `await_human_input` gain, the bounds and refusals, and where each part goes.
-
-**Built:** by #1238: the runner judges a call (`image/runner/src/request-fields.mjs`, over the shared contract `worker/src/request-contract.mjs`), and the worker scrubs the fields and keeps them in the request's private state. The cards that draw them are #1239's. Decided on #1232, 5 Dec.
-
-**How a person uses it.** It is the contract a flow or skill author reads. **What the agent sends** is one call with every field. **What it gets back** lists each bound and the sentence the agent reads when it breaks one. **Where each part goes** says which reader sees which part.
-
-**Panels.** `p-tool-call`, `p-tool-desc`, `p-tool-back`, `p-tool-where`.
-
-**The server provides.** Nothing new on a page: the runner validates the call, the worker scrubs and keeps the fields in the request's private state.
-
-**Why it works this way.**
-- The summary now explains the request on its own, and each choice says what it does: the person reads both on the card (decided 5 Dec).
-- Every field is optional, so a flow that sends none parks as today, and an older runner's request draws today's card.
-- A call that breaks a bound is refused whole, with every broken bound named (fail loudly), and the run can call again; a field dropped silently would hide part of what the agent meant.
-- The fields live in private state bound to the request, never in the run record, which holds no free text by construction (INT-RUN-HISTORY-FILE-CONTRACT).
-- An approval's own choices stay Approve and Decline, with the host's authority. An extra choice resumes with that choice and no authority, as a question does (REQ-APPROVAL-GATES).
-
-**Fixture note.** The call and the refusal sentences are sample data.
-""",
 }
 
 CARDS = [
-    ("RequestAnatomy", "Runs", 2300, 1440, "One request with every part open and numbered: who writes it, its bounds, who sees it", "A request, every part open", anatomy_page),
     ("CouncilRun", "Runs", 1900, 1440, "A council's run: the request, each member's vote and reason, and the count worker code makes", "Run gh-c41e, a council", council_page),
     ("ProjectCouncil", "Projects", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
-    ("RequestTool", "Runs", 1500, 1440, "What an agent sends with a request, the bounds it is held to, and where each part goes", "How an agent writes a request", tool_page),
 ]
 
 if __name__ == "__main__":
