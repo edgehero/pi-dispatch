@@ -15,6 +15,7 @@ import { scrubAnswerText } from "./console-answer.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
 import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, forgeRefKind, parseApprovalFile, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_WHY_MAX, requestForge } from "./request-contract.mjs";
+import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
 const GITHUB_BASE = "https://github.com";
@@ -31,6 +32,19 @@ export function requestForgeOf(job, forgeHosts = {}) {
 	return requestForge({ kind, base: base.trim(), repo: job.repo });
 }
 
+/** A text's reading: the answer scrub, then nothing that draws nothing. */
+const asRead = (text) => withoutUnseen(scrubAnswerText(text));
+
+/**
+ * The one way a text a job's agent wrote for a person is cleaned: a request's fields, an approval's summary, a question and
+ * its choices' labels. The redactor judges the text as a person reads it (`redactAsRead`), so a character nobody sees, or a
+ * control character the answer scrub takes out, does not hide a secret it stands in. A text with no secret is kept as it was
+ * written, less the controls and what is there for nothing (`withoutIdle`).
+ */
+export function scrubModelText(text, redact) {
+	return withoutIdle(scrubAnswerText(redactAsRead(text, redact, asRead)));
+}
+
 const marks = (text) => (typeof text === "string" ? text.split(REDACTED).length - 1 : 0);
 
 /** A text cut to `max` UTF-16 units, never in the middle of a surrogate pair. */
@@ -41,7 +55,7 @@ function cut(text, max) {
 }
 
 /**
- * A request's fields as the worker stores them: every text scrubbed with `redact` and the answer scrub and held to its
+ * A request's fields as the worker stores them: every text scrubbed (`scrubModelText`) and held to its
  * bound, each block with the `kind` its ref names on `forge`, and `held`, what the scrub replaced or held back
  * (`secrets`, the redactor's marks it added; `links` and `blocks`, entries held back because the redactor changed the
  * address or the ref). `held` is present only when something was. `kind` is "question" or "approval".
@@ -50,12 +64,13 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 	if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
 	let secrets = 0;
 	const clean = (text, max) => {
-		const scrubbed = scrubAnswerText(redact(text));
+		const scrubbed = scrubModelText(text, redact);
 		secrets += Math.max(0, marks(scrubbed) - marks(text));
 		return cut(scrubbed, max);
 	};
+	// An address or a name is kept as it was written or not at all, so one the cleaning changes goes too.
 	const changed = (text) => {
-		const scrubbed = redact(text);
+		const scrubbed = scrubModelText(text, redact);
 		if (scrubbed === text) return false;
 		secrets += Math.max(0, marks(scrubbed) - marks(text));
 		return true;
@@ -109,7 +124,7 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 /** An approval's summary as the worker stores it: scrubbed, held to its bound, null when nothing is left. */
 export function scrubSummary(summary, { redact = (text) => text } = {}) {
 	if (typeof summary !== "string") return null;
-	const scrubbed = cut(scrubAnswerText(redact(summary)), REQUEST_SUMMARY_MAX);
+	const scrubbed = cut(scrubModelText(summary, redact), REQUEST_SUMMARY_MAX);
 	return scrubbed.trim() === "" ? null : scrubbed;
 }
 

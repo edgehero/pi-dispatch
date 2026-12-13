@@ -249,6 +249,26 @@ test("hostile pages: HTML in a cell is kept as text, a key's value in the text i
 	assert.deepEqual(judge(withBlock({ type: "table", title: "t", columns: ["a"], rows: [[{ job: `gh-${KEY}` }]] }), { secretValues: [KEY] }), { refused: "page-invalid" }, "a secret in a run id cannot be cleaned out of its shape");
 });
 
+test("a key split by a character nobody sees is cleaned out of a question, a choice and every other text of a page, and a page with none is kept as written (#1238)", () => {
+	const ant = `sk-ant-${"aB3dE6gH9-".repeat(9)}`;
+	for (const z of ["\u200b", "\u200d", "\u2060", "\ufe0f", "\u{e0041}", "\u070f", "\ufffc"]) {
+		for (const [key, at] of [[KEY, 12], [ant, 26]]) {
+			const split = `${key.slice(0, at)}${z}${key.slice(at)}`;
+			const page = { ...PAGE, summary: `s ${split}`, blocks: [{ ...ASK, question: `Use ${split}?\nYes`, choices: [{ key: "a", label: `A ${split}`.slice(0, 60) }, { key: "b", label: "B" }] }, { type: "text", text: `t ${split}` }, { type: "table", title: `u ${split}`.slice(0, 70), columns: ["a"], rows: [[`v ${split}`.slice(0, 70)]] }] };
+			const got = judge(page, { questions: true, secretValues: [KEY] });
+			assert.equal(got.refused, undefined, JSON.stringify(z));
+			const [q] = residentPageQuestions(got.page);
+			assert.deepEqual([q.question, q.choices[0].label, got.head.summary, got.page.blocks[1].text], ["Use [redacted]?\nYes", "A [redacted]", "s [redacted]", "t [redacted]"], JSON.stringify(z));
+			assert.equal(JSON.stringify(got.page).includes(key.slice(-8)), false);
+		}
+	}
+	const word = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+	const kept = { ...PAGE, summary: word, blocks: [{ ...ASK, question: word, choices: [{ key: "a", label: word }, { key: "b", label: "B" }] }] };
+	assert.deepEqual(judge(kept, { questions: true, secretValues: [KEY] }).page, kept);
+	// The page's own rules still judge what was written: a control character or a direction mark is not cleaned away first.
+	for (const over of [{ question: `Use\u0007 ${KEY}?` }, { choices: [{ key: "a", label: "A\u202e" }, { key: "b", label: "B" }] }, { item: "github:acme/api\u200b#140" }]) assert.deepEqual(judge({ ...PAGE, blocks: [{ ...ASK, ...over }] }, { questions: true, secretValues: [KEY] }), { refused: "page-invalid" }, JSON.stringify(over));
+});
+
 test("an item cell names its forge, its repository as reads names one, and its number (#1164)", () => {
 	assert.deepEqual(residentPageItemOf("github:acme/api#140"), { forge: "github", repo: "github:acme/api", number: 140 });
 	assert.deepEqual(residentPageItemOf("gitlab:g/s/p#3"), { forge: "gitlab", repo: "gitlab:g/s/p", number: 3 });

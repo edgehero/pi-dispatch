@@ -2621,7 +2621,9 @@ refactor apart.
   a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`; a
   `question` block counts toward its own cap and never toward the 20, AMENDED 2026-12-05).
   Every string is cleaned of the container's secret values before the rules, so a structured field a value landed in
-  refuses. A refusal is the whole page's, with its reason (`page-too-big` past 64 KiB and `RESIDENT_PAGE_QUESTION_BYTES`,
+  refuses. **CORRECTED 2026-12-13 (#1238)**: each is judged as it is read (`redactAsRead`, `worker/src/unseen.mjs`, the
+  rule and the limits of `INT-REQUEST-FIELDS-CONTRACT`), so a secret split by a character that draws nothing is found in a
+  question, a choice's label or any other text; a string that holds none stays as written, for the rules to judge. A refusal is the whole page's, with its reason (`page-too-big` past 64 KiB and `RESIDENT_PAGE_QUESTION_BYTES`,
   8 KiB, more for each `question` block the page holds, or where its other blocks, written compactly, pass 64 KiB,
   `page-invalid`, `page-question-unsupported` for a `question` block where the entry does not ask questions,
   `page-questions-too-many` for more than 50, three until 2026-12-05), the last good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
@@ -20265,7 +20267,19 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   answer scrub, then held to its bound (never cut inside a surrogate pair); a link whose address, or a block whose ref,
   the redactor changed is held back; `held: { secrets, links, blocks? }` counts the redactor's marks and what was held
   back, present only when any was. Each block keeps the `kind` its ref names. A label the scrub leaves outside the label
-  rule shows its key.
+  rule shows its key. **CORRECTED 2026-12-13**: the redactor judges each of these texts, an approval's
+  summary, a question and its choices' labels as it is READ (`scrubModelText`, the one way all of them are cleaned;
+  `worker/src/unseen.mjs` holds the rule): with the answer scrub's control characters out, and every character that draws
+  nothing (Unicode's default ignorable and format characters, U+FFFC and U+05C2; MEASURED over every code point in Chrome).
+  One of them inside a secret hid it, and the answer scrub, which ran after the redactor, put a secret split by a direction
+  mark back together. Each secret the job holds is looked for as it reads too, so one of several lines is found. Where that
+  reading holds a secret, the redacted reading is what is kept, its joiners gone with the rest. Where it holds none, the
+  text is kept as written, its joiners (U+200C, U+200D), variation selectors and flags of tag characters with it, less what
+  is there for nothing: a zero width space, a word joiner, a soft hyphen, a filler, a tag character outside a flag. A link
+  or a ref the cleaning changes is held back, and a text of unseen characters alone is refused as empty. **Its limits**: a
+  secret cut by a line break, a tab or another blank (a detail's body may hold both), an accented secret whose accents are
+  written apart from their letters, one in fullwidth letters, and, beside another secret, a token with a letter drawn
+  against its start all pass: the redactor does not know those changes.
 - **The run record's share** (`requestCounts`, `INT-RUN-HISTORY-FILE-CONTRACT`): the priority and the counts of blocks,
   choices, details and links that were kept. No text, key or address.
 - **A question's summary (AMENDED 2026-12-11, #1356)**: a question's wire form may also carry `summary`, plain text that
@@ -22322,3 +22336,4 @@ is said before a run draws it.
 | 2026-12-13 (#1431, commit statuses past the first page) | **`INT-WORK-RECORD` CORRECTED**: GitHub's commit statuses take the check runs' bound. More than the 100 of one page read `unreadable`, where the first 100 counted as all of them and a failed one after them read as passed. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate reads the same tally and keeps `unreadable` as it did for check runs. Forgejo's read UNCHANGED, checked: it reads to an empty page, and its `total_count` counts the page. |
 | 2026-12-13 (#1355, a project's Skills page) | **`INT-SKILLS-KEYS` NEW**: `skills:asks`, `skills:repo:<hash>` and `skills:host:<name>`, what a page asks for and what the workers answer of a project's skills, kept 30 minutes, rebuilt on every read, deciding nothing. `INT-RUN-STEPS-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONSOLE-STATE-API`, `INT-HOST-REQUESTS` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the record and the run's key hold what they held, `/api/state` carries none of it, the asks are no host request since any host that can may take one, and no field of a trigger is added. |
 | 2026-12-13 (#1357, the Tasks board) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "The title beside it", `work:t:<item>`, a key of its own (200 characters, scrubbed, control characters out, 35 days) that the record, its lane facts and every answer read from them never hold, for an operator's Tasks page alone; the lane facts gain `checks.unit`, `checks.passed`, `last` and, in `followUp`, `cause`, `try` and `of`; Forgejo's look reads the title too; `laneOf` gains one line, a last run refused for the setup (`SETUP_REASONS`, closed), also over a red open pull request and what its follow-ups say; a first run that still waits is in line by its job, a parked question keeps its item on the board by its park, and a snapshot asked with `work: "cards"` carries each lane's items whole. UNCHANGED, checked: the record and its version, the order of `laneOf`'s other lines, `INT-REASON-CATALOG` (read, not changed), `INT-CONSOLE-STATE-API` (its `work` keeps its shape; its counts now hold first runs that wait, setup refusals and old questions), `INT-CONSOLE-EVENT-STREAM`, `INT-ASK-TIME-KEY`. |
+| 2026-12-13 (#1238, characters nobody sees) | **`INT-REQUEST-FIELDS-CONTRACT` CORRECTED**: every text of a request, an approval's summary, a question and its choices' labels is judged by the redactor as it is READ, without the characters that draw nothing (`scrubModelText`, `worker/src/unseen.mjs`); a secret split by one passed it and reached the page whole to a reader's eye. A text that holds no secret stays as written, joiners, variation selectors and flags with it, less what is there for nothing. A link or ref the cleaning changes is held back, a text of them alone is empty, and the limits are named. **`INT-RESIDENT-RUNTIME-CONTRACT` CORRECTED**: every text of a resident's page, its questions and their choices among them, is judged the same way, and one that holds no secret stays exactly as written. `INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` UNCHANGED, checked: the same fields, under the same bounds. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |

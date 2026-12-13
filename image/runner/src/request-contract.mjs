@@ -77,6 +77,8 @@ const ONE_LINE_REFUSED_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028
 const BODY_REFUSED_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
 const NUMBER = "[1-9][0-9]{0,9}";
 const SEGMENT = "[A-Za-z0-9_.-]{1,100}";
+// What takes no place on a page (Unicode's default ignorable characters): a text of them alone says nothing to a person.
+const UNSEEN_RE = /\p{Default_Ignorable_Code_Point}/gu;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = (n) => n.toLocaleString("en-US");
 const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isWellFormed();
@@ -88,7 +90,7 @@ const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isW
 function textProblem(path, value, { max, required = true, body = false, trim = false }) {
 	if (value === undefined) return required ? `${path} is missing.` : null;
 	if (typeof value !== "string") return `${path} is text.`;
-	if (value.trim() === "") return `${path} is empty.`;
+	if (value.replace(UNSEEN_RE, "").trim() === "") return `${path} is empty.`;
 	if (!wellFormed(value)) return `${path} is not well formed.`;
 	// A choice's label is judged trimmed, as the question contract's `questionChoiceLabel` judges it, and kept trimmed.
 	if ((trim ? value.trim() : value).length > max) return `${path} is longer than ${count(max)} characters.`;
