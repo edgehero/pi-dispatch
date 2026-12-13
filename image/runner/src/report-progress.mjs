@@ -10,6 +10,11 @@ import { registerExact } from "./exact-arguments.mjs";
  * Progress is advisory and forgeable: the agent can write anything here, and it never feeds a decision. The phase
  * name and note are model text, so the worker redacts them and shows them to the operator only, never on a forge.
  *
+ * DECLARED STEPS (issue #1355, progress-steps.mjs). In a job whose skill declares its steps the tool takes `step`, an id of
+ * that list, in place of `phase`, and the name people read is the file's. An id that is not on the list is an error result,
+ * which the worker's reducer ignores like any other, and it names the ids, so the agent's next call can be right. Without
+ * declared steps the tool is the one it was, its schema and its words included.
+ *
  * An inline extension like await-input.mjs, for the same reasons (the loader's `extensionFactories`, no new
  * createAgentSession option). Its name is reserved the same way: another extension that registers a tool of the
  * same name would answer the calls the worker reads, so run-job refuses that before the prompt
@@ -46,17 +51,52 @@ const PARAMETERS = {
 	additionalProperties: false,
 };
 
+/** The same tool for a job whose skill declares steps: its words and its schema, built from the list's ids. */
+function stepsTool(steps) {
+	const ids = steps.map((step) => step.id);
+	const { done, total, note } = PARAMETERS.properties;
+	return {
+		description: [
+			"Report which step of the skill you are on, so the person who started this job can follow it.",
+			"Call it when you begin a step, and when you finish a countable part of one.",
+			`\`step\` is the step's id, one of: ${ids.join(", ")}. \`done\` and \`total\` count the parts of the step, when it has countable parts.`,
+			`\`note\` is an optional short remark (up to ${NOTE_MAX} characters). The tool only records the report; it changes nothing`,
+			"and the run goes on.",
+		].join(" "),
+		promptSnippet: "report the step of the skill you are on, and how far through it you are",
+		parameters: {
+			type: "object",
+			properties: {
+				step: { type: "string", enum: ids, description: "the id of the step you are on" },
+				done: { ...done, description: "the parts of this step finished so far" },
+				total: { ...total, description: "the parts this step has in all" },
+				note,
+			},
+			required: ["step"],
+			additionalProperties: false,
+		},
+	};
+}
+
 const KEYS = new Set(["phase", "done", "total", "note"]);
+const STEP_KEYS = new Set(["step", "done", "total", "note"]);
 const codePoints = (text) => [...text].length;
 const count = (value, min) => Number.isSafeInteger(value) && value >= min;
 
-/** Why the arguments are refused, or null when they are a valid report. Pure, so the tests pin every edge. */
-export function progressArgsError(args) {
+/**
+ * Why the arguments are refused, or null when they are a valid report. Pure, so the tests pin every edge. `steps` is the
+ * job's declared list (issue #1355), null for a job whose skill declares none.
+ */
+export function progressArgsError(args, steps = null) {
 	if (args === null || typeof args !== "object" || Array.isArray(args)) return "the arguments must be an object";
-	for (const key of Object.keys(args)) if (!KEYS.has(key)) return `unknown argument ${JSON.stringify(key)}`;
-	const { phase, done, total, note } = args;
-	if (typeof phase !== "string" || phase.trim() === "") return "phase must be a non-empty string";
-	if (codePoints(phase) > PHASE_MAX) return `phase must be at most ${PHASE_MAX} characters`;
+	for (const key of Object.keys(args)) if (!(steps === null ? KEYS : STEP_KEYS).has(key)) return `unknown argument ${JSON.stringify(key)}`;
+	const { phase, step, done, total, note } = args;
+	if (steps !== null) {
+		if (!steps.some((declared) => declared.id === step)) return `step must be one of: ${steps.map((declared) => declared.id).join(", ")}`;
+	} else {
+		if (typeof phase !== "string" || phase.trim() === "") return "phase must be a non-empty string";
+		if (codePoints(phase) > PHASE_MAX) return `phase must be at most ${PHASE_MAX} characters`;
+	}
 	if (done !== undefined && !count(done, 0)) return "done must be a whole number of 0 or more";
 	if (total !== undefined && !count(total, 1)) return "total must be a whole number of 1 or more";
 	if (done !== undefined && total !== undefined && done > total) return "done must not be more than total";
@@ -65,8 +105,12 @@ export function progressArgsError(args) {
 	return null;
 }
 
-/** The factory to hand the loader. No state: what the agent reported is read from the transcript, by the worker. */
-export function createReportProgress() {
+/**
+ * The factory to hand the loader. No state: what the agent reported is read from the transcript, by the worker. `steps` is
+ * the job's declared list (progress-steps.mjs), null for the tool as every other job gets it.
+ */
+export function createReportProgress({ steps = null } = {}) {
+	const words = steps === null ? { description: DESCRIPTION, promptSnippet: "report the phase of your plan you are in, and how far through it you are", parameters: PARAMETERS } : stepsTool(steps);
 	const factories = [
 		{
 			name: REPORT_PROGRESS_FACTORY,
@@ -74,11 +118,9 @@ export function createReportProgress() {
 				registerExact(api, {
 					name: REPORT_PROGRESS_TOOL,
 					label: "report progress",
-					description: DESCRIPTION,
-					promptSnippet: "report the phase of your plan you are in, and how far through it you are",
-					parameters: PARAMETERS,
+					...words,
 					async execute(_toolCallId, args) {
-						const error = progressArgsError(args);
+						const error = progressArgsError(args, steps);
 						// An error result, not a throw: the same isError the worker's reducer skips, without a stack in the transcript.
 						if (error !== null) return { content: [{ type: "text", text: `not recorded: ${error}` }], details: {}, isError: true };
 						return { content: [{ type: "text", text: "recorded" }], details: {} };

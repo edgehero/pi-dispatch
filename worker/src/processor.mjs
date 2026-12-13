@@ -527,9 +527,11 @@ async function runJobInner(job, deps) {
 	const notionalFacts = { value: null };
 	// Issue #998: where this attempt's container got its main model's credential, for the record (`mainCredential`).
 	const credentialFacts = { value: null };
+	// Issue #1355: the steps the attempt's skill declares and what it reported of them, for the record (`skillSteps`).
+	const stepFacts = { value: null };
 	let result;
 	try {
-		result = await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts);
+		result = await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts);
 		if (approval?.audit && !result?.approval) result = { ...result, approval: approval.audit };
 		// Issue #917: a continuation names the question it continued, unless it asked one of its own, which is the newer fact.
 		if (deps.questionFact && result && typeof result === "object" && !result.question) result = { ...result, question: deps.questionFact };
@@ -546,6 +548,7 @@ async function runJobInner(job, deps) {
 		tagPrivateEndpoints(e, privateFacts);
 		tagNotional(e, notionalFacts);
 		tagMainCredential(e, credentialFacts);
+		tagSkillSteps(e, stepFacts);
 		// A RECOVERY job has one attempt (recovery-queue.mjs), so a never-started retry would fail it for good over a
 		// blip (a pointer read, a ledger write, a restore that met a lock). Every such throw becomes a wait hold instead:
 		// `makeProcessor` delays it without spending the attempt, and the run's recovery deadline (`recoverBy`, the
@@ -557,6 +560,7 @@ async function runJobInner(job, deps) {
 			tagPrivateEndpoints(hold, privateFacts);
 			tagNotional(hold, notionalFacts);
 			tagMainCredential(hold, credentialFacts);
+			tagSkillSteps(hold, stepFacts);
 			deps?.log?.("recovery_retry_held", { delayMs: RECOVERY_RETRY_WAIT_MS });
 			throw hold;
 		}
@@ -566,7 +570,7 @@ async function runJobInner(job, deps) {
 	// and not `recovery-superseded`: that one is decided on a pointer read that came back empty, and an empty read must
 	// never be the reason another run's store is deleted; the run that settled cleaned up after itself.
 	if (durable.armed && result?.reason !== RECOVERY_ENQUEUED && result?.reason !== RECOVERY_SUPERSEDED) await endDurableRun(durable, deps);
-	return withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts);
+	return withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts);
 }
 
 /**
@@ -585,6 +589,25 @@ function tagMainCredential(e, c) {
 	if (e === null || typeof e !== "object" || c.value === null) return;
 	try {
 		if (e.mainCredential === undefined) e.mainCredential = c.value;
+	} catch {
+		// a frozen error keeps its own fields
+	}
+}
+
+/**
+ * The steps the attempt's skill declares (issue #1355, `DES-SKILL-STEPS`), skill-steps.mjs's shape, added to a result or
+ * tagged on a throw only when its skill declares any, so every other record is unchanged. Set when the container is about
+ * to start, so a job refused before then records none. The record rebuilds it (`recordedSkillSteps`).
+ */
+function withSkillSteps(result, s) {
+	if (result === null || typeof result !== "object" || s.value === null) return result;
+	return { ...result, skillSteps: s.value };
+}
+
+function tagSkillSteps(e, s) {
+	if (e === null || typeof e !== "object" || s.value === null) return;
+	try {
+		if (e.skillSteps === undefined) e.skillSteps = s.value;
 	} catch {
 		// a frozen error keeps its own fields
 	}
@@ -666,7 +689,7 @@ function tagBundle(e, b) {
 	}
 }
 
-async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }) {
+async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }, stepFacts = { value: null }) {
 	const {
 		redis,
 		caps, // { day, week, month }; week/month null when that window is disabled (REQ-SPEND-CAPS-MULTI-WINDOW)
@@ -685,6 +708,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// omits it behaves exactly as before -- the container's own failure stays the backstop.
 		imagePreflight = async () => ({ ok: true }),
 		checkSecretFilesPlacement = () => null,
+		// `(job, prepared, { image, capabilities }) => facts | null` (issue #1355, skill-steps-read.mjs `makeSkillSteps`): the
+		// steps the job's skill declares, read off the prepared job once its container is about to start. It decides nothing.
+		// Null by default, so an unwired processor runs every job exactly as before.
+		skillStepsOf = null,
 		subscriptionAuthRequired = async () => false,
 		// (job) => the providers of its routes this host binds to a subscription (issue #1397), asked only when the one above
 		// says one is bound. [] by default, so an unwired processor asks no route's own capability.
@@ -3135,8 +3162,18 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// device (`unenforced`), and the record says so rather than imply a binding nobody enforced.
 		if (privateGrant.length > 0) privateFacts.value = { ids: privateGrant.map((e) => e.id), basis: egress?.proxy ? "proxy" : "unenforced" };
 		if (notional.size > 0) notionalFacts.value = [...notional].sort();
+		// Issue #1355: the steps this run's skill declares, read from the file the job is about to load, here for `loaded`'s
+		// reason above and because everything that can change that file has happened: the canary's install, a recovery's and a
+		// fork's restore. They are labels, so a failure here costs the labels and never the run.
+		if (typeof skillStepsOf === "function") {
+			try {
+				stepFacts.value = skillStepsOf(job, prepared, { image: img.image ?? null, capabilities: img.capabilities ?? [] }) ?? null;
+			} catch (error) {
+				log("skill_steps_failed", { code: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
@@ -3192,6 +3229,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (deps.canaryFacts && thinkingOfRun !== null) deps.canaryFacts.thinkingLevel = thinkingOfRun;
 		if (deps.canaryFacts && loadedOfRun !== null) deps.canaryFacts.loaded = loadedWithBase(loadedWithImage(loadedOfRun, img), baseSha);
 		progress = ranProgress ?? null;
+		if (ranSteps !== null) stepFacts.value = ranSteps;
 		// Issue #596: CONFIRMED killed for memory. The image's supervisor (image/runner/src/supervise.mjs) outlives the runner,
 		// whose process tree it gives the highest OOM score, and when the runner dies of SIGKILL with the cgroup's
 		// `oom_kill` above 0 it writes the signed line `code: 137, reason: "oom-killed"` (parseExitOomKilled). All three

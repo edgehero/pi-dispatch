@@ -119,6 +119,62 @@ copied at all, because pi would register no skill for it. A skill past the size 
 refuses the job with the cap named, which is deliberate: a partly copied skill is a skill whose
 instructions point at files that are not there.
 
+## Say what a skill's steps are
+
+A skill can declare its steps in its own `SKILL.md`, beside `ai-trigger`. The people who follow a run then read "Step 3
+of 5: Change the code", in your words, the same on every run:
+
+```yaml
+---
+name: frontend-fix
+description: Fix a frontend bug and open a pull request.
+ai-trigger: allow
+steps:
+  - id: read
+    name: Read the issue and the code
+  - id: fix
+    name: Change the code
+  - id: check
+    name: Run the browser tests
+    uses: playwright-check
+---
+```
+
+| Field | What it is | Bound |
+|---|---|---|
+| `steps` | the steps, in order | 1 to 12 |
+| `id` | the step's key, which the agent reports | `a-z`, `0-9` and dashes, 1 to 32 characters, each once |
+| `name` | what a person reads | 1 to 64 characters |
+| `uses` | a skill this step calls, optional | a skill name |
+
+**Steps are labels.** They add no tool, stage or permission, and nothing decides anything from them. The agent may skip,
+repeat or reorder them, and its report of where it is can be wrong.
+
+**The form is strict.** pi-dispatch reads this list and nothing looser: the file's first line exactly `---`, `steps:`
+alone on its line, each step starting
+with two spaces and `- `, its other fields under it at four spaces, and each value as plain text or in one pair of quotes.
+Put a name in quotes when it holds `: ` or ` #`, or starts with a quote or a character such as `*`, `[` or `@`. A comment
+inside the list, a list on one line, or any other form YAML allows does not read. The steps are then unreadable: the
+worker log (`skill_steps_unreadable`) and the run page name the line and what to change on it, and the run reports phases
+as the run of a skill with no steps does.
+
+**Text that is not valid YAML costs you the whole skill, not only its steps.** pi skips a `SKILL.md` whose frontmatter it
+cannot read, so the agent works without that skill, or with the one of the same name further down the order below. An
+unquoted `name: Fix: the bug`, an unquoted name that starts with `@`, a tab, and a field or `steps` given twice are each
+such text. So when a run page says "steps unreadable", mend the line before the next run.
+
+**Which file.** The one the job loads, in the order it looks: the repository at the commit the job pins (a folder at its
+`HEAD`), the trigger's `run.skillsDir`, the overlay, then the staged packages. The first from which pi loads a skill of
+that name is the one read, whether or not it declares steps: a `SKILL.md` that pi skips, for its frontmatter or for a
+missing `description`, gives way to the next. It is read before the agent starts, so an agent cannot change the steps of its
+own run. Where pi-dispatch cannot tell which file pi will load (an ignore file that may name it, a package that lists its
+skills by pattern), it shows no steps and logs `skill_steps_not_known`. A step's name is shown to viewers as well as operators, so keep to words anyone who may open the console may read.
+
+**To see a run move through them**, its trigger sets [`"progress": true`](triggers.md#optional-run-fields) and its job
+image declares `progressSteps`, as the shipped one does ([job image](job-image.md#a-skills-steps)). The prompt then lists
+the steps with their ids and the agent reports an id. Without `progress` the run reports none, and its record still holds
+what was declared. On an older image the run reports its own phases, and says so.
+
 ## A standing instruction, and what it is not
 
 `run.instructions` on a forge trigger attaches one line of your own text to every job that trigger

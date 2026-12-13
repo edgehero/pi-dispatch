@@ -3758,3 +3758,51 @@ test("issue #1055: the job's ceiling reaches runContainer as index.mjs handed it
 		if (forwarded) assert.equal(ctx.timeLimit.left, left, "the reader itself, read when the environment is built");
 	}
 });
+
+// --- Issue #1355: the steps a job's skill declares ---
+
+const STEP_FACTS = { skill: "fix", source: "repository", commit: "a".repeat(40), steps: [{ id: "read", name: "Read" }, { id: "change", name: "Change" }], reported: true };
+const REPORTED_STEPS = { ...STEP_FACTS, reached: [0], last: 0 };
+
+test("the declared steps are read once the job is prepared and about to start, with the image's capabilities, handed to the container and put on every way out of it (#1355)", async () => {
+	const image = { ok: true, image: "pi-job:x", capabilities: ["reportProgress", "progressSteps"] };
+	const prepared = { workspace: "/w", jobDir: "/j", sha: "a".repeat(40) };
+	const run = (over) => {
+		const asked = [];
+		const { deps: d, calls } = deps({ imagePreflight: async () => image, prepareWorkspace: async () => prepared, skillStepsOf: (...args) => (asked.push(args), calls.push("steps"), STEP_FACTS), ...over });
+		return { d, calls, asked };
+	};
+	let handed;
+	const done = run({ runContainer: async (ctx) => ((handed = ctx.skillSteps), { code: 0, aborted: false, skillSteps: REPORTED_STEPS }) });
+	const result = await runJob({ ...ghJob, flow: "fix", progress: true }, done.d);
+	assert.deepEqual(result.skillSteps, REPORTED_STEPS, "with what the run reported");
+	assert.equal(handed, STEP_FACTS);
+	assert.equal(done.asked.length, 1);
+	assert.equal(done.asked[0][0].flow, "fix");
+	assert.equal(done.asked[0][1], prepared);
+	assert.deepEqual(done.asked[0][2], { image: "pi-job:x", capabilities: image.capabilities });
+	assert.deepEqual(buildRecord({ job: { id: "gh-1", name: "github", data: ghJob, attemptsMade: 0 }, result }).skillSteps, REPORTED_STEPS);
+
+	const silent = run({ runContainer: async () => ({ code: 0, aborted: false }) });
+	assert.deepEqual((await runJob(ghJob, silent.d)).skillSteps, STEP_FACTS, "a run nothing read keeps what was declared");
+	const infra = run({ runContainer: async () => ({ code: 1, aborted: false, exitReason: null, skillSteps: REPORTED_STEPS }) });
+	await assert.rejects(() => runJob(ghJob, infra.d), (e) => e instanceof InfraRetry && e.skillSteps === REPORTED_STEPS);
+	const never = run({ runContainer: async () => { throw new InfraRetry("container-never-started", { reason: "container-never-started" }); } });
+	await assert.rejects(() => runJob(ghJob, never.d), (e) => e.skillSteps === STEP_FACTS);
+});
+
+test("steps decide nothing: a refusal before the container asks for none, a reader that throws costs only the steps, and a job without any is as it was (#1355)", async () => {
+	const asked = [];
+	const over = deps({ redis: fakeRedis(10), skillStepsOf: () => (asked.push(1), STEP_FACTS) });
+	const refused = await runJob(ghJob, over.deps);
+	assert.deepEqual([refused.reason, asked.length, Object.hasOwn(refused, "skillSteps")], ["over-budget", 0, false]);
+	const lines = [];
+	const broken = deps({ log: (event, fields) => lines.push([event, fields]), skillStepsOf: () => { throw Object.assign(new Error("no"), { code: "EIO" }); } });
+	const result = await runJob(ghJob, broken.deps);
+	assert.deepEqual([result.outcome, Object.hasOwn(result, "skillSteps")], ["completed", false]);
+	assert.deepEqual(lines.filter(([event]) => event === "skill_steps_failed"), [["skill_steps_failed", { code: "EIO" }]]);
+	let ctx;
+	const none = deps({ skillStepsOf: () => null, runContainer: async (c) => ((ctx = c), { code: 0, aborted: false }) });
+	const plain = await runJob(ghJob, none.deps);
+	assert.deepEqual([Object.hasOwn(ctx, "skillSteps"), Object.hasOwn(plain, "skillSteps")], [false, false]);
+});

@@ -6178,6 +6178,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   counted by one script (INCR with its EXPIRE), and an attempt or a latch that was sent and not answered is said as
   one that may have been used; nothing is given back.
 
+- **AMENDED 2026-12-13 (#1355)**: the same frontmatter may also declare `steps` (`DES-SKILL-STEPS`), read by a second
+  strict parser in the same module. This gate is unchanged: it still takes one boolean from that file, because a boolean
+  is all the AUTHORITY it is willing to take from there. Steps are labels and carry none.
+
 - **Decision**: A flow is **AI-triggerable only if** its `.pi/skills/<flow>/SKILL.md` YAML frontmatter
   carries **`ai-trigger: allow`**, read from the **git object store at the SHA the job was prepared from** —
   the SHA captured **before** the in-container agent runs, and **never** any commit the agent authors
@@ -17648,7 +17652,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `<progress>` bar (an element, since the CSP forbids inline style) and the note for the operator role alone,
     escaped after the control scrub (the run-text rule above: phase names and notes are model text). A finished run
     shows its record's `progress`, re-checked with the worker's `recordedProgress`, labelled "Sum of step durations"
-    (`toolMs`, steps of a parallel batch overlapping) and "Longest interrupted step"; the live resume prior is "Earlier
+    (`toolMs`, steps of a parallel batch overlapping) and "Longest interrupted step". **AMENDED 2026-12-13 (#1355,
+    `DES-SKILL-STEPS`)**: where the run's skill declares steps, "Step 3 of 5: Change the code" and the WorkRunLive card's
+    step list stand in the phases' place for BOTH roles, from the run's steps key while it runs and its record after,
+    the names being the file's; pi's last note on each step is under it for an operator alone, and the counts of what pi
+    did read "Tool calls". The live resume prior is "Earlier
     runs of this session". With no key the panel says "No live progress: not published (PI_RUN_PROGRESS=0), expired, or
     no step has been recorded yet." A STALE snapshot leads with "Stale: no update for 4 min; the worker may be gone."
     and its open steps read as open at the last update, never as running with an age the console's clock keeps
@@ -20908,7 +20916,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
   - **A runner network path** (the container writing progress to Valkey or the worker over a socket): a route out of
     the box for the agent's process tree, against `CONST-ISOLATION-CONTAINER-PER-JOB`, to carry what the file already
     holds.
-  - **Phase text in the record or the comment.** The record's PII-free property rests on holding no attacker-chosen
+  - **Phase text in the record or the comment.** (A DECLARED step's name is the skill file's and not the model's, so
+    since #1355 the record holds those, `DES-SKILL-STEPS`; the comment holds no name of either kind.) The record's
+    PII-free property rests on holding no attacker-chosen
     string, and a phase name is model text; a public comment must not carry text that could mention a user or hold a
     link. Both carry the phase's INDEX and the list's LENGTH instead.
   - **Per-tool live status inside a parallel batch.** pi saves a batch's results together once the whole batch is
@@ -20962,6 +20972,112 @@ file is the last problem, after every one the card orders. No golden draws it: t
   image/verify-image.sh, receiver/src/config.mjs and the four filters, admin/src/write-plans.mjs, admin/src/index.ts
   (the trigger tools' parameters), admin/src/job-actions.mjs (`runFieldsOf`). admin/src/read-model.mjs,
   admin/src/console/ (panels.mjs, pages.mjs, live.mjs), admin/src/dashboard.ts.
+
+## DES-SKILL-STEPS
+
+- **Status**: issue #1355 (2026-12-13), the worker, the runner and today's run page. The Skills page, the automation
+  page, the Flows map and the task page that draw the same steps are later changes of that issue.
+- **Decision**: a skill may declare its steps in its own `SKILL.md` frontmatter, beside `ai-trigger`: 1 to 12, each an
+  `id`, a `name` and optionally the skill it `uses`. The worker reads them from the file the job loads, before the
+  container starts, and for a job whose trigger sets `run.progress` hands them to the runner: the prompt lists them and
+  `report_progress` takes a step's id in place of a phase the agent names. People then read the file's words.
+- **Why in `SKILL.md`** (the owner's decision of 2026-12-09): it goes where the skill goes, in every tier a flow resolves
+  in, and one commit changes the instructions and the steps together. pi skips frontmatter keys it does not know.
+- **Steps are labels.** They add no tool, stage, permission or gate and skip none; the agent may skip, repeat or reorder
+  them, and nothing decides anything from what it reports. So nothing about them may cost a run: an unreadable list, an
+  image that does not take them, a reader that throws and a job input that could not be written each leave the run to
+  report phases, as the run of a skill that declares none, with the reason on the log and in the record.
+- **What a fault in the list can cost is pi's to say.** pi skips a `SKILL.md` whose frontmatter is not valid YAML, whole,
+  and some of the parser's refusals are such text (`name: Fix: the bug`, a name starting with `@`, a tab, a field or
+  `steps` given twice). So no page says that the skill runs all the same: it says what the run reports, and
+  docs/workflows.md says that such text costs the skill.
+- **The parser is strict and never guesses** (`parseSkillSteps`, `worker/src/flow-gate.mjs`): the one form
+  docs/workflows.md shows, and for everything else YAML allows "unreadable", with the file's line and a closed word
+  (`STEP_FAULTS`), whose sentence says what to write instead. A value of which YAML would take a part or a structure (` #`,
+  `: `, an indicator first) is refused and wants quotes; `null`, `~` and `007` are the text on the line. A name may hold
+  none of `escapeControls`' characters, which leave the joiners and variation selectors (U+E0100 to U+E01EF too) standing,
+  and no byte that is no UTF-8. Lines and the frontmatter's end are pi's (a lone carriage return ends a line; the first
+  line that starts with `---` ends the block, whatever follows on it), so no text of the body is ever a declaration. A
+  first line that only starts with `---` opens the block for pi, so `steps` under it are unreadable at line 1
+  (`first-line`), never passed over as none.
+  REJECTED: a YAML library, whose reading of a file this project would then have to defend; and a tolerant reader, which
+  shows people steps the author did not write now and then, where an unreadable list names the line to fix.
+- **One read, after the prepare** (`worker/src/skill-steps-read.mjs`, asked by the processor last before the container):
+  every forge, a folder, a schedule, a chain, a recovery and a fork come out of one `prepareWorkspace`, and the read is of
+  the file the job loads: `/job/pi`, which the preparer wrote from the object store at the pinned commit, then this job's
+  copy of `run.skillsDir`, the overlay, and the staged packages (a canary job's candidate in place of the copy it
+  replaces), in the loader's precedence (`DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`).
+- **The file pi loads, not the one at the expected path.** pi names a skill by its frontmatter and drops one whose
+  frontmatter is not valid YAML or has no `description`; the next tier's then loads, and its steps are the run's. So each
+  tier is walked as pi walks it and each file named as pi names it (`loadedSkillName`, `skillFilesUnder`, mirrors of
+  `dist/core/skills.js` and `dist/utils/frontmatter.js` with pi's own YAML reader at pi's own version), and the first file
+  of the flow's name is read, whether or not it declares steps. YAML chooses the file and nothing else: the steps stay
+  the strict parser's. The job sees each tier at another path, so a relative link inside a tier is followed and an
+  absolute one, or one that leads out, is a file the job does not have. Where pi's answer cannot be told from here (an
+  ignore file with a pattern that may name the skill, a package that lists its skills by pattern, a file that does not
+  open) there are no steps, and the log says `skill_steps_not_known`: never another file's. When pi loads the flow from
+  no tier and the flow's own file is one it dropped, that file's fault is said, since it is the likeliest mistake. A file
+  that is not `<flow>/SKILL.md` is said by its path under its tier (`file`), a short one in plain characters or else only
+  "another file", so a page never names a file that was not read. HELD
+  by a test that loads each case with the runner's real loader and compares; both pi files are pinned by content hash.
+  REJECTED: importing pi's loader into the worker, which has no pi dependency and loads no skill.
+  REJECTED: a git read of its own, as the flow gate's: the gate asks before a job exists, while here the same bytes are
+  in the job directory, under the materialiser's caps; and a read in each preparer, which is one per forge to forget.
+- **An agent cannot change its own run's steps**: they are read before it starts, from places no job can write.
+- **The runner lists the steps, from the input that arms the tool.** `/job/progress-steps.json` gives both the prompt and
+  the tool the one list, so a prompt can never name an id the tool does not know. The list goes ABOVE the job's prompt,
+  which is unchanged below it: a forge job's prompt ends in the issue's text, after which a list would read as part of
+  it. REJECTED: writing it into `prompt.md` in four builders; the tool's description alone, which reaches the model as
+  schema and not as the order of the work; and an environment variable, which a copying venue's gateway logs with its
+  exec's argv, where names do not belong.
+- **The names are treated as the skill's own text is**: merge-gated repository text, not a stranger's
+  (`CONST-ISSUE-TEXT-IS-DATA` governs payloads), so they are not fenced as data. They are still not instructions: each is
+  one JSON string on its own line, under words that say they are labels.
+- **Its own image capability, `progressSteps`, and not a gate.** An older runner refuses the `step` argument, so it must
+  not be asked for one, and a job is never refused over labels: the run reports phases, and the log
+  (`skill_steps_not_reported`), the record (`why: "image"`) and the run page say so. REJECTED: a `CAPABILITY_GATES` row,
+  whose one outcome is a refusal.
+- **Declared steps do not turn `run.progress` on** (the owner's decision). A trigger without it runs as it did, and its
+  record still holds what its skill declared, so a later page can say what the job was.
+- **Which prior reports count.** A resumed session's earlier reports are an earlier run's and reach no step of this one
+  (a phase list is carried, since phases accumulate over a session; a step list starts again with each run). A
+  recovery's prior lines are its own run's, so it goes on from them (`carrySteps`). Residual: the lost attempt's
+  transcript may itself hold an earlier run's reports, which then count as reached.
+- **Where each thing is kept.** The progress key keeps its shape, with the declared names as its phases, and what a
+  console of this release needs is in a second key (`INT-RUN-PROGRESS-KEY`, `INT-RUN-STEPS-KEY`): its readers refuse a
+  key with an unknown field. REJECTED: raising that key's version, read one release and written the next, which would
+  hold the feature back a release to save one small key. The record holds the list with the commit and source
+  (`INT-RUN-HISTORY-FILE-CONTRACT`), bounded, as a named residual of its PII-free rule. REJECTED: the commit alone, read
+  again by a page: the run page has no clone, and a folder's or an overlay's file may be gone.
+- **Who reads the names**: viewers too (the owner's decision of 2026-12-09), since they are the file's. The agent's phase
+  names and its notes stay an operator's. No model reads them and no forge comment carries them.
+- **pi's last note on each step is kept beside the steps while the run's keys live, for operators** (the issue's
+  carry-over). The progress key holds the newest note alone, so a list of five steps could say something of one. The
+  steps key holds one per step (`stepNotes`, `INT-RUN-STEPS-KEY`), redacted, escaped and cut as that one is; the run page
+  draws it under its step for an operator, says that it is shown to operators only, and draws no separate note box on
+  such a run. It is in no record, no viewer's page, no `/api/state` or `/api/run` answer and no agent's copy
+  (`AGENT_READ_PRIVATE_FIELDS`), so it is gone a day after the run. REJECTED: the record, whose PII-free rule holds no
+  word of the agent's; a longer note, or every note, which is the transcript's to keep.
+- **On today's run page**: "Step 3 of 5: Change the code", the WorkRunLive card's list with each step done (a later
+  report followed it), now, or not reached, and the file and commit. A skipped step is not called done. An ended run says
+  the last step reported, done only when the run completed, since a run that failed on a step did not finish it. Where a
+  skill declares steps, readable or not, that panel's counts of what pi did read "Tool calls" and "Recent tool calls": one
+  panel must not call two things steps. Unreadable steps read "steps unreadable, line 9", the WorkSkills card's words;
+  they are of the skill's file and no failed read of the page's own, so the live pill's rule excepts that phrase by name.
+- **Residuals**: a false report (the agent can write its own transcript) marks a step that did not happen, as a false
+  phase does. A flow that pi loads from a package that lists its skills by pattern shows no steps, as doctor cannot list
+  it. A runner that cannot read its job input takes phases, which the worker ignores for such a run.
+- **Traces to**: `REQ-RUN-PROGRESS`, `INT-RUN-STEPS-KEY`, `INT-RUN-PROGRESS-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `INT-CONTAINER-JOB-INPUTS`, `INT-CONTAINER-RUNTIME-CONTRACT`, `DES-RUN-PROGRESS`, `DES-AI-TRIGGER-FLOW-GATE`,
+  `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-OPERATOR-CONSOLE`, `CONST-ISSUE-TEXT-IS-DATA`.
+- **Code evidence**: worker/src/flow-gate.mjs (`parseSkillSteps`, `stepNameAllowed`, `STEP_FAULTS`),
+  worker/src/skill-steps.mjs (`recordedSkillSteps`), worker/src/skill-steps-read.mjs (`makeSkillSteps`),
+  worker/src/packages.mjs (`stagedSkillSources`), worker/src/processor.mjs (`skillStepsOf`, `withSkillSteps`),
+  worker/src/run-container.mjs, worker/src/live-transcript.mjs (the opener), worker/src/run-progress.mjs,
+  worker/src/image-preflight.mjs (`PROGRESS_STEPS_CAPABILITY`), worker/src/start.mjs, image/runner/src/progress-steps.mjs,
+  image/runner/src/report-progress.mjs, image/runner/run-job.mjs, image/Dockerfile, image/verify-image.sh,
+  image/runner/test/fixtures/progress-steps-smoke.mjs, admin/src/read-model.mjs (`withDeclaredSteps`, `modelRunRecord`), admin/src/skill-steps-words.mjs,
+  admin/src/console/panels/run.mjs (`declaredSteps`).
 
 ## DES-RUN-TOOL-LOG
 
@@ -26068,3 +26184,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-12 (#1309, lanes) | **`DES-WORK-LANES` NEW**: a lane worked out on every read by one shared pure function (REJECTED: storing it); lane facts beside the record, `work:f:<item>` (REJECTED: whole records on every tick, and a hash with per-field TTLs, which the pinned Valkey lacks); 15 seconds kept in the reader; failed checks and a conflict in Needs you until follow-ups, a question before a running job, a shadow gate's left in no person's lane; one card for an issue and its own pull request; a lane's since from times a look does not rewrite; what is on no lane, said (REJECTED: reading job data for a first run's item). **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
 | 2026-12-12 (#1356, Home) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Home": `/` is the WorkHome card in the card's frames and columns, each panel drawn from the overview's own reads and helpers (`needsNotes` and `spendTodayParts` factored out), three bounded new reads (the lanes, each listed running job's hold, Spend's cached 7-day read), drawn on a first run too, tiles for what is not built, the greeting by UTC; REJECTED a greeting in the reader's zone, the overview's two numbers, a title read now, merged pull requests from run records, buttons that do nothing. **`DES-WORK-LANES` AMENDED**, NEW bullet "What Home reads of them": each lane's spend, the projects counted and each laned item's lane, bounded by the items read; a snapshot not asked says nothing; REJECTED reading each Now item's record. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` still gives each lane's count alone. `INT-WORK-RECORD` UNCHANGED, checked: nothing written changes. |
 | 2026-12-13 (#1309 part 4, closed items) | **`DES-ITEM-CLOSED-AT-PICKUP` NEW**: a waiting job asked at pickup whether its item closed after the job was last asked for (REJECTED: the receiver taking jobs off the queue on a close; the item's state alone; event times in job data; a mark on Retry), a request that joins a waiting job leaving its time on it in one script with the drop's own end (REJECTED: a join that only adds its time, a lock, the time in job data), only the forge's answer read now dropping a job, doubt starting it with a log line, silent on the item. CHOSEN, the owner asked: a job on an open issue starts though the issue's pull request ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: `item-closed` is silent by decision. `DES-DEFERRED-START` UNCHANGED, checked: which of two dated jobs goes on does not move, only what it carries. `DES-WORK-LANES` UNCHANGED, checked: In line is worked out from the queues, so a dropped job leaves it at once, and the look its run asks for puts the item in Done. `DES-WORK-RECORD-LOOK` UNCHANGED, checked: the check reads what the look wrote and writes nothing there. |
+| 2026-12-13 (#1355, the steps a skill declares) | **`DES-SKILL-STEPS` NEW**: steps in a skill's `SKILL.md` frontmatter, a strict parser that names the line and never guesses, one read after the prepare for every source and every kind of job, of the file pi itself loads, the agent's last note on each step kept for operators while the run's keys live, the list given to the prompt and to `report_progress` from one job input, an image capability that is not a gate, and the names shown to viewers because they are the file's. REJECTED: a YAML library, a read per preparer, the list in `prompt.md` or in an environment variable, a capability gate, a field in the strict progress key, and the commit alone in the record. **`DES-RUN-PROGRESS` AMENDED**: the record holds declared names, never a phase's. **`DES-AI-TRIGGER-FLOW-GATE` AMENDED**: a second, authority-free key of the same frontmatter; the gate itself UNCHANGED, checked. **`DES-OPERATOR-CONSOLE` AMENDED**: the run page's Progress panel. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS` and `DES-RUN-TOOL-LOG` UNCHANGED, checked. |

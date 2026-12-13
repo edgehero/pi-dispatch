@@ -74,6 +74,151 @@ export function aiTriggerAllows(buf) {
 	return /^ai-trigger:\s*("?)allow\1\s*$/m.test(block[1]);
 }
 
+/** The bounds of a declared step (issue #1355). The runner holds its own copy (image/runner/src/progress-steps.mjs), pinned to these by a test. */
+export const STEPS_MAX = 12;
+export const STEP_ID_RE = /^[a-z0-9-]{1,32}$/;
+export const STEP_NAME_MAX = 64;
+
+/**
+ * What a step's name may not hold: every character `escapeControls` (projects.mjs) writes out, the repository's one rule
+ * for text that would change what a reader sees, and U+FFFD, which is what a byte that is no UTF-8 decodes to. Restated
+ * here, not imported, because triggers.mjs reads SKILL_NAME_RE off this module while projects.mjs reaches back to the
+ * configuration; a test compares the two over every code point.
+ */
+const STEP_NAME_REFUSED_RE = /(?![ \u200c\u200d\u3000\u{e0100}-\u{e01ef}])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\u2800\u115f\u1160\u3164\uffa0\u2065\ufff0-\ufff8\ufffd\u{e0000}-\u{e0fff}]/u;
+
+/** Whether a string is a step's name: 1 to 64 code points, no space at either end, nothing `STEP_NAME_REFUSED_RE` names. */
+export function stepNameAllowed(name) {
+	return typeof name === "string" && name !== "" && name.trim() === name && [...name].length <= STEP_NAME_MAX && !STEP_NAME_REFUSED_RE.test(name);
+}
+
+/**
+ * Why declared steps could not be read, one closed word each, with the sentence a page or a log says beside the line: what
+ * is wrong, and what to write instead where the two are not the same. A sentence never quotes the file: what it holds is
+ * the reason it was refused.
+ */
+export const STEP_FAULTS = Object.freeze({
+	"first-line": "write the first line of the file as three dashes and nothing else",
+	"steps-line": "put steps: alone on its line, with the list under it",
+	"repeated-steps": "steps is declared twice, keep one",
+	"no-steps": "steps has no step under it, add one or take the key out",
+	"too-many-steps": `there are more than ${STEPS_MAX} steps, join some`,
+	comment: "a comment stands in the list, take it out",
+	indent: "start each step with two spaces and a dash, then put its other fields at four spaces",
+	"not-a-field": "write each line of a step as id, name or uses, a colon, a space and its text",
+	"unknown-field": "a step has a field that is not id, name or uses, take it out",
+	"repeated-field": "a step gives one field twice, keep one",
+	"not-a-step": "a step has neither id nor name, give it both",
+	"no-id": "a step has name but no id",
+	"no-name": "a step has id but no name",
+	"no-value": "a field has no text after its colon, write it or take the field out",
+	value: "a text is not plain, put it in double quotes, with no quote or backslash inside",
+	id: "write an id in a to z, 0 to 9 and dashes, up to 32 characters",
+	"repeated-id": "two steps have the same id, give each its own",
+	"name-length": `a name is longer than ${STEP_NAME_MAX} characters, shorten it`,
+	"name-characters": "a name holds a tab, a character that does not show or a space at an end, type it again",
+	uses: "write the name of one skill after uses, as its folder is named",
+	file: "the file did not open here, or is larger than 1 MiB",
+});
+
+/**
+ * The steps a skill declares in its frontmatter (issue #1355), beside `ai-trigger`. One of:
+ *
+ *   { steps: [{ id, name, uses? }] }       1 to 12, in the file's order
+ *   { none: true }                          no frontmatter, or no `steps` key in it
+ *   { unreadable: { line, fault } }         the file's line, counted from 1, and a word of `STEP_FAULTS`
+ *
+ * STRICT, AND IT NEVER GUESSES. The one form it takes is the one docs/workflows.md shows: `steps:` alone on its line at
+ * the left edge, each step as `  - ` and a field, its other fields under it at four spaces, and `id`, `name` and `uses` as
+ * plain text or text in one pair of quotes. A blank line is nothing. Everything else YAML allows for the same list (a flow
+ * list, another indent, a block scalar, an escape, a comment) is unreadable, not read some other way: a parser that takes
+ * most of YAML is one that reads a file differently from the author now and then, and these names are shown to people as
+ * the skill's own words. A value of which YAML would take only a part, or a structure (one holding ` #` or `: `, or starting
+ * with an indicator character), is refused for the same reason and wants quotes. What is left is the text on the line,
+ * whatever type YAML gives it: `null`, `~`, `true` and `007` are the names "null", "~", "true" and "007" here, where a YAML
+ * reader has a null, a null, a boolean and the number 7.
+ *
+ * Unreadable steps are no steps: the run reports as the run of a skill that declares none does. They are not always all
+ * that is wrong. Where the text is not valid YAML at all (`name: Fix: the bug`, a name starting with `@`, a tab, a key given
+ * twice), pi drops the whole skill, which skill-steps-read.mjs looks out for and this does not say.
+ */
+export function parseSkillSteps(buf) {
+	// pi's frontmatter (dist/utils/frontmatter.js `extractFrontmatter`): a carriage return alone ends a line as a newline
+	// does, the file starts with `---`, and the first later line that does too is the end, whatever follows on either. So an
+	// empty one is empty, and no line of the body is ever read as a declaration.
+	const text = buf.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+	const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1;
+	if (end === -1) return { none: true };
+	const lines = text.slice(text.indexOf("\n") + 1, end).split("\n");
+	const bad = (index, fault) => ({ unreadable: { line: index + 2, fault } });
+	// A quoted key or one with a space before its colon IS the key to YAML, so it is said to be unreadable, never absent.
+	const keys = lines.flatMap((line, i) => (/^(["']?)steps\1[ \t]*:/.test(line) ? [i] : []));
+	if (keys.length === 0) return { none: true };
+	// `--- ` or `----` opens it for pi, which loads the skill, and for the gate above it opens nothing: one form for both.
+	if (text[3] !== "\n") return bad(-1, "first-line");
+	if (keys.length > 1) return bad(keys[1], "repeated-steps");
+	const at = keys[0];
+	if (!/^steps: *$/.test(lines[at])) return bad(at, "steps-line");
+	const steps = [];
+	const ids = new Set();
+	let step = null; // { at, fields } of the step being read
+	// The step just ended, judged whole: its fields may come in any order, as a mapping's do.
+	const close = () => {
+		if (step === null) return null;
+		const { id, name, uses } = step.fields;
+		if (id === undefined && name === undefined) return bad(step.at, "not-a-step");
+		if (id === undefined) return bad(step.at, "no-id");
+		if (name === undefined) return bad(step.at, "no-name");
+		if (ids.has(id.text)) return bad(id.at, "repeated-id");
+		ids.add(id.text);
+		steps.push({ id: id.text, name: name.text, ...(uses === undefined ? {} : { uses: uses.text }) });
+		return null;
+	};
+	for (let i = at + 1; i < lines.length; i++) {
+		const line = lines[i];
+		if (/^ *$/.test(line)) continue;
+		// The next key of the frontmatter ends the list. A `- ` at the left edge does not: YAML reads it as this list's.
+		if (/^[^ \t#-]/.test(line)) break;
+		if (/^[ \t]*#/.test(line)) return bad(i, "comment");
+		const shape = /^(  - |    )(?=\S)(.*)$/s.exec(line);
+		// A step's dash anywhere but at two spaces: the list at the left edge, or indented by four.
+		if (shape === null || (shape[1] === "    " && /^-(?: |$)/.test(shape[2]))) return bad(i, "indent");
+		const field = /^([A-Za-z0-9_-]+):(?: +(.*))?$/s.exec(shape[2]);
+		if (field === null) return bad(i, "not-a-field");
+		if (shape[1] === "  - ") {
+			const ended = close();
+			if (ended !== null) return ended;
+			if (steps.length === STEPS_MAX) return bad(i, "too-many-steps");
+			step = { at: i, fields: {} };
+		} else if (step === null) return bad(i, "indent");
+		const [, key, raw = ""] = field;
+		if (key !== "id" && key !== "name" && key !== "uses") return bad(i, "unknown-field");
+		if (step.fields[key] !== undefined) return bad(i, "repeated-field");
+		const text = scalarOf(raw.replace(/ +$/, ""));
+		if (text === "") return bad(i, "no-value");
+		if (text === null) return bad(i, "value");
+		if (key === "id" && !STEP_ID_RE.test(text)) return bad(i, "id");
+		if (key === "uses" && !SKILL_NAME_RE.test(text)) return bad(i, "uses");
+		if (key === "name" && [...text].length > STEP_NAME_MAX) return bad(i, "name-length");
+		if (key === "name" && !stepNameAllowed(text)) return bad(i, "name-characters");
+		step.fields[key] = { at: i, text };
+	}
+	const ended = close();
+	if (ended !== null) return ended;
+	return steps.length === 0 ? bad(at, "no-steps") : { steps };
+}
+
+/**
+ * One value's text: plain, or in one pair of quotes with no quote and no escape inside. Null for a value YAML reads as
+ * something other than the text on the line (an indicator first, ` #` a comment, `: ` a mapping).
+ */
+function scalarOf(raw) {
+	const quoted = /^"([^"\\]*)"$/s.exec(raw) ?? /^'([^']*)'$/s.exec(raw);
+	if (quoted !== null) return quoted[1];
+	if (/^[,[\]{}#&*!|>'"%@`]/.test(raw) || /^[-?:](?:\s|$)/.test(raw) || /\s#|:(?:\s|$)/.test(raw)) return null;
+	return raw;
+}
+
 async function defaultGit(gitDir, args, { raw = false } = {}) {
 	// No hooks, no fsmonitor, no pager, so a hostile repo config cannot run code or corrupt output during
 	// a read. This said "mirror materialize.mjs -- keep in sync" until the copy that had NOT stayed in

@@ -167,7 +167,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -386,6 +386,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(makeLiveTranscriptOpener ? { makeLiveTranscriptOpener } : {}),
 			...(makeStatusCommenter ? { makeStatusCommenter } : {}),
 			...(readProgressKey ? { readProgressKey } : {}),
+			...(readStepsKey ? { readStepsKey } : {}),
 			...(finishModelAttempt ? { finishModelAttempt } : {}),
 			...(makeRunMirror ? { makeRunMirror } : {}),
 			...(makePortfolioSnapshot ? { makePortfolioSnapshot } : {}),
@@ -1715,6 +1716,18 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 	// The candidate gate asks the subscription first too: this connection has no login yet, so its verdict refuses the
 	// candidate, and the run secret beside it does not make it eligible.
 	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
+});
+
+test("the declared steps reader is wired into the processor with the boot's overlay and log (#1355)", { skip }, async () => {
+	// Driven, for the MCP check's reason below: the processor's default reads no steps, so a wiring that dropped this would
+	// show none on any run, with nothing else failing.
+	const overlay = tempDir("pi-global-");
+	mkdirSync(join(overlay, "skills", "fix"), { recursive: true });
+	writeFileSync(join(overlay, "skills", "fix", "SKILL.md"), "---\nname: fix\ndescription: Fix a bug.\nsteps:\n  - id: read\n    name: Read\n---\n");
+	let facts;
+	const { logs } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, whileRunning: async ({ deps }) => { facts = deps.skillStepsOf({ flow: "fix", progress: true }, { jobDir: tempDir("pi-steps-job-") }, { image: "pi-job:old", capabilities: [] }); } });
+	assert.deepEqual(facts, { skill: "fix", source: "overlay", steps: [{ id: "read", name: "Read" }], reported: false, why: "image" });
+	assert.ok(logs.some((l) => l.event === "skill_steps_not_reported" && l.reason === "image" && l.image === "pi-job:old"));
 });
 
 test("the MCP check is wired into the processor, reads the boot's overlay per job, and keeps the provider's key from a server (REQ-MCP-OPERATOR-SERVERS)", { skip }, async () => {
@@ -7044,6 +7057,7 @@ async function durableStallBoot(t) {
 		// which on a loaded runner was after `settleDurable`'s turns: `drive` returned before the enqueue, and the
 		// refused case read `enqueued.length` 0 (PR #675's rerun). A test that wants a key passes its own.
 		readProgressKey: t.readProgressKey ?? (async () => null),
+		readStepsKey: t.readStepsKey ?? (async () => null),
 	});
 	const drive = async (job, err) => {
 		const from = bootLines.length;
@@ -7089,6 +7103,9 @@ test("issue #662: the crashed attempt's record takes its start and progress from
 	let key = null;
 	const t = durableDoubles({ pointer, enqueue: async () => (order.push("enqueue"), { enqueued: true, jobId: "x.r1", n: 1, queue: "pi-jobs" }) });
 	t.readProgressKey = async ({ jobId }) => (order.push(`read:${jobId}`), key);
+	// Issue #1355: the steps key its writer paired with that one, by the attempt's start.
+	const crashedSteps = { skill: "fix", source: "repository", commit: "a".repeat(40), steps: [{ id: "read", name: "Read" }, { id: "change", name: "Change" }], reported: true, reached: [0], last: 0 };
+	t.readStepsKey = async () => ({ startedAt: DURABLE_NOW - 50_000, skillSteps: crashedSteps });
 	const { drive, records } = await durableStallBoot(t);
 	// The job was enqueued at DURABLE_NOW - 60 s (`stalledArmed`); its attempt started 50 s ago and ran until the stall.
 	const snapshot = (over = {}) => ({ v: 1, turn: 4, steps: 7, failed: 1, interrupted: 2, running: [], recent: [], phase: null, phases: [], note: null, prior: null, startedAt: DURABLE_NOW - 50_000, updatedAt: DURABLE_NOW - 5_000, ended: false, outcome: null, ...over });
@@ -7099,10 +7116,12 @@ test("issue #662: the crashed attempt's record takes its start and progress from
 	assert.deepEqual(order, ["read:gh-p1", "enqueue"], "read BEFORE the recovery can replace the key");
 	assert.equal(records.at(-1).startedAt, new Date(DURABLE_NOW - 50_000).toISOString(), "the attempt's own start, not processedOn");
 	assert.deepEqual(records.at(-1).progress, { turns: 4, steps: 7, failed: 1, interrupted: 2 });
+	assert.deepEqual(records.at(-1).skillSteps, crashedSteps, "and the steps it had reached");
 	// A start exactly at the enqueue time is this job's.
 	key = { commentId: null, snapshot: snapshot({ startedAt: DURABLE_NOW - 60_000 }) };
 	await drive(stalledArmed("gh-p1"), await stalledError());
 	assert.equal(records.at(-1).startedAt, new Date(DURABLE_NOW - 60_000).toISOString());
+	assert.equal(Object.hasOwn(records.at(-1), "skillSteps"), false, "a steps key of another attempt is not this one's");
 
 	// A recovery's own stall reads the RUN's key, and takes it when its recovery wrote it (started after r1 was enqueued).
 	order.length = 0;

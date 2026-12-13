@@ -572,6 +572,15 @@ export function subscriptionHeaderTokens(providers) {
 export const DECISION_RESPONSE_ID_CAPABILITY = "decisionResponseId";
 
 /**
+ * The capability an image declares when its runner reads the job input progress-steps.json and then takes a declared step's
+ * id in place of a phase (issue #1355, `DES-SKILL-STEPS`). NOT a gate, unlike `reportProgress`: declared steps are labels,
+ * so a job is never refused for them. An older runner refuses the `step` argument, so on an image without this the worker
+ * writes no such file, the run reports phases as before, and the log line, the record and the run page say so
+ * (`skill_steps_not_reported`, reason `image`).
+ */
+export const PROGRESS_STEPS_CAPABILITY = "progressSteps";
+
+/**
  * Exported so the test cannot drift from the format string above. `|` because an image id is
  * `sha256:<hex>` and a version is a version, so neither can contain one -- and because a literal control
  * character in source is the kind of thing that survives a copy/paste and then does not.

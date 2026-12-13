@@ -6212,13 +6212,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   part (turns, steps, the tool running) shall need no trigger change and no image change. A trigger may set
   `run.progress: true` to offer its jobs a `report_progress` tool and show the phases they report, and, on a forge
   trigger, `run.statusComment: true` for the comment. Progress shall be advisory: read from a file the agent can
-  write, it shall feed no classification, budget, exit outcome, retry or other decision. A phase name or note shall
+  write, it shall feed no classification, budget, exit outcome, retry or other decision. **Where the run's skill
+  declares its steps in its `SKILL.md` (AMENDED 2026-12-13, #1355)**, the agent shall report a declared step by its id in
+  place of a phase, every role shall read the step's name and place ("Step 3 of 5: Change the code") and which steps are
+  done, under way and not reached, and the run record shall keep the declared steps with the file's source and commit;
+  the names shall be the file's, read before the agent runs. Steps shall be labels: they shall grant and gate nothing,
+  and no job shall be refused, held or failed for them. A phase name or note shall
   reach the operator role alone and never the run record or the forge; the run record shall gain a summary of integers
   and closed keys only; the status comment shall hold fixed words, the job id and integers only. Reading progress shall
   never fail, slow or hold a job, shall add no network path to the job container, and shall be turned off by
   `PI_RUN_PROGRESS=0`.
 - **Scope**: the worker's reducer, key writer and status commenter (`DES-RUN-PROGRESS`), the key
-  (`INT-RUN-PROGRESS-KEY`), the record's `progress` (`INT-RUN-HISTORY-FILE-CONTRACT`), the forge edit
+  (`INT-RUN-PROGRESS-KEY`), the record's `progress` (`INT-RUN-HISTORY-FILE-CONTRACT`), since #1355 the steps a skill
+  declares (`DES-SKILL-STEPS`, `INT-RUN-STEPS-KEY`, the record's `skillSteps`), the forge edit
   (`INT-FORGE-STATUS-COMMENT-EDIT`), the `report_progress` job tool and its capability, the two trigger fields
   (`INT-TRIGGERS-FILE-CONTRACT`), the read model's readers, the console's displays and the panel's ACTIVE rows
   (`DES-OPERATOR-CONSOLE`, `DES-ADMIN-VIA-PI-EXTENSION`). Not in scope: per-tool live status inside a parallel batch
@@ -6306,6 +6312,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `receiver/test/filter.test.mjs`, `receiver/test/trigger-forwarding.test.mjs`, `worker/test/env-allowlist.test.mjs`,
     `worker/test/image-preflight.test.mjs`, `worker/test/model-policy.test.mjs` (the skew rows),
     `admin/test/write-plans.test.mjs`, `admin/test/job-actions.test.mjs`.
+  - (i) **The steps a skill declares (#1355).** Given a `SKILL.md` with `steps:` in the documented form, they read in
+    order; given any other form, "unreadable" with the file's line and a closed word, one case per bound and per word;
+    given none, nothing changes: the tool, the prompt, the argv, the keys and the record are byte for byte what they were.
+    Given each source (a repository at the pinned commit on each of the four forges, a folder at `HEAD` by hand, on a
+    schedule and chained, `run.skillsDir`, the overlay, a staged package, a canary's candidate) the file read is the one
+    the job loads, held case by case to pi's own loader (a file with no description, with text that is not valid YAML or
+    that names another skill gives way to the next), and a later commit, an uncommitted edit, the agent's own write and a
+    link out of the mount change nothing; where that file cannot be told there are no steps, never another file's. Given `run.progress`, the prompt lists each step with its id above the unchanged prompt and the tool takes
+    `step`; an unknown id and a phase are error results and the reducer ignores them, also when forged as taken. Given an
+    image without `progressSteps`, or no `run.progress`, the job runs as before and the log or the record says which.
+    Given a console of an earlier release, the run's progress key reads as phases. Given a viewer, the run page names the
+    step, what is done, now and not reached, and the commit, and never a note; an operator also reads pi's last note under
+    each step, for the keys' life, and no record, `/api/state` or agent's copy holds one; where a skill declares steps the
+    panel calls pi's calls tool calls; given a hostile name (markup, a line
+    that reads as an order) it is text, and a control character or any other `escapeControls` writes out is refused by the
+    parser; no model's copy of a
+    record or a read holds a name. Tests: `worker/test/flow-gate.test.mjs`, `worker/test/skill-steps.test.mjs`,
+    `worker/test/run-progress.test.mjs`, `worker/test/live-transcript.test.mjs`, `worker/test/processor.test.mjs`,
+    `worker/test/run-container-activity.test.mjs`, `worker/test/start-wiring.test.mjs`,
+    `image/runner/test/progress-steps.test.mjs`, `image/runner/test/report-progress.test.mjs`,
+    `admin/test/console-skill-steps.test.mjs`.
   - (e) **The status comment.** Given `run.statusComment: true` on a forge job, one comment is posted when the
     container starts and its id handed back; a retry edits that comment instead of posting a second; edits come at most
     one per 30 s and only when the text changed, the trailing edit carrying the latest snapshot, at most 120 with the
@@ -13477,3 +13504,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1309, lanes) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the six lanes of work in flight, counted in `/api/state` and listed by `dispatch_work` with no reference, for Home, the board and a project's views to draw. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
 | 2026-12-12 (#1356, Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Home": `/` is the WorkHome card, its nine panels in the card's order under the first run's three, drawn on a first run too; Needs you keeps the overview's reads, items, notes and All clear rule without its two numbers; Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the agent's writes move into What pi did, Pinned and Coming up; the clauses of (a) hold of the panel that took each over. **`REQ-WORK-ITEMS`** status line: Home's strip draws the lanes now, still PARTIAL. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: Home draws references, counts and closed words, the sealed frame of a pin as before, and no title; a viewer reads no request's words, no tool name and no agent writes. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added (49). |
 | 2026-12-13 (#1309 part 4, closed items) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: NEW bullet "Closed items stop costing" with its acceptance and traces: a waiting forge job whose issue or pull request closed after it was last asked for ends `item-closed` at pickup, free and silent, and which jobs never do. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a request the semantic window joins to a live job leaves its time on it, and a job ending without starting takes none; the delivery layer UNCHANGED, checked, and a policy end still frees the window. **`REQ-WAIT-FOR` AMENDED**, its superseded acceptance: the job that goes on carries when the refused one was asked for. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `item-closed` joins the refusals that are silent by decision. `REQ-DEFERRED-START` UNCHANGED, checked: the dated gate's own read and its ends come first, which job goes on does not move, and a dated job it lets through meets this check after it. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an answer, a continuation and a decision are never asked. `REQ-ROADMAPS` UNCHANGED, checked: a run drive queued is asked whether drive may still start it first, then whether its item closed. |
+| 2026-12-13 (#1355, the steps a skill declares) | **`REQ-RUN-PROGRESS` AMENDED**, its statement and a NEW acceptance clause (i): a skill may declare its steps in its `SKILL.md`, a run whose trigger sets `run.progress` reports against them, every role reads the file's names, and the record keeps them with their source and commit; labels only, no job refused for them. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no page and no panel is added. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a step's name is the reviewed file's text and not the agent's, escaped like any other, and the note, the phase names and the transcript stay an operator's. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added, and `dispatch_runs` leaves the new field out. `REQ-PER-TRIGGER-SKILLS` UNCHANGED, checked: an injected skill's copy is read, never its source folder. |

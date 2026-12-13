@@ -34,6 +34,7 @@ import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
+import { recordedSkillSteps } from "./skill-steps.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -1440,6 +1441,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const liveSkipped = LIVE_SKIPPED_REASONS.includes(source.liveSkipped) ? source.liveSkipped : null;
 	// Issue #1147: what the running job's egress check did, on a job with a network of its own; absent where it did nothing.
 	const egressProxy = recordedEgressProxy(source.egressProxy);
+	// Issue #1355: the steps the run's skill declares and which of them it reported (skill-steps.mjs).
+	const skillSteps = recordedSkillSteps(source.skillSteps);
 	// Issue #920: what a forge job's /artifacts folder left, numbers only (artifacts-record.mjs).
 	const artifacts = recordedArtifacts(source.artifacts);
 	// Issue #712: the OpenShell venues' policy facts, held to the venue the job resolved to, and the secrets profile.
@@ -1803,6 +1806,14 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// only for a run whose check put the egress proxy back or found it gone, so every other record is byte-identical.
 		// Additive, so `v` stays.
 		...(egressProxy !== null ? { egressProxy } : {}),
+		// The steps the run's skill declares (issue #1355, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedSkillSteps`):
+		// the skill, where the job loaded it from, the commit of a repository's, and either its 1 to 12 steps with which of
+		// them the run reported, or why they did not read. `steps[].name` is a named residual of the PII-free rule: text the
+		// repository's reviewed file holds (or the operator's own), read before the agent ran, at most 64 characters with
+		// none that does not show, so a page can draw a run's steps after the commit has moved on. Never the agent's words,
+		// never in a comment, never handed to a model. CONDITIONAL, after `egressProxy`: present only for a run whose skill
+		// declares steps, so every other record is byte-identical. Additive, so `v` stays.
+		...(skillSteps !== null ? { skillSteps } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

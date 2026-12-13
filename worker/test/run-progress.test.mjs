@@ -13,9 +13,14 @@ import {
 	makeProgress,
 	makeProgressSink,
 	makeProgressWriter,
+	parseStepsKey,
+	PROGRESS_NOTE_MAX,
 	progressKeyFor,
 	recordToolOf,
 	serializeProgress,
+	STEPS_KEY_MAX_BYTES,
+	STEPS_KEY_VERSION,
+	stepsKeyFor,
 } from "../src/run-progress.mjs";
 import { makeRedactor } from "../src/redact-secrets.mjs";
 import { PROGRESS_RECORD_TOOLS, buildRecord, recordedProgress } from "../src/run-history.mjs";
@@ -701,4 +706,159 @@ test("on a replay pass, a marked result for a call not open counts nothing (#645
 	p.consume(recovered("z", "replayed"), T0, { replay: true });
 	p.consume(recovered("y", "interrupted"), T0, { replay: true });
 	assert.deepEqual([p.snapshot().interrupted, p.snapshot().replayed ?? 0], [0, 0]);
+});
+
+// ---- declared steps (issue #1355) --------------------------------------------------------------------------------------
+
+const DECLARED = { skill: "fix", source: "repository", commit: "a".repeat(40), steps: [{ id: "read", name: "Read the issue and the code" }, { id: "reproduce", name: "Reproduce it in a browser" }, { id: "fix", name: "Change the code" }, { id: "check", name: "Run the browser tests", uses: "playwright-check" }, { id: "open-pr", name: "Open the pull request" }], reported: true };
+const reporter = (p) => {
+	let n = 0;
+	return (args, { isError = false, flags } = {}) => {
+		const id = `s${n++}`;
+		p.consume(asst(call(id, "report_progress", args)), T0 + n, flags);
+		p.consume(result(id, "report_progress", { isError, durationMs: 1 }), T0 + n, flags);
+	};
+};
+
+test("a step is looked up in the declared list: the name is the file's, the place its own, skipped and repeated steps as they came (#1355)", () => {
+	const p = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, now: clock() });
+	const report = reporter(p);
+	assert.deepEqual([p.snapshot().phase, p.snapshot().phases, p.skillSteps()], [null, [], { ...DECLARED, reached: [] }], "nothing reported yet is no step, and not the first one");
+	report({ step: "read" });
+	report({ step: "fix", done: 1, total: 3, note: "two files left" });
+	assert.deepEqual(p.snapshot().phase, { index: 2, done: 1, total: 3 });
+	assert.deepEqual(p.snapshot().phases, DECLARED.steps.map((s) => s.name));
+	assert.equal(p.snapshot().note, "two files left");
+	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 2 }, "the second step was skipped and is not called done");
+	report({ step: "read" });
+	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 0 }, "and a step gone back to is the one it is on");
+	assert.deepEqual([p.summary().phasesDeclared, p.summary().lastPhaseIndex], [5, 0], "the record's phase count and place, for a reader of before the steps");
+});
+
+test("an unknown id, a phase where steps are declared and a call the runner refused change nothing (#1355)", () => {
+	const p = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, now: clock() });
+	const report = reporter(p);
+	report({ step: "read" });
+	const before = p.skillSteps();
+	report({ step: "deploy" }, { isError: true });
+	report({ step: "deploy" }); // forged: the session file is the agent's to write, and it says the runner took it
+	report({ step: "Read the issue and the code" });
+	report({ phase: "my own words" });
+	report({ step: "fix" }, { isError: true });
+	report({ step: "fix", done: 4, total: 3 });
+	assert.deepEqual(p.skillSteps(), before);
+	assert.deepEqual(p.snapshot().phase, { index: 0, done: null, total: null });
+	assert.doesNotMatch(JSON.stringify([p.snapshot(), p.skillSteps()]), /my own words|deploy/);
+});
+
+test("each step keeps the agent's last note on it, bounded and redacted as a note is, for the steps key alone (#1355)", () => {
+	const p = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, now: clock(), redact: (text) => text.replaceAll("sk-secret", "[redacted]") });
+	const report = reporter(p);
+	assert.deepEqual(p.stepNotes(), []);
+	report({ step: "fix", note: "first words" });
+	report({ step: "read", note: "the key is sk-secret\u202e" });
+	report({ step: "fix", note: `${"y".repeat(150)}${"\u202e".repeat(50)}` }); // 200 characters, and more once they are written out
+	report({ step: "fix", done: 1, total: 2 }); // no note: the step keeps the one it had
+	report({ step: "check", note: "refused words" }, { isError: true });
+	const notes = p.stepNotes();
+	assert.deepEqual(notes.map((n) => n.step), [0, 2], "in the list's order, and a refused call leaves none");
+	assert.match(notes[0].note, /^the key is \[redacted\]/);
+	assert.doesNotMatch(notes[0].note, /\u202e/);
+	assert.match(notes[1].note, /^y{150}/);
+	assert.ok([...notes[1].note].length <= PROGRESS_NOTE_MAX);
+	assert.equal(p.snapshot().note, null, "the newest report's note is as it was");
+	// Never where the record is built from, and never an earlier run's: a recovery carries the steps and not the words.
+	assert.doesNotMatch(JSON.stringify([p.skillSteps(), p.summary()]), /redacted|yyy/);
+	for (const carrySteps of [false, true]) {
+		const q = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, carrySteps, now: clock() });
+		reporter(q)({ step: "fix", note: "earlier" }, { flags: { prior: true } });
+		assert.deepEqual(q.stepNotes(), []);
+	}
+	const old = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: { ...DECLARED, reported: false, why: "image" }, now: clock() });
+	reporter(old)({ phase: "plan", note: "n" });
+	assert.deepEqual(old.stepNotes(), [], "a phase's note is no step's");
+});
+
+test("without declared steps, or on an image that does not take them, the reducer is the one it was: phases, and a step is no report (#1355)", () => {
+	const lines = (p) => {
+		const report = reporter(p);
+		report({ phase: "plan", done: 1, total: 2, note: "n" });
+		report({ step: "read" });
+		report({ phase: "build" });
+		return [serializeProgress(p.snapshot()), p.summary()];
+	};
+	const plain = lines(makeProgress({ jobId: "j", phasesEnabled: true, now: clock() }));
+	const old = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: { ...DECLARED, reported: false, why: "image" }, now: clock() });
+	assert.deepEqual(lines(old), plain);
+	assert.deepEqual(old.skillSteps(), { ...DECLARED, reported: false, why: "image" }, "the facts stand, with nothing reached");
+	assert.equal(makeProgress({ jobId: "j", now: clock() }).skillSteps(), null);
+});
+
+test("a resumed session's earlier reports are an earlier run's; a recovery's are this run's own (#1355)", () => {
+	const run = (opts) => {
+		const p = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, now: clock(), ...opts });
+		const report = reporter(p);
+		report({ step: "fix", note: "earlier" }, { flags: { prior: true } });
+		return p;
+	};
+	assert.deepEqual(run({}).skillSteps(), { ...DECLARED, reached: [] });
+	assert.equal(run({}).snapshot().phase, null);
+	const carried = run({ carrySteps: true });
+	assert.deepEqual(carried.skillSteps(), { ...DECLARED, reached: [2], last: 2 });
+	assert.equal(carried.snapshot().note, null, "its note is not this attempt's, as a phase's is not");
+});
+
+test("the steps key is written beside the progress key, with its TTL, only for a run that has steps to show (#1355)", async () => {
+	const now = clock();
+	const redis = fakeRedis();
+	const timers = fakeTimers();
+	const sink = makeProgressSink({ redis, jobId: "j:1", now, phasesEnabled: true, skillSteps: DECLARED, writer: { setTimer: timers.setTimer, clearTimer: timers.clearTimer } });
+	await sink.start();
+	sink.consume(asst(call("a", "report_progress", { step: "read", note: "two tables" })), T0);
+	sink.consume(result("a", "report_progress", { durationMs: 1 }), T0);
+	await sink.finish("completed");
+	assert.doesNotMatch(JSON.stringify(sink.skillSteps()), /two tables/, "what the record is built from");
+	const steps = redis.sets.filter((s) => s.key === stepsKeyFor("j:1"));
+	const progress = redis.sets.filter((s) => s.key === progressKeyFor("j:1"));
+	assert.equal(stepsKeyFor("j:1"), "run:steps:j_1");
+	assert.equal(steps.length, progress.length);
+	assert.deepEqual(steps.at(-1).value, { v: STEPS_KEY_VERSION, startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0 }, notes: [{ step: 0, note: "two tables" }] });
+	assert.deepEqual(steps[0].value, { v: STEPS_KEY_VERSION, startedAt: T0, skillSteps: { ...DECLARED, reached: [] } }, "no notes, no field");
+	assert.deepEqual(steps.map((s) => s.ttl), progress.map((s) => s.ttl));
+	assert.deepEqual(parseStepsKey(JSON.stringify(steps.at(-1).value)), { startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0 }, notes: [{ step: 0, note: "two tables" }] });
+	for (const opts of [{ phasesEnabled: true }, { phasesEnabled: false, skillSteps: { ...DECLARED, reported: false, why: "progress-off" } }]) {
+		const other = fakeRedis();
+		const s = makeProgressSink({ redis: other, jobId: "j:2", now, writer: { setTimer: timers.setTimer, clearTimer: timers.clearTimer }, ...opts });
+		await s.start();
+		await s.finish("completed");
+		assert.deepEqual([...new Set(other.sets.map((x) => x.key))], [progressKeyFor("j:2")]);
+	}
+});
+
+test("a steps write that fails is said once and costs the progress key nothing (#1355)", async () => {
+	for (const steps of [async () => { throw new Error("down"); }, async () => null]) {
+		const now = clock();
+		const redis = fakeRedis();
+		const ok = redis.set;
+		redis.set = (key, ...rest) => (key.startsWith("run:steps:") ? steps() : ok(key, ...rest));
+		const logs = [];
+		const sink = makeProgressSink({ redis, jobId: "j", now, phasesEnabled: true, skillSteps: DECLARED, log: (event) => logs.push(event), writer: { setTimer: fakeTimers().setTimer, clearTimer() {} } });
+		await sink.start();
+		await sink.finish("completed");
+		assert.equal(redis.sets.at(-1).value.ended, true);
+		assert.deepEqual(logs, ["run_progress_write_failed"]);
+	}
+});
+
+test("a steps key that is not the contract's reads as none, and one past its size too (#1355)", () => {
+	const good = { v: 1, startedAt: T0, skillSteps: { ...DECLARED, reached: [] } };
+	assert.ok(parseStepsKey(JSON.stringify(good)));
+	for (const bad of [null, 3, "", "{", "null", JSON.stringify({ ...good, v: 2 }), JSON.stringify({ ...good, startedAt: -1 }), JSON.stringify({ ...good, skillSteps: null }), JSON.stringify({ ...good, pad: "x".repeat(STEPS_KEY_MAX_BYTES) })]) assert.equal(parseStepsKey(bad), null);
+	const widest = { ...DECLARED, skill: "f".repeat(64), source: "package", package: `@${"a".repeat(100)}/${"b".repeat(112)}`, file: `${"d".repeat(197)}.md`, steps: Array.from({ length: 12 }, (_, i) => ({ id: `${"s".repeat(30)}${i + 10}`, name: "\u{1F9EA}".repeat(64), uses: "u".repeat(64) })), reached: Array.from({ length: 12 }, (_, i) => i), last: 11 };
+	const fullest = JSON.stringify({ ...good, skillSteps: widest, notes: widest.steps.map((_, step) => ({ step, note: "\u{1F9EA}".repeat(PROGRESS_NOTE_MAX) })) });
+	assert.equal(parseStepsKey(fullest).notes.length, 12, "twelve steps at every bound fit, each with a note at its own");
+	// A note that is not one is left out, and the steps stand.
+	const notes = [{ step: 1, note: "kept" }, { step: 5, note: "no such step" }, { step: -1, note: "x" }, { step: 0, note: "" }, { step: 2, note: "z".repeat(PROGRESS_NOTE_MAX + 1) }, { step: 3, note: 4 }, null, "x"];
+	assert.deepEqual(parseStepsKey(JSON.stringify({ ...good, notes })), { startedAt: T0, skillSteps: good.skillSteps, notes: [{ step: 1, note: "kept" }] });
+	for (const none of ["x", {}, null]) assert.deepEqual(parseStepsKey(JSON.stringify({ ...good, notes: none })).notes, []);
 });

@@ -946,6 +946,9 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
  *     hangs. The comment's final edit is not in it: start.mjs makes that one from the run record. The checkpoint handle
  *     is NOT closed here: runContainer closes it, so it can stop new live checkpoints before this final read.
  *   - `progressSummary()` is the record's `progress` (run-history.mjs `recordedProgress`), or null with progress off.
+ *   - `skillSteps` (issue #1355) is the attempt's declared steps as the processor read them (skill-steps.mjs's shape), and
+ *     `carrySteps` a recovery's word that the prior lines are this run's own; `skillSteps()` on the handle is the same
+ *     facts with what the run reported, or null with progress off.
  *   - `toolLogTtlMs` (issue #1201): the lifetime of the run's tool log key (run-tool-log.mjs), the record mirror's
  *     window. With the stream on and a lifetime given, each attempt's failed calls are kept and written at its `finish`,
  *     beside the sink's; `toolLogSummary()` is what will be written, or null when it is off.
@@ -966,7 +969,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 	const streamOn = Boolean(redis) && transcripts;
 	const progressOn = Boolean(redis) && progress;
 	if (!streamOn && !progressOn && typeof checkpoint !== "function" && steer !== true && roadmapEdits !== true) return null;
-	return ({ file, jobId, redact, job = null, checkpoint: checkpointArgs = null, steer: steerAck = null, source = "file" }) => {
+	return ({ file, jobId, redact, job = null, checkpoint: checkpointArgs = null, steer: steerAck = null, source = "file", skillSteps = null, carrySteps = false }) => {
 		const stdio = source === "stdio";
 		let handle = null;
 		if (!stdio && typeof checkpoint === "function" && checkpointArgs && typeof checkpointArgs === "object") {
@@ -989,6 +992,8 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 					redis,
 					jobId,
 					phasesEnabled: job?.progress === true,
+					skillSteps,
+					carrySteps,
 					redact,
 					now,
 					log,
@@ -1057,6 +1062,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 				return finishing;
 			},
 			progressSummary: () => (sink ? sink.summary() : null),
+			skillSteps: () => (sink ? sink.skillSteps() : null),
 			toolLogSummary: () => (toolLog ? toolLog.summary() : null),
 			roadmapMoves: () => (roadmapMoves ? roadmapMoves.moves() : null),
 			checkpoint: handle,

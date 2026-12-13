@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { parseRunnerEnv } from "../src/config.mjs";
 import { createJobModelRuntime } from "../src/model-runtime.mjs";
 import { EXIT_POLICY } from "../src/outcome.mjs";
+import { promptWithSteps } from "../src/progress-steps.mjs";
 import { NOTE_MAX, PHASE_MAX, progressArgsError, REPORT_PROGRESS_TOOL, createReportProgress, reportProgressShadow } from "../src/report-progress.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
@@ -177,8 +178,8 @@ async function scriptedRuntime(root, api, script) {
 	return { agentDir, modelRuntime, model: modelRuntime.getModel(PROVIDER, MODEL_ID), calls };
 }
 
-async function scriptedSession(f, { api, script, armed, extensionFactories = [] }) {
-	const reportProgress = armed ? createReportProgress() : null;
+async function scriptedSession(f, { api, script, armed, steps = null, extensionFactories = [] }) {
+	const reportProgress = armed ? createReportProgress({ steps }) : null;
 	const factories = [...extensionFactories, ...(reportProgress?.factories ?? [])];
 	const loader = await loaderModule.buildLoadedResourceLoader({ cwd: f.workspace, jobPiDir: f.jobPi, guardrailsPath: f.guardrailsPath, outboxProtocolPath: f.outboxProtocolPath, packagePaths: [], ...(factories.length > 0 && { extensionFactories: factories }) });
 	const runtime = await scriptedRuntime(f.root, api, script);
@@ -243,6 +244,56 @@ test("a real session: a repository extension that registers the same name is cau
 	const { session } = await scriptedSession(f, { api: "pi-dispatch-progress-api-3", script: [[{ type: "text", text: "ok" }]], armed: true });
 	try {
 		assert.equal(reportProgressShadow(session.getAllTools()), REPORT_PROGRESS_TOOL);
+	} finally {
+		session.dispose();
+	}
+});
+
+// ---- declared steps (issue #1355) --------------------------------------------------------------------------------------
+
+const STEPS = [{ id: "read", name: "Read the code" }, { id: "check", name: "Run the tests", uses: "lint" }];
+
+test("with declared steps the arguments take a step's id in place of a phase, under the same bounds for the rest", () => {
+	assert.equal(progressArgsError({ step: "read" }, STEPS), null);
+	assert.equal(progressArgsError({ step: "check", done: 1, total: 3, note: "n".repeat(NOTE_MAX) }, STEPS), null);
+	assert.equal(progressArgsError({ step: "deploy" }, STEPS), "step must be one of: read, check", "the error names the ids, so the next call can be right");
+	for (const bad of [{}, { step: "Read the code" }, { step: "read " }, { step: 0 }, { step: "read", phase: "Read" }, { phase: "Read the code" }, { step: "read", done: 4, total: 3 }, { step: "read", note: "n".repeat(NOTE_MAX + 1) }]) assert.equal(typeof progressArgsError(bad, STEPS), "string", JSON.stringify(bad));
+	assert.equal(typeof progressArgsError({ step: "read" }), "string", "without declared steps the argument is unknown, as it always was");
+});
+
+test("the tool of a job with declared steps names the ids in its schema and its words; without any it is the tool every job had", async () => {
+	const toolOf = (opts) => {
+		const api = fakeApi();
+		createReportProgress(opts).factories[0].factory(api);
+		return api.tools[0];
+	};
+	const tool = toolOf({ steps: STEPS });
+	assert.deepEqual(tool.parameters.required, ["step"]);
+	assert.deepEqual(Object.keys(tool.parameters.properties), ["step", "done", "total", "note"]);
+	assert.deepEqual(tool.parameters.properties.step.enum, ["read", "check"]);
+	assert.equal(tool.parameters.additionalProperties, false);
+	assert.match(tool.description, /one of: read, check/);
+	assert.doesNotMatch(JSON.stringify(tool.parameters) + tool.description + tool.promptSnippet, /Read the code|Run the tests/, "the system prompt and the schema carry ids alone; the names are in the prompt");
+	assert.deepEqual((await tool.execute("t1", { step: "check" })).content, [{ type: "text", text: "recorded" }]);
+	const bad = await tool.execute("t2", { step: "deploy" });
+	assert.equal(bad.isError, true);
+	assert.equal(bad.content[0].text, "not recorded: step must be one of: read, check");
+	const plain = ({ execute: _e, prepareArguments: _p, ...rest }) => rest;
+	assert.deepEqual(plain(toolOf({ steps: null })), plain(toolOf()));
+});
+
+test("a real session with declared steps: the model's step calls reach the transcript, an unknown id as an error result", { skip }, async () => {
+	const f = sessionFixture();
+	const script = [[call("c1", { step: "read" })], [call("c2", { step: "deploy" })], [call("c3", { phase: "Read the code" })], [{ type: "text", text: "finished" }]];
+	const { session, sessionManager } = await scriptedSession(f, { api: "pi-dispatch-progress-api-4", script, armed: true, steps: STEPS });
+	try {
+		assert.match(session.systemPrompt, /report_progress.*report the step of the skill/);
+		await session.prompt(promptWithSteps("do the work", { skill: "fix", steps: STEPS }));
+		const messages = readFileSync(sessionManager.getSessionFile(), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.type === "message").map((entry) => entry.message);
+		assert.deepEqual(messages.filter((m) => m.role === "toolResult").map((r) => [r.toolCallId, r.isError]), [["c1", false], ["c2", true], ["c3", true]]);
+		const asked = messages.find((m) => m.role === "user").content;
+		const text = typeof asked === "string" ? asked : asked.map((part) => part.text).join("");
+		assert.ok(text.endsWith("\n\ndo the work"));
 	} finally {
 		session.dispose();
 	}

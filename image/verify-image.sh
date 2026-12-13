@@ -598,6 +598,17 @@ assert.equal(clampThinkingLevel({ reasoning: false }, "xhigh"), "off");
 assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 ' >/dev/null 2>&1 || fail "the image declares runThinkingLevel but its baked runner cannot read a trigger's thinking level or clamp it per model"
 				;;
+			progressSteps)
+				# Issue #1355. The claim is about a JOB: the runner reads the steps the worker wrote into the job directory, offers
+				# report_progress with their ids and lists them in the prompt. So the baked run-job.mjs itself runs three jobs offline,
+				# every request answered inside the process: with the worker's file a listed id is recorded, another is an error result
+				# and the prompt lists the steps above the job's own; without it the tool takes a phase and the prompt is untouched. A
+				# runner that never reads the file, builds the tool without its steps or looks for the file elsewhere fails here.
+				ps_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/progress-steps-smoke.mjs 2>&1) && ps_code=0 || ps_code=$?
+				[ "$ps_code" = 0 ] && echo "$ps_out" | grep -q '^progress steps capability holds$' \
+					|| fail "the image declares 'progressSteps' but a job of its baked runner does not report against the steps it was given (exit $ps_code): $ps_out"
+				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_STEER" /app/image/runner/src/config.mjs 2>/dev/null \

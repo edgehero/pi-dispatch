@@ -513,7 +513,13 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # its signed exit line. An older runner ignores the variable and runs the job at pi's default, so the worker refuses a
 # trigger job carrying a level on an image without it pre-spend (its `runThinkingLevel` row, reason
 # job-image-run-thinking-level-unsupported). verify-image.sh runs the baked parser and pi's clamp offline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel"
+# `progressSteps` (issue #1355) tells the worker this runner reads /job/progress-steps.json, the steps the job's skill
+# declares: its report_progress then takes `step`, an id of that list, in place of `phase`, and the prompt lists them
+# (image/runner/src/progress-steps.mjs). An older runner refuses the argument. NOT a gate: declared steps are labels, so a
+# job is never refused for them; on an image without it the worker writes no such file, the run reports phases as before,
+# and its record says so. verify-image.sh runs three whole jobs offline: with the file a listed id is recorded, another is
+# an error result and the prompt lists the steps; without it the tool and the prompt are the ones every other job gets.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

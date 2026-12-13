@@ -232,7 +232,7 @@ test("run-job checks /job for every job and logs the mount advisories before any
 	assert.match(src, /assertJobInputsReadable\(\[JOB_DIR, GLOBAL_PI_DIR, WORKSPACE\]\);/, "the job inputs, the operator overlay and the workspace");
 	assert.ok(src.indexOf("assertSessionMountReady(cfg.sessionFile)") < src.indexOf("assertJobInputsReadable([JOB_DIR"));
 	assert.ok(
-		src.indexOf("assertJobInputsReadable([JOB_DIR") < src.indexOf("const prompt = cfg.command"),
+		src.indexOf("assertJobInputsReadable([JOB_DIR") < src.indexOf("const taskPrompt = cfg.command"),
 		"the check must precede the command/prompt split, or command jobs skip it",
 	);
 	assert.match(src, /for \(const \[event, fields\] of mountAdvisories\(\)\) log\(event, fields\);/);

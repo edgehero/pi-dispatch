@@ -1062,7 +1062,10 @@ Stated openly rather than discovered later:
   retry or alert reads it, and every field is capped, so a forged file can only mislead a display.
   - **What reaches Valkey**: one key per job, `run:progress:<job id>`, with counts, checked tool names and, for a job
     whose trigger set `run.progress`, the phase names and the latest note, redacted like the transcript and with
-    the transcript's residual (a secret the agent transforms is not caught). It is removed 24 hours after the run
+    the transcript's residual (a secret the agent transforms is not caught). A run whose skill declares its steps
+    (#1355) has a second key, `run:steps:<job id>`, with the steps' names from the skill's file, which of them the
+    agent reported and its last note on each, that note redacted, cut and shown to operators only as the other is. Both
+    are removed 24 hours after the run
     ends, and at most 7 days after its first write when the worker died first. A running job's key is rewritten at
     least every 30 seconds, so the console and the panel mark a key that has not changed for 3 minutes as stale (the
     worker may be gone) instead of showing the job as still running. Every id in the file is capped at 128 characters
@@ -1070,6 +1073,15 @@ Stated openly rather than discovered later:
     on, no transcript text reaches Valkey, but those phase names and notes still do.
   - **Who sees the phase names and notes**: the console's operator role and anyone who can read your Valkey. Never
     the run record, which gains a `progress` summary of integers under fixed keys only, and never the forge.
+  - **A declared step's name is not the agent's.** When a skill declares its steps (#1355) the console shows their names
+    to viewers as well, and the run record keeps them, with the file's short path under the skills folder where pi found
+    the skill elsewhere than expected, never a path of the host. They come from the skill's `SKILL.md` at the commit the job
+    pinned, read before the agent ran, so whoever can merge to that file chooses them (you do, for a skill
+    outside the repository): at most 12 names of 64 characters, always escaped, and never handed to a model by the
+    console. None may hold a control character, a direction mark or a blank that is no ordinary space. The joiners and
+    variation selectors that some scripts and emoji need (U+200C, U+200D and U+E0100 to U+E01EF among them) are allowed,
+    as everywhere here, and those do not show by themselves.
+    Which step a run is on is still the agent's word, and can be false. Steps grant nothing and gate nothing.
   - **The status comment is opt-in and carries no model text.** A forge trigger with `run.statusComment: true` gets
     one comment from the worker on its issue or pull request, edited as the run goes. Its text is fixed words, the job
     id and numbers, never a phase name, note or tool name, so nothing the agent writes reaches the public thread

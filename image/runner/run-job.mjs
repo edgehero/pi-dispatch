@@ -84,6 +84,7 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
 import { createRoadmapMove } from "./src/roadmap-move.mjs";
 import { assertSteerReady, createInbox } from "./src/inbox.mjs";
 import { createCostWarnings, readTimeLimit, steersQueued, TIME_LIMIT, TURN_LIMIT } from "./src/cost-warning.mjs";
@@ -378,7 +379,7 @@ async function main() {
 	// with "/", and everything after the first space becomes the handler's args, so there is no such
 	// thing as a command line "at the top of" a larger prompt. prompt.md still carries the same bytes
 	// as the human record of what ran (INT-CONTAINER-JOB-INPUTS).
-	const prompt = cfg.command ? `/${cfg.command}` : readPrompt(PROMPT_PATH);
+	const taskPrompt = cfg.command ? `/${cfg.command}` : readPrompt(PROMPT_PATH);
 
 	// Advisory only (issue #341): the reason a later write fails, logged before pi or any tool tries one. Not for a
 	// resident, whose root is read-only by design and which has no workspace or outbox to write.
@@ -647,7 +648,12 @@ async function main() {
 	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
-	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
+	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the
+	// prompt lists them. Not in a read-only watch or answer-draft run, whose loader takes none of these factories (below):
+	// its prompt would name a tool the session does not have.
+	const declaredSteps = cfg.reportProgress && !watchReadOnly && !answerDraftInput ? readProgressSteps({ log }) : null;
+	const reportProgress = cfg.reportProgress ? createReportProgress({ steps: declaredSteps?.steps ?? null }) : null;
+	const prompt = declaredSteps === null ? taskPrompt : promptWithSteps(taskPrompt, declaredSteps);
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;

@@ -2060,6 +2060,7 @@ refactor apart.
                           (both shapes below)
   /job/merge-policy.json  fixed merge-policy selector, 0444, only for an authorized run.mayMerge job
   /job/merge-review.json  {"version":1,"head":"<40 hex>"}, 0444, only for a merge grant's review (#834)
+  /job/progress-steps.json  the steps the job's skill declares, 0444, only for a run.progress job on an image with progressSteps (#1355)
   /job/pi/APPEND_SYSTEM.md         project persona  ─┐ materialised by the worker from the
   /job/pi/skills/<name>/SKILL.md   project skills,   │  project's .pi/ at the DEFAULT-BRANCH SHA,
   /job/pi/skills/<name>/<support>  materialised      │  via `git ls-tree -l` + `git cat-file blob
@@ -2104,6 +2105,18 @@ refactor apart.
   only when both are `0`. The `report_progress` tool (`run.progress`, `PI_REPORT_PROGRESS`) adds no input here: what
   the agent reports lives only in that transcript, as the tool call and its result, and no `/job` file, mount or
   network path carries it.
+  **`/job/progress-steps.json` (issue #1355, `DES-SKILL-STEPS`)** is the list the agent reports against, for a job
+  whose trigger sets `run.progress`, whose skill declares steps and whose image declares `progressSteps`:
+  `{"version":1,"skill":"<flow>","steps":[{"id","name","uses"?}, ...]}` and a newline, 1 to 12 steps in the file's order,
+  written by the worker after the prepare and before the container (`worker/src/skill-steps-read.mjs`,
+  `progressStepsDocument`), mode 0444, on the mount that is there already. Absent for every other job. The runner reads
+  it once (`image/runner/src/progress-steps.mjs`, whose bounds a test holds to the worker's), and it alone turns two
+  things over: `report_progress` takes `step`, an id of the list, in place of `phase`, and the prompt pi is sent is
+  `prompt.md` unchanged with the list above it (`promptWithSteps`), each name one JSON string on its own line.
+  `/job/prompt.md` itself is written as for any job. A recovering runner sends its fixed prompt, and its tool takes the
+  ids. A file the runner cannot read costs the steps and not the job (`progress_steps_unreadable`; its tool then takes
+  phases, which the worker ignores for a run it handed steps): it carries no
+  authority, unlike `merge-policy.json`, whose malformed form is refused.
   **Since issue #645 a `run.recover` job keeps its transcript file whatever the switches say**: the worker's run
   checkpointer copies it into each checkpoint and drives its live checkpoints from its lines, so with both
   `PI_LIVE_TRANSCRIPTS=0` and `PI_RUN_PROGRESS=0` (no file staged by the preparer) `runContainer` stages the live file
@@ -3682,7 +3695,12 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `report_progress` tool; its evidence is a grep of `image/runner/src/config.mjs` for the variable and of
     `image/runner/src/report-progress.mjs` for the tool, and a job armed with `run.progress` on an image without it is
     refused pre-spend, `job-image-progress-unsupported`, because an older runner would ignore the variable and the
-    trigger's phases would never appear on a run that reads as fine) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    trigger's phases would never appear on a run that reads as fine; beside it `progressSteps` (`DES-SKILL-STEPS`, issue
+    #1355), NOT a gate: the baked runner reads `/job/progress-steps.json` and takes a declared step's id. On an image
+    without it the worker writes no such file, the run reports phases and its record says `why: "image"`, and nothing is
+    refused. Its evidence runs three whole jobs of the baked runner offline: with the file a listed id is recorded,
+    another is an error result and the prompt lists the steps, and without it the tool takes a phase and the prompt is
+    the job's own) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -7196,7 +7214,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `run.progress: true`: the job is offered one more tool, `report_progress` (`PI_REPORT_PROGRESS=1`,
     `INT-CONTAINER-RUNTIME-CONTRACT`), with which the agent names the phase of its plan it is in, optionally `done`
     of `total` and a short note; and the worker reads those phases into the run's progress key
-    (`INT-RUN-PROGRESS-KEY`). Legal on cron too: neither the tool nor the reader needs a forge. Nothing else
+    (`INT-RUN-PROGRESS-KEY`). Legal on cron too: neither the tool nor the reader needs a forge. **Since issue #1355**
+    (`DES-SKILL-STEPS`), where the trigger's skill declares `steps` in its `SKILL.md` and the image declares
+    `progressSteps`, the agent names a declared step by its id instead of a phase. The steps come from the skill's file,
+    never from this one, and do not turn this field on. Nothing else
     changes: the tool records and the run goes on. An image that does not declare the `reportProgress` capability is
     refused pre-spend (`job-image-progress-unsupported`); another extension registering `report_progress` stops the
     run before its prompt (`2` / `report-progress-shadowed`, `INT-RUNNER-EXIT-CODE-PROTOCOL`). The automatic counters
@@ -9401,6 +9422,12 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
     "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless",
                          "variable"?: "<a provider key variable's name>" },             // issue #998: CONDITIONAL, where the main credential came from; below
     "providerMessage"?: "<the provider's own message, redacted, at most 500 characters>", // issue #1106: CONDITIONAL, beside a provider error; below
+    "skillSteps"?: { "skill": "<flow>", "source": "repository" | "trigger" | "overlay" | "package",   // issue #1355: CONDITIONAL, only
+                     "commit"?: "<hex>", "package"?: "<npm name>", "file"?: "<path>" | "?",         // when the run's skill declares steps;
+                     "steps": [ { "id": "<id>", "name": "<text>", "uses"?: "<skill>" } ],           // these three or `unreadable`
+                     "reported": <bool>, "why"?: "progress-off" | "image" | "not-written",
+                     "reached"?: [ <int> ], "last"?: <int>,
+                     "unreadable"?: { "line"?: <int>, "fault": "<STEP_FAULTS>" } },
     "egressProxy"?: { "reattached": <int>, "lost"?: { "at": "<ISO-8601>", "why": "<EGRESS_LOST_REASONS>", "detach"?: "blocked" | "failed" },
                       "unread"?: { "at": "<ISO-8601>" } },                             // issue #1147: CONDITIONAL; below
     "v":         <int> }                                                              // issue #761: the record's version, 1, ALWAYS the last key
@@ -10328,12 +10355,38 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   `runContainer` puts it on the attempt's answer, index.mjs carries it onto the result or the throw at every record site
   (`carryLiveSkip`), and `recordedEgressProxy` rebuilds it: a whole count, closed words and canonical instants, no
   address and no network name; a part that is not valid goes alone, and a check that did nothing drops the key. A
-  CONDITIONAL key after `providerMessage` and the last before `v`: present only for a run whose check did one of those,
+  CONDITIONAL key after `providerMessage` and before `skillSteps`: present only for a run whose check did one of those,
   so every other record, and every older one, is byte-identical. Readers that ignore an unknown key (every release's,
   `v` being 1) ignore it. `/api/run` carries it rebuilt (`safeRunOf`) and the run page shows it as "Egress proxy";
   `dispatch_runs` passes it through, counts, fixed words and instants. Adding it leaves `v` at 1 and
   `RECORD_CORE_FIELDS` does not name it. The shared cases' `next.maximal` carries it, so the `next` fixtures were
   regenerated (`--next-only`); the released shapes are untouched.
+  **`skillSteps` (issue #1355, `DES-SKILL-STEPS`) is the steps the run's skill declares**, for a page that draws them
+  after the commit has moved on. `skill` and `source` say which file the job loaded, in the loader's own precedence,
+  `commit` (`repository` alone) the commit it was read at and `package` (`package` alone) the staged package. `file`
+  stands only where the file is not `<skill>/SKILL.md`, since pi names a skill by its frontmatter: its path under the
+  source's skills folder (under the package for `package`), at most 200 letters, digits, dots, dashes, underscores and
+  slashes, never a path of the host, and `?` for a path outside that. Then one of
+  two: `steps`, as the file declares them (1 to 12; `STEP_ID_RE`, a name of 1 to 64 code points, `SKILL_NAME_RE`), with
+  `reported`, whether the run was asked to report against them, `why` when it was not (`SKILL_STEPS_WHY`), and, when the
+  worker read its reports, `reached`, the indexes reported, ascending, and `last`, the newest of them; or `unreadable`,
+  the file's line and a word of `STEP_FAULTS`, the line absent when the file itself could not be read, with `why` beside
+  it only when that is `progress-off`. Present for a run
+  whose trigger sets no `run.progress` too, since the list says what the job was. `recordedSkillSteps`
+  (`worker/src/skill-steps.mjs`) rebuilds it: a list that is not the parser's drops the whole key. **`steps[].name` and `file` are
+  a named residual of the PII-free rule**, beside `providerMessage`: text from a file, so the record holds a string a
+  repository chose, which it did not before. It is the repository's reviewed text at the pinned commit, or the operator's
+  own, read before the agent ran and bounded, with none of `escapeControls`' characters (a joiner or a variation selector may
+  stand, U+E0100 to U+E01EF too); it is never the agent's (a phase name
+  is, and stays out), and `reached` and `last`, which the agent can forge, are indexes into the list. A viewer may read
+  it (the owner's decision on #1355). It reaches no comment, and no model: `modelRunRecord` and `agentReadProjection`
+  leave the key out. The stall listener's `recovery-enqueued` record takes it from the run's steps key under the rule it
+  takes `progress` by, and only when the key's `startedAt` is the progress key's. A CONDITIONAL key after `egressProxy`
+  and the last before `v`, so every other record, and every older one, is byte-identical. Readers that ignore an unknown
+  key (every release's, `v` being 1) ignore it; an older console's `dispatch_runs` passes it to the model whole, until
+  the console is upgraded with the worker. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it. The
+  shared cases' `next.maximal` carries it, so the `next` fixtures were regenerated (`--next-only`); the released shapes
+  are untouched.
   **`limits` (issue #888, `REQ-JOB-ACTIVITY-LIMITS`) is what bounded the run**: `{ idleMinutes, stallMinutes, maxMinutes,
   basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt? }`, rebuilt by `recordedLimits`
   (`worker/src/run-history.mjs`) from closed keys only. The three limits are the effective ones (job-limit-rules.mjs
@@ -18741,7 +18794,47 @@ constants are the worker's, exported from `@edgehero/pi-dispatch/run-progress` (
   name or the note, so `/api/state` and the
   lists stay free of model text (`INT-CONSOLE-STATE-API`). The full snapshot, phase names included, is read for an
   operator's surface alone (the run page, the panel's ACTIVE row).
-- **Acceptance**: `REQ-RUN-PROGRESS` (a) to (c) and (g).
+- **A run that reports its skill's declared steps (issue #1355, `DES-SKILL-STEPS`) keeps this shape.** `phases` is the
+  list of the declared names, whole from the first report on and empty until then, and `phase.index` the reported step's
+  place in it, so a reader that knows only phases, every release's before this, says "Phase 3 of 5" with the file's name,
+  and the integers a list carries are right. No field is added and `v` stays 1. What marks the names as the file's, and
+  which steps were reached, is in `INT-RUN-STEPS-KEY`.
+- **Acceptance**: `REQ-RUN-PROGRESS` (a) to (c), (g) and (i).
+
+## INT-RUN-STEPS-KEY
+
+**worker → Valkey → the read model (the console's run page) and the worker's stall listener.** One Valkey string beside
+a run's progress key, holding the steps its skill declares and which of them it reported (issue #1355,
+`DES-SKILL-STEPS`). The worker is its only writer (`makeProgressWriter`, `worker/src/run-progress.mjs`). The constants
+are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `stepsKeyFor`, `STEPS_KEY_VERSION`,
+`STEPS_KEY_MAX_BYTES`, `parseStepsKey`) and the shape from `@edgehero/pi-dispatch/skill-steps` (`recordedSkillSteps`,
+`SKILL_STEPS_SOURCES`, `SKILL_STEPS_WHY`).
+
+- **Why a key of its own**: the progress key's reader refuses the whole key for one field it does not know, in every
+  release so far, so a field added there would blank the progress of a running job on a console that is not upgraded yet.
+- **Key**: `run:steps:<sanitized job id>`, by the progress key's id (the RUN id, `runIdOf`).
+- **Value**: JSON, `{ "v": 1, "startedAt": <ms>, "skillSteps": <the run record's `skillSteps`>, "notes"?: [ { "step":
+  <int>, "note": "<text>" } ] }`, at most `STEPS_KEY_MAX_BYTES` (16 KiB, which twelve steps and notes at every bound fit).
+  `skillSteps` is one shape with the record, rebuilt by the same function on every read.
+- **`notes` is MODEL TEXT**: the agent's last note on each step it reported, by the step's index, for this attempt's own
+  reports (a report without a note leaves the one before it; a resumed or recovered session's prior lines leave none).
+  Redacted with the job's secrets, control characters escaped and cut to `PROGRESS_NOTE_MAX`, as the progress key's `note`
+  is, and for the same readers: an operator's run page and nobody else. Absent when there are none. A reader leaves out a
+  row that is not the shape, and keeps the steps. It is apart from `skillSteps` because the record is built from that.
+- **Pairing**: `startedAt` is the attempt's, the progress key's own. A reader takes the two together only when they are
+  equal, so a key an earlier attempt of the same job left is never read as this one's, and an attempt whose skill
+  declares no steps needs no delete.
+- **Writes**: beside every write of the progress key, whole, with the TTL that write sets, and only for a job with
+  `run.progress` whose skill declares steps (readable or not). Bounded and best effort as that write is
+  (`run_progress_write_failed`, once per job); neither waits for the other's answer, and a failed steps write costs the
+  steps alone.
+- **Reading** (`admin/src/read-model.mjs`): `readProgress` sends both `GET`s together and returns the snapshot with
+  `skillSteps` and `stepNotes` when the pair holds (`withDeclaredSteps`); an absent, unreadable or other attempt's key leaves the snapshot,
+  which then draws as phases. `readProgressMany`, for the lists, reads the progress keys alone. `readStepsKey` is the
+  worker's own bounded read.
+- **Who reads it**: every role the steps, since a step's name is the file's. The notes an operator alone: the run page
+  draws them for that role, `/api/state` and `/api/run` carry integers, and `agentReadProjection` leaves both fields out.
+- **Acceptance**: `REQ-RUN-PROGRESS` (i).
 
 ## INT-ARTIFACT-PINS-KEY
 
@@ -22034,3 +22127,4 @@ is said before a run draws it.
 | 2026-12-12 (#1309, This work) | **`INT-WORK-RECORD` AMENDED**: the console's reader, `work-view.mjs` `makeWorkService`, follows `work:pr:` and shows only `workShown`'s copy (no check names, no ETags, no `gen`) to every role, on the run page and in `dispatch_work`. |
 | 2026-12-12 (#1309, lanes) | **`INT-WORK-RECORD` AMENDED**: each record write also sets the item's lane facts, `work:f:<item>` (`workFactsOf`), in the same script with the same TTL; the lane rule is `work-lanes.mjs` `laneOf` over the six lanes, in its order, and what is on no lane. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/state` gains `work`, `{ read, lanes: { <lane>: { count } } }`, the same for every role, within version 1. |
 | 2026-12-13 (#1309 part 4, closed items) | **`INT-ASK-TIME-KEY` NEW**: `wait:asked:<jobId>`, when a waiting job was last asked for, written by every join and ended by a drop, each in one script. **`INT-WORK-RECORD` AMENDED**: "Read at pickup" (what the closed item check takes from a record, and when a look does not count) and "One read of the item" (`readItem`'s `closedAt` per forge, MEASURED on GitHub, GitLab and Forgejo). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `reason` gains `item-closed`; no other field, so no record shape moves. **`INT-ROADMAP-DRIVE` AMENDED**: a drive job meets the check after drive's own. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: no receipt for `item-closed`. `INT-WAIT-PROFILES-CONTRACT` and `INT-DEFERRED-START` UNCHANGED, checked: their keys and reasons stand, and a job dropped `item-closed` deletes its own `wait:done:` mark. `INT-REASON-CATALOG` UNCHANGED, checked (a row, not a shape). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
+| 2026-12-13 (#1355, the steps a skill declares) | **`INT-RUN-STEPS-KEY` NEW**: `run:steps:<job id>`, the declared steps of a running job and which it reported, with the agent's last note on each (model text, an operator's alone), beside its progress key, with its lifetime, paired by the attempt's `startedAt`. **`INT-RUN-PROGRESS-KEY` AMENDED**: for such a run `phases` are the declared names and `phase.index` the step's place; no field added, `v` stays 1, so an older console reads it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `skillSteps` before `v` (which stays 1), its `steps[].name` a named residual of the PII-free rule. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/progress-steps.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `progressSteps` capability, not a gate. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: what `run.progress` does where steps are declared; no field added. `INT-FORGE-STATUS-COMMENT-EDIT` UNCHANGED, checked: it reads the phase's integers, right for a step. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: no refusal and no exit field. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` and `/api/run` carry the same integers. |
