@@ -44,7 +44,7 @@ import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { ARTIFACTS_READ_MS, openHostArtifactTransfer, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -5525,6 +5525,8 @@ export function createFleetReader(
     openHostArtifactTransferFn = openHostArtifactTransfer,
     artifactsWaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     artifactsSlotWaitMs = HOST_ARTIFACT_SLOT_WAIT_MS,
+    // Issue #1405: how long one read of whether a request's images are still kept waits for other hosts, in all.
+    requestImagesWaitMs = REQUEST_IMAGES_WAIT_MS,
     // Issue #1078: the deployment's allowed-model list as the worker reads it, for the trigger skew read's pool check
     // (`workerAllowedModelsOf`: the list, null where it is unset, undefined where it cannot be read). Asked at each
     // check, since the `.env` can change under a running console. None by default, so a reader that passes none judges
@@ -5783,12 +5785,41 @@ export function createFleetReader(
     // One more try where a busy host leaves the page time for it; a file's transfer tries more (`hostArtifactFile`).
     const got = await askHost(ask, !bounded || within(Infinity) > HOST_ARTIFACT_BUSY_WAITS_MS[0] ? HOST_ARTIFACT_BUSY_WAITS_MS.slice(0, 1) : []);
     const manifest = got?.manifest;
-    if (manifest && manifest.jobId === jobId && Array.isArray(manifest.files)) return { state: "kept", counts, files: manifest.files, dropped: manifest.dropped, keepUntil: manifest.keepUntil, host };
+    if (manifest && manifest.jobId === jobId && Array.isArray(manifest.files)) return { state: "kept", counts, ...artifactFilesOf(manifest), dropped: manifest.dropped, keepUntil: manifest.keepUntil, host };
     if (got?.missing === true) return { state: "expired", counts, host };
     if (got?.error === "host-busy") return { state: "elsewhere", counts, host, why: "busy" };
     if (got?.error === "host-unavailable") return { state: "elsewhere", counts, host, why: "no-answer" };
     return { state: "unreadable", counts, host };
   };
+
+  // Run `jobId`'s kept files, for the run page (`artifacts`, where each state is told) and for a request's images below.
+  const keptFilesOf = async (jobId, record, { within = null, ask = true } = {}) => {
+    const counts = recordedArtifacts(record?.artifacts);
+    if (counts === null) return null;
+    if (counts.kept === 0) return { state: "dropped", counts };
+    const host = typeof record?.host === "string" && record.host !== "" ? record.host : null;
+    try {
+      const self = doctorSelfName(dollarEnvFn() ?? {});
+      const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
+      if (dir === null || typeof paths.artifactsDir !== "string") return { state: "unreadable", counts };
+      let text;
+      try {
+        text = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
+      } catch (error) {
+        if (error?.code !== "ENOENT") return { state: "unreadable", counts };
+        if (host === null || host === self) return { state: "expired", counts };
+        return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within);
+      }
+      const manifest = text === null ? null : artifactsManifestOf(text);
+      if (manifest === null || manifest.jobId !== jobId) return { state: "unreadable", counts };
+      return { state: "kept", counts, ...artifactFilesOf(manifest), dropped: manifest.dropped, keepUntil: manifest.keepUntil };
+    } catch {
+      return { state: "unreadable", counts };
+    }
+  };
+
+  // Issue #1405: what `requestImages` heard of each run from another host, `{ at, value }`, the newest last.
+  const requestImagesHeard = new Map();
 
   // A resident's pages manifest on this host's disk (issue #1162): `{ manifest }`, `{ absent: true }` (no store, no
   // folder or no manifest), or `{ unreadable: true }`. The store's folder and the resident's are each `lstat`ed and must be
@@ -5808,8 +5839,9 @@ export function createFleetReader(
 
   // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
   // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162): their answers, a resident's manifest held to
-  // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`.
-  const hostFile = async (subject, name, host) => {
+  // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`. A file the
+  // manifest marks as a request's (issue #1405) is `{ operators: true }` unless `operator`, before a chunk is asked for.
+  const hostFile = async (subject, name, host, { operator = false } = {}) => {
     if (typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { missing: true };
     const resident = typeof subject.resident === "string";
     let self;
@@ -5839,9 +5871,10 @@ export function createFleetReader(
       }
       const entry = manifest.files.find((f) => f?.name === name);
       if (!entry) { close(); return { missing: true }; }
+      if (entry.request === true && operator !== true) { close(); return { operators: true, ...(manifest.requestUnread === true ? { requestUnread: true } : {}) }; }
       transfer = await openHostArtifactTransferFn({ redis, host, ...subject });
       if (typeof transfer?.chunk !== "function") { close(); return { unavailable: "no-answer" }; }
-      const chunk = (offset) => askHost(() => transfer.chunk({ name: entry.name, sha256: entry.sha256, offset }), HOST_ARTIFACT_BUSY_WAITS_MS, () => closed);
+      const chunk = (offset) => askHost(() => transfer.chunk({ name: entry.name, sha256: entry.sha256, offset, ...(entry.request === true ? { operator: true } : {}) }), HOST_ARTIFACT_BUSY_WAITS_MS, () => closed);
       return { entry: { name: entry.name, type: entry.type, size: entry.size, sha256: entry.sha256 }, chunk, close };
     } catch {
       close();
@@ -7389,6 +7422,50 @@ export function createFleetReader(
       return partial.length > 0 ? { texts, partial } : { texts };
     },
     /**
+     * Issue #1405: whether the files the images of open requests show are still kept, for `runs` (`[{ runId, host }]`, the
+     * runs that asked and the workers that kept their files): run id to `{ state }`, `kept` with `files` (name to type and
+     * size, the ones a request named alone), `removed` (its host no longer keeps them), `away` (`host` is not running) or
+     * `closed` (its host cannot read them). A run this answers nothing for is one nobody could say it of: its image is drawn
+     * and its file is the route's to find. Read through `keptFilesOf`, so this host's store comes first.
+     *
+     * Another host is asked by a page's load alone, and the whole read waits REQUEST_IMAGES_WAIT_MS for all of them at most,
+     * whatever each step of asking one may take (the registry, a host that is busy and then silent). What a host said is
+     * used for REQUEST_IMAGES_KEEP_MS, that it said nothing too, so a silent one slows one load a minute and not each. A
+     * live tick (`ask: false`) asks nobody and answers what was last heard, whenever that was, so a page that stays open
+     * does not change its mind with every tick. An operator's read only. Never throws.
+     */
+    async requestImages(runs, { within = null, ask = true } = {}) {
+      const out = {};
+      const soon = (ms) => { const own = Math.min(ms, requestImagesWaitMs); return typeof within === "function" ? within(own) : own; };
+      const late = { late: true };
+      await Promise.all((Array.isArray(runs) ? runs : []).slice(0, 2 * REQUEST_TEXTS_MAX).map(async ({ runId, host }) => {
+        if (typeof runId !== "string" || !RUN_ID_RE.test(runId)) return;
+        const t = nowFn();
+        const heard = requestImagesHeard.get(runId);
+        const fresh = heard !== undefined && t - heard.at < REQUEST_IMAGES_KEEP_MS;
+        const known = typeof host === "string" && WORKER_NAME_RE.test(host);
+        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh });
+        const got = await withTimeout(asking, soon(requestImagesWaitMs), late);
+        if (got?.unasked === true) {
+          if (heard !== undefined && heard.value !== null) out[runId] = heard.value;
+          return;
+        }
+        const value = got?.state === "kept" ? { state: "kept", files: Object.fromEntries(got.requestFiles.map((f) => [f.name, { type: f.type, size: f.size }])) }
+          // Nothing here, and no word of which worker kept them: not known, rather than gone.
+          : got?.state === "expired" ? (known ? { state: "removed" } : null)
+          : got?.state === "unreadable" ? { state: "closed" }
+          : got?.state === "elsewhere" && got.why === "not-running" ? { state: "away", host: got.host } : null;
+        // This host's own answer names no host and is read again each time: its disk is the truth, and costs nothing.
+        if (got === late || typeof got?.host === "string") {
+          requestImagesHeard.delete(runId);
+          requestImagesHeard.set(runId, { at: t, value });
+          while (requestImagesHeard.size > REQUEST_IMAGES_HEARD_MAX) requestImagesHeard.delete(requestImagesHeard.keys().next().value);
+        }
+        if (value !== null) out[runId] = value;
+      }));
+      return out;
+    },
+    /**
      * Issue #1292: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say they
      * block (#1238's `blocks`, scrubbed by the worker): `{ blocks }`, id to `[{ ref, kind, why }]` (a record gone, of a
      * newer release, or without blocks is left out), or `{ unreachable: true }`. `why` is model text, private like a
@@ -7480,7 +7557,10 @@ export function createFleetReader(
     },
     // A forge job's artifacts for the run page (issue #920, INT-ARTIFACTS-STORE-CONTRACT): null when the record says the run
     // kept and dropped nothing (no panel), else `{ state, counts, ... }`, `state` one of `ARTIFACT_STATES`:
-    //   - `kept`: a store holds the run's manifest, `files` and `dropped` from it, `keepUntil` when it goes;
+    //   - `kept`: a store holds the run's manifest, `files`, `requestFiles` and `dropped` from it, `keepUntil` when it goes.
+    //     `requestFiles` are the ones a request of the run named (issue #1405): an operator's alone, in a list of their own so
+    //     what draws `files` for everybody can never draw one. `requestUnread` where that is every file, since the request
+    //     could not be read;
     //   - `dropped`: the run kept no file and dropped some (`counts` alone says which);
     //   - `expired`: the record says files were kept, and the store that kept them no longer holds them (its retention);
     //   - `elsewhere`: another host ran the job and keeps its files, and could not be asked now (`why`, below);
@@ -7494,35 +7574,15 @@ export function createFleetReader(
     // each bounded by it. `ask: false` (a live tick of an open page) never asks another host: where it would, the answer is
     // `{ unasked: true }` and the page keeps the card it drew, so an open page costs that host one request, not one every
     // tick, and a host that does not answer never holds a tick for its wait. The manifest only, never a file. Never throws.
-    async artifacts(jobId, record, { within = null, ask = true } = {}) {
-      const counts = recordedArtifacts(record?.artifacts);
-      if (counts === null) return null;
-      if (counts.kept === 0) return { state: "dropped", counts };
-      const host = typeof record?.host === "string" && record.host !== "" ? record.host : null;
-      try {
-        const self = doctorSelfName(dollarEnvFn() ?? {});
-        const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
-        if (dir === null || typeof paths.artifactsDir !== "string") return { state: "unreadable", counts };
-        let text;
-        try {
-          text = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
-        } catch (error) {
-          if (error?.code !== "ENOENT") return { state: "unreadable", counts };
-          if (host === null || host === self) return { state: "expired", counts };
-          return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within);
-        }
-        const manifest = text === null ? null : artifactsManifestOf(text);
-        if (manifest === null || manifest.jobId !== jobId) return { state: "unreadable", counts };
-        return { state: "kept", counts, files: manifest.files, dropped: manifest.dropped, keepUntil: manifest.keepUntil };
-      } catch {
-        return { state: "unreadable", counts };
-      }
-    },
+    artifacts: keptFilesOf,
     // One kept file of run `jobId`, for `/api/artifact` (issue #920): `{ bytes, type, name }`, `{ missing: true }` for a
     // name the run's manifest does not list or a file that is gone, or `{ unreadable: true }`. The name is looked up in the
     // manifest and never joined from the request; the file is opened without following a link, and its size must be the
-    // manifest's, so a file changed under the store is refused rather than served. Never throws.
-    artifactFile(jobId, name) {
+    // manifest's, so a file changed under the store is refused rather than served. A file a request of the run named (issue
+    // #1405) is `{ operators: true }` (with `requestUnread` where every file is one, since the request could not be read),
+    // and the file not read, unless the caller says it answers an operator (`operator`): the rule is
+    // kept here, so a caller that does not know it serves nothing it may not. Never throws.
+    artifactFile(jobId, name, { operator = false } = {}) {
       try {
         const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
         if (dir === null || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof paths.artifactsDir !== "string") return { missing: true };
@@ -7536,6 +7596,7 @@ export function createFleetReader(
         if (manifest === null || manifest.jobId !== jobId) return { unreadable: true };
         const entry = manifest.files.find((f) => f.name === name);
         if (!entry) return { missing: true };
+        if (entry.request === true && operator !== true) return { operators: true, ...(manifest.requestUnread === true ? { requestUnread: true } : {}) };
         let bytes;
         try {
           bytes = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_FILES_DIR, entry.name), entry.size, { raw: true });
@@ -7559,10 +7620,10 @@ export function createFleetReader(
     // header. `chunk` asks for the bytes at `offset` over the transfer's one subscription, again after each of
     // `HOST_ARTIFACT_BUSY_WAITS_MS` while the host is busy, and answers as the channel does; the caller holds each chunk
     // to `entry`. `close()` ends the subscription and frees the count, and the caller calls it on every path, once.
-    // Never throws.
-    async hostArtifactFile(jobId, name, host) {
+    // `{ operators: true }` as `artifactFile` gives it, by the mark in that host's manifest. Never throws.
+    async hostArtifactFile(jobId, name, host, { operator = false } = {}) {
       if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { missing: true };
-      return hostFile({ jobId }, name, host);
+      return hostFile({ jobId }, name, host, { operator });
     },
     // A resident's kept page (issue #1162, `INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages"), for `/api/artifact`'s
     // `resident`: `artifactFile`'s answers, from `<artifactsDir>/.residents/<name>/`, its manifest the pages one and
@@ -9656,6 +9717,11 @@ export const REQUEST_TEXTS_MAX = 40;
 
 /** Issue #1356: how long `requestTexts` keeps what it read, so a live page asks Valkey at most this often. */
 export const REQUEST_TEXTS_KEEP_MS = 10_000;
+/** Issue #1405: how long a page waits for other hosts, in all, to say whether its requests' images are still kept, how long
+ * what one said, or that it said nothing, is used before it is asked again, and for how many runs. */
+export const REQUEST_IMAGES_WAIT_MS = 1_500;
+export const REQUEST_IMAGES_KEEP_MS = 60_000;
+export const REQUEST_IMAGES_HEARD_MAX = 64;
 /**
  * The most open questions residents asked that the console reads beside them (issue #1166), off the residents' own
  * index, so a resident's full page never takes a skill's place on Parked, nor the other way: two residents at their cap

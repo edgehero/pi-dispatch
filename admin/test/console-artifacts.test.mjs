@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ARTIFACTS_CHUNK_BYTES, ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
@@ -10,7 +10,7 @@ import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_VIEWER_PANELS, loadPageData, pagePanels } from "../src/console/pages.mjs";
 import { ARTIFACT_STATES, artifactHref } from "../src/console/panels/run.mjs";
-import { createFleetReader, HOST_ARTIFACT_BUSY_WAITS_MS, HOST_ARTIFACT_SLOT_WAIT_MS, HOST_ARTIFACT_SLOT_WAITERS_MAX, HOST_ARTIFACT_TRANSFERS_MAX } from "../src/read-model.mjs";
+import { createFleetReader, HOST_ARTIFACT_BUSY_WAITS_MS, HOST_ARTIFACT_SLOT_WAIT_MS, HOST_ARTIFACT_SLOT_WAITERS_MAX, HOST_ARTIFACT_TRANSFERS_MAX, REQUEST_IMAGES_KEEP_MS, REQUEST_IMAGES_WAIT_MS } from "../src/read-model.mjs";
 import { handTime } from "./helpers/hand-time.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -142,7 +142,7 @@ function hostChannel({ manifest = { missing: true }, chunk = () => ({ error: "ho
 }
 
 /** This host's store and a real fleet reader on it, named mini1, with `live` the registry's hosts and `channel` theirs. */
-function store({ live = [], channel = hostChannel(), slotWaitMs } = {}) {
+function store({ live = [], channel = hostChannel(), slotWaitMs, now, imagesWaitMs, registry } = {}) {
   const root = tempDir("pi-console-artifacts-");
   const dir = join(root, "artifacts");
   const put = (jobId, files, extra = {}) => {
@@ -160,11 +160,13 @@ function store({ live = [], channel = hostChannel(), slotWaitMs } = {}) {
   const redis = { on() {}, disconnect() {}, quit: async () => {} };
   const waits = [];
   const reader = createFleetReader({ artifactsDir: dir, logsDir: join(root, "logs"), valkeyUrl: "redis://unused" }, {
-    makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: live.map((name) => ({ name })) }),
+    makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: registry ?? (async () => ({ hosts: live.map((name) => ({ name })) })),
     discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), dollarEnvFn: () => ({ PI_WORKER_NAME: "mini1" }),
     readHostArtifactsManifestFn: channel.readHostArtifactsManifestFn, openHostArtifactTransferFn: channel.openHostArtifactTransferFn,
     artifactsWaitFn: async (ms) => { waits.push(ms); },
     ...(slotWaitMs === undefined ? {} : { artifactsSlotWaitMs: slotWaitMs }),
+    ...(now === undefined ? {} : { nowFn: now }),
+    ...(imagesWaitMs === undefined ? {} : { requestImagesWaitMs: imagesWaitMs }),
   });
   return { root, dir, put, reader, channel, waits };
 }
@@ -214,7 +216,7 @@ test("the card's read of a run another host kept (issue #942): asked of that hos
   assert.deepEqual(stopped.calls, []);
   // Its manifest: kept, with the host the files are on.
   const kept = await read({ manifest: listed });
-  assert.deepEqual(kept.got, { state: "kept", counts, files: listed.files, dropped: {}, keepUntil: "2026-12-02T09:00:00.000Z", host: "mini2" });
+  assert.deepEqual(kept.got, { state: "kept", counts, files: listed.files, requestFiles: [], dropped: {}, keepUntil: "2026-12-02T09:00:00.000Z", host: "mini2" });
   assert.deepEqual(kept.calls, [["manifest", "mini2", "gh-3", null]]);
   // Another job's manifest is never shown as this run's.
   assert.deepEqual((await read({ manifest: { ...listed, jobId: "gh-4" } })).got, { state: "unreadable", counts, host: "mini2" });
@@ -460,6 +462,67 @@ test("a request that waits for a place is refused once its wait is over, and at 
   await Promise.all([...answers, ...busyAnswers, ...lineAnswers]);
   for (const c of running) assert.ok(sent(c.res).equals(f.bytes));
   for (const c of busy) assert.ok(sent(c.res).equals(slow.bytes));
+});
+
+test("whether the files a request's images show are still kept: this host's store each time, another's asked once a minute by a page's load and never by a tick (issue #1405)", { timeout: 30_000 }, async () => {
+  const bytes = Buffer.from("x");
+  const marked = (jobId) => ({ ...manifestOf(jobId, [{ ...entryOf("shot.png", bytes, "image/png"), request: true }, entryOf("report.txt", bytes, "text/plain")]), v: 2 });
+  const shot = { state: "kept", files: { "shot.png": { type: "image/png", size: 1 } } };
+  const s = store();
+  s.put("gh-1", [["shot.png", bytes, "image/png"]], { v: 2, files: marked("gh-1").files });
+  const here = { runId: "gh-1", host: "mini1" };
+  assert.deepEqual(await s.reader.requestImages([here]), { "gh-1": shot }, "the files a request named, and no other");
+  assert.deepEqual(await s.reader.requestImages([here], { ask: false }), { "gh-1": shot });
+  rmSync(join(s.dir, "gh-1"), { recursive: true });
+  assert.deepEqual(await s.reader.requestImages([here], { ask: false }), { "gh-1": { state: "removed" } }, "its own disk is read again");
+  assert.deepEqual(await s.reader.requestImages([{ runId: "gh-1", host: null }, { runId: "../x", host: "mini1" }]), {}, "no word of who kept them: not known, rather than gone");
+  s.put("gh-2", [["shot.png", bytes, "image/png"]], { v: 3 });
+  assert.deepEqual(await s.reader.requestImages([{ runId: "gh-2", host: "mini1" }]), { "gh-2": { state: "closed" } });
+
+  let clock = 0;
+  let answer = { manifest: marked("gh-3") };
+  const channel = hostChannel({ manifest: () => answer });
+  const far = store({ live: ["mini2"], channel, now: () => clock });
+  const there = [{ runId: "gh-3", host: "mini2" }];
+  assert.deepEqual(await far.reader.requestImages(there, { ask: false }), {}, "a tick before any answer asks nobody");
+  assert.deepEqual(await far.reader.requestImages(there, { within: (ms) => ms }), { "gh-3": shot });
+  assert.deepEqual(channel.calls, [["manifest", "mini2", "gh-3", REQUEST_IMAGES_WAIT_MS]], "a page waits for it no longer than this");
+  answer = { missing: true };
+  clock = REQUEST_IMAGES_KEEP_MS - 1;
+  assert.deepEqual(await far.reader.requestImages(there), { "gh-3": shot }, "asked a moment ago");
+  clock = REQUEST_IMAGES_KEEP_MS * 5;
+  assert.deepEqual(await far.reader.requestImages(there, { ask: false }), { "gh-3": shot }, "a tick keeps what was last heard");
+  assert.equal(channel.calls.length, 1);
+  assert.deepEqual(await far.reader.requestImages(there), { "gh-3": { state: "removed" } });
+  answer = { error: "host-unavailable" };
+  clock *= 2;
+  const before = channel.calls.length;
+  assert.deepEqual(await far.reader.requestImages(there), {}, "no answer says nothing, and forgets the last");
+  clock += REQUEST_IMAGES_KEEP_MS - 1;
+  assert.deepEqual(await far.reader.requestImages(there), {});
+  assert.equal(channel.calls.length, before + 1, "a host that did not answer is not asked again for the same minute, so it slows one load and not each");
+  clock += 1;
+  assert.deepEqual(await far.reader.requestImages(there), {});
+  assert.equal(channel.calls.length, before + 2);
+  assert.deepEqual(await store({ live: [], channel: hostChannel() }).reader.requestImages(there), { "gh-3": { state: "away", host: "mini2" } });
+});
+
+test("one wait for the whole read, however many runs and however a host stalls: late to the registry, busy late, then silent (issue #1405)", { timeout: 30_000 }, async () => {
+  assert.equal(REQUEST_IMAGES_WAIT_MS, 1_500);
+  const wait = 120;
+  // Each step alone keeps inside its own bound, and one after another they did not.
+  const later = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+  const heard = new Map();
+  const slow = { openHostArtifactTransferFn: async () => assert.fail("no file is asked for"), readHostArtifactsManifestFn: async ({ jobId, timeoutMs }) => {
+    heard.set(jobId, (heard.get(jobId) ?? 0) + 1);
+    return heard.get(jobId) === 1 ? later(wait * 0.6, { error: "host-busy" }) : later(timeoutMs, { error: "host-unavailable" });
+  } };
+  const s = store({ channel: slow, imagesWaitMs: wait, registry: () => later(wait * 0.6, { hosts: [{ name: "mini2" }] }) });
+  const runs = [1, 2, 3].map((n) => ({ runId: `gh-${n}`, host: "mini2" }));
+  const timed = async () => { const at = performance.now(); assert.deepEqual(await s.reader.requestImages(runs, { within: (ms) => ms }), {}); return Math.round(performance.now() - at); };
+  const took = await timed();
+  assert.ok(took >= wait - 5 && took < wait * 1.6, `${took} ms for a wait of ${wait}`);
+  assert.ok(await timed() < wait / 2, "and none of it again within the minute");
 });
 
 test("a live tick never asks another host for the card: the page keeps the card it drew, and this host's store is read as before (issue #942)", { timeout: 30_000 }, async () => {

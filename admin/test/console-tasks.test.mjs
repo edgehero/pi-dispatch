@@ -16,7 +16,7 @@ import { makeRoadmapService } from "../src/roadmap-view.mjs";
 import { readWorkTool } from "../src/tool-reads.mjs";
 import { agentWorkLanes, makeWorkService, readWorkLanes, workIsPeoples } from "../src/work-view.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
-import { FOLLOWED, MANY, MANY_TITLES, NEEDY, TASKS_NOW, drawTasks, followedSnapshot, tasksData, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { FOLLOWED, MANY, MANY_TITLES, NEEDY, TASKS_NOW, TASK_IMAGES, drawTasks, followedSnapshot, tasksData, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
 
 // Tasks (issue #1357, the WorkBoard card): the lanes read that gives the board its cards, what the board makes of them, what
 // each role is shown, and that a title, text a stranger wrote, reaches an operator's page escaped and nothing else.
@@ -566,6 +566,25 @@ test("an open task that needs a person carries what it needs: the question whole
   const s = await tasksSnapshot({ list: NEEDY, running: [], waiting: [], parked: [] });
   const red = await sideOf({ snapshot: s, fleet: tasksFleet(s, { titles: {} }), query: openOf("github:acme/web#602") });
   assert.match(red, /<b>Its checks failed<\/b>[^]*2 of 9 checks failed on PR #652\.[^]*Open on GitHub/);
+});
+
+test("of the requests on the board, only the open task's images are drawn, so only its run's files are asked after; a card counts what its words say (#1405)", async () => {
+  const s = await tasksSnapshot();
+  const calls = [];
+  const fleet = { ...tasksFleet(s, { texts: TASK_IMAGES }), requestImages: async (runs, opts) => { calls.push([runs, opts.ask]); return {}; } };
+  const load = (query, over = {}) => tasksData({ snapshot: s, fleet, query, ...over });
+  await load("");
+  await load(`open=${encodeURIComponent("github:acme/docs#88")}`);
+  assert.deepEqual(calls, [], "nothing open, or a task whose request shows none");
+  await load(`open=${encodeURIComponent("github:acme/api#131")}`);
+  assert.deepEqual(calls, [[[{ runId: "gh-2f6a", host: "mini2" }], true]], "and not web#415's, which its card counts");
+  await load(`open=${encodeURIComponent("github:acme/api#131")}`, { live: true });
+  assert.equal(calls[1][1], false, "a live tick asks no other host");
+  await load(`open=${encodeURIComponent("github:acme/api#131")}`, { role: "viewer" });
+  assert.equal(calls.length, 2);
+  const page = await drawTasks({ snapshot: s, fleet });
+  assert.match(page, /More on its task: In short, 2 details, 3 images, 1 image held back/);
+  assert.doesNotMatch(page, /<img\b/, "no lane draws one");
 });
 
 test("a viewer is never told to act: a question, an approval and a merge left over are a person's", async () => {

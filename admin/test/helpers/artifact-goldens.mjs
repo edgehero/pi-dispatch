@@ -49,6 +49,8 @@ export const ARTIFACT_DRAW = Object.freeze({
   // A run whose files its host's retention removed, and a name the manifest does not list.
   "artifact-expired.operator": () => draw("id=gh-40a1&name=report.html", { run: { record: { ...RECORD, jobId: "gh-40a1" }, source: "local" }, artifacts: { state: "expired", counts: RECORD.artifacts } }),
   "artifact-missing.operator": () => draw("id=gh-9575&name=trace.html"),
+  // Issue #1405: a file the run's request named, as anyone but an operator opens its address.
+  "artifact-request.viewer": () => draw("id=gh-9575&name=test-report.png", { role: "viewer", artifacts: { state: "kept", counts: { ...RECORD.artifacts, kept: 4 }, files: RUN_FILES, requestFiles: [{ name: "test-report.png", size: 59_392, type: "image/png", sha256: "d".repeat(64), scrubbed: false, request: true }], dropped: {}, keepUntil: iso(NOW + 13 * 24 * 60 * MIN) } }),
   // The host that keeps the resident's pages is busy sending other files.
   "artifact-elsewhere.operator": () => draw("resident=triage&name=decisions.html&host=mini2", { pages: { state: "elsewhere", host: "mini2", why: "busy" } }),
 });

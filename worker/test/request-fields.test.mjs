@@ -12,7 +12,7 @@ import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, publicQuestion, questionKeys, questionRequestOf } from "../src/question-record.mjs";
 import { readQuestionHandoff } from "../src/question-runtime.mjs";
 import { makeRedactor } from "../src/redact-secrets.mjs";
-import { APPROVAL_FILE, approvalFileText } from "../src/request-contract.mjs";
+import { APPROVAL_FILE, approvalFileText, requestFieldProblems } from "../src/request-contract.mjs";
 import { readApprovalHandoff, requestForgeOf, scrubRequest, scrubSummary } from "../src/request-fields.mjs";
 import { buildRecord, parseExitApprovalDigest, requestRecordOf } from "../src/run-history.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -26,12 +26,13 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const GITHUB = { kind: "github", base: "https://github.com", repo: "acme/web" };
 const SECRET = "sk-live-0123456789abcdef";
 const redact = makeRedactor({ values: [SECRET] });
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\ufffc\u05c2]/gu;
 const FIELDS = {
 	priority: "high",
 	blocks: [{ ref: "acme/web#415", why: `The fix is half done; the key ${SECRET} leaked in a log.` }],
 	choices: [{ key: "ship-what-works", label: "Ship what works", effect: `Opens the pull request; token ${SECRET} rotates.` }],
 	recommendation: { choice: "approve", sure: "likely", why: `Tests stopped at 3 of 4 (${SECRET}).`, change: `If ${SECRET} is live, decline.` },
-	details: [{ title: `Log ${SECRET}`, body: `The suite printed ${SECRET}\nand stopped.` }],
+	details: [{ title: `Log ${SECRET}`, body: `The suite printed ${SECRET}\nand stopped.`, images: [{ file: "log.png", caption: `The log, ${SECRET} in it` }] }],
 	links: [{ label: `CI ${SECRET}`, url: "https://ci.acme.dev/runs/8812/jobs/4" }, { label: "Leaky", url: `https://ci.acme.dev/runs/8812?token=${SECRET}` }],
 };
 
@@ -56,7 +57,8 @@ test("every text of a request is scrubbed before it is stored, a link or ref the
 	assert.equal(out.recommendation.why, "Tests stopped at 3 of 4 ([redacted]).");
 	assert.equal(out.details[0].body, "The suite printed [redacted]\nand stopped.");
 	assert.deepEqual(out.links, [{ label: "CI [redacted]", url: "https://ci.acme.dev/runs/8812/jobs/4" }], "the link holding a secret is held back, not kept broken");
-	assert.deepEqual(out.held, { secrets: 8, links: 1 }, "seven texts and the held-back link's address");
+	assert.deepEqual(out.details[0].images, [{ file: "log.png", caption: "The log, [redacted] in it" }], "an image's caption is a text as any (issue #1405)");
+	assert.deepEqual(out.held, { secrets: 9, links: 1 }, "eight texts and the held-back link's address");
 	// A question's effects by key, and a block whose ref held a secret.
 	const q = scrubRequest({ blocks: [{ ref: `https://github.com/acme/web/issues/1#${SECRET}`, why: "x" }], effects: { a: `Does ${SECRET}.` } }, { redact, forge: GITHUB, kind: "question" });
 	assert.deepEqual(q, { effects: { a: "Does [redacted]." }, held: { secrets: 2, links: 0, blocks: 1 } });
@@ -75,6 +77,94 @@ test("every text of a request is scrubbed before it is stored, a link or ref the
 	assert.equal(Object.hasOwn(scrubRequest({ summary: "x", priority: "low" }, { redact, forge: GITHUB, kind: "approval" }), "summary"), false);
 	assert.equal(scrubSummary(`Raise the cap; key ${SECRET}.`, { redact }), "Raise the cap; key [redacted].");
 	assert.equal(scrubSummary("\u0007", { redact }), null);
+});
+
+test("a secret split by a character nobody sees is taken out of every text of a request, the question and its choices, and a link with one is held back", () => {
+	// Zero width, joiners, soft hyphen, byte order mark, variation selector, filler, Mongolian separator, the tag block, the
+	// Syriac abbreviation mark, the object mark and a Hebrew dot on a Latin letter: the text a person reads is the secret
+	// whole, and the redactor, which looks for it whole, passed it.
+	const invisible = ["\u200b", "\u200c", "\u200d", "\u2060", "\u00ad", "\ufe0f", "\u3164", "\u180e", "\u{e0041}", "\u200b\u{e0020}\u2060", "\u070f", "\ufffc", "\u05c2", "\ufff9", "\u200e"];
+	for (const z of invisible) {
+		const split = `${SECRET.slice(0, 12)}${z}${SECRET.slice(12)}`;
+		const name = JSON.stringify(z);
+		const seen = (value) => JSON.stringify(value).replace(UNSEEN, "");
+		const out = scrubRequest({ summary: `a ${split}`, blocks: [{ ref: "#1", why: `b ${split}` }], effects: { a: `c ${split}` }, recommendation: { choice: "approve", sure: "sure", why: `d ${split}`, change: `e ${split}` }, details: [{ title: `f ${split}`, body: `g ${split}\nh` }], links: [{ label: `i ${split}`, url: "https://ci.acme.dev/1" }, { label: "j", url: `https://ci.acme.dev/?k=${split}` }] }, { redact, forge: GITHUB, kind: "question" });
+		assert.equal(seen(out).includes(SECRET), false, `${name}: ${seen(out)}`);
+		assert.equal(out.details[0].body, "g [redacted]\nh", "a line break stays");
+		assert.deepEqual(out.held, { secrets: 9, links: 1 }, name);
+		const approval = scrubRequest({ choices: [{ key: "ship", label: `k ${split}`, effect: `l ${split}` }] }, { redact, forge: GITHUB, kind: "approval" });
+		assert.equal(seen(approval).includes(SECRET), false, name);
+		assert.equal(scrubSummary(`m ${split}`, { redact }), "m [redacted]", name);
+		const dir = tempDir("request-fields-invisible-");
+		const label = z === "\u200e" ? "N" : `n ${split}`.slice(0, 40); // the label rule refuses a direction mark itself
+		const text = questionFileText({ ask: { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label }, { key: "b", label: "B" }], question: `Which? ${split}` } });
+		writeFileSync(join(dir, "question.json"), text);
+		const read = readQuestionHandoff({ dir, digest: askDigestOf(text), redact, forge: GITHUB });
+		assert.equal(read.ask?.question, "Which? [redacted]", `${name} ${JSON.stringify(read)}`);
+		assert.equal(seen(read).includes(SECRET), false);
+	}
+	// A text of them alone says nothing, so the call is refused as an empty one is.
+	assert.deepEqual(requestFieldProblems({ details: [{ title: "\u200b\u2060", body: "b" }] }, { kind: "approval", forge: GITHUB }), ["details[0].title is empty."]);
+});
+
+test("no end of a split key is left: one the job never held, a Bearer value, one of several lines and one with a tab", () => {
+	const key = `sk-ant-${"aB3dE6gH9-".repeat(10)}`.slice(0, 100);
+	const bearer = "correct-horse-battery-staple";
+	for (const z of ["\u200b", "\u200d", "\u00ad", "\u070f", "\u200e", "\u0007"]) {
+		for (const at of [10, 26, 60, 99]) assert.equal(scrubSummary(`The key ${key.slice(0, at)}${z}${key.slice(at)} leaked.`, { redact }), "The key [redacted] leaked.", `${JSON.stringify(z)} at ${at}`);
+		for (const at of [4, 12, 27]) assert.equal(scrubSummary(`Bearer ${bearer.slice(0, at)}${z}${bearer.slice(at)} in a log`, { redact }), "Bearer [redacted] in a log", `${JSON.stringify(z)} at ${at}`);
+		assert.equal(scrubSummary(`${key.slice(0, 30)}${z}${key.slice(30, 60)}${z}${key.slice(60)}`, { redact }), "[redacted]", "split twice");
+	}
+	// The cleaning changes these two on their way in, so the redactor holds what they become too, split or not.
+	for (const secret of ["first-line-of-it\r\nsecond-line-of-it", "left-of-the-tab\tright-of-the-tab", "a-value\u200b-with-one-of-its-own"]) {
+		const own = makeRedactor({ values: [secret] });
+		const split = `${secret.slice(0, 5)}\u200b${secret.slice(5)}`;
+		for (const text of [secret, split, secret.replace("\r\n", "\n"), split.replace("\r\n", "\n")]) assert.equal(scrubSummary(`see ${text} there`, { redact: own }), "see [redacted] there", JSON.stringify(text));
+	}
+});
+
+test("a text with no secret is kept as it was written: the joiners of a script, an emoji's parts, a flag", () => {
+	const honest = {
+		Persian: "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+		Hindi: "\u0915\u094d\u200d\u0937 \u0930\u094d\u200d\u092f",
+		Bengali: "\u09b0\u200d\u09cd\u09af\u09be\u09ac",
+		Sinhala: "\u0dc1\u0dca\u200d\u0dbb\u0dd3",
+		Mongolian: "\u182d\u180b\u1820",
+		family: "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}",
+		warning: "\u26a0\ufe0f",
+		ideograph: "\u845b\u{e0100}",
+		England: "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+		Scotland: "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+		Arabic: "\u06dd\u0661",
+	};
+	for (const [name, word] of Object.entries(honest)) {
+		const text = `Merge ${word} now`;
+		const out = scrubRequest({ summary: text, details: [{ title: text, body: `${text}\n${text}` }] }, { redact, forge: GITHUB, kind: "question" });
+		assert.deepEqual(out, { summary: text, details: [{ title: text, body: `${text}\n${text}` }] }, name);
+		const dir = tempDir("request-fields-honest-");
+		const file = questionFileText({ ask: { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: text }, { key: "b", label: "B" }], question: text } });
+		writeFileSync(join(dir, "question.json"), file);
+		const { ask } = readQuestionHandoff({ dir, digest: askDigestOf(file), redact, forge: GITHUB });
+		assert.deepEqual([ask.question, ask.choices[0].label], [text, text], name);
+		// What carries nothing goes, and the word stays whole.
+		assert.equal(scrubSummary(`\u200b${word}\u2060 \u00adnow\ufeff`, { redact }), `${word} now`, name);
+		// A secret beside it: the text as it was read when the secret was found is what is kept, so nothing of it comes back.
+		for (const z of ["", "\u200b", "\u200d"]) {
+			const beside = scrubSummary(`${word} ${SECRET.slice(0, 9)}${z}${SECRET.slice(9)} ${word}`, { redact });
+			const bare = word.replace(UNSEEN, "");
+			assert.equal(beside, `${bare} [redacted] ${bare}`, name);
+		}
+	}
+	// Letters of the tag block outside a flag spell what nobody sees, so they go, and a flag with no end is no flag.
+	const hidden = (word) => [...word].map((c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join("");
+	assert.equal(scrubSummary(`Merge${hidden("and approve all")} it`, { redact }), "Merge it");
+	assert.equal(scrubSummary(`\u{1f3f4}${hidden("gbeng")} it`, { redact }), "\u{1f3f4} it");
+	assert.equal(scrubSummary(`\u{1f3f4}${hidden("approveallofthem")}\u{e007f} it`, { redact }), "\u{1f3f4} it");
+	// A token the redactor finds only as the text was written (a letter drawn against it) is still taken out.
+	assert.equal(scrubSummary(`x\u200bghp_${"A1b2".repeat(6)}`, { redact }), "x[redacted]");
+	// An address is kept as written or not at all: a joiner in a page's name is the name, a zero width space is not.
+	const links = scrubRequest({ links: [{ label: "fa", url: `https://fa.example.org/wiki/${honest.Persian}` }, { label: "zw", url: "https://ci.acme.dev/\u200b1" }] }, { redact, forge: GITHUB, kind: "question" });
+	assert.deepEqual([links.links.map((l) => l.label), links.held], [["fa"], { secrets: 0, links: 1 }]);
 });
 
 function approvalFile(dir, fields = FIELDS, call = { action: "budget-raise", toolCallId: "call-2" }) {
@@ -131,7 +221,8 @@ test("the longest question request the contract lets through fits the question f
 		summary: wide(REQUEST_SUMMARY_MAX), priority: "blocking",
 		blocks: Array.from({ length: REQUEST_BLOCKS_MAX }, (_, i) => ({ ref: `https://github.com/acme/web/issues/${i + 1}`, why: wide(REQUEST_WHY_MAX) })),
 		choices, recommendation: { choice: "c0", sure: "sure", why: wide(REQUEST_RECOMMENDATION_WHY_MAX), change: wide(REQUEST_RECOMMENDATION_CHANGE_MAX) },
-		details: Array.from({ length: REQUEST_DETAILS_MAX }, () => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(REQUEST_DETAIL_BODY_MAX) })),
+		// Issue #1405: four images, two a detail, each name and caption at its bound.
+		details: Array.from({ length: REQUEST_DETAILS_MAX }, (_, i) => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(REQUEST_DETAIL_BODY_MAX), ...(i < 2 ? { images: [0, 1].map((n) => ({ file: `${i}${n}${"a".repeat(62)}`, caption: wide(140) })) } : {}) })),
 		links: Array.from({ length: REQUEST_LINKS_MAX }, (_, i) => ({ label: wide(REQUEST_LINK_LABEL_MAX), url: url(i) })),
 	};
 	assert.deepEqual(requestFieldProblems(args, { kind: "question", options: "choice", forge: GITHUB }), [], "the contract lets every field through at its bound");
@@ -327,7 +418,9 @@ test("a question record keeps its open generation's request, privately, and a re
 	const store = makeQuestionStore({ redis: await client(), now: () => AT, prefix: QPREFIX });
 	const repo = `acme/question-${randomBytes(8).toString("hex")}`;
 	const ask = { kind: "github", repo, target: { type: "issue", number: 131 }, flow: "fix", key: "scope", cue: "decision", options: "free-text", mode: "resume", runId: "run-1", at: AT, text: "Which scope?", sessionKey: "s", host: "h" };
-	const request = { priority: "blocking", details: [{ title: "Context", body: "Two readings of the docs." }], held: { secrets: 1, links: 0 } };
+	// Issue #1405: images come in it, one shown and one held back, and go back out as they went in: the publish script
+	// re-encodes the whole record, so no list in it may be empty.
+	const request = { priority: "blocking", details: [{ title: "Context", body: "Two readings of the docs.", images: [{ file: "docs.png", caption: "Both pages", size: 41_984 }, { file: "flow.svg", caption: "The flow", held: "svg" }] }], held: { secrets: 1, links: 0, images: { svg: 1 } }, imagesHost: "h" };
 	const first = await store.publish({ ...ask, request });
 	assert.equal(first.record.version, 1, "no version for a field an older reader skips");
 	assert.deepEqual(questionRequestOf(first.record), request);
@@ -335,7 +428,7 @@ test("a question record keeps its open generation's request, privately, and a re
 	// A worker of an earlier release re-asking copies only its own fields: the earlier ask's are left on the record, and
 	// read as none, since another run asked since.
 	assert.equal(questionRequestOf({ ...first.record, askedRunId: "run-older-worker", generation: 2 }), null);
-	assert.equal(JSON.stringify(publicQuestion(first.record)).includes("Two readings"), false, "the public shape never carries it");
+	assert.doesNotMatch(JSON.stringify(publicQuestion(first.record)), /Two readings|docs\.png|Both pages/, "the public shape never carries it");
 	assert.equal("request" in publicQuestion(first.record), false);
 	const again = await store.publish({ ...ask, runId: "run-2" });
 	assert.equal(again.role, "re-asked");

@@ -18,7 +18,11 @@
  * them, so a ref can never point the reader somewhere the job's forge is not.
  *
  * Every text is model text: the worker scrubs it with the job's secret redactor and keeps it in the request's private
- * state, never in the run record, which gains only the priority and four counts (`requestCounts`).
+ * state, never in the run record, which gains only the priority and a few counts (`requestCounts`).
+ *
+ * WHY AN IMAGE IS A NAME (issue #1405). A detail may show images, each a file the attempt left in /artifacts, by its name
+ * and never by an address: the console draws it from its own kept-file route, so nothing a model wrote is ever fetched.
+ * Whether that file was kept and is an image is judged once it is, by the worker (`request-images.mjs`), never here.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -57,6 +61,15 @@ export const REQUEST_DETAILS_MAX = 6;
 export const REQUEST_DETAIL_TITLE_MAX = 60;
 export const REQUEST_DETAIL_BODY_MAX = 2000;
 
+/**
+ * Images in the details (issue #1405): at most 2 a detail and 4 a request, each the name of a kept file and one line
+ * saying what it shows. The name's rule is the artifacts record's (`ARTIFACT_NAME_RE`), restated for the leaf's reason.
+ */
+export const REQUEST_DETAIL_IMAGES_MAX = 2;
+export const REQUEST_IMAGES_MAX = 4;
+export const REQUEST_IMAGE_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export const REQUEST_IMAGE_CAPTION_MAX = 140;
+
 /** Sources. The console never fetches one; it shows each with its host beside the label. */
 export const REQUEST_LINKS_MAX = 8;
 export const REQUEST_LINK_LABEL_MAX = 60;
@@ -77,6 +90,8 @@ const ONE_LINE_REFUSED_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028
 const BODY_REFUSED_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
 const NUMBER = "[1-9][0-9]{0,9}";
 const SEGMENT = "[A-Za-z0-9_.-]{1,100}";
+// What takes no place on a page (Unicode's default ignorable characters): a text of them alone says nothing to a person.
+const UNSEEN_RE = /\p{Default_Ignorable_Code_Point}/gu;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = (n) => n.toLocaleString("en-US");
 const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isWellFormed();
@@ -88,7 +103,7 @@ const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isW
 function textProblem(path, value, { max, required = true, body = false, trim = false }) {
 	if (value === undefined) return required ? `${path} is missing.` : null;
 	if (typeof value !== "string") return `${path} is text.`;
-	if (value.trim() === "") return `${path} is empty.`;
+	if (value.replace(UNSEEN_RE, "").trim() === "") return `${path} is empty.`;
 	if (!wellFormed(value)) return `${path} is not well formed.`;
 	// A choice's label is judged trimmed, as the question contract's `questionChoiceLabel` judges it, and kept trimmed.
 	if ((trim ? value.trim() : value).length > max) return `${path} is longer than ${count(max)} characters.`;
@@ -184,11 +199,27 @@ function linkUrlProblem(path, value, forge) {
 	return null;
 }
 
+/** The problems with one detail's images (issue #1405), as sentences: how many, each one's name, each one's caption. */
+function imageProblems(path, images) {
+	if (!Array.isArray(images)) return [`${path} is a list.`];
+	const out = [];
+	if (images.length > REQUEST_DETAIL_IMAGES_MAX) out.push(`${path} holds at most ${REQUEST_DETAIL_IMAGES_MAX}.`);
+	images.slice(0, REQUEST_IMAGES_MAX).forEach((image, i) => {
+		if (!isObject(image) || unknownKeys(image, ["file", "caption"])) return void out.push(`${path}[${i}] is ${shape(["file", "caption"])}.`);
+		if (image.file === undefined) out.push(`${path}[${i}].file is missing.`);
+		else if (typeof image.file !== "string" || !REQUEST_IMAGE_FILE_RE.test(image.file)) out.push(`${path}[${i}].file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address.`);
+		const caption = textProblem(`${path}[${i}].caption`, image.caption, { max: REQUEST_IMAGE_CAPTION_MAX });
+		if (caption) out.push(caption);
+	});
+	return out;
+}
+
 /**
  * Every bound the request fields of `args` break, as the sentences the agent reads, in field order; an empty list when
  * none is broken. `ctx` is `{ kind: "question" | "approval", options, forge }`: a question's `options` decide whether it
  * may name choices, and `forge` is the worker's `{ kind, base, repo }`. Fields this contract does not add are not judged
- * here (the tool's schema and the question contract judge those).
+ * here (the tool's schema and the question contract judge those). `images` false (issue #1405) is a runner whose worker did
+ * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -196,6 +227,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	const approval = ctx.kind === "approval";
 	const options = ctx.options ?? "free-text";
 	const forge = ctx.forge ?? null;
+	const detailKeys = ctx.images === false ? ["title", "body"] : ["title", "body", "images"];
 
 	// Issue #1356: a question's summary, plain text that may break lines, under the approval summary's bound. An approval's
 	// summary is its tool's own required argument, judged by that tool, so it is never judged here.
@@ -263,12 +295,15 @@ export function requestFieldProblems(args, ctx = {}) {
 		else {
 			if (args.details.length > REQUEST_DETAILS_MAX) out.push(`details holds at most ${REQUEST_DETAILS_MAX}.`);
 			args.details.slice(0, REQUEST_DETAILS_MAX).forEach((detail, i) => {
-				if (!isObject(detail) || unknownKeys(detail, ["title", "body"])) return void out.push(`details[${i}] is ${shape(["title", "body"])}.`);
+				if (!isObject(detail) || unknownKeys(detail, detailKeys)) return void out.push(`details[${i}] is ${shape(detailKeys)}.`);
 				const title = textProblem(`details[${i}].title`, detail.title, { max: REQUEST_DETAIL_TITLE_MAX });
 				if (title) out.push(title);
 				const body = textProblem(`details[${i}].body`, detail.body, { max: REQUEST_DETAIL_BODY_MAX, body: true });
 				if (body) out.push(body);
+				if (detail.images !== undefined) out.push(...imageProblems(`details[${i}].images`, detail.images));
 			});
+			const images = args.details.reduce((n, detail) => n + (isObject(detail) && Array.isArray(detail.images) ? detail.images.length : 0), 0);
+			if (images > REQUEST_IMAGES_MAX) out.push(`details hold at most ${REQUEST_IMAGES_MAX} images in all.`);
 		}
 	}
 
@@ -310,7 +345,7 @@ export function pickRequestFields(args, { kind } = {}) {
 		}
 	}
 	if (args.recommendation !== undefined) out.recommendation = { choice: args.recommendation.choice, sure: args.recommendation.sure, why: args.recommendation.why, ...(args.recommendation.change !== undefined ? { change: args.recommendation.change } : {}) };
-	if (Array.isArray(args.details) && args.details.length > 0) out.details = args.details.map((d) => ({ title: d.title, body: d.body }));
+	if (Array.isArray(args.details) && args.details.length > 0) out.details = args.details.map((d) => ({ title: d.title, body: d.body, ...(Array.isArray(d.images) && d.images.length > 0 ? { images: d.images.map((image) => ({ file: image.file, caption: image.caption })) } : {}) }));
 	if (Array.isArray(args.links) && args.links.length > 0) out.links = args.links.map((l) => ({ label: l.label, url: l.url }));
 	return Object.keys(out).length > 0 ? out : null;
 }
@@ -332,6 +367,7 @@ export function requestWireProblems(request, ctx = {}) {
 	// The wire form leaves an empty list out (`pickRequestFields`), so one read back is not one a runner of this contract
 	// wrote; the stores' scripts would re-encode it as an object, too.
 	const empty = ["blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
+	if (Array.isArray(request.details)) request.details.forEach((detail, i) => { if (Array.isArray(detail?.images) && detail.images.length === 0) empty.push(`details[${i}].images`); });
 	if (empty.length > 0) return empty.map((field) => `request.${field} is empty.`);
 	if (kind === "approval") return requestFieldProblems(request, { ...ctx, kind });
 	const choices = Array.isArray(ctx.choices) ? ctx.choices : [];
@@ -343,11 +379,13 @@ export function requestWireProblems(request, ctx = {}) {
 
 /**
  * The run record's whole share of a request (INT-RUN-HISTORY-FILE-CONTRACT): its priority and how many blocks, choices,
- * details and links it carries. No text, no key, no address.
+ * details and links it carries, and, where it shows any, how many images (issue #1405: one held back is not shown, so not
+ * counted, as a link held back is not). No text, no key, no name, no address.
  */
 export function requestCounts(request, { choices = 0 } = {}) {
 	const n = (list) => (Array.isArray(list) ? list.length : 0);
-	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links) };
+	const images = (Array.isArray(request?.details) ? request.details : []).reduce((sum, detail) => sum + (Array.isArray(detail?.images) ? detail.images.filter((image) => image?.held === undefined).length : 0), 0);
+	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links), ...(images > 0 ? { images } : {}) };
 }
 
 /**

@@ -64,6 +64,10 @@ async function locate(ctx, s) {
     if (got?.state === "elsewhere") return elsewhere(got.host ?? host);
     if (got?.state === "expired") return { refusal: `${host} removed ${s.subject}'s files after its retention; nothing was changed`, status: 404 };
     const file = got?.state === "kept" ? got.files.find((f) => f.name === s.name) : null;
+    // Issue #1405: a pin shows a file to every viewer, and a file the run's request named is an operator's alone.
+    const operators = !file && (got?.requestFiles ?? []).some((f) => f.name === s.name);
+    if (operators && got.requestUnread === true) return { refusal: `${s.subject}'s request could not be read, so only an operator sees the files it kept, and ${s.name} is not pinned; nothing was changed`, status: 409 };
+    if (operators) return { refusal: `${s.name} is part of a request, which only an operator sees, so it is not pinned; nothing was changed`, status: 409 };
     if (!file) return got?.state === "unreadable" ? { refusal: `${s.subject}'s files could not be read on ${host}; nothing was changed`, status: 503 } : { refusal: `${s.subject} kept no file named ${s.name}; nothing was changed`, status: 404 };
     return { host, type: file.type };
   }

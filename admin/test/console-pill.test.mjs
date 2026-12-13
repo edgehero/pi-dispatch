@@ -188,15 +188,19 @@ test("the words of a failed read and the sentences that are never the pill's are
     "Result unreadable|CPU budget unreadable|running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
+    "\\b[Tt]his run's request could not be read\\b",
     "\\bunreadable, line \\d+\\b|\\b[\\w-]+: steps unreadable\\b",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 19);
+  assert.equal(NOT_THE_PILLS.length, 20);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
   assert.equal(saysUnread("Heartbeat not read this time: the host registry was read in part"), true);
   assert.equal(saysUnread("The host registry was read in part: some hosts' rows did not answer in time, so those hosts are as they were last seen."), true);
   assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. Its list is incomplete."), false);
+  // Issue #1405: what a run's worker could not read, and nothing looser: a request the console could not read is the pill's.
+  assert.equal(saysUnread("4 files are for an operator only: this run's request could not be read, so which of them it shows is not known."), false);
+  assert.equal(saysUnread("the request could not be read"), true);
   // Issue #1355: the phrase with its line, and nothing looser.
   assert.equal(saysUnread("triage: steps unreadable, line 9 of .pi/skills/triage/SKILL.md at 9c1e2f4: a step has name but no id."), false);
   assert.equal(saysUnread("triage unreadable, line 9 label pi:triage. triage: steps unreadable Needs a fix Line 9 of .pi/skills/triage/SKILL.md"), false);

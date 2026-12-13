@@ -27,6 +27,12 @@
  * `invalid-request`; the readers say so as `host-earlier`, since a request they built is one every host of this release
  * takes.
  *
+ * A FILE A REQUEST NAMED (issue #1405) is an operator's. This host has no roles, so the console that asks keeps the rule,
+ * and two things here hold it to that. The manifest goes out marked, as version 2, which a console of an earlier release
+ * refuses whole, so it learns neither the name nor the digest a chunk is asked by. And a chunk of a marked file is sent
+ * only to a request that says `operator: true`, so a reader that does not know the rule gets no byte of one. The key is
+ * sent for a marked file alone: a host of an earlier release, which has none, refuses a request with a key it does not know.
+ *
  * A LEAF: node builtins and `artifacts-record.mjs` only, so the console imports the readers without the worker.
  */
 import { constants, promises as fsPromises } from "node:fs";
@@ -71,10 +77,11 @@ function requestOf(m) {
 	if (subject === "resident" && residentPagesDirOf(m.resident) === null) return null;
 	const of = { [subject]: m[subject] };
 	if (m.op === "manifest") return keysAre(m, ["id", subject, "op"]) ? { op: "manifest", ...of } : null;
-	if (m.op !== "chunk" || !keysAre(m, ["id", subject, "op", "name", "sha256", "offset"])) return null;
+	const operator = Object.hasOwn(m, "operator");
+	if (m.op !== "chunk" || !keysAre(m, ["id", subject, "op", "name", "sha256", "offset", ...(operator ? ["operator"] : [])]) || (operator && m.operator !== true)) return null;
 	if (typeof m.name !== "string" || !ARTIFACT_NAME_RE.test(m.name) || typeof m.sha256 !== "string" || !SHA256.test(m.sha256)) return null;
 	if (!Number.isSafeInteger(m.offset) || m.offset < 0 || m.offset % ARTIFACTS_CHUNK_BYTES !== 0) return null;
-	return { op: "chunk", ...of, name: m.name, sha256: m.sha256, offset: m.offset };
+	return { op: "chunk", ...of, name: m.name, sha256: m.sha256, offset: m.offset, ...(operator ? { operator: true } : {}) };
 }
 
 /** Whether `path` is a plain folder: true, false for anything else (a link included), null when nothing is there. */
@@ -141,6 +148,7 @@ async function chunkOf(fs, storeDir, req) {
 	if (!found.manifest) return found;
 	const entry = found.manifest.files.find((f) => f.name === req.name);
 	if (!entry) return { missing: true };
+	if (entry.request === true && req.operator !== true) return { error: "artifacts-unreadable" };
 	if (entry.sha256 !== req.sha256) return { changed: true };
 	const filesDir = join(found.runDir, ARTIFACTS_FILES_DIR);
 	const folder = await plainFolder(fs, filesDir);
@@ -298,7 +306,8 @@ export async function readHostArtifactsManifest({ redis, host, jobId, resident, 
  * One file's transfer from `host`: ONE reply subscription for its life, and requests sent one at a time. Resolves to
  * `{ chunk, close }`, or `{ error: "host-unavailable" }` when the subscription fails or takes longer than `timeoutMs`.
  *
- * `chunk({ name, sha256, offset, timeoutMs })` resolves to `{ offset, data, last }` (`data` a Buffer) only for a reply
+ * `chunk({ name, sha256, offset, operator, timeoutMs })` (`operator` true only for a file the manifest marks, issue #1405,
+ * and only where an operator asked) resolves to `{ offset, data, last }` (`data` a Buffer) only for a reply
  * whose `offset` is the request's, whose `data` is strict base64 of at most `ARTIFACTS_CHUNK_BYTES` bytes and whose
  * `last` is a boolean; or `{ missing: true }`, `{ changed: true }` or `{ error }`. A reply over `ARTIFACTS_REPLY_MAX`, for
  * another offset or in no shape the contract names is ignored, and the wait then ends as `host-unavailable`. It never
@@ -346,9 +355,9 @@ export async function openHostArtifactTransfer({ redis, host, jobId, resident, r
 		return { error: "host-unavailable" };
 	}
 	const one = async (args) => {
-		const { name, sha256, offset, timeoutMs: wait = ARTIFACTS_READ_MS } = objectOf(args) ?? {};
+		const { name, sha256, offset, operator = false, timeoutMs: wait = ARTIFACTS_READ_MS } = objectOf(args) ?? {};
 		if (closed) return { error: "host-unavailable" };
-		const request = { id, ...subject, op: "chunk", name, sha256, offset };
+		const request = { id, ...subject, op: "chunk", name, sha256, offset, ...(operator === true ? { operator: true } : {}) };
 		if (requestOf(request) === null) return { error: "invalid-request" };
 		let timer;
 		try {

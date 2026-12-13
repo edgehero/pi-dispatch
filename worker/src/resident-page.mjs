@@ -37,6 +37,7 @@ import { createHash } from "node:crypto";
 import { FORGE_KINDS } from "./forges.mjs";
 import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
+import { redactAsRead } from "./unseen.mjs";
 
 /**
  * The largest `page.json` of an entry that asks no questions, in bytes, past which it is refused unread
@@ -116,9 +117,12 @@ export function residentPageItemOf(item) {
 	return m === null ? null : { forge: m[1], repo: `${m[1]}:${m[2]}`, number: Number(m[3]) };
 }
 
-/** Every string in `value`, cleaned by `redact`, the structure kept. */
+/**
+ * Every string in `value`, cleaned by `redact` as a reader reads it (`redactAsRead`, issue #1238), the structure kept. One
+ * with no secret stays as written, a control character or a direction mark with it, so the page's own rules judge that.
+ */
 function cleaned(value, redact) {
-	if (typeof value === "string") return redact(value);
+	if (typeof value === "string") return redactAsRead(value, redact);
 	if (Array.isArray(value)) return value.map((v) => cleaned(v, redact));
 	if (isPlainObject(value)) return Object.fromEntries(Object.keys(value).map((k) => [k, cleaned(value[k], redact)]));
 	return value;

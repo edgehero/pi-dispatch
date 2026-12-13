@@ -1921,6 +1921,12 @@ refactor apart.
   `PI_REQUEST_FIELDS`, as a config error; a resident refuses it. Reserved from `run.secrets` and `PI_FORWARD_ENV`, and
   non-secret (it rides openshell's `--env`). An older runner ignores it, so no image capability gates it.
 
+- **AMENDED 2026-12-13 (#1405)**: `PI_REQUEST_IMAGES`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise.
+  It offers `images` in the details of `request_approval` and `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). It says
+  what this worker READS, never that it keeps files: where `PI_ARTIFACTS_MAX_FILES` is 0 each image is held back and said.
+  A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner, reserved and non-secret on the same terms. An
+  older runner ignores it, so no image capability gates it.
+
 - **AMENDED 2026-12-04 (#1108)**: `/job/model-pool-check.json`, `{ version: 1, model: { provider, id } }` and nothing else,
   at most 1 KiB, a regular file: a model pool check's one call (`INT-MODEL-POOL-CHECK-JOB`). Its own mode, refused beside
   any other restricted mode or without a cost cap.
@@ -2621,7 +2627,9 @@ refactor apart.
   a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`; a
   `question` block counts toward its own cap and never toward the 20, AMENDED 2026-12-05).
   Every string is cleaned of the container's secret values before the rules, so a structured field a value landed in
-  refuses. A refusal is the whole page's, with its reason (`page-too-big` past 64 KiB and `RESIDENT_PAGE_QUESTION_BYTES`,
+  refuses. **CORRECTED 2026-12-13 (#1238)**: each is judged as it is read (`redactAsRead`, `worker/src/unseen.mjs`, the
+  rule and the limits of `INT-REQUEST-FIELDS-CONTRACT`), so a secret split by a character that draws nothing is found in a
+  question, a choice's label or any other text; a string that holds none stays as written, for the rules to judge. A refusal is the whole page's, with its reason (`page-too-big` past 64 KiB and `RESIDENT_PAGE_QUESTION_BYTES`,
   8 KiB, more for each `question` block the page holds, or where its other blocks, written compactly, pass 64 KiB,
   `page-invalid`, `page-question-unsupported` for a `question` block where the entry does not ask questions,
   `page-questions-too-many` for more than 50, three until 2026-12-05), the last good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
@@ -3022,7 +3030,9 @@ refactor apart.
   person's page shows, for an `operator` also the operator-only text, which marks the answer below. `dispatch_page`
   answers `{ page, path, title, text, textCut?, readInPart? }` (the page's `<main>` as plain text, at most 48 Ki
   characters), or `{ refusal }` for an address the console does not know, a page the role does not open, or a run,
-  project or resident the console does not have; its `path` field marks it as outside text always. Every read's answer
+  project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-13
+  (#1405): of the images a request shows, and of the kept files it names, every one of these reads holds how many and never
+  a name, a caption or an address, for an `operator` too (`loadPageData`'s `chat`): an agent reads counts. Every read's answer
   goes through the worker's token redactor (`makeRedactor`); each of these new reads (`bounded`) also through the page
   text cleaner and `fitAnswer`, which holds it to `CHAT_READ_MAX_BYTES` (192 KiB, less 1 KiB for the mark): its longest
   lists, then its longest texts, cut by halves, with `cut: true` and `cutNote`. Each new read runs under one deadline for
@@ -9261,6 +9271,20 @@ validator rather than a second copy of it.
 - **Retention**: a run's folder goes at the earlier of its `keepUntil` and its `createdAt` plus today's
   `PI_ARTIFACTS_RETENTION_DAYS` (`artifactsDeadline`); a folder whose manifest cannot be read goes by its age against
   today's setting. Boot and every `PI_SWEEP_INTERVAL_HOURS`, between the sandbox and the session sweeps.
+- **A file a request named (AMENDED 2026-12-13, #1405)**: its entry carries `"request": true`, and a manifest with one is
+  version 2 (`ARTIFACTS_MANIFEST_FIELD_VERSIONS`, `artifactsManifestVersionFor`; every other manifest is version 1 and byte
+  for byte what it was). The mark says whose the file is: an operator's alone, where every other file is the reviewer's too.
+  It is written with the file: `requestedFiles` (`worker/src/request-images.mjs`) reads what the attempt's request names
+  behind its signed digest BEFORE the folder is kept, so no manifest ever lists such a file unmarked, and it marks by name,
+  whatever the type and whatever the case of its letters (an agent that saved `Shot.png` and named `shot.png` means that
+  file), while only a file of exactly that name is drawn. Where the attempt ended on a request and it cannot be read, every
+  file is marked and the manifest holds `"requestUnread": true`, only ever beside a mark on each of its files. A version,
+  because `artifactsManifestOf` REBUILDS each entry: a reader that does not know the mark would drop it and serve the file.
+  Every release from this store's first checked `v === 1` and takes anything else as a manifest it cannot read, so an
+  earlier console or host refuses the run's files whole. This release's reader refuses a `request` that is not `true`, and
+  one under version 1. `artifactFilesOf` splits a manifest into `files` and `requestFiles` (with `requestUnread`), and the fleet reader answers the
+  two apart, so what draws `files` for everybody never draws one. Tests: `worker/test/request-images.test.mjs`, with the
+  5.6.3 release's reader and channel (`worker/test/fixtures/artifacts-5.6.3/`, copied from its tag).
 - **Not a store of record**: the run record's `artifacts` (`INT-RUN-HISTORY-FILE-CONTRACT`) says what a run kept even
   after its folder is gone. Agent output, so the backup guide names it as such (`docs/backup.md`).
 - **Acceptance**: `worker/test/artifacts.test.mjs` (types, cleaning, every drop reason, limits, the replace, the folder
@@ -9348,7 +9372,9 @@ wait check)", with who for an operator.
 (`INT-REQUEST-FIELDS-CONTRACT`) gains `request: { priority, blocks, choices, details, links }`, rebuilt by
 `requestRecordOf`: the priority a closed word, each count an integer within the contract's bounds, of what the worker
 kept after the scrub (a link held back is not counted). Conditional, `approval`'s and `question`'s rule: every other
-record is byte for byte what it was, and no text, key or address of the request is ever here.
+record is byte for byte what it was, and no text, key or address of the request is ever here. **AMENDED 2026-12-13
+(#1405)**: `images`, 1 to 4, how many images the request shows (one held back is not counted, as a link held back is not),
+only where it shows any; a name or a caption is never here. `v` stays 1: an older reader rebuilds the five fields it knows.
 
 **Role choice (AMENDED 2026-12-06, #1233).** A run whose pickup resolved a role of candidates (`resolveRoleCandidates`,
 #1193) gains `roleChoice: { main, cls, chosen, omitted }`: `main` the job's own model (`provider/model`, the requested
@@ -18306,6 +18332,9 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   AMENDED 2026-12-01 (#1168): an agent's row keeps `resident` too, a name its `residents` rows already carry, so its
   Overview and its Needs a look count the questions a resident asks (they counted none, as no such row named its
   resident); its `question` stays out of an agent's projection, as for every row.
+  A `parked` row may carry `request` (since 2026-12-13, #1405; an added key within `version: 1`), the run record's counts of
+  the request the run parked with (`requestRecordOf`: `priority`, `blocks`, `choices`, `details`, `links`, and `images` where
+  it shows any), the same for every role: never a word, a file's name or an address of it.
   `activeUnknown` (since 2026-11-21, #962; an added key within `version: 1`) true means the active list is not whole
   (a queue's read failed, or the host registry was never read, so the hosts' own queues were not asked): `active` then
   holds what was read, and an empty `active` is not "nothing is running". `schedulersReadInPart` (since 2026-11-23,
@@ -19045,6 +19074,10 @@ resident's worker (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its pins") are its writers.
   resident's own pin, its page is not held; answered `added`, `exists`, `full` or `held`. An unpin is `HDEL` (`removed`
   or `missing`), with the hold written in the same step where a person unpins a page its resident pinned (7 days), and
   every expired hold pruned. Neither key has a TTL: a pin stays until someone unpins it.
+- **What is not pinned (AMENDED 2026-12-13, #1405)**: a file a run's request named. `artifact-pin`'s preview looks the file
+  up among those everybody may see and refuses one that is an operator's, to a person and an agent alike; the keys, their
+  shapes and both scripts are unchanged. A pin written before the run was kept again with such a request keeps its name,
+  and its file is the route's to refuse.
 - **Reads**: every console's Overview, a run's page, a resident's page and a kept file's page read the whole hash once
   per load (`HGETALL`); a value that is not a pin, or not stored under its own id, is counted and never drawn. An agent's
   page reads each pin's id, place, kind and `by.role`, never `by.who` and never a file.
@@ -20156,6 +20189,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   longest summary beside the longest other fields, each link held to 2,048 characters once written out
   (`INT-REQUEST-FIELDS-CONTRACT`), so no record version moves: `questionRequestOf` hands every field over
   and a console of an earlier release draws the ones it knows.
+- **A detail's images (AMENDED 2026-12-13, #1405)**: the PRIVATE `request`'s `details[]` may carry `images`, settled by the
+  worker (`INT-REQUEST-FIELDS-CONTRACT`), with `imagesHost` and `held.images` beside them. The file stays at version 1, sent
+  only under `PI_REQUEST_IMAGES`, and the record takes none: an older worker's script re-encodes the whole record and keeps
+  what it does not know (so no list in it is ever empty, which the script would write as an object), an older console draws
+  the details' words, and neither can serve an image, whose file the store's own version guards.
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
 
@@ -20211,7 +20249,9 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   of the request's `request.choices`, only beside `question`; `/choose <key>` with an offered key decides `question`
   with the words `Chosen: <key> (<label>)` (`approvalReply`, `approvalChosenText`). `approvalChoicesOf` reads the choices
   for an operator alone. Container input, the public record and expiry are unchanged: `PI_APPROVAL_DECISION` stays
-  `{ requestId, action, toolCallId, decision }`, the record's `approval` carries no choice.
+  `{ requestId, action, toolCallId, decision }`, the record's `approval` carries no choice. **AMENDED 2026-12-13 (#1405)**:
+  its PRIVATE `request`'s details may carry `images`, as a question's do (`INT-QUESTION-STATE-CONTRACT`), still version 1 for
+  the reason above.
 - **Traces to**: `REQ-APPROVAL-GATES`, `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`,
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-SESSION-STORE-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
@@ -20265,7 +20305,19 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   answer scrub, then held to its bound (never cut inside a surrogate pair); a link whose address, or a block whose ref,
   the redactor changed is held back; `held: { secrets, links, blocks? }` counts the redactor's marks and what was held
   back, present only when any was. Each block keeps the `kind` its ref names. A label the scrub leaves outside the label
-  rule shows its key.
+  rule shows its key. **CORRECTED 2026-12-13**: the redactor judges each of these texts, an approval's
+  summary, a question and its choices' labels as it is READ (`scrubModelText`, the one way all of them are cleaned;
+  `worker/src/unseen.mjs` holds the rule): with the answer scrub's control characters out, and every character that draws
+  nothing (Unicode's default ignorable and format characters, U+FFFC and U+05C2; MEASURED over every code point in Chrome).
+  One of them inside a secret hid it, and the answer scrub, which ran after the redactor, put a secret split by a direction
+  mark back together. Each secret the job holds is looked for as it reads too, so one of several lines is found. Where that
+  reading holds a secret, the redacted reading is what is kept, its joiners gone with the rest. Where it holds none, the
+  text is kept as written, its joiners (U+200C, U+200D), variation selectors and flags of tag characters with it, less what
+  is there for nothing: a zero width space, a word joiner, a soft hyphen, a filler, a tag character outside a flag. A link
+  or a ref the cleaning changes is held back, and a text of unseen characters alone is refused as empty. **Its limits**: a
+  secret cut by a line break, a tab or another blank (a detail's body may hold both), an accented secret whose accents are
+  written apart from their letters, one in fullwidth letters, and, beside another secret, a token with a letter drawn
+  against its start all pass: the redactor does not know those changes.
 - **The run record's share** (`requestCounts`, `INT-RUN-HISTORY-FILE-CONTRACT`): the priority and the counts of blocks,
   choices, details and links that were kept. No text, key or address.
 - **A question's summary (AMENDED 2026-12-11, #1356)**: a question's wire form may also carry `summary`, plain text that
@@ -20281,8 +20333,30 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   (`scrubRequest`), held to the same bound, left out when the scrub leaves nothing, and keeps it in the question record's
   private `request`; the run record's share is unchanged. Tests: `image/runner/test/request-fields.test.mjs`,
   `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`, `worker/test/env-allowlist.test.mjs`.
+- **A detail's images (AMENDED 2026-12-13, #1405)**: a detail may carry `images`, up to `REQUEST_DETAIL_IMAGES_MAX` (2), and a
+  request up to `REQUEST_IMAGES_MAX` (4), each `{ file, caption }`: `file` by `REQUEST_IMAGE_FILE_RE`, the artifacts store's
+  `ARTIFACT_NAME_RE` restated for the leaf's reason (a test holds them equal), `caption` one line of at most 140. Sentences:
+  `details[0].images holds at most 2.`, `details hold at most 4 images in all.`, `details[0].images[0] is { file, caption }.`,
+  `details[0].images[0].file is missing.`, `details[0].images[0].file is the name of a file in /artifacts: letters, digits,
+  dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address.`,
+  `details[0].images[0].caption is longer than 140 characters.` and the other text sentences. The runner offers the key only
+  where its worker wrote `PI_REQUEST_IMAGES`, and otherwise refuses a detail that has it as one with any unknown key
+  (`requestFieldProblems`' `images: false`): a worker of an earlier release refuses the whole wire form over it. **What is
+  stored** (`scrubRequest`, then `settleRequestImages`, `worker/src/request-images.mjs`, once the attempt's files are kept):
+  each caption scrubbed and held to its bound, and each image `{ file, caption, size }` where the attempt kept a file of that
+  name, marked for it, whose `type` is one of `ARTIFACT_IMAGE_TYPES`, else `{ file, caption, held }`, `held` one of
+  `REQUEST_IMAGE_HELD`: `off` (this worker keeps no files, `PI_ARTIFACTS_MAX_FILES` 0), `not-kept` (a venue with no
+  `/artifacts` and a folder that could not be made among them), `svg`, `not-image`. An image whose name the redactor
+  changes is left out whole and counted as `secret`. `held.images` counts them by that word, and `imagesHost`, the worker
+  that kept the files, is there where any is shown. Whether a file is still there is asked when a page is drawn
+  (`requestImages`, `admin/src/read-model.mjs`): this host's store each time, another host once a minute at most, one that
+  did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
+  asking takes, waits at most 1.5 seconds. Tests: `worker/test/request-contract.test.mjs`,
+  `worker/test/request-fields.test.mjs`, `worker/test/request-images.test.mjs`, `image/runner/test/request-fields.test.mjs`,
+  `admin/test/console-needs-you.test.mjs`, `admin/test/console-artifacts.test.mjs`.
 - **Traces to**: `REQ-AWAIT-INPUT`, `REQ-APPROVAL-GATES`, `INT-QUESTION-STATE-CONTRACT`, `INT-APPROVAL-STATE-CONTRACT`,
-  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
+  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `INT-ARTIFACTS-STORE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
 
 ## INT-MODEL-COOLDOWN-KEY
 
@@ -21398,6 +21472,12 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   listed here is ignored, and the wait then ends as `host-unavailable`. A request the host would refuse is answered
   `invalid-request` without being sent. The reader does not know a file's size: its caller holds every chunk's offset
   and length, and the whole file's size and digest, to the manifest it validated itself.
+- **A file a request named (AMENDED 2026-12-13, #1405)**: a host has no roles, so the console that asks keeps the rule that
+  such a file is an operator's, and the channel refuses a reader that may not know it. The manifest goes out marked, at
+  version 2, which a console of an earlier release refuses (`artifacts-unreadable`). A chunk of a marked file is answered
+  `artifacts-unreadable` unless the request also holds `"operator": true`, which this release's console sends only for an
+  operator and only for a marked file: an earlier host knows no such key and answers `invalid-request`, and never holds such
+  a file but after a rollback, when it refuses that manifest too. Every other request is byte for byte what it was.
 - **Never crosses it**: a path, a folder listing, a name the manifest does not list, the run record, or anything but a
   run's rebuilt manifest and the bytes of a file it lists. No file passes whole: no key holds a byte of one and no
   message more than one chunk.
@@ -22322,3 +22402,5 @@ is said before a run draws it.
 | 2026-12-13 (#1431, commit statuses past the first page) | **`INT-WORK-RECORD` CORRECTED**: GitHub's commit statuses take the check runs' bound. More than the 100 of one page read `unreadable`, where the first 100 counted as all of them and a failed one after them read as passed. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate reads the same tally and keeps `unreadable` as it did for check runs. Forgejo's read UNCHANGED, checked: it reads to an empty page, and its `total_count` counts the page. |
 | 2026-12-13 (#1355, a project's Skills page) | **`INT-SKILLS-KEYS` NEW**: `skills:asks`, `skills:repo:<hash>` and `skills:host:<name>`, what a page asks for and what the workers answer of a project's skills, kept 30 minutes, rebuilt on every read, deciding nothing. `INT-RUN-STEPS-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONSOLE-STATE-API`, `INT-HOST-REQUESTS` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the record and the run's key hold what they held, `/api/state` carries none of it, the asks are no host request since any host that can may take one, and no field of a trigger is added. |
 | 2026-12-13 (#1357, the Tasks board) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "The title beside it", `work:t:<item>`, a key of its own (200 characters, scrubbed, control characters out, 35 days) that the record, its lane facts and every answer read from them never hold, for an operator's Tasks page alone; the lane facts gain `checks.unit`, `checks.passed`, `last` and, in `followUp`, `cause`, `try` and `of`; Forgejo's look reads the title too; `laneOf` gains one line, a last run refused for the setup (`SETUP_REASONS`, closed), also over a red open pull request and what its follow-ups say; a first run that still waits is in line by its job, a parked question keeps its item on the board by its park, and a snapshot asked with `work: "cards"` carries each lane's items whole. UNCHANGED, checked: the record and its version, the order of `laneOf`'s other lines, `INT-REASON-CATALOG` (read, not changed), `INT-CONSOLE-STATE-API` (its `work` keeps its shape; its counts now hold first runs that wait, setup refusals and old questions), `INT-CONSOLE-EVENT-STREAM`, `INT-ASK-TIME-KEY`. |
+| 2026-12-13 (#1238, characters nobody sees) | **`INT-REQUEST-FIELDS-CONTRACT` CORRECTED**: every text of a request, an approval's summary, a question and its choices' labels is judged by the redactor as it is READ, without the characters that draw nothing (`scrubModelText`, `worker/src/unseen.mjs`); a secret split by one passed it and reached the page whole to a reader's eye. A text that holds no secret stays as written, joiners, variation selectors and flags with it, less what is there for nothing. A link or ref the cleaning changes is held back, a text of them alone is empty, and the limits are named. **`INT-RESIDENT-RUNTIME-CONTRACT` CORRECTED**: every text of a resident's page, its questions and their choices among them, is judged the same way, and one that holds no secret stays exactly as written. `INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` UNCHANGED, checked: the same fields, under the same bounds. `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked. |
+| 2026-12-13 (#1405, images in a request's details) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `details[].images`, 2 a detail and 4 a request, each a kept file's name and a caption; offered under `PI_REQUEST_IMAGES`; what is stored of each and why one is held back. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**: a manifest entry's `request: true`, which makes the manifest version 2, so every earlier reader refuses it whole instead of dropping the mark and serving the file. **`INT-ARTIFACTS-CHANNEL` AMENDED**: a chunk of a marked file only to a request with `operator: true`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_IMAGES`. **`INT-QUESTION-STATE-CONTRACT` and `INT-APPROVAL-STATE-CONTRACT` AMENDED**: the private request holds them with no version, as it holds every field of it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.images`, a count, present only where there is one, so no record shape moves and `v` stays 1. **`INT-CONSOLE-STATE-API` AMENDED**: a parked row's `request`, counts alone. **`INT-ARTIFACT-PINS-KEY` AMENDED**: such a file is not pinned; keys and scripts unchanged. **`INT-CONSOLE-CHAT-API` AMENDED**: the fleet chat's page reads hold how many images a request shows and nothing of them, for an operator too. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: the names ride the files the line's two digests already cover. `INT-HISTORY-READ-TRANSPORT` UNCHANGED, checked: it carries records. `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked: a resident parks no request and its pages' manifest stays version 1. |

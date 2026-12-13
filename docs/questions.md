@@ -68,7 +68,8 @@ recommends:
 | `blocks` | What the request holds up, each with one line why | up to 4; `ref` an issue, a pull or merge request, or a CI run on this forge (`#123`, `owner/repo#123`, `!12` on GitLab and Azure, or its address on the forge), at most 300 characters; `why` one line, at most 140 |
 | `choices` | Each choice's `effect`: what happens if it is chosen | `effect` one line, at most 140 (and on an approval, up to 2 named choices of their own, below) |
 | `recommendation` | The answer it would take: `choice`, how `sure` it is, `why`, and what would `change` its mind | `choice` one of the request's answers; `sure` is `sure`, `likely` or `unsure`; `why` at most 280; `change` at most 200 |
-| `details` | Longer explanations, each a `title` and a plain text `body` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details` | Longer explanations, each a `title` and a plain text `body`, and up to 2 `images` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details[].images` | A screenshot, a test report: each a `file`, the name of a file the job saved in `/artifacts`, and a `caption` saying what it shows | up to 2 a detail, 4 a request; png, jpeg, gif or webp; `file` a name, never a path or an address; `caption` one line, at most 140 |
 | `links` | Sources, each a `label` and a `url` | up to 8; label at most 60; https, or http only on a self hosted forge's own address, with no user or password in it |
 
 A question's `recommendation` names one of its choices (`options: "choice"`), `approve` or `decline`
@@ -89,6 +90,30 @@ characters at most, line breaks allowed), which a person reads first, In short, 
 where the worker also writes `PI_REQUEST_SUMMARY`, which a worker of this release does wherever it writes
 `PI_REQUEST_FIELDS`; it is judged, cleaned and kept as the other fields are, and an operator alone reads it. An
 approval's summary is `request_approval`'s own argument, as before.
+
+### Images in a request
+
+Since issue #1405 a detail of either tool's request may show images. The agent saves the picture in `/artifacts`
+([artifacts](artifacts.md)) and names the file; nothing it writes is ever fetched. Once the run has ended, the worker
+keeps the files as for any run, and an operator sees an image only where that run kept a file of that name whose bytes
+are a png, jpeg, gif or webp. Any other is held back: its caption and name stay, with why, the closed detail says how
+many, and **Checked by pi-dispatch** counts them by reason. A tall picture shows only its top in the request: open it
+before you decide on it.
+
+| Held back because | What to do |
+|---|---|
+| Files not kept | The worker keeps no files: set `PI_ARTIFACTS_MAX_FILES` above 0 |
+| The run did not keep this file | The agent named a file it never saved, or wrote its name in another case, or it was over a limit: the run page says what was kept, and what was not and why. OpenShell's copy mode has no `/artifacts`, so there every image is held back for this ([where it works](artifacts.md#where-it-works)) |
+| An SVG, or not an image | Save a png, jpeg, gif or webp: the type is read from the bytes, never from the name |
+| Its name held one of the job's secrets | Only the count says so: the name itself is never shown |
+
+**An image is an operator's.** The worker cleans the job's secrets out of text, a caption among it, and cannot read
+pixels, so nothing has checked what a screenshot shows. A file a request names is therefore shown and served to operators
+alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's fleet chat among them, read
+how many images there are. It goes with
+the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and name stay. The fields are offered only
+where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
+`PI_REQUEST_FIELDS`.
 
 ## Asking again, and the caps
 

@@ -486,9 +486,10 @@ refused whole, with its reason, and the last good page stays: `page-too-big` pas
 question block it holds, or where its other blocks pass their 64 KiB (past 64 KiB it is not read, or past 464 KiB where
 the entry asks questions), `page-question-unsupported` for a `question` block where the entry does not ask questions,
 `page-questions-too-many` for more than 50, and `page-invalid` for every other rule. Every string is cleaned of
-the secret values the container holds before the page is checked, so a key's value never reaches a console; a run id or
-an item a value landed in no longer fits its rule, and the page is refused. HTML in a field is text: the page is data,
-never served as a file, so none of the resident's markup, styles or scripts is ever rendered.
+the secret values the container holds before the page is checked, also where a character that draws nothing splits one, so
+a key's value never reaches a console; a run id or an item a value landed in no longer fits its rule, and the page is
+refused. HTML in a field is text: the page is data, never served as a file, so none of the resident's markup, styles or
+scripts is ever rendered.
 
 The page in Valkey keeps the time the worker first read it. A console's state (`/api/state`) carries each resident
 row's page head, and only for a name in its residents block: its tone, its own time, the time the worker read it, its

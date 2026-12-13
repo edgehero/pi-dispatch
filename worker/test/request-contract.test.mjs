@@ -78,7 +78,17 @@ const BOUNDS = [
 	["a recommendation's change over 200", { recommendation: { choice: "approve", sure: "sure", why: "x", change: "c".repeat(201) } }, "recommendation.change is longer than 200 characters."],
 	["details not a list", { details: "x" }, "details is a list."],
 	["more than 6 details", { details: Array.from({ length: 7 }, () => ({ title: "t", body: "b" })) }, "details holds at most 6."],
-	["a detail of another shape", { details: [{ title: "t", body: "b", html: "<b>" }] }, "details[0] is { title, body }."],
+	["a detail of another shape", { details: [{ title: "t", body: "b", html: "<b>" }] }, "details[0] is { title, body, images }."],
+	["a detail's images not a list", { details: [{ title: "t", body: "b", images: "shot.png" }] }, "details[0].images is a list."],
+	["more than 2 images in a detail", { details: [{ title: "t", body: "b", images: ["a", "b", "c"].map((n) => ({ file: `${n}.png`, caption: "x" })) }] }, "details[0].images holds at most 2."],
+	["more than 4 images in a request", { details: [2, 2, 1].map((n) => ({ title: "t", body: "b", images: Array.from({ length: n }, (_, i) => ({ file: `${i}.png`, caption: "x" })) })) }, "details hold at most 4 images in all."],
+	["an image of another shape", { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x", url: "https://example.com/a.png" }] }] }, "details[0].images[0] is { file, caption }."],
+	["an image with no file", { details: [{ title: "t", body: "b", images: [{ caption: "x" }] }] }, "details[0].images[0].file is missing."],
+	["an image by an address", { details: [{ title: "t", body: "b", images: [{ file: "https://example.com/a.png", caption: "x" }] }] }, "details[0].images[0].file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address."],
+	["an image by a path", { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x" }, { file: "/artifacts/a.png", caption: "x" }] }] }, "details[0].images[1].file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address."],
+	["an image with no caption", { details: [{ title: "t", body: "b", images: [{ file: "a.png" }] }] }, "details[0].images[0].caption is missing."],
+	["an image's caption over 140", { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "c".repeat(141) }] }] }, "details[0].images[0].caption is longer than 140 characters."],
+	["an image's caption over two lines", { details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "one\ntwo" }] }] }, "details[0].images[0].caption is one line, with no control characters."],
 	["a detail title over 60", { details: [{ title: "t".repeat(61), body: "b" }] }, "details[0].title is longer than 60 characters."],
 	["a detail body over 2,000", { details: [{ title: "a", body: "b" }, { title: "b", body: "b" }, { title: "c", body: "b" }, { title: "d", body: "b".repeat(2001) }] }, "details[3].body is longer than 2,000 characters."],
 	["a detail body with a control character", { details: [{ title: "t", body: "a\u0007b" }] }, "details[0].body holds a control character."],
@@ -104,6 +114,29 @@ test("a call that breaks three bounds at once is refused with all three, in fiel
 		links: [{ label: "Failing job", url: "http://ci.acme.dev/runs/8812" }],
 	};
 	assert.deepEqual(approval(args), ["priority is one of blocking, high, normal, low.", "choices[0].key is taken: approve and decline are the gate's own.", "links[0] is not https."]);
+});
+
+// Issue #1405.
+test("a call that breaks several image bounds is refused with every one, beside the other fields'; what holds passes and is handed over by name and caption", () => {
+	assert.deepEqual([worker.REQUEST_DETAIL_IMAGES_MAX, worker.REQUEST_IMAGES_MAX, worker.REQUEST_IMAGE_CAPTION_MAX], [2, 4, 140]);
+	const image = (file, caption = "The last test run") => ({ file, caption });
+	const broken = { details: [{ title: "a".repeat(61), body: "b", images: [image("../a.png"), image(".hidden.png"), image("c.png", " ")] }, { title: "t", body: "b", images: [image("d.png"), image(`${"e".repeat(61)}.png`)] }], links: [{ label: "CI", url: "http://ci.acme.dev/" }] };
+	const name = (at) => `${at}.file is the name of a file in /artifacts: letters, digits, dot, dash and underscore, starting with a letter or digit, 64 at most, with no path or address.`;
+	const sentences = ["details[0].title is longer than 60 characters.", "details[0].images holds at most 2.", name("details[0].images[0]"), name("details[0].images[1]"), "details[0].images[2].caption is empty.", name("details[1].images[1]"), "details hold at most 4 images in all.", "links[0] is not https."];
+	assert.deepEqual(approval(broken), sentences);
+	assert.deepEqual(question(broken), sentences, "a question's are judged as an approval's");
+	const held = { details: [{ title: "t", body: "b", images: [image("a.png"), image("b.jpeg")] }, { title: "t", body: "b", images: [] }, { title: "t", body: "b" }] };
+	assert.deepEqual(approval(held), []);
+	const wire = pickRequestFields(held, { kind: "approval" });
+	assert.deepEqual(wire, { details: [{ title: "t", body: "b", images: [image("a.png"), image("b.jpeg")] }, { title: "t", body: "b" }, { title: "t", body: "b" }] }, "an empty list is left out");
+	assert.deepEqual(requestWireProblems(wire, { kind: "approval", forge: GITHUB }), []);
+	assert.deepEqual(requestWireProblems({ details: [{ title: "t", body: "b", images: [] }] }, { kind: "question", forge: GITHUB }), ["request.details[0].images is empty."], "one read back is no runner's");
+	assert.deepEqual(requestWireProblems({ details: [{ title: "t", body: "b", images: [{ ...image("a.png"), held: "svg" }] }] }, { kind: "question", forge: GITHUB }), ["details[0].images[0] is { file, caption }."], "what was held back is the worker's word alone");
+	assert.equal(requestCounts(wire).images, 2);
+	assert.equal("images" in requestCounts({ details: [{ title: "t", body: "b" }] }), false, "a request without images counts as it did");
+	// A runner whose worker did not say it reads them: the detail is the shape an earlier worker reads, and the key is refused.
+	assert.deepEqual(requestFieldProblems(held, { kind: "approval", forge: GITHUB, images: false }), ["details[0] is { title, body }.", "details[1] is { title, body }."]);
+	assert.deepEqual(requestFieldProblems({ details: [{ title: "t", body: "b" }] }, { kind: "approval", forge: GITHUB, images: false }), []);
 });
 
 test("the card's call passes, and a call with none of the fields is judged as nothing", () => {

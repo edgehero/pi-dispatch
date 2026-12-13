@@ -644,9 +644,10 @@ async function main() {
 	// The tool a job armed with run.awaitInput may end on (issue #625). Null otherwise, so an unarmed job's loader
 	// options are byte-identical to before the feature. Issue #917: in the mode the worker armed (`resume` or `fresh`).
 	// Issue #1238: `requestForge` (PI_REQUEST_FIELDS) offers the request fields on both tools, judged against that forge.
-	// Issue #1356: `requestSummary` (PI_REQUEST_SUMMARY) offers a question's summary beside them.
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true }) : null;
-	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null }) : null;
+	// Issue #1356: `requestSummary` (PI_REQUEST_SUMMARY) offers a question's summary beside them. Issue #1405: `requestImages`
+	// (PI_REQUEST_IMAGES) offers images in the details of both.
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true }) : null;
+	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the
 	// prompt lists them. Not in a read-only watch or answer-draft run, whose loader takes none of these factories (below):

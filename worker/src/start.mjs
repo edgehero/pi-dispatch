@@ -2461,9 +2461,8 @@ export async function startWorker(
 			// never the model (artifacts-comment.mjs). After the record, from the store's manifest; not awaited, and the
 			// adapter never throws. A local job has no forge item; its run page says it.
 			if (!retrying && record.artifacts && isForgeKind(job?.data?.kind)) {
-				const text = artifactsComment({ jobId: record.jobId, counts: record.artifacts, storeDir: config.artifactsDir, consoleUrl: config.consolePublicUrl, host: config.workerName, phrase: job.data.trigger?.matched?.phrase ?? null });
+				const text = artifactsComment({ jobId: record.jobId, counts: record.artifacts, storeDir: config.artifactsDir, consoleUrl: config.consolePublicUrl, host: config.workerName, phrase: job.data.trigger?.matched?.phrase ?? null, onSkip: (reason) => log("artifacts_comment_skipped", { jobId: record.jobId, reason }) });
 				if (text !== null) void comment(job.data, text);
-				else log("artifacts_comment_skipped", { jobId: record.jobId, reason: "phrase-collision" });
 			}
 		} catch {}
 		// STRICTLY AFTER the file, and deliberately not awaited. After, because a crash between the two must

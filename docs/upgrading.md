@@ -704,6 +704,23 @@ already stays as it is until its next run.
 | Mixed versions | An upgraded worker follows what ended on it. An earlier worker that looks at the same item leaves the follow-ups' state as it is. Upgrade the worker and the console together: an earlier console shows a followed item's failed checks in Needs you while the follow-up is on its way. |
 | Rolling back | Turn follow-ups off first, and let the queued ones end: an earlier worker leaves them waiting as `newer-release`. Take `followUps` out of projects.json and set its version back before an earlier release starts on it. |
 
+### Unreleased: images in a request's details (#1405)
+
+A request a run parks with may show [images](questions.md#images-in-a-request), files the run saved in `/artifacts`. They
+are an operator's alone, so a file a request names is marked in the kept files' manifest, and a reader that does not know
+the mark refuses the manifest instead of serving the file. A request without images, and every run that names no file, is
+byte for byte what it was. Nothing needs moving.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Kept files (`PI_ARTIFACTS_DIR`) | The `manifest.json` of a run whose request named a file is version 2 and marks that file `"request": true` (every file, with `"requestUnread": true`, where the request could not be read). A console or worker of an earlier release reads version 1 alone and refuses the whole manifest: that run's files say "could not be read" there and none is served. Every other run's manifest stays version 1. |
+| Question and approval records | A request's private `details[]` may carry `images` (`file`, `caption`, and `size` or why it was held back), beside `imagesHost` and `held.images`. No record version: an earlier worker keeps what it does not know, and an earlier console draws the details without them. |
+| Run records | `request` gains an optional `images`, how many the request shows. An older reader ignores it. |
+| Job environment | New `PI_REQUEST_IMAGES`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tools as they were; a worker of an earlier release never writes it, so a newer runner offers no images to one that would refuse them. |
+| Valkey | No new key. A request for a piece of a marked file on the artifacts channel carries `"operator": true`; an earlier worker never holds such a file. |
+| Mixed versions | Upgrade the worker and the console of a host together, and every console before you rely on images: an earlier console shows an operator no image, and shows nobody the other files of such a run. |
+| Rolling back | An earlier worker or console refuses the files of the runs that named one until their retention ends. To read them before that, run this release. |
+
 ### Unreleased: the steps a skill declares (#1355)
 
 A skill may declare its [steps](workflows.md#say-what-a-skills-steps-are) in its `SKILL.md`, and a run whose trigger sets

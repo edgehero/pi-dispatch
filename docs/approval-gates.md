@@ -80,7 +80,8 @@ the request on its own: an operator reads it as the request's "In short".
 | `blocks` | What the request holds up, each with one line why | up to 4; `ref` an issue, a pull or merge request, or a CI run on this forge (`#123`, `owner/repo#123`, `!12` on GitLab and Azure, or its address on the forge), at most 300 characters; `why` one line, at most 140 |
 | `choices` | Each choice's `effect`: what happens if it is chosen | `effect` one line, at most 140 (and on an approval, up to 2 named choices of their own, below) |
 | `recommendation` | The answer it would take: `choice`, how `sure` it is, `why`, and what would `change` its mind | `choice` one of the request's answers; `sure` is `sure`, `likely` or `unsure`; `why` at most 280; `change` at most 200 |
-| `details` | Longer explanations, each a `title` and a plain text `body` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details` | Longer explanations, each a `title` and a plain text `body`, and up to 2 `images` ([images in a request](questions.md#images-in-a-request)) | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `details[].images` | A screenshot, a test report: each a `file`, the name of a file the job saved in `/artifacts`, and a `caption` saying what it shows | up to 2 a detail, 4 a request; png, jpeg, gif or webp; `file` a name, never a path or an address; `caption` one line, at most 140 |
 | `links` | Sources, each a `label` and a `url` | up to 8; label at most 60; https, or http only on a self hosted forge's own address, with no user or password in it |
 
 On an approval, `choices` are up to 2 named choices beside Approve and Decline, each `{ key, label, effect }`: a key

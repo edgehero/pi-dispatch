@@ -9,7 +9,7 @@ from gen_work8 import *
 from pulse import confirm, banner
 
 P9 = ("**Built (#1356).** In the console's Home, light and dark, as this card draws it: Home's Needs you draws the row, "
-      "and the board's Needs you lane and a task's page draw the lane card and the full item with #1357, from the same part. Images in More from pi wait on #1405.")
+      "and the board's Needs you lane and a task's page draw the lane card and the full item with #1357, from the same part. Images in More from pi (#1405) are drawn there too: shown, held back and removed.")
 
 # Two kinds Home's four do not show, drawn alone here.
 MORE = [
@@ -109,7 +109,7 @@ def needsyou_page():
     bounds = wt([("Part", False), ("Bounds", False), ("Shown", False)], [
         ["In short", "the agent&#39;s summary of the request", "first, in 14/20 text; on the task under the question"],
         ["Details", "up to 6; a title of 60, a body of 2,000, plain text", "an accordion, the first open; line breaks kept, no markup"],
-        ["Images", "up to 2 a detail, 4 a request; a file the attempt kept; png, jpeg, gif or webp, read from its bytes (#1405)", "320 wide with its caption, name and size; opens full size from the console"],
+        ["Images", "up to 2 a detail, 4 a request; a file the attempt kept; png, jpeg, gif or webp, read from its bytes (#1405)", "in a frame of 320 by 240 at most, with its caption, name and size: a smaller one at its own size, a tall one only its top, which the line under them says; opens full size in a new tab"],
         ["What each choice does", "140 each", "a list, in the choices&#39; order"],
         ["What would change pi&#39;s mind", "200", "one sentence"],
         ["Links", "up to 8; https, no user or password", "label and host; a new tab, never fetched"],
@@ -140,8 +140,8 @@ def needsyou_page():
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),
         state_tile(None, "A long ask", "Cut after 3 lines with an ellipsis. The whole text is on its task.", '<a class="link" href="#">Open the task</a>'),
         state_tile(None, "Nothing more", "A request with no summary, details or links draws no More from pi.", ""),
-        state_tile("fix", "An image held back", "shot-2.svg is not an image pi-dispatch draws, and diff.png was not kept. Each shows its name, never the file.", ""),
-        state_tile(None, "An image removed", "issue-131.png was removed with the attempt&#39;s kept files after 14 days. Its caption stays.", ""),
+        state_tile("fix", "An image held back", "shot-2.svg is an SVG, which pi-dispatch does not draw, and the run did not keep diff.png. Each keeps its caption and name, never the file, and the closed fold says how many: the agent, 2 held back.", ""),
+        state_tile(None, "An image removed", "issue-131.png is gone: its run&#39;s files are past the days its machine keeps them. Its caption stays.", ""),
         state_tile(None, "From an older runner", "A request without these fields parks as before: the question and its choices, nothing folded.", ""),
         state_tile(None, "Expired", "An approval is declined by the system after 7 days, and pi goes on with that. A question closes after 30 days, and starts nothing. Its task&#39;s story says so.", ""),
         state_tile(None, "Withdrawn", "A person took the question itself back. Its run stops waiting, and no answer starts one.", ""),
@@ -167,7 +167,7 @@ README9 = {
                        "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action. Then what pi-dispatch raises itself, in the console's words: a failed job (Retry, with what it holds), a doctor failing, an always-on automation in a crash loop, after an exit 2, with its egress lost or on a shared worker name, or asking on its page, a project's roadmap that asks for a move (Decide, #1254), and the waits only a person can clear (used up, sign in again, a wait check unread), each with the jobs that wait.\n"
                        "- **As a viewer, read-only, from an older runner**: what it is, how long it has waited and how the council decided (#1240); the item without its choices; the question and its choices, nothing folded.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
-                       "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
+                       "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch; and under them the line that says where the words and the images come from, that the images were not scrubbed and that a tall one shows only its top. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
                        "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"

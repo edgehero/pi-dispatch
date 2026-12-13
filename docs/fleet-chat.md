@@ -131,7 +131,7 @@ filter, so the chat chooses between few tools:
 | `dispatch_automation` | One `section`, or all: `triggers` (each one's row, flow, schedule, next run and stalls), `merge` (each merge grant's mode, its decisions with the shadow's, whether merging is stopped), `watch`, `dispatchers` (and one's journal, `dispatcher`), `held` (requests held on a wait condition; for an operator what each waits on) and `starters`. |
 | `dispatch_spend` | Today's use against the budget and each cap, the budget split inside the envelope, capacity, and the `range`'s breakdown by flow, model and project. |
 | `dispatch_fleet` | The hosts (version, beat, slots, budget, venues, kept sandboxes), each host's failing and warning doctor checks, the queues and workers, and for an operator the audit log's 20 newest rows. |
-| `dispatch_page` | The page your message is about, or another by its address (`path`): what that page shows you, as plain text, each console link with its address. |
+| `dispatch_page` | The page your message is about, or another by its address (`path`): what that page shows you, as plain text, each console link with its address. Of the [images in a request](questions.md#images-in-a-request) it reads how many, never a name or a caption, for an operator too. |
 
 - **The page you are on.** A message sent from the dock says the page it is about (*About: Parked inbox*); the chat
   reads that page with `dispatch_page`, so "this" means the page. An address the console does not know, a page your

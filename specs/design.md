@@ -9981,6 +9981,19 @@ decision model is still refused under a cap as `unboundable`.
     set to it, and lets the pair be refused when only scripts is asked for.
   - *Refusing a frame request as JSON*: under the console's `frame-ancestors 'none'` it draws a blocked frame that says
     nothing, so each refusal is a sentence under the frame's own headers.
+- **A file a request names is an operator's (AMENDED 2026-12-13, #1405)**: a request may show images, and an image cannot be
+  scrubbed, so the two audiences of a run's files part: what the job leaves for its reviewer stays every signed-in
+  person's, and what its request names is for the one who decides. The mark sits on the file in the store, so every reader
+  meets it, and the fleet reader refuses by default. REJECTED:
+  - *A rule in the pages alone*: the route serves a viewer who knows or guesses a name, and a link is a thing people send.
+  - *Asking the request's record which files it names*: the store and the record live apart, another host's console has only
+    the manifest, and a record that is gone or unread would open the file.
+  - *Marking once the request is published*: the files would be a viewer's until then, and for good where it never is.
+  - *A second folder for them*: an older host or console would not know it and would say the run kept less than it did, and
+    the limits, the sweep and the channel would each need a second case.
+  - *A copy of the picture in the request's record*: it would put pixels in Valkey, past the kept files' retention.
+  - *Marking images alone*: a request that names an SVG or a text file by mistake holds it back, and an operator's word on
+    what it shows is the same.
 - **Traces to**: `REQ-FORGE-JOB-ARTIFACTS`, `INT-ARTIFACTS-STORE-CONTRACT`, `INT-ARTIFACTS-CHANNEL`,
   `CONST-ISOLATION-CONTAINER-PER-JOB`, `DES-JOB-OUTBOX-CHAINING`, `DES-SANDBOX-IS-A-FRESH-CONTAINER`.
 
@@ -24857,6 +24870,15 @@ read the row as invalid).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
+- **AMENDED 2026-12-13 (#1405), a request's images.** The kept files' manifest takes version 2 for one field, `request` on a
+  file's entry (`ARTIFACTS_MANIFEST_FIELD_VERSIONS`, held by `versionTableProblems`), since its absence would be misread in
+  the one way that matters: an older reader would serve an operator's file to a viewer. Its readers checked the version
+  strictly from the first release of the store, so the older build refuses the manifest whole, and the cost is named: it
+  shows none of that run's other files either. The private request in the question and approval records takes no version:
+  an older build that skips `images` draws the words without them, and can serve none, since the file itself is guarded by
+  the manifest. `PI_REQUEST_IMAGES` keeps an older worker from ever being sent a request it would refuse. The run record's
+  `request.images` is a count a reader may skip.
+
 - **AMENDED 2026-12-06 (#1238), the request fields' rows.** Each new stored field, and why it needs no version:
   `question.json`'s ask `request` stays at file version 1 (a runner sends it only under `PI_REQUEST_FIELDS`, which a
   worker that reads it alone writes, #1165's rule for `choice`), and the file's bound rises to 262,144 bytes for the same
@@ -26494,3 +26516,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1431, commit statuses past the first page) | **`DES-DELEGATED-MERGE` CORRECTED**: a head with more than 100 commit statuses on GitHub reads `unreadable` and is left for a person, as one with more than 100 check runs was; it read as passed when the failed one came after the first page, and a grant in merge mode could merge it where the branch names no required checks. REJECTED: reading more pages, which the check runs' bound does not do either. |
 | 2026-12-13 (#1355, a project's Skills page) | **`DES-SKILLS-PAGE` NEW**: every skill pi can run in a project before any run, its repositories read by a worker that holds their read credential, asked for by an operator's page and kept some minutes, in one shallow fetch bounded in bytes by the kernel, in entries and in time, that is ended with its process group, follows no redirect and asks for no file it did not name; folders at `HEAD` by the console; overlays, packages and skills folders by each host. REJECTED: a credential for the console, four file APIs, a fetch a page load, the map's folder read for the page. **`DES-SKILL-STEPS` AMENDED**: reading a file has 250 ms and a walk 1 second, whatever is made of the text, and the process is given back after each file (one repository could hold the worker for minutes); out of time is said to be a busy machine's and never the file's,  what a step calls stands under it on the run page, and the possible calls of a skill with no steps on an ended run's. **`DES-GRAPH-EDGE-DERIVATION` AMENDED**: NEW edge kind `declared` from a step's `uses`; a mention draws an edge only where no steps are declared, and is drawn as "possible". **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-HOST-REGISTRY` and `DES-DELEGATED-MERGE` UNCHANGED, checked: the page follows the one order, the gate reads what it read, no registry field is added, and the merge gate takes its credential and clone address from the functions it took them from, now shared. |
 | 2026-12-13 (#1357, the Tasks board) | **`DES-WORK-LANES` AMENDED**: a run that could not start for the setup is in Needs you by a closed list of reasons (REJECTED: every policy refusal, a mark in the catalogue), a refused follow-up over its own red pull request among them (REJECTED: In line by its `held` state, which the next look sends into the same refusal); a parked question keeps its item on the board past the looks' 7 days; a first run that still waits is in line, found by the waiting rows the snapshot already lists (the earlier rejection of a scan for it stands: none was added); the board's cards built in the lanes read and kept with it (REJECTED: cards in every snapshot, a record per card, a read per lane); titles in a key of their own (REJECTED: a field of the record, a forge call, the run record). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Tasks": the board, the list and the side panel, every choice in the address, acts through the existing previews, the reader's place kept over a live update; NEW bullet "On the board the slot goes above the lanes"; NEW bullet "A bar's buttons are clear of the phone's tab bar, on every page": whole where it fits, else its foot, the tab bar measured, and no change around the slot moves it (REJECTED: a rule for the board alone, `scroll-padding`, a Confirm kept on the window's foot). `DES-FOLLOW-UPS` UNCHANGED, checked: the board reads what a follow-up's state and job say and decides nothing of it. UNCHANGED, checked: `DES-WORK-RECORD-LOOK`, `DES-ITEM-CLOSED-AT-PICKUP`, the order of `laneOf`'s other lines. |
+| 2026-12-13 (#1405, images in a request's details) | **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: a kept file a run's request names is an operator's alone, by a mark on the file in the store that the reader enforces by default; six ways rejected. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the kept files' manifest at version 2 for that mark, and why the two records, the run record and the job environment need none. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: no page, panel or action is added, and the one new rule of the stylesheet came through `design/`. `DES-AWAIT-INPUT-ENDS-THE-JOB` UNCHANGED, checked: the park's order is what it was, and the names are read before the files are kept, after the container has gone. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: the record says what was shown, the store whether it is still there. |

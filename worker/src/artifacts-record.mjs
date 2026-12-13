@@ -6,6 +6,7 @@
  * the artifacts store (`INT-ARTIFACTS-STORE-CONTRACT`), which the console reads beside the record. `dropped` counts by
  * reason, each a closed token, only the reasons that happened.
  */
+import { neededVersion } from "./store-version.mjs";
 
 /** Why a file was not kept: its name, its type (a link, a folder, a device), its size, the count or total limit, a job
  * secret in a file that cannot be scrubbed, or a read that failed. */
@@ -35,12 +36,26 @@ export function artifactSizeText(bytes) {
 
 /** A kept file's name: a letter or digit first, then letters, digits, dot, dash and underscore, at most 64 in all. */
 export const ARTIFACT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** The types an image may be, by what its bytes are (issue #1405: the ones a request's detail may show). */
+export const ARTIFACT_IMAGE_TYPES = Object.freeze(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 /** The served types, by what the bytes are. Only the first five are ever shown inline. */
-export const ARTIFACT_TYPES = Object.freeze(["image/png", "image/jpeg", "image/gif", "image/webp", "text/plain", "application/octet-stream"]);
+export const ARTIFACT_TYPES = Object.freeze([...ARTIFACT_IMAGE_TYPES, "text/plain", "application/octet-stream"]);
 /** The manifest's name in a run's folder, beside `files/`. */
 export const ARTIFACTS_MANIFEST = "manifest.json";
 export const ARTIFACTS_FILES_DIR = "files";
-export const ARTIFACTS_MANIFEST_VERSION = 1;
+/** A file's fields in a run's manifest, and which of them need a version of it above 1 (`DES-STORE-VERSION-WHEN-NEEDED`). */
+export const ARTIFACTS_MANIFEST_FILE_FIELDS = Object.freeze(["name", "size", "sha256", "type", "scrubbed", "request"]);
+/**
+ * `request: true` (issue #1405) marks a file the run's request named: an operator's alone, where every other kept file is
+ * the reviewer's too. Version 2, because a reader of version 1 REBUILDS each entry from the fields it knows, so it would
+ * drop the mark and serve the file to a viewer. That reader takes version 1 alone, so it refuses this manifest whole: it
+ * shows none of that run's files, and serves none. A run whose request named no file still writes version 1.
+ */
+export const ARTIFACTS_MANIFEST_FIELD_VERSIONS = Object.freeze({ request: 2 });
+/** The highest version this build reads. What it writes is `artifactsManifestVersionFor`'s. */
+export const ARTIFACTS_MANIFEST_VERSION = 2;
+/** The lowest version that says these files: 2 when one is marked, else 1. */
+export const artifactsManifestVersionFor = (files) => neededVersion(new Set(files.flatMap((f) => Object.keys(f))), ARTIFACTS_MANIFEST_FIELD_VERSIONS);
 /** The folder a run's files are kept in, under the store: the run's id, which the record's own file name uses too. */
 export const ARTIFACT_RUN_DIR_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/;
 /** The largest manifest a reader takes: 200 files at most, each a short line. */
@@ -56,15 +71,19 @@ export function artifactRunDirOf(jobId) {
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
 /**
- * A run's `manifest.json` (INT-ARTIFACTS-STORE-CONTRACT) as its readers take it: the parsed text REBUILT to the version 1
- * shape, or null for anything else (a newer version, a field out of shape, a name outside the charset, a duplicate). The
- * one validator the console's run page and its file route read through, so a manifest the console lists is one whose
+ * A run's `manifest.json` (INT-ARTIFACTS-STORE-CONTRACT) as its readers take it: the parsed text REBUILT to the shape of
+ * its version, or null for anything else (a newer version, a field out of shape, a name outside the charset, a duplicate).
+ * The one validator the console's run page and its file route read through, so a manifest the console lists is one whose
  * every name the route can serve.
+ *
+ * A file a request named keeps `request: true` (issue #1405), and every caller owes it the rule: an operator's alone. A
+ * `request` that is anything but `true`, or one under version 1, refuses the manifest: what the mark says cannot be told,
+ * so nobody is served by a guess. `requestUnread: true` says why every file is marked: the run's request could not be read.
  */
 export function artifactsManifestOf(text) {
 	let raw;
 	try { raw = JSON.parse(text); } catch { return null; }
-	if (raw === null || typeof raw !== "object" || raw.v !== ARTIFACTS_MANIFEST_VERSION || typeof raw.jobId !== "string") return null;
+	if (raw === null || typeof raw !== "object" || !Number.isSafeInteger(raw.v) || raw.v < 1 || raw.v > ARTIFACTS_MANIFEST_VERSION || typeof raw.jobId !== "string") return null;
 	if (typeof raw.createdAt !== "string" || !ISO_RE.test(raw.createdAt)) return null;
 	if (raw.keepUntil !== null && (typeof raw.keepUntil !== "string" || !ISO_RE.test(raw.keepUntil))) return null;
 	if (!Array.isArray(raw.files) || raw.files.length > 1000) return null;
@@ -74,13 +93,35 @@ export function artifactsManifestOf(text) {
 		if (f === null || typeof f !== "object" || typeof f.name !== "string" || !ARTIFACT_NAME_RE.test(f.name) || seen.has(f.name)) return null;
 		if (!Number.isSafeInteger(f.size) || f.size < 0 || typeof f.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(f.sha256)) return null;
 		if (!ARTIFACT_TYPES.includes(f.type) || typeof f.scrubbed !== "boolean") return null;
+		const marked = Object.hasOwn(f, "request");
+		if (marked && (f.request !== true || raw.v < ARTIFACTS_MANIFEST_FIELD_VERSIONS.request)) return null;
 		seen.add(f.name);
-		files.push({ name: f.name, size: f.size, sha256: f.sha256, type: f.type, scrubbed: f.scrubbed });
+		files.push({ name: f.name, size: f.size, sha256: f.sha256, type: f.type, scrubbed: f.scrubbed, ...(marked ? { request: true } : {}) });
 	}
+	const unread = Object.hasOwn(raw, "requestUnread");
+	if (unread && (raw.requestUnread !== true || files.length === 0 || files.some((f) => f.request !== true))) return null;
 	const dropped = recordedArtifacts({ kept: files.length, bytes: 0, dropped: raw.dropped ?? {} });
 	if (dropped === null && (files.length > 0 || Object.keys(raw.dropped ?? {}).length > 0)) return null;
-	return { v: 1, jobId: raw.jobId, createdAt: raw.createdAt, keepUntil: raw.keepUntil, files, dropped: dropped?.dropped ?? {} };
+	return { v: raw.v, jobId: raw.jobId, createdAt: raw.createdAt, keepUntil: raw.keepUntil, files, ...(unread ? { requestUnread: true } : {}), dropped: dropped?.dropped ?? {} };
 }
+
+/**
+ * A manifest's files by who may see them (issue #1405): `files`, every one no request named, and `requestFiles`, the ones
+ * one did, an operator's alone. Two lists and never one with a flag, so a reader that does not know the rule shows too
+ * little and not too much. With `requestUnread` where they are marked because the run's request could not be read.
+ */
+export function artifactFilesOf(manifest) {
+	const all = Array.isArray(manifest?.files) ? manifest.files : [];
+	return { files: all.filter((f) => f.request !== true), requestFiles: all.filter((f) => f.request === true), ...(manifest?.requestUnread === true ? { requestUnread: true } : {}) };
+}
+
+/**
+ * Why an image a request names is not shown (issue #1405), one closed word each, in the order they are judged: this worker
+ * keeps no files (`off`), the attempt kept none of that name (`not-kept`), the file is an SVG (`svg`), which is a document
+ * and no picture to a browser, its bytes are no image this console draws (`not-image`), or its name held one of the job's
+ * secrets (`secret`: the one held back without its name).
+ */
+export const REQUEST_IMAGE_HELD = Object.freeze(["off", "not-kept", "svg", "not-image", "secret"]);
 
 const MAX_FILES = 10_000;
 const MAX_BYTES = 2 ** 40;

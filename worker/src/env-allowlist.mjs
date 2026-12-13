@@ -709,6 +709,10 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// value strictly, so a key added there would be its config error and every job armed to ask would be refused. An
 		// older runner ignores this one, as PI_QUESTION_CHOICE's rule.
 		PI_REQUEST_SUMMARY: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1405: "1" beside PI_REQUEST_FIELDS says this worker reads images in a request's details, so the runner offers
+		// them on both request tools. A flag of its own for PI_REQUEST_SUMMARY's reason, and it says what this WORKER reads,
+		// never that it keeps files: where it keeps none, each image a request names is held back and said so to a person.
+		PI_REQUEST_IMAGES: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,

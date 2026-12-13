@@ -2,6 +2,8 @@ import { isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { egressEnv } from "./egress.mjs";
 import { FORGE_HOST_VARS } from "./forges.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
+import { scrubAnswerText } from "./console-answer.mjs";
+import { withoutUnseen } from "./unseen.mjs";
 import { StringDecoder } from "node:string_decoder";
 
 /**
@@ -171,6 +173,10 @@ export function makeRedactor({ values = [], extraPatterns = [] } = {}) {
 		if (typeof value !== "string" || value.length < MIN_SECRET_LENGTH) continue;
 		// Every spelling is at least as long as the value, so the floor above covers them all.
 		for (const form of spellingsOf(value)) forms.add(form);
+		// Issue #1238: a text judged as it is read (`redactAsRead`) has had its line breaks made one kind and its tabs
+		// spaces, so a value of several lines, or with a tab, is looked for as it reads too.
+		const read = withoutUnseen(scrubAnswerText(value));
+		if (read.length >= MIN_SECRET_LENGTH) for (const form of spellingsOf(read)) forms.add(form);
 	}
 	// Longest first, so the alternation takes the longest value at any position: JavaScript's alternation is
 	// ordered, not leftmost-longest, so `abcdefgh|abcdefghij` would leave `ij` behind.
@@ -273,6 +279,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_FIELDS",
 	// Issue #1356: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_SUMMARY",
+	// Issue #1405: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
+	"PI_REQUEST_IMAGES",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
 	"PI_APPROVAL_DECISION",

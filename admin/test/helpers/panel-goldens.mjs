@@ -874,6 +874,22 @@ const NY_TEXTS = Object.freeze({
     blocks: [{ ref: "#433", kind: "issue", why: "New checkout tests start after it" }],
     choices: [{ key: "ship-what-works", label: "Ship what works", effect: "opens the pull request with the 11 fixed and files the rest" }] } },
 });
+/**
+ * Issue #1405: the same two requests with images in their details, the card's own: api#131's two, each shown from the
+ * files gh-2f6a kept on mini2, two of unequal height in one detail; web#415's as an operator reads one whose run's files
+ * are gone and a detail both of whose images were held back.
+ */
+const NY_IMAGES = Object.freeze({
+  [NY_QUESTION_ID]: { ...NY_TEXTS[NY_QUESTION_ID], request: { ...NY_TEXTS[NY_QUESTION_ID].request, imagesHost: "mini2", details: [
+    { title: "What the issue says", body: "Exports are limited to 60 a minute. Some customers hit it with one key, others spread it over several. Should the limit be per key or per account?", images: [{ file: "issue-131.png", caption: "api#131: lee's question and sam's reply asking for per account", size: 86_016 }, { file: "issue-131-phone.png", caption: "The same thread whole, as a phone shows it", size: 121_856 }] },
+    { title: "How the limit is counted today", body: "The rate limiter counts requests per API key (src/limits/rate.ts, by keyId). Billing meters exports per key too.", images: [{ file: "rate-ts.png", caption: "src/limits/rate.ts, lines 18 to 22: the counter keyed by keyId", size: 41_984 }] },
+    { title: "What each choice takes", body: "Per API key: about 40 lines in one file.\nPer account: a counter by accountId, and a migration." }] } },
+  [NY_APPROVAL_ID]: { ...NY_TEXTS[NY_APPROVAL_ID], request: { ...NY_TEXTS[NY_APPROVAL_ID].request, imagesHost: "mini1", held: { secrets: 0, links: 0, images: { "not-kept": 1, svg: 1 } }, details: [
+    { title: "Which tests are left", body: "The 14 left all time out waiting for the checkout frame.", images: [{ file: "test-report.png", caption: "The last test run: 11 passed, 14 timed out on the checkout frame", size: 59_392 }] },
+    { title: "What the fix changes", body: "It waits for the frame to load instead of a fixed 2 seconds.", images: [{ file: "shot-2.svg", caption: "The frame's load order", held: "svg" }, { file: "diff.png", caption: "The change in checkout.spec.ts", held: "not-kept" }] }] } },
+});
+const NY_KEPT = Object.freeze({ "gh-2f6a": { state: "kept", files: { "issue-131.png": { type: "image/png", size: 86_016 }, "issue-131-phone.png": { type: "image/png", size: 121_856 }, "rate-ts.png": { type: "image/png", size: 41_984 } } }, "gh-7b21": { state: "removed" } });
+const nyImagesSnapshot = () => overviewSnapshot({ parked: NY_PARKED.map((p) => ({ ...p, request: p.jobId === "gh-2f6a" ? { ...p.request, details: 3, images: 3 } : { ...p.request, details: 2, images: 1 } })) });
 const NY_FLEET = (snapshot) => ({
   snapshot: async () => snapshot,
   parkedAnswerCheck: async () => ({ ok: true }),
@@ -1137,6 +1153,11 @@ const ARTIFACTS_KEPT = Object.freeze({
     keepUntil: new Date(NOW + 14 * 24 * HOUR).toISOString(),
   },
 });
+// Issue #1405: the same run, whose request showed a screenshot: an operator's file, and for anyone else one more of them.
+const ARTIFACTS_REQUEST = Object.freeze({
+  rec: record({ jobId: "gh-pulse", artifacts: { kept: 3, bytes: 249_829, dropped: { size: 1 } } }),
+  artifacts: { ...ARTIFACTS_KEPT.artifacts, counts: { kept: 3, bytes: 249_829, dropped: { size: 1 } }, requestCount: 1, requestFiles: [{ name: "test-report.png", size: 59_392, sha256: "c".repeat(64), type: "image/png", scrubbed: false, request: true }] },
+});
 // Issue #942: a run whose two files mini2 kept, read from mini2 as `artifacts` answers in `state` (and `why`).
 const artifactsOnMini2 = (artifacts) => ({ rec: record({ jobId: "gh-pulse", host: "mini2", artifacts: { kept: 2, bytes: 190_437, dropped: {} } }), artifacts: { host: "mini2", counts: { kept: 2, bytes: 190_437, dropped: {} }, ...artifacts } });
 // Issue #834: a cron run on a repository whose trigger holds a merge grant, and the gate's decision on its pull request.
@@ -1256,6 +1277,9 @@ const RUN_CARD_STATES = {
   // Issue #920: what a forge job left in /artifacts, in each state the run page draws, read as the fleet reader answers.
   "run-artifacts-kept.operator": () => runCard(ARTIFACTS_KEPT),
   "run-artifacts-kept.viewer": () => runCard({ ...ARTIFACTS_KEPT, role: "viewer" }),
+  // Issue #1405: one of the files is part of the run's request.
+  "run-artifacts-request.operator": () => runCard(ARTIFACTS_REQUEST),
+  "run-artifacts-request.viewer": () => runCard({ ...ARTIFACTS_REQUEST, role: "viewer" }),
   "run-artifacts-dropped.operator": () => runCard({ rec: record({ jobId: "gh-pulse", artifacts: { kept: 0, bytes: 0, dropped: { name: 1, secret: 1 } } }), artifacts: { state: "dropped", counts: { kept: 0, bytes: 0, dropped: { name: 1, secret: 1 } } } }),
   "run-artifacts-expired.operator": () => runCard({ rec: record({ jobId: "gh-pulse", artifacts: { kept: 2, bytes: 190_437, dropped: {} } }), artifacts: { state: "expired", counts: { kept: 2, bytes: 190_437, dropped: {} } } }),
   "run-artifacts-elsewhere.operator": () => runCard(artifactsOnMini2({ state: "elsewhere", why: "not-running" })),
@@ -1561,6 +1585,9 @@ const DRAW = {
   // Issue #1356: Home's Needs you with an operator's texts, and as a viewer reads it: the same items, no words.
   "needs-you-texts.operator": async () => overviewLive(nySnapshot(), { fleet: NY_FLEET(nySnapshot()) }),
   "needs-you-texts.viewer": async () => overviewLive(nySnapshot(), { session: VIEWER, fleet: NY_FLEET(nySnapshot()) }),
+  // Issue #1405: and with images in their details, for an operator alone; a viewer reads the same items without a word.
+  "needs-you-images.operator": async () => overviewLive(nyImagesSnapshot(), { fleet: { ...NY_FLEET(nyImagesSnapshot()), requestTexts: async () => ({ texts: NY_IMAGES }), requestImages: async () => NY_KEPT } }),
+  "needs-you-images.viewer": async () => overviewLive(nyImagesSnapshot(), { session: VIEWER, fleet: { ...NY_FLEET(nyImagesSnapshot()), requestTexts: async () => ({ texts: NY_IMAGES }), requestImages: async () => NY_KEPT } }),
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.

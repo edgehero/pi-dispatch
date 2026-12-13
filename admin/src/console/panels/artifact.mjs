@@ -9,7 +9,9 @@
  * the bytes; the strip above it says which of the three this console's host allows, in the settings' own words.
  *
  * A viewer opens it as an operator does, as a viewer opens the bare file today. An agent token is refused the page
- * (`renderPage`), as it is the file (#1177).
+ * (`renderPage`), as it is the file (#1177). A file a request of the run named (issue #1405) is an operator's alone: for
+ * anyone else the page says so and holds neither the file nor an address of it, and for an operator it offers no Pin,
+ * which would put the file before every viewer.
  */
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactFrameHref } from "../../artifact-links.mjs";
@@ -19,7 +21,7 @@ import { timeHtml } from "./common.mjs";
 import { pinControl } from "./pins.mjs";
 
 /** The states the page draws (docs/console.md's table, console-doc-tables.test.mjs). */
-export const ARTIFACT_PAGE_STATES = Object.freeze(["kept", "missing", "expired", "elsewhere", "no-run", "unread"]);
+export const ARTIFACT_PAGE_STATES = Object.freeze(["kept", "missing", "expired", "elsewhere", "operators", "no-run", "unread"]);
 
 const subjectOf = (q) => (typeof q?.resident === "string" ? { resident: q.resident } : { id: q?.id });
 
@@ -41,6 +43,11 @@ export function artifactStrip(settings) {
   }
   return html`<div class="ap-strip">${line("idle", "info", "Shown as its text.")}<span class="muted">Turning on kept HTML pages as pages, on Settings, draws an HTML page as a page here.</span></div>`;
 }
+
+/** What anyone but an operator reads of a file a request named (issue #1405). */
+export const ARTIFACT_REQUEST_TEXT = "This file is part of a request, so only an operator opens it.";
+/** The same where the run's request could not be read, so every file it kept is an operator's. */
+export const ARTIFACT_UNREAD_TEXT = "This run's request could not be read, so only an operator opens the files it kept.";
 
 /** What a viewer reads when a page's button asks for an action: never sent. */
 export const ARTIFACT_ASK_VIEWER = "Only an operator can confirm this. Nothing was sent.";
@@ -75,6 +82,7 @@ export function artifactPanel(view) {
   if (e.state === "no-run") return gone("No run with this id is kept on this host or in the fleet's run mirror.");
   if (e.state === "missing") return gone(`No longer kept: ${e.host ?? "this host"} keeps no file of this name for ${subject.resident ?? subject.id}.`);
   if (e.state === "expired") return gone(`No longer kept: ${e.host ?? "this host"} removed this run's files after its retention (PI_ARTIFACTS_RETENTION_DAYS).`);
+  if (e.state === "operators") return gone(e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT);
   if (e.state === "elsewhere") return gone(elsewhereText(e.host, e.why));
   const host = e.remote ? e.host : null;
   if (e.type === "text/plain") {
@@ -104,6 +112,6 @@ export function artifactTitleEnd(view) {
   if (e?.state !== "kept") return null;
   const q = view.query ?? {};
   // Issue #1192: Pin, or Pinned, beside Download, for the host that keeps the file.
-  const pin = typeof e.host === "string" ? pinControl(view, { kind: typeof q.resident === "string" ? "resident" : "run", host: e.host, subject: q.resident ?? q.id, name: e.name }) : null;
+  const pin = typeof e.host === "string" && e.request !== true ? pinControl(view, { kind: typeof q.resident === "string" ? "resident" : "run", host: e.host, subject: q.resident ?? q.id, name: e.name }) : null;
   return html`${pin}<a class="btn btn--ghost ap-dl" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a>`;
 }

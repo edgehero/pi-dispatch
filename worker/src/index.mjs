@@ -62,6 +62,7 @@ import { cronJobId } from "./trigger-identity.mjs";
 import { isMergeReview } from "./merge-review.mjs";
 import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
+import { requestedFiles } from "./request-images.mjs";
 
 
 export const QUEUE = "pi-jobs";
@@ -2686,8 +2687,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// container that exited on its own: after an abort whose stop may not have taken, or a detached run, a
 						// writer may still be alive, and the files are read once, with every writer gone. The job's own secret
 						// values scrub its text files, the transcript's set (run-container.mjs `credentialSecretValues`).
+						// Issue #1405: the files the attempt's request names are marked as they are kept, so what it names is read first.
+						// A request that cannot be read takes every file of the run from its reviewer, for good where they are kept for
+						// good, so that is said here: the processor leaves a file that is missing out of its own lines on purpose.
 						if (deps.artifacts?.collect && r && typeof r === "object" && r.aborted !== true && r.detached !== true) {
-							artifactsRan = deps.artifacts.collect(job.id, ctx.prepared, { secretValues: Array.isArray(ctx.prepared?.credentialSecretValues) ? ctx.prepared.credentialSecretValues : [] });
+							const requested = requestedFiles({ result: r, prepared: ctx.prepared });
+							artifactsRan = deps.artifacts.collect(job.id, ctx.prepared, { secretValues: Array.isArray(ctx.prepared?.credentialSecretValues) ? ctx.prepared.credentialSecretValues : [], requested });
+							if (requested.every) deps.log?.("request_files_operator_only", { jobId: job.id, reason: requested.why, kept: artifactsRan?.kept ?? 0 });
 						}
 						await stopCancelPoll();
 						const raced = r && r.aborted !== true && signal.aborted === true && ["operator-cancel", "agent-cancel"].includes(signal.reason);

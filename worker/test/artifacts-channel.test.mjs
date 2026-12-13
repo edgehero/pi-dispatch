@@ -207,6 +207,9 @@ test("a request is held to its shape: its size, its keys, its op, its run, its d
 			chunkReq(store, "note.txt", 0, { sha256: "a".repeat(63) }),
 			{ id: nonce(1), run: "gh-1", op: "chunk", name: "note.txt", offset: 0 },
 		];
+		// Issue #1405: `operator` is said as `true` or left out, and belongs to a chunk alone.
+		for (const operator of [false, "true", 1, null]) refused.push(chunkReq(store, "note.txt", 0, { operator }));
+		refused.push({ id: nonce(1), run: "gh-1", op: "manifest", operator: true });
 		for (const body of refused) assert.deepEqual(await ask(redis, "worker-a", body), { error: "invalid-request" }, JSON.stringify(body));
 		for (const [body, id] of [[{ ...manifestReq, id: "XYZ" }, "XYZ"], [{ ...manifestReq, id: "ABCDEF".padEnd(32, "0") }, "ABCDEF".padEnd(32, "0")], [{ ...manifestReq, id: nonce(1) + "0" }, nonce(1) + "0"], ["not json", nonce(1)], [JSON.stringify([manifestReq]), nonce(1)], ["null", nonce(1)]]) {
 			assert.equal(await ask(redis, "worker-a", body, id, 50), null, `no reply without a valid nonce: ${String(JSON.stringify(body)).slice(0, 40)}`);

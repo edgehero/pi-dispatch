@@ -103,6 +103,16 @@ const TEXTS = Object.freeze({
   [APPROVAL_ID]: { summary: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?", request: { recommendation: { choice: "approve", sure: "sure", why: "the rest fail the same way" }, blocks: [{ ref: "web#433", kind: "issue", why: "it starts after" }], choices: [{ key: "ship-what-works", label: "Ship what works", effect: "files the rest" }], details: [detail("The tests")], links: [link(4)] } },
   [DOCS_ID]: { text: "Which site should host the changelog, docs or the main site?", request: { summary: "Both sites could.", details: [detail("The sites")] } },
 });
+/** The same requests with images in their details (issue #1405): api#131's, kept on mini2, and one held back; web#415's one. */
+export const TASK_IMAGES = Object.freeze({
+  ...TEXTS,
+  [QUESTION_ID]: { ...TEXTS[QUESTION_ID], request: { ...TEXTS[QUESTION_ID].request, imagesHost: "mini2", held: { secrets: 0, links: 0, images: { svg: 1 } }, details: [
+    { title: "What the issue says", body: "Some customers hit the limit with one key, others spread it over several.", images: [{ file: "issue-131.png", caption: "api#131: the question and a reply asking for per account", size: 86_016 }, { file: "issue-131-phone.png", caption: "The same reply on a phone", size: 121_856 }] },
+    { title: "How the limit is counted today", body: "The rate limiter counts requests per API key.", images: [{ file: "rate-ts.png", caption: "src/limits/rate.ts, lines 18 to 22: the counter keyed by keyId", size: 41_984 }, { file: "flow.svg", caption: "The limiter, drawn", held: "svg" }] },
+  ] } },
+  [APPROVAL_ID]: { ...TEXTS[APPROVAL_ID], request: { ...TEXTS[APPROVAL_ID].request, imagesHost: "mini1", details: [{ ...detail("The tests"), images: [{ file: "report.png", caption: "The last test run", size: 59_392 }] }] } },
+});
+const TASK_IMAGES_KEPT = Object.freeze({ "gh-2f6a": { state: "kept", files: { "issue-131.png": { type: "image/png", size: 86_016 }, "issue-131-phone.png": { type: "image/png", size: 121_856 }, "rate-ts.png": { type: "image/png", size: 41_984 } } } });
 const LIMITS = Object.freeze({ "gh-8d14": 2_000_000, "gh-b3d7": 3_000_000, "gh-91c3": 1_000_000 });
 
 const host = (name, concurrency, jobs, backends) => ({ name, concurrency, jobs, jobsMore: 0, staleMs: 4_000, ttlAgeMs: 4_000, skewMs: 0, noExpiry: false, budgetMemMiB: "off", budgetCpuCenti: "off", waiters: "0", routes: "true", backends: { blessed: backends } });
@@ -160,6 +170,7 @@ export function tasksFleet(snapshot, { titles = TITLES, texts = TEXTS, taskProgr
     parkedAnswerCheck: async () => ({ ok: true }),
     questionChoices: async (ids) => ({ choices: ids.includes(QUESTION_ID) ? { [QUESTION_ID]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } : {}, words: ids.includes(RESIDENT_ID) ? { [RESIDENT_ID]: { text: "Support issue 88 names two products. Which team owns it?", item: null } } : {} }),
     requestTexts: async () => ({ texts }),
+    requestImages: async () => TASK_IMAGES_KEPT,
   };
 }
 
@@ -252,6 +263,9 @@ export const TASKS_DRAW = Object.freeze({
   // The panel on each kind of task the card's own story does not open: what asks, what waits for a person, what is done.
   "tasks-asks.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("api", 131))}` }),
   "tasks-asks.viewer": () => drawTasks({ role: "viewer", query: `open=${encodeURIComponent(gh("api", 131))}` }),
+  // The same question with images in its details (issue #1405): the card counts them, the panel draws them.
+  "tasks-images.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { texts: TASK_IMAGES }), query: `open=${encodeURIComponent(gh("api", 131))}` }); },
+  "tasks-images.viewer": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { texts: TASK_IMAGES }), role: "viewer", query: `open=${encodeURIComponent(gh("api", 131))}` }); },
   "tasks-approval.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 415))}` }),
   "tasks-setup.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("billing", 260))}` }),
   "tasks-review.operator": () => drawTasks({ query: `open=${encodeURIComponent(gh("web", 521))}` }),

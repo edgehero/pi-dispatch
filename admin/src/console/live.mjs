@@ -101,6 +101,7 @@ import { isAbsolute } from "node:path";
 import { beatAgeOf } from "../doctor-view.mjs";
 import { scrubControls } from "../panel.mjs";
 import { LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
+import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { STEER_ID_RE, STEER_MODES, STEER_SOURCES, STEER_STATES } from "@edgehero/pi-dispatch/steer-inbox";
 import { compareTranscriptIds, replyCodeOf, TRANSCRIPT_ID_RE, TRANSCRIPT_PAGE_MAX } from "../read-model.mjs";
 import { outcomeWord, queueErrorsOf, recordReason } from "../words.mjs";
@@ -995,7 +996,9 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     // Issue #917: and the question a row stands for, by its public facts alone (its record's id, state, mode, cue and ask
     // count, never the question or an answer), only on a row that has one.
     // Issue #1166: a resident's question by its resident's name, on a row with no item or run.
-    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ...(typeof p?.resident === "string" && residentNameRefusal(p.resident) === null ? { resident: p.resident } : {}), ageMs: num(p?.ageMs), chainCount: num(p?.chainCount), ...(questionFactOf(p?.question) ? { question: questionFactOf(p.question) } : {}) })),
+    // Issue #1405: and how much its request says, as the run record counts it (#1238, `requestRecordOf`): its priority and
+    // how many blocks, choices, details, links and images, never a word, a name or an address of them.
+    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ...(typeof p?.resident === "string" && residentNameRefusal(p.resident) === null ? { resident: p.resident } : {}), ageMs: num(p?.ageMs), chainCount: num(p?.chainCount), ...(questionFactOf(p?.question) ? { question: questionFactOf(p.question) } : {}), ...(requestRecordOf(p?.request) ? { request: requestRecordOf(p.request) } : {}) })),
     // True when the parked list could not be read: `parked: []` then means "unknown", never "nobody is waiting".
     parkedUnknown: Boolean(s.parkedUnreachable),
     failures24h: num(s.failures24h),

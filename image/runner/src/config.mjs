@@ -105,6 +105,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1356: whether await_human_input also offers `summary`, which only a worker that reads it writes beside
 		// PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for byte what they were.
 		requestSummary: parseRequestSummary(env, "PI_REQUEST_SUMMARY", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Issue #1405: whether both request tools also offer a detail's images, which only a worker that reads them writes
+		// beside PI_REQUEST_FIELDS. `false` keeps their schemas and words byte for byte what they were.
+		requestImages: parseRequestImages(env, "PI_REQUEST_IMAGES", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -338,6 +341,17 @@ function parseRequestSummary(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a question's summary, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a question's summary reads its request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_IMAGES: the worker's own per-job input (issue #1405), "1" or absent. A runner offers `images` on a
+// request's details only then: a worker of an earlier release refuses a detail with a key it does not know, and the request
+// with it. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestImages(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer images in a request's details, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a detail's images reads its request fields too`);
 	return true;
 }
 

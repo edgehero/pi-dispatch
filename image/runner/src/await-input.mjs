@@ -36,7 +36,7 @@ import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 import { pickRequestFields, REQUEST_FIELDS, requestFieldProblems } from "./request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_SUMMARY_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -128,13 +128,14 @@ const offeredOptions = (choice) => QUESTION_OPTIONS.filter((option) => choice ||
 /**
  * The tool's parameters. Exported so a test compares them, byte for byte, with and without the `choice` option. With the
  * request fields (issue #1238, which come only with `choice`) the six fields join, and `choices` takes their form: types
- * only, an effect beside each label, every bound judged in `execute` so a refusal names them all.
+ * only, an effect beside each label, every bound judged in `execute` so a refusal names them all. `images` (issue #1405)
+ * joins a detail's images to them.
  */
-export function parametersFor(mode, { choice = false, request = false, summary = false } = {}) {
+export function parametersFor(mode, { choice = false, request = false, summary = false, images = false } = {}) {
 	if (request === true) {
 		const base = parametersFor(mode, { choice: true });
 		const { question, ...rest } = base.properties;
-		return { ...base, properties: { ...rest, ...requestProperties({ kind: "question", summary: summary === true }), question } };
+		return { ...base, properties: { ...rest, ...requestProperties({ kind: "question", summary: summary === true, images: images === true }), question } };
 	}
 	return {
 		type: "object",
@@ -173,11 +174,13 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
 	const summaryOffered = forge !== null && summary === true;
+	// Issue #1405: a detail's images, offered only beside the request fields.
+	const imagesOffered = forge !== null && images === true;
 	const offered = offeredOptions(choice === true);
 	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
 	const factories = [
@@ -187,9 +190,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: (summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
+					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}`,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered }),
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered }),
 					async execute(_id, args = {}) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
@@ -198,7 +201,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 						// judges first: sent to a worker of an earlier release it would park a question nobody sees.
 						if (forge !== null && !summaryOffered && args !== null && typeof args === "object" && Object.hasOwn(args, "summary")) return refusal(requestRefusalText(["summary is not offered here: leave it out."]));
 						if (forge !== null && args !== null && typeof args === "object" && !Array.isArray(args)) {
-							const problems = requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge });
+							const problems = requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered });
 							if (problems.length > 0) return refusal(requestRefusalText(problems));
 							fields = pickRequestFields(args, { kind: "question" });
 							// The summary rides the request fields, never the ask (issue #1356); the schema refuses it where it is not offered.

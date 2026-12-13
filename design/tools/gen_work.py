@@ -299,8 +299,9 @@ def council_fold(ref):
                 sub=f'the council · {c["tally"]}')
 
 
-def shot_svg(kind, label):
-    """A mock of a kept image, drawn in place of the file a request names. The console shows the file itself."""
+def shot_svg(kind):
+    """A mock of a kept image, drawn in place of the file a request names. The console shows the file itself. A screen reader
+    hears the caption once, from the figure, and the link's own name."""
     if kind == "issue":
         body = ('<rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">acme/api · Export limit #131</text>'
                 '<circle class="av" cx="22" cy="48" r="10"/><text class="t b" x="40" y="45">lee</text><text class="t f" x="62" y="45">commented on 30 Nov</text>'
@@ -318,7 +319,7 @@ def shot_svg(kind, label):
         body = '<rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">25 tests: 11 passed, 14 timed out</text>'
         body += "".join(f'<circle class="{k}" cx="20" cy="{48 + 24 * i}" r="5"/><text class="t m" x="34" y="{52 + 24 * i}">{f}</text><text class="t f" x="230" y="{52 + 24 * i}">{w}</text>'
                         for i, (k, f, w) in enumerate(rows))
-    return f'<svg class="ny-img" viewBox="0 0 320 160" role="img" aria-label="{label}"><rect class="bg" x="0" y="0" width="320" height="160"/>{body}</svg>'
+    return f'<svg class="ny-img" viewBox="0 0 320 160" aria-hidden="true"><rect class="bg" x="0" y="0" width="320" height="160"/>{body}</svg>'
 
 
 def need_more_parts(t, short=True, effects=True, change=True, full=False):
@@ -326,7 +327,7 @@ def need_more_parts(t, short=True, effects=True, change=True, full=False):
     the mark of one that leaves the console, the council's votes have their fold, and an approval says what it cannot do."""
     acc = []
     for i, (title, body, imgs) in enumerate(t.get("details", [])):
-        figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" aria-label="Open {f} full size">{shot_svg(kind, cap)}</a>
+        figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open {f} full size, in a new tab">{shot_svg(kind)}</a>
   <figcaption>{cap}<span>{f} · {size} · kept by {t["run"]}</span></figcaption></figure>""" for f, size, kind, cap in imgs)
         sub = "the agent" + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
         acc.append(fold(title, f'<p class="ny__body">{body}</p>' + (f'<div class="ny__figs">{figs}</div>' if figs else ""), open_=(i == 0), sub=sub))
@@ -358,13 +359,19 @@ def need_more_count(t):
     return ", ".join(bits)
 
 
+def need_source(t):
+    """Under the request's own words, folded on Home and open on its task: who wrote them, what was done to them, and that nobody
+    looked into its images, nor is a tall one whole here: a person must not decide on half a picture."""
+    images = any(d[2] for d in t.get("details", []))
+    return ('<p class="ny__src">From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.' +
+            (f' Images are files {t["run"]} kept, shown from the console&#39;s own address and not scrubbed. Each opens full size; a tall one shows only its top here.' if images else "") + '</p>')
+
+
 def need_more(t, open_=False):
     """More from pi: folded under a Needs you row. None for an item pi-dispatch wrote (a setup problem)."""
     if not t.get("short") and not t.get("details"):
         return ""
-    src = (f'<p class="ny__src">From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions. '
-           f'Images are files {t["run"]} kept, shown from the console&#39;s own address and not scrubbed.</p>')
-    return f'<div class="ny__more">{fold("More from pi", need_more_parts(t) + src, open_=open_, sub=need_more_count(t))}</div>'
+    return f'<div class="ny__more">{fold("More from pi", need_more_parts(t) + need_source(t), open_=open_, sub=need_more_count(t))}</div>'
 
 
 # ---------------------------------------------------------------- the Needs you item (WorkNeedsYou)
@@ -417,6 +424,7 @@ def need_full(t, top, lead):
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {t["short"]}</p>' if t.get("short") else ""
     more = need_more_parts(t, short=False, effects=False, change=False, full=True) if (t.get("details") or t.get("links") or t.get("checked")) else ""
+    more += need_source(t) if t.get("details") else ""
     return f"""<div class="ny ny--full">{top}
   <b class="ny__t">{t["title"]}</b>
   {lead}
@@ -946,7 +954,6 @@ def home_page():
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
         state_tile(None, "The council in Why you", "Waits for #1240: until then Why you says why the request came to a person, and a viewer&#39;s row that a person decides it, without the council&#39;s outcome."),
-        state_tile(None, "Images in More from pi", "Wait for #1405: until then a detail shows its words alone."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s goal date", "Waits for #1310: a goal and its slack show once goals land.")])}</div>""", id_="p-wh-states")
     inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 9 things need you; the first blocks the billing launch.") + flow_strip() +
@@ -1887,7 +1894,7 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the council in Why you for #1240, the roadmap's row in Needs you for #1357, images for #1405, the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the council in Why you for #1240, the roadmap's row in Needs you for #1357, the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
@@ -1946,7 +1953,7 @@ README = {
 | The answer rule, `/parked/rules` | `p-wt-rule`, `p-wt-standing` | its own page, opened from a drafted answer and from Don't draft these |
 
 **How a person uses a task's page.**
-- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then an accordion: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
+- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
 - **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
 - **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
 - **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (seven fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.

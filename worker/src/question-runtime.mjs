@@ -34,7 +34,7 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionId, questionItemOf } from "./question-record.mjs";
-import { scrubRequest } from "./request-fields.mjs";
+import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
 
@@ -178,7 +178,7 @@ export function readReply(text, { phrase } = {}) {
 
 /**
  * The question file a completed run handed over, read only when its signed `askDigest` is in hand: `{ ask?, withdraw }`
- * with the ask's question scrubbed by the job's own secret redactor and the answer scrub, or `{ refused }` naming why
+ * with the ask's question scrubbed by the job's own secret redactor (`scrubModelText`), or `{ refused }` naming why
  * nothing is handed over (no file, not a regular file, too large, a digest that does not match, a file outside the
  * contract). Opened `O_NOFOLLOW` and held to what was checked, so a link or a swapped file is never followed. Issue #1238:
  * an ask's request fields are judged again against the job's `forge` (an ask that carries them with no forge refuses the
@@ -210,13 +210,13 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, forg
 	if (!parsed.ask) return { withdraw: parsed.withdraw };
 	const ask = { ...parsed.ask };
 	if (typeof ask.question === "string") {
-		const scrubbed = scrubAnswerText(redact(ask.question));
+		const scrubbed = scrubModelText(ask.question, redact);
 		if (scrubbed.trim() === "") delete ask.question;
 		else ask.question = scrubbed;
 	}
 	// Issue #1165: each label is model text, cleaned as the question is. One the cleaning leaves outside the label rule (a
 	// secret's mark made it too long) shows its key instead: the key is what binds, and it is never a secret's text.
-	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubAnswerText(redact(choice.label))) ?? choice.key }));
+	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubModelText(choice.label, redact)) ?? choice.key }));
 	if (ask.request !== undefined) ask.request = scrubRequest(ask.request, { redact, forge, kind: "question" });
 	return { ask, withdraw: parsed.withdraw };
 }
