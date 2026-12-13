@@ -5118,6 +5118,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-13 (#1309), follow-ups are set by a person, and stopping them takes one press.** `trigger-follow-up` (fields
+  `index`, `pageDigest`, `mode`, `form`, `checks`, `conflict`, `maxTries`, `maxCostUsd`, `maxItemUsd`, `followUp`, `keyOrder`) changes a
+  label trigger's `run.followUp` and nothing else of it, against the entry the page drew, audited as `trigger-edit`; a body without
+  `form` moves the mode alone, and `followUp` whole is an Undo's. `project-follow-ups` (fields `project`, `on`) sets or takes out a
+  project's `followUps: false` and keeps all else the project holds, audited as `project-edit`. Each is a person's alone, no
+  kept page may ask for either, and each is paid where it can start paid runs (`REQ-FOLLOW-UPS`) and free where it cannot.
+  Put in shadow, Turn off and the project's switch turned off are the second kind of change whose preview the page confirms
+  itself, after a roadmap's moves: only where the server's answer carries `atOnce: true`, which it does for a change that does
+  nothing but stop paid runs, and only for a press that asked so (`data-at-once`). Every check, the ticket, the audit row and the
+  Undo are as for any action. Acceptance: `admin/test/console-follow-ups.test.mjs`, `console-actions.test.mjs`.
+
 - **AMENDED 2026-12-13 (#1357), an answer says what is true, and can be taken back.** `answer-withdraw` (fields `jobId` and
   `queue`, a person's alone, free, not destructive, no Undo of its own) is `REQ-ANSWER-WITHDRAW`'s. The preview of
   `parked-answer` and of `question-answer` shall say, in the WorkTask card's words, what is posted and where and that it is
@@ -8139,7 +8150,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Status**: **PARTIAL** (2026-12-13, issue #1309 part 3, the worker; the owner accepted it on 2026-12-09, on by default):
   the trigger's field, the project's opt-out, shadow and on, the claim, the job, its pickup and the record, on GitHub and
   Forgejo, whose labs measured every field a start stands on (`FOLLOW_UP_ACTS`). GitLab (#1250) and Azure DevOps (#1253)
-  record what would be sent until theirs did. The console's pages and its two buttons are the next piece;
+  record what would be sent until theirs did. **AMENDED 2026-12-13, the settings on the console**: an automation's page and a
+  project's Settings set them (below). The console's states and its two buttons are the next piece;
   the operations they call are here (`worker/src/follow-up-asks.mjs`).
 - **Statement**: When a job's own pull request goes red or stops merging cleanly, pi-dispatch sends the work back to the job
   that made the change, a few times at most, and then hands it to a person.
@@ -8193,6 +8205,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What cannot be read starts nothing**, and the record says what: whose push it was, whether the author may write, whether a
   person is asked, the queues, the triggers file.
 - **No model-callable tool** writes `run.followUp`, the opt-out, or either of the two asks.
+- **A person sets them on the console (AMENDED 2026-12-13, #1309)**, in the WorkAutomation, WorkAutomationEdit and
+  WorkProjectSettings cards' words. A label trigger's page shall say what its follow-ups are by the worker's own rule
+  (`followUpPolicyOf`): the mode that holds, the causes, the tries, what each may cost (the smallest of its own cap, the trigger's
+  and the deployment's, and whose it is, "not known" where the deployment's could not be read and "no limit" where there is none), what
+  one item may cost, the four reasons they stop in the worker's words (`FOLLOW_UP_STOP_WORDS`), and over 30 days how many were
+  sent, how many left their pull request green, what shadow would have sent and how many items stopped and why. A sum over a history or
+  records not read whole shall read "at least", and one over records nobody read "not known", never 0. Turning follow-ups on, adding a
+  cause or raising a limit while they are on shall be a paid preview that says each job's reserve, the most a pull request and an
+  item can come to, what shadow would have sent in 7 days, and the projects that opted out. A change that only stops paid runs (from
+  on to shadow or off, from shadow to off, nothing else with it; a project's switch turned off) shall be free and may apply at
+  once, where the server's preview says it is one (`atOnce`) and the press was one of those buttons. Turning a project's back on shall name
+  the triggers that send them on its forges and their cost. A field that makes a trigger one that can have follow-ups
+  (`run.resume`) shall say in its own preview that it starts them. Every role reads the settings and the sums; an agent token's page
+  draws neither, since its copy of a trigger leaves them out.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
   and wrote a comment (#1309).
 - **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
@@ -14039,3 +14065,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1357, #1239, #1355, a task's page) | **`REQ-ANSWER-WITHDRAW` NEW**: an answer, a decline, a question back or an approval given at a console is taken back while its run has not started, and the request waits again as before. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullets "a task's page" (`/tasks/<item>`, the WorkTask card: the request whole with every way to answer, its states, steps, story and facts, how requests work) and "the answer rules' page"; the board's card says an issue closed while pi works. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `answer-withdraw`; the previews of an answer say what is posted, held and undone, and the banner's Withdraw. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: what the page shows whom, who opened a task and what was answered among it an operator's. **`REQ-QUESTION-LIFECYCLE` AMENDED**: own words on a resume-mode choice question, the open request on its task and run page. **`REQ-APPROVAL-GATES` AMENDED**: a decision withdrawn before pickup. **`REQ-PARKED-ANSWERER` AMENDED**: its card. **`REQ-WORK-ITEMS` AMENDED**: the closed-while-working state, the title's second reader. **`REQ-RUN-PROGRESS` AMENDED**: pi's note and phase names on a task's page. UNCHANGED, checked: `REQ-FLEET-CHAT` (a withdraw has no card and no tool), `REQ-AWAIT-INPUT`, `REQ-FOLLOW-UPS`, `REQ-ZERO-TOUCH-RATE`'s counting (an answer withdrawn is no touch of a run that never started). |
 | 2026-12-13 (#1436, a cancel holds) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A cancel holds"; cancelling a waiting or held job that carries a question's answer ends the question, through the console, the panel and `pi-dispatch cancel`, where the sweep queued its run again until then; writer (7) added, and writer (4)'s reason ("a cancelled one is queued again") gone with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview and the confirm say what becomes of the question. `REQ-ANSWER-WITHDRAW` UNCHANGED, checked: taking an answer back ends nothing. Tests: `worker/test/cancel-queued.integration.test.mjs` (the sweep after a cancel, a worker taking the job at that moment, held, twice), `worker/test/question-record.test.mjs`, `worker/test/processor-console-answer.test.mjs`, `admin/test/cancel-queued.test.mjs`, `admin/test/job-actions.test.mjs` (a question another flow asked, by the console, the panel and the command), `admin/test/console-questions.test.mjs`. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose decision a job took, where that job is gone, judged in one step, never one whose job exists; until now a cancel that Valkey answered in part left it `claimed` for good, with no run on its item and nothing to end it. **`REQ-QUESTION-LIFECYCLE` AMENDED**, writer (4): an operator's withdraw takes a claimed question whose run never went on. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview's words for it, and a cancel drops what is kept of the requests it ended. Tests: `worker/test/approval-runtime.test.mjs`, `worker/test/question-record.test.mjs`, `admin/test/job-actions.test.mjs`, `admin/test/job-actions-question.test.mjs`, `admin/test/cancel-queued.test.mjs` (the list after a cancel), `admin/test/console-actions.test.mjs`, `admin/test/console-needs.test.mjs`, `admin/test/console-questions.test.mjs`. |
+| 2026-12-13 (#1309 part 3, the settings on the console) | **`REQ-FOLLOW-UPS` AMENDED**, still PARTIAL: NEW bullet "A person sets them on the console" (an automation's page, its form, a project's switch, what each change shows before it applies, and what the sums say when a read was short). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `trigger-follow-up` and `project-follow-ups`, a person's alone, and the second kind of change a press applies at once, one that only stops paid runs. **`REQ-WORK-ITEMS` UNCHANGED, checked**: a project's Overview draws the lanes by its rule, the five and Done, and decides none. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the new panels hold no title and no check name for anyone but an operator, whose titles come from the read Tasks uses. |

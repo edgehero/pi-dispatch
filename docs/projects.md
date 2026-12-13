@@ -40,7 +40,8 @@ and the worker logs `projects_reload_invalid`.
 - `followUps`: optional, `false` to turn follow-ups off for every repository of the project, whatever its triggers say. A
   follow-up is a paid job pi-dispatch starts by itself when a job's own pull request goes red, and they are on for every
   project that does not say so. The file then needs `"version": 3`, so that an older console refuses it rather than drop
-  the line; the console writes the version itself. A near miss of the name (`followups`) refuses the file.
+  the line; the console writes the version itself, with the switch in the project's [Settings](console.md#one-project). A near miss of the
+  name (`followups`) refuses the file.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
   ([councils](council.md)). A project without one has none. The file then needs `"version": 4`. An edit from the console or
   from pi keeps it as it is.

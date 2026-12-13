@@ -749,8 +749,8 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   label trigger with `"resume": true`: when a pull request its job opened goes red or no longer merges, the work
   goes back to that job, up to 3 paid jobs for each pull request. `"shadow"` records what would be sent. `maxTries`, `maxCostUsd`,
   `maxItemUsd` and `on` bound them. Refused beside `command` and `replicas` and on every other trigger type, an issue trigger
-  among them: it fires when an issue closes, and a closed issue gets no follow-up. See
-  [follow-ups.md](follow-ups.md).
+  among them: it fires when an issue closes, and a closed issue gets no follow-up. A person changes it on the trigger's
+  [page](console.md#an-automations-follow-ups) too. See [follow-ups.md](follow-ups.md).
 
 - `"secrets": { "STRIPE_KEY": "op://ci-vault/stripe/api-key" }` names vault references this trigger's
   jobs receive as environment variables. Use `"secretsProfile"` to choose which of your declared
