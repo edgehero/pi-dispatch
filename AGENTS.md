@@ -314,6 +314,10 @@ Two consequences worth internalising before you design anything:
     inside one, whatever its name) is named in `docs/backup.md` or excluded with its reason. Two things it cannot see
     are caught only by reading the change: a store with a fixed name `FIXED_STORES` does not list, and a key family
     built inline with no exported constant.
+  - The forges a follow-up may start a paid job on, `FOLLOW_UP_ACTS` (`worker/src/follow-up.mjs`), against each forge's lab
+    file in `worker/test/fixtures/work-lab/` (every field a start stands on recorded there), `docs/follow-ups.md`'s table of
+    where they act against the same constant, and its tables of what a follow-up waits for and cannot go for against
+    `FOLLOW_UP_HELD` and `FOLLOW_UP_UNABLE` (`worker/test/follow-up.test.mjs`; the test world refuses a word in neither).
   And the film's words against the README's rules and its real screens against "Sample data." (`admin/test/video.test.mjs`).
   Add a table, add its bolt. Where the relation is NOT real, say so in the test
   rather than manufacturing one: `PR_ACTION_VOCAB.dflt` is deliberately unpinned, with a line explaining

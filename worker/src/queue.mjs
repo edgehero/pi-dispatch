@@ -1,5 +1,6 @@
 import { makeApprovalStore } from "./approval-state.mjs";
 import { validateFork } from "./fork-job.mjs";
+import { followUpOfJob } from "./follow-up.mjs";
 import { withModelSelectionGeneration } from "./model-selection-generation.mjs";
 import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
@@ -884,13 +885,17 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
 	// trigger's `mayMerge`, as that trigger's label job does: merging is the merge exceptions' alone (the owner, 8 Dec).
 	if ((startedBy === undefined) !== (roadmapDrive === undefined)) throw new TypeError("roadmap-drive-invalid");
 	if (startedBy !== undefined && (startedBy !== "roadmap-drive" || roadmapDrive === null || typeof roadmapDrive !== "object" || Array.isArray(roadmapDrive) || Object.keys(roadmapDrive).sort().join(",") !== "project,roadmap" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(roadmapDrive.project ?? "") || !/^[a-f0-9]{16,64}$/.test(roadmapDrive.roadmap ?? "") || (replicas !== undefined && replicas !== 1) || replica !== undefined)) throw new TypeError("roadmap-drive-invalid");
+	// Issue #1309 part 3: a follow-up, rebuilt from its closed fields (`followUpOfJob`), so nothing else rides into durable job
+	// data: on an issue alone, continuing its session, never a fan-out, a fork, or a job that may land its own change.
+	const followed = followUp === undefined ? null : followUpOfJob(followUp);
+	if (followUp !== undefined && (followed === null || target?.type !== "issue" || resume !== true || command !== undefined || mayMerge !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("follow-up-invalid");
 	if (mayMerge !== undefined && typeof mayMerge !== "boolean") throw new TypeError("merge-policy-invalid");
 	if (mayMerge === true && (command !== undefined || typeof mayMergePolicy !== "string" || !/^[a-f0-9]{64}$/.test(mayMergePolicy))) throw new TypeError("merge-policy-invalid");
 	if (mayMerge !== true && mayMergePolicy !== undefined) throw new TypeError("merge-policy-invalid");
@@ -1040,6 +1045,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// would be dropped silently and the job would run now. It asks for version 14, so an older worker defers it.
 		...(deferredStart !== undefined && { deferredStart }),
 		...(startedBy !== undefined && { startedBy, roadmapDrive: { project: roadmapDrive.project, roadmap: roadmapDrive.roadmap } }),
+		// Issue #1309 part 3: what the follow-up is for, at JOB level and NAMED here; the preparer writes it to event.json and
+		// the prompt itself. It asks for version 21, so an older worker defers it.
+		...(followed !== null && { followUp: followed }),
 		// Conditional for the same reason packages/image/resume are: an unflagged job's data must keep
 		// exactly the keys it has today. `replica` is this job's 1-based index and `replicas` the set size;
 		// both are integers, so the run record they land in stays PII-free by construction.

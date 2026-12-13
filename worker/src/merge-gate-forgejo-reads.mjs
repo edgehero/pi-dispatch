@@ -3,7 +3,8 @@
  * for GitHub, so the gate's rules stay written once. Reads only: no call here writes, approves or merges anything, and
  * the `no automatic merge` scan holds this file to that.
  *
- * Every field is as measured on Forgejo 14.0.5 (`INT-MERGE-GATE-STATE`, "Forgejo's fields"):
+ * Every field is as measured on Forgejo 14.0.5 (`INT-MERGE-GATE-STATE`, "Forgejo's fields"; the work look's reads, at the
+ * end of this file, in `INT-WORK-RECORD`):
  *   - the run's pull request is found in the OPEN list, filtered on its head branch and repository. The base/head
  *     lookup (`GET /pulls/{base}/{head}`) answers an older, merged pull request of the same branch even while a new
  *     one is open, so it is never used;
@@ -24,7 +25,7 @@
  * (an error body can echo the request). Each read answers a value, or null for "could not be read", and never throws
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
-import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet } from "./merge-gate-reads.mjs";
+import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -220,7 +221,9 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 
 /**
  * Whether issue `number`'s author may write (owner, admin or write), or null when unread. The issue is read with the
- * jobs' token; the permission only a repository admin may read, so with `admin` alone, else null.
+ * jobs' token; the permission only a repository admin may read, so with `admin` alone, else null. Measured and REJECTED for
+ * the jobs' own account: the list of who may be assigned, which any reader may read and which holds an organisation's
+ * READERS beside its writers.
  */
 export async function issueAuthorCanWrite({ request, admin = null, repo, number }) {
 	if (admin === null || admin === undefined) return null;
@@ -251,3 +254,155 @@ export async function pullRequestStateOf({ request, repo, number }) {
 
 /** The change set, read with the host's own git from the Forgejo clone URL (`remoteUrl`), as on GitHub. */
 export const readChangeSet = (args) => readGitChangeSet(args);
+
+/*
+ * Issue #1309, the work look's reads (pr-look.mjs, INT-WORK-RECORD) in the shape merge-gate-reads.mjs gives for GitHub.
+ * Measured on Forgejo 14.0.5 on 2026-12-13 (worker/test/fixtures/work-lab/forgejo.json). Forgejo sends no ETag, so every
+ * read is whole. A 403 or 404 is null, never passed.
+ */
+const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse(text)) ? Date.parse(text) : null);
+const idOf = (user) => (Number.isSafeInteger(user?.id) ? user.id : null);
+
+/**
+ * The newest pull request whose head is `branch` on the run's own repository, open first, else one that ended, in GitHub's
+ * read's shape. Measured: the base and head lookup answers a merged or closed pull request, and goes on answering the
+ * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`).
+ */
+export async function findWorkPullRequest({ request, repo, branch }) {
+	const open = await findJobPullRequest({ request, repo, branch });
+	if (open?.ambiguous) return null;
+	if (open !== null) return { number: open.number, state: "open", draft: open.draft, head: open.head, base: open.base, authorId: open.authorId };
+	const base = await defaultBranchOf({ request, repo });
+	if (base === null) return null;
+	let pr;
+	try {
+		pr = await request("GET", `${repoPath(repo)}/pulls/${branchPath(base)}/${branchPath(branch)}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	if (pr?.head?.ref !== branch || pr.head.repo?.full_name?.toLowerCase() !== String(repo).toLowerCase() || !Number.isSafeInteger(pr.number) || !SHA.test(pr.head.sha ?? "")) return null;
+	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: idOf(pr.user) };
+}
+
+/**
+ * One pull request as the look keeps it, in GitHub's read's shape. `mergeable` is `clean` or `refused`, never `conflict`:
+ * Forgejo has one `false` for a conflict, for a draft, and for the second or so in which it checks the branch again after
+ * any push to it or to its base (all three measured), and no field that tells them apart. The look settles a `refused` by
+ * seeing it twice at the same head and base (`mergeableSettled`, pr-look.mjs). A draft answers `unknown`.
+ */
+export async function lookPullRequestOf({ request, repo, number }) {
+	let pr;
+	try {
+		pr = await request("GET", `${repoPath(repo)}/pulls/${number}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
+	const state = pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed";
+	const mergeable = state !== "open" ? null : pr.mergeable === true ? "clean" : pr.draft === true || pr.mergeable !== false ? "unknown" : "refused";
+	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
+}
+
+/**
+ * The pull request's review word: each reviewer by their latest approval or request for changes, `reviewWordOf`'s rule. A
+ * dismissed review keeps its state and says `dismissed: true` (measured), which clears that reviewer's word; an asked for
+ * review and a comment decide nothing. An approval of an earlier head stays one, marked `stale`, as GitHub keeps it.
+ */
+export async function reviewStateOf({ request, repo, number, exclude = [] }) {
+	const list = [];
+	let complete = false;
+	try {
+		for (let page = 1; page <= FORGEJO_REVIEW_PAGES; page += 1) {
+			const data = await request("GET", `${repoPath(repo)}/pulls/${number}/reviews?limit=${PAGE}&page=${page}`);
+			if (!Array.isArray(data)) return null;
+			if (data.length === 0) { complete = true; break; }
+			list.push(...data);
+		}
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	if (!complete) return { etag: null, review: "unknown" };
+	const word = (r) => (r?.dismissed === true ? "DISMISSED" : r?.state === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : r?.state);
+	return { etag: null, review: reviewWordOf(list.map((r) => ({ by: r?.user?.id, state: word(r) })), exclude) };
+}
+/** How many pages of reviews the look reads; more is unknown. */
+export const FORGEJO_REVIEW_PAGES = 4;
+
+/**
+ * A status's word, as the tally takes it. A cancelled Actions run reads `failure` on Forgejo, with nothing but its note to
+ * tell it apart (measured: cancelled while it ran, while it waited for a runner and while it waited for another job), so it
+ * is said as `cancelled`: nothing says the change broke it. Forgejo writes seven notes (services/actions/commit_status.go, v14.0.5), and
+ * every other one means its word: `Successful in <time>` and `Has been skipped` are `success`, `Failing after <time>` is a
+ * job that failed, and `Has started running`, `Waiting to run` and `Blocked by required conditions` are `pending`. A state
+ * it does not know is `error` with no note; none of its own ends that way, so an `error` is an outside CI's, and counts.
+ */
+const CANCELLED_NOTE = "Has been cancelled";
+const statusWordOf = (s) => (s?.status === "failure" && s.description === CANCELLED_NOTE ? "cancelled" : s?.status);
+
+/**
+ * The head's checks with their counts and the failed ones, GitHub's tally over Forgejo's statuses: one per context, its
+ * word in `status` (`success`, `pending`, `failure`, `error`, `warning`), its own note in `description` and its link in
+ * `target_url`, a path on the instance for Forgejo's own Actions. The name of an Actions check is the same from run to
+ * run (`ci / test (pull_request)`), and its note is not (`Failing after 3s`), which is why only names are compared.
+ */
+export async function checkCountsOf({ request, repo, sha }) {
+	const unread = { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [] };
+	const list = [];
+	try {
+		for (let page = 1; ; page += 1) {
+			if (page > FORGEJO_STATUS_PAGES) return unread;
+			const data = await request("GET", `${repoPath(repo)}/commits/${encodeURIComponent(sha)}/status?limit=${PAGE}&page=${page}`);
+			if (data?.statuses !== null && !Array.isArray(data?.statuses)) return unread;
+			if ((data.statuses ?? []).length === 0) break;
+			list.push(...data.statuses);
+		}
+	} catch (error) {
+		if (unreadable(error)) return unread;
+		throw error;
+	}
+	return { etags: {}, ...tallyChecks(null, { statuses: list.map((s) => ({ context: s?.context, state: statusWordOf(s), target_url: s?.target_url, description: s?.description })) }) };
+}
+
+/** An issue's open or closed state, in GitHub's read's shape. */
+export async function itemStateOf({ request, repo, number }) {
+	let issue;
+	try {
+		issue = await request("GET", `${repoPath(repo)}/issues/${number}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const state = issue?.state === "closed" ? "closed" : issue?.state === "open" ? "open" : null;
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null };
+}
+
+/** How many pages of the repository's activity are read for the last push to one branch; past them it is not known. */
+export const FORGEJO_ACTIVITY_PAGES = 4;
+
+/**
+ * Who pushed the commit `head` to `branch`: the account's id, or null when that is not known. From the repository's
+ * activity feed, whose newest `commit_repo` entry on the branch names the pusher (`act_user`) and the commit it left there
+ * (`HeadCommit`), forced pushes included. Measured: the entry comes a second or two AFTER the push, so a feed whose newest
+ * entry is another commit says not known, never the pusher before. The pull request's own timeline was measured and
+ * REJECTED: the push a pull request was opened on is filed there under whoever opened it, not whoever pushed.
+ */
+export async function pushedByOf({ request, repo, branch, head }) {
+	try {
+		for (let page = 1; page <= FORGEJO_ACTIVITY_PAGES; page += 1) {
+			const data = await request("GET", `${repoPath(repo)}/activities/feeds?limit=${PAGE}&page=${page}`);
+			if (!Array.isArray(data) || data.length === 0) return null;
+			const last = data.find((a) => a?.op_type === "commit_repo" && a.ref_name === `refs/heads/${branch}`);
+			if (last === undefined) continue;
+			let sha = null;
+			try { sha = JSON.parse(last.content)?.HeadCommit?.Sha1 ?? null; } catch { /* a push that left no commits has no content */ }
+			return sha === head ? idOf(last.act_user) : null;
+		}
+		return null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}

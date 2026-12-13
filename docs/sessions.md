@@ -125,6 +125,7 @@ and the disclosure is permanent and silent.
 |---|---|
 | issue label / comment on an issue | the `pi/issue-<n>` branch the job is told to push to |
 | comment / activity on a pull request | the PR's head branch, read from the forge API |
+| a [follow-up](follow-ups.md) on the job's own red pull request | the same `pi/issue-<n>` branch: it is the issue's job again |
 | `pi-dispatch run`, chained `/outbox` jobs | nothing — these never resume |
 
 The issue and pull-request cases converge because they are the same branch: issue #7's job opens PR #8 on

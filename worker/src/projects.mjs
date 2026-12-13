@@ -28,7 +28,7 @@ import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 2;
+export const PROJECTS_VERSION = 3;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -36,8 +36,10 @@ export const PROJECTS_VERSION = 2;
  * field it does not know on its next write: a new field that changes which scope a project holds (and so which cap
  * counts it) must declare its version here and raise `PROJECTS_VERSION` in the same commit. `roadmap` (issue #1254), at
  * 2: an older admin would drop a project's roadmap settings on its next write, and its roadmap would stop with no word.
+ * `followUps` (issue #1309 part 3), at 3: an older admin would drop a project's opt-out on its next write, of any project, and
+ * turn paid follow-up jobs back on for this one with no word.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3 });
 
 /** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
 export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
@@ -46,7 +48,7 @@ export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -133,6 +135,10 @@ function parseProjectsText(text, path) {
 	}
 	if (!Array.isArray(parsed.projects)) throw configError(`projects file must have a "projects" array: ${path}`);
 	const projects = parsed.projects.map((entry, index) => normalizeProject(entry, index, path));
+	// Issue #1309 part 3: an opt-out in a file that does not say it needs version 3 would be dropped by an older admin, which
+	// reads the file as its own, and the paid follow-ups it stops would start again. Refused, as a triggers file is.
+	const under = projects.findIndex((project) => project.followUps === false);
+	if (under !== -1 && version < PROJECTS_FIELD_VERSIONS.followUps) throw configError(`project at index ${under} ("${projects[under].id}"): followUps needs "version": ${PROJECTS_FIELD_VERSIONS.followUps} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -177,7 +183,33 @@ function normalizeProject(entry, index, path) {
 		members.push(member);
 	});
 	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }) };
+	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }) };
+}
+
+/**
+ * A project's opt-out of follow-ups (issue #1309 part 3): `followUps: false` turns them off for every trigger that runs on one
+ * of its members, whatever the trigger says. They are on for every project that does not say so, so `true` is the same
+ * as absent and is stored as absent. Any other value refuses the file, and so does a near miss of the key, which the
+ * operator-file policy would drop while the file reads as though nothing is paid for.
+ */
+function parseFollowUpsOptOut(entry, at, path) {
+	for (const key of Object.keys(entry)) {
+		if (key !== "followUps" && ["followup", "followups"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw configError(`${at}: ${key} is not a field: did you mean "followUps"? Follow-ups are on when that field is absent, so a near miss is refused rather than dropped: ${path}`);
+	}
+	if (entry.followUps === undefined) return undefined;
+	if (typeof entry.followUps !== "boolean") throw configError(`${at}: followUps must be true or false: ${path}`);
+	return entry.followUps;
+}
+
+/**
+ * Whether the project `job` belongs to opted out of follow-ups. A repository of no project has none to opt out. Compared
+ * without case, unlike `projectOf`: every forge here reads a repository's path so, and a member spelled another way than the
+ * webhook spells it must not be the reason a job the operator turned off is paid for.
+ */
+export function followUpsOptedOut(job, projects) {
+	const scope = memberScopeOf(job)?.toLowerCase();
+	return (Array.isArray(projects) ? projects : []).some((p) => p?.followUps === false && typeof scope === "string" && Array.isArray(p.members) && p.members.some((m) => String(m).toLowerCase() === scope));
 }
 
 /**
@@ -296,12 +328,14 @@ export function memberScopeOf(job) {
  *
  * Membership is what the comparison is about: two hosts that put one scope in two projects, or a scope in a project on
  * one host and in none on the other, record different projects and count the scope against different project rows.
- * A `name` decides nothing, so renaming the display text on one host is not a disagreement.
+ * A `name` decides nothing, so renaming the display text on one host is not a disagreement. An opt-out of follow-ups
+ * (issue #1309 part 3) does: a host whose file lacks it would start the paid jobs the other host's file stops. It is in the
+ * input only where it is set, so every fleet that opts out of nothing keeps the fingerprint it had.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])
 		.filter((p) => isProjectId(p?.id))
-		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort() }))
+		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }) }))
 		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

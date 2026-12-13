@@ -180,7 +180,7 @@ import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArmin
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
-import { escapeControls, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
+import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAuditReaper } from "./console-audit.mjs";
@@ -201,6 +201,7 @@ import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
+import * as forgejoWorkReads from "./merge-gate-forgejo-reads.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
 import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
 import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
@@ -212,6 +213,7 @@ import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeWorkGateNote, makeWorkRecorder, makeWorkStore } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
+import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -1122,6 +1124,9 @@ export async function startWorker(
 		makeRetentionSweep: makeRetentionSweepFn = makeRetentionSweep,
 		// Issue #978: the sandbox sweep's follow-up passes, a seam so a wiring test drives their timer.
 		makeSweepFollowUps: makeSweepFollowUpsFn = makeSweepFollowUps,
+		// Issue #1309 part 3: the follow-ups' factory, a seam so a wiring test asks the opt-out and the author check it is
+		// handed: both decide whether a paid job starts.
+		makeFollowUps: makeFollowUpsFn = makeFollowUps,
 		makeTouchStore: makeTouchStoreFn = makeTouchStore,
 		makeTouchOutbox: makeTouchOutboxFn = makeTouchOutbox,
 		makeQuestionGroupStore: makeQuestionGroupStoreFn = makeQuestionGroupStore,
@@ -2261,7 +2266,10 @@ export async function startWorker(
 	// every deployment, a single host's too: the record is what `status --target` and the run page read an item's runs
 	// and spend from, and no file holds them together.
 	const workStore = makeWorkStore({ redis, now });
-	const noteWorkRun = makeWorkRecorder({ store: workStore, log, now });
+	// Issue #1309 part 3: what a run pushed is noted on its item's record as the run ends, before the look that judges it.
+	// Built with the merge gate's reads below; a run that ends before that (none can) notes nothing.
+	let followUps = null;
+	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2705,12 +2713,43 @@ export async function startWorker(
 	});
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
 	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
-	// was measured (merge-gate-reads.mjs's work reads); every other forge answers review and mergeability `unknown` until
-	// its lab (limitedWorkReads).
-	const workLook = makeWorkLook({
+	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
+	// answers review and mergeability `unknown` until its lab (limitedWorkReads).
+	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads };
+	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: WORK_READS[kind] ?? limitedWorkReads(adapter.read) }]));
+	// Issue #1309 part 3: a job's own pull request that goes red or stops merging goes back to that job (follow-up-start.mjs).
+	// It is handed the look's reads, the author check and the queue, and nothing that merges.
+	followUps = makeFollowUpsFn({
 		store: workStore, now, log,
-		forges: Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: kind === "github" ? mergeGateReads : limitedWorkReads(adapter.read) }])),
+		entries: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
+		optedOut: (kind, repo) => followUpsOptedOut({ kind, repo }, projects.current),
+		forges: workForges,
+		// The merge gate's own check. On Forgejo only an admin of the repository reads another's permission: the merge identity
+		// where one is set, else the jobs' own account, which answers 403 (not known, so nothing starts) unless it is one.
+		authorCanWrite: async (kind, args) => {
+			const can = await gateForges[kind].read.issueAuthorCanWrite(args);
+			return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
+		},
+		readItem: (item) => readItemNow(item),
+		asked: makeItemAsked({ questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } }),
+		busy: makeItemBusy({
+			queues: async () => {
+				const found = await discoverHostQueuesReporting(redis);
+				if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
+				return [runtimeQueue, ...found.names.map(queueNamed)];
+			},
+		}),
+		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
+		jobState: async (jobId) => {
+			const job = await runtimeQueue.getJob(jobId);
+			return job ? { state: await job.getState(), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
+		},
+		// The shared queue, where every label job goes, and no semantic window: a follow-up neither swallows a person's later
+		// request nor is swallowed by an earlier one. Its id, made from its claim, is the guard against a second.
+		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		comment: (item, text) => comment(item, text),
 	});
+	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: (looked) => followUps.consider(looked), now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
@@ -4573,6 +4612,9 @@ export async function startWorker(
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
+			// Issue #1309 part 3: a follow-up's own checks, all read again at pickup, before any spend (follow-up-start.mjs).
+			checkFollowUp: (job, facts) => followUps.checkPickup(job, facts),
+			noteFollowUpStart: (job, facts) => followUps.noteStarted(job, facts),
 			// Issue #1309 part 4: a waiting job whose item closed is dropped at pickup, free: the item's work record may say it is
 			// open, else the dated request's one read of the item decides (below).
 			checkItemClosed: makeItemClosedCheck({ store: workStore, asks: makeAskTimes({ redis, now }), readItem: readItemNow, now, log }),

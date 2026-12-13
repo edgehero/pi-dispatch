@@ -30,7 +30,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom, forwardEnvList } fr
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { egressArmed } from "@edgehero/pi-dispatch/egress";
 import { parseAllowlist } from "@edgehero/pi-dispatch/egress-allowlist";
-import { jobDataVersionFor } from "@edgehero/pi-dispatch/job-data-version";
+import { triggerJobDataVersion } from "@edgehero/pi-dispatch/job-data-version";
 import { overlayEntryNamed } from "@edgehero/pi-dispatch/loaded-record";
 import { FIRST_CALL_SHORT_TASK_BYTES, boundModelOf, builtinChatModels as catalogChatModels, builtinModel as catalogModel, checkModelsKnown as catalogCheck, firstCallBoundMicros, firstCallFloorMicros } from "@edgehero/pi-dispatch/model-catalog";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, forgeMcpServer, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
@@ -1031,7 +1031,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const need = {
       triggersVersion: Number.isSafeInteger(afterDoc.version) ? afterDoc.version : 1,
       // Over what the loader keeps of each trigger, doctor's count: a `run` key it drops reaches no job, so it needs nothing.
-      jobDataVersion: parseTriggers(afterText, paths.triggersPath, triggersTables).reduce((most, trigger) => Math.max(most, jobDataVersionFor(trigger?.run, jobDataTables)), 1),
+      jobDataVersion: parseTriggers(afterText, paths.triggersPath, triggersTables).reduce((most, trigger) => Math.max(most, triggerJobDataVersion(trigger?.run, jobDataTables)), 1),
     };
     const fileVersion = Number.isSafeInteger(doc.version) ? doc.version : 1;
     return { body, expect, row, type: entry.on?.type, once: entry.on?.once === true, beforeText, afterText, mutate, dry, changes, unjudged, thin, warnings, keepsLayout, undo, inverse, need, fileVersion, stamped: Object.hasOwn(doc, "version"), wasRun, nextRun: nowRun };

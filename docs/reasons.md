@@ -644,6 +644,56 @@ What to do: nothing if the work is done. If it is still wanted, ask again (reope
 then add the label or write the comment once more), or re-run it from the console. What is asked for after the close
 starts.
 
+### follow-up-cap
+
+Follow-ups stopped: this pull request used all its tries, the follow-ups sent for it and the runs of a review trigger on
+it together, or its item was sent 20 follow-ups, the most one item ever gets. No further follow-up starts by itself. [Follow-ups](follow-ups.md#when-a-person-takes-over) says what counts.
+
+This and the next three are why following a pull request stopped, on its item's record. A run ends with one only when
+it came true between the moment the follow-up was queued and its pickup. None of them is posted on the item.
+
+What to do: look at what still fails and finish it, or press Try once more for one more paid follow-up, which is not
+offered past those 20. A comment or a label asks for an ordinary run.
+
+### follow-up-repeat
+
+Follow-ups stopped: the same checks failed in the same way again after a follow-up was sent for them, or the branch
+still does not merge into the same commit. The same failure is never sent twice.
+
+What to do: read the failed checks on the pull request, since the last run could not fix them. Finish it, or press Try
+once more for one more paid follow-up.
+
+### follow-up-item-spend
+
+Follow-ups stopped: one more run would pass what its trigger allows to be spent on this item
+(`run.followUp.maxItemUsd`). What the item cost so far and the next job's whole cap are added up, so it stops before the
+limit, not after it.
+
+What to do: finish it yourself, or raise `run.followUp.maxItemUsd` in the triggers file.
+
+### follow-up-head-taken
+
+Follow-ups stopped: someone else pushed to the pull request's branch after the last run on it, so the work is theirs.
+
+What to do: nothing while a person works on it. To hand it back, ask for a run with a comment or the label: what that run
+pushes is followed again.
+
+### follow-up-off
+
+Not started: by the time this follow-up was picked up, its trigger or its project no longer sends follow-ups, or a person
+pressed Stop following. This start spent nothing and [used no try](follow-ups.md#refused-when-it-is-picked-up).
+
+What to do: nothing. To have it run, turn follow-ups on again on the trigger or the project.
+
+### follow-up-stale
+
+Not started: by the time this follow-up was picked up there was nothing left for it. The pull request closed, became a
+draft or no longer fails in the same way, a question waits on the item, its labels no longer fit the trigger's rule, or
+its author may no longer write to the repository. This start spent nothing and
+[used no try](follow-ups.md#refused-when-it-is-picked-up).
+
+What to do: nothing. The next look at the pull request says where it stands now, and sends another if it is red again.
+
 ## Models and providers
 
 ### model-unknown

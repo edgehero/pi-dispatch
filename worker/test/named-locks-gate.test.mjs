@@ -46,7 +46,7 @@ const deploy = (id, locks, more = {}, timestamp = T0) => spyJob(id, { kind: "git
  * One host's processor: its lock store as `host` on the shared clock, every container held open until the test lets it
  * end. `findLocks` reads the job's carried list, which is what the store sees whatever the live file adds.
  */
-function host(name, { redis = fakeRedis(), clock, store, keeper = null, limits = [], projects = [], waitMaxMs = 2 * 3600 * 1000, findLocks, comments = [], runResult = () => ({ code: 0, aborted: false, turns: 3 }), running } = {}) {
+function host(name, { redis = fakeRedis(), clock, store, keeper = null, limits = [], projects = [], waitMaxMs = 2 * 3600 * 1000, findLocks, comments = [], runResult = () => ({ code: 0, aborted: false, turns: 3 }), running, checkFollowUp } = {}) {
 	const seen = { started: [], records: [], logs: [] };
 	const releases = new Map();
 	const processor = mod.makeProcessor({
@@ -77,6 +77,7 @@ function host(name, { redis = fakeRedis(), clock, store, keeper = null, limits =
 				running?.delete(id);
 				return runResult(id);
 			},
+			...(checkFollowUp && { checkFollowUp }),
 			cleanup: async () => {},
 			comment: async (_job, body) => comments.push(body),
 			log: (event, fields) => seen.logs.push({ event, fields }),
@@ -374,6 +375,44 @@ test("a container whose stop did not take keeps its locks: they go to the keeper
 		assert.deepEqual(kept.map(({ jobId, locks }) => ({ jobId, locks })), [{ jobId: "gh-l", locks: [stack] }]);
 		assert.equal(typeof kept[0].name, "string", "the container's name, for the runtime's gone check");
 		assert.deepEqual(holderOf(await w.valkey.get(lockClaimKey(stack))), { host: "mini1", jobId: "gh-l" }, "still held");
+	} finally {
+		await w.done();
+	}
+});
+
+test("a follow-up held for another job of its item gives back its lock, its place in line and its repository slot, so that job can have them (#1309)", { skip: skipLive }, async () => {
+	const w = await liveWorld();
+	try {
+		const stack = w.lock();
+		const limits = parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope: "acme/commerce", concurrent: 1 }] }), "sl.json");
+		let busy = true;
+		const h = host("mini1", { clock: w.clock, store: w.store("mini1"), limits, checkFollowUp: async () => (busy ? { held: "busy" } : { ok: true }) });
+		const run = (j) => h.processor(j.job, "tok", new AbortController().signal);
+		const other = deploy("gh-other", [stack], { repo: "acme/platform" });
+		const holding = run(other);
+		await h.untilStarted("gh-other");
+		// The follow-up is the older of the two, so it is first in line for the lock; a person's job of the same issue waits behind it.
+		const followUp = { cause: "checks", try: 1, of: 3, pullRequest: 40, head: "c".repeat(40), checks: [{ name: "test", conclusion: "failure" }] };
+		const sent = deploy("gh-follow-up-1", [stack], { followUp, trigger: { deliveryId: "gh-follow-up-1", sender: {}, matched: { index: 0, type: "label" } } }, T0 - 60_000);
+		const person = deploy("gh-person", [stack]);
+		await assert.rejects(run(sent), deferred);
+		await assert.rejects(run(person), deferred);
+		h.end("gh-other");
+		await holding;
+		await assert.rejects(run(person), deferred, "the older one is first in line");
+		assert.equal(deferRecordOf(h.redis, "gh-person").why, "lock-busy");
+		await assert.rejects(run(sent), deferred);
+		assert.equal(deferRecordOf(h.redis, "gh-follow-up-1").why, "item-busy", "it had the lock, and waits for the person's job");
+		assert.deepEqual([await w.valkey.get(lockClaimKey(stack)), await w.valkey.zscore(lockQueueKey(stack), "gh-follow-up-1")], [null, null]);
+		const theirs = run(person);
+		await h.untilStarted("gh-person");
+		h.end("gh-person");
+		assert.equal((await theirs).outcome, "completed");
+		busy = false;
+		const ours = run(sent);
+		await h.untilStarted("gh-follow-up-1");
+		h.end("gh-follow-up-1");
+		assert.equal((await ours).outcome, "completed");
 	} finally {
 		await w.done();
 	}

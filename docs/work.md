@@ -17,16 +17,17 @@ a repository's path without case, so `Acme/Web` and `acme/web` are one item.
 | `pr` | The item's pull request: its number, `open`, `merged` or `closed`, whether it is a draft, its head commit, a hash of its base branch (never the name), whether it is the job's own (`ours`), when it ended and when it last moved (found, or a new head). Earlier pull requests of the item are listed by number in `prs` |
 | `checks` | The head's checks: `passed`, `pending`, `failed`, `none` or `unreadable`, how many passed, failed and are pending, and in what (`check` on GitHub and Forgejo, `pipeline` on GitLab, `policy` on Azure DevOps). The names, at most 20 of at most 100 characters, are for operators only |
 | `review` | `approved`, `changes-requested`, `none` or `unknown` |
-| `mergeable` | `clean`, `conflict` or `unknown`, said of an open pull request only |
+| `mergeable` | `clean`, `conflict` or `unknown`, said of an open pull request only. `baseTip` beside it is the commit it does not merge into |
 | `gate` | The merge gate's latest decision on the item: its word (`waiting`, `would-merge`, `left`, `merged`), its reason, its mode and when |
+| `followUps` | Where the item's [follow-ups](follow-ups.md) stand: what the last look decided (`state`: `held`, `would`, `stopped` or `unable`, and why), what was sent and what shadow would have sent, and the commit the last run left on the branch. The failed checks beside it (`checks.failing`) are for operators only, as the names are |
 | `itemState`, `closedAt` | Whether the issue is open or closed, and when it closed |
 | `look` | `capped` when the item is past the looks' bounds, `stopped` when the looks ended (below) |
-| `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab, Forgejo and Azure DevOps for now) |
+| `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab and Azure DevOps for now) |
 | `since`, `updatedAt`, `lookedAt` | When the record began, its last write and the last look |
 
 A run's cause is one of `start` (the trigger that started the work), `answer` (a question or approval answered, or a
 reply to a parked run), `comment`, `review` (a merge review of the pull request), `drive` (the roadmap's drive) and
-`follow-up`. It is read from the job itself, never from what anyone wrote.
+`follow-up` (the worker sent the work back to its own red pull request). It is read from the job itself, never from what anyone wrote.
 
 The record holds no title, no comment text and no branch name: references, run ids, numbers, closed words and times.
 The flow is the operator's own name for it.
@@ -60,18 +61,24 @@ Then it writes what it read to the record and sets the next look:
 
 | When | Next look |
 |---|---|
-| a check is still running, the forge is still working out whether it merges, or the merge gate waits on it | 5 minutes |
+| a check is still running, the forge is still working out whether it merges, or the merge gate or a follow-up waits on it | 5 minutes |
 | otherwise, while the pull request is open | 30 minutes |
 | after an answer the forge would not give (403 or 404) | 1 hour |
 | 7 days after the item last moved: its last run ended, its pull request was found or its head changed, its pull request or issue ended | no more looks: `look: "stopped"`; a new run follows it again |
+
+What a look read is then handed to the [follow-ups](follow-ups.md), which may send the work back to its job.
 
 A review or a check is not the item moving: a pull request that waits 7 days for its review with no run and no new
 push stops being looked at, and an approval after that is read only once a new run follows it again.
 
 **What a field the forge did not answer reads as.** `unknown` or `unreadable`, never passed. GitHub's reads were
-measured against github.com on 12 December 2026 (`worker/test/fixtures/work-lab/github.json`). On GitLab, Forgejo and
-Azure DevOps the look reads the pull request and its checks with the merge gate's reads, and `review` and `mergeable`
-are `unknown` until each forge's lab.
+measured against github.com on 12 December 2026 (`worker/test/fixtures/work-lab/github.json`), Forgejo's against Forgejo
+14.0.5 on 13 December (`forgejo.json` beside it). On GitLab and Azure DevOps the look reads the pull request and its checks
+with the merge gate's reads, and `review` and `mergeable` are `unknown` until each forge's lab.
+
+**A conflict on Forgejo is said on the second look.** Forgejo answers the same "does not merge" for a conflict and for the
+second or so in which it checks the branch again after a push, so the first such answer reads `unknown`, the next look
+comes in 5 minutes, and the same answer at the same two commits is a conflict. A draft there always reads `unknown`.
 
 **The bounds.** At most 500 items are followed across every forge, and at most 200 of one project; an item past them
 is not looked at and its record says `look: "capped"`. The whole fleet takes at most 10 looks a minute on each forge,
@@ -96,9 +103,9 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 
 | Lane | An item is here when |
 |---|---|
-| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked; or, with nothing running or waiting on it, its open pull request was left for a person by a merge grant in merge mode, its checks failed, or it does not merge cleanly |
+| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked; or, with nothing running or waiting on it, its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that, or the looks that would send it ended |
 | Working (`work`) | a job of it runs |
-| In line (`line`) | a job of it is queued, delayed, dated or held, and none runs |
+| In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job |
 | Ready to merge (`merge`) | its open pull request's checks passed and it is approved, or the merge gate would merge it or waits to |
 | In review (`review`) | its pull request is open (a draft too) and nothing above holds |
 | Done (`done`) | its pull request merged or closed, or its issue closed with none open, in the last 24 hours |

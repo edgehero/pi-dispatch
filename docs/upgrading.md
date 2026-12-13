@@ -663,6 +663,33 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a red pull request goes back to its job, up to 3 more paid jobs each (#1309)
+
+**After this upgrade up to 3 more paid jobs may start by themselves for each pull request your jobs open.** Every label
+trigger with `"resume": true` now sends [follow-ups](follow-ups.md): when a pull request its job opened goes red, or no
+longer merges into the default branch, the work goes back to that job, in the same session. Each is a job like any other,
+within the per-job cap and every budget and limit, and the same failure is never sent twice. They are sent on GitHub and
+Forgejo and only recorded on GitLab and Azure DevOps ([where they act](follow-ups.md#where-they-act)). A trigger with no
+`maxCostUsd`, on a deployment with no `PI_MAX_COST_USD`, has [no dollar cap](follow-ups.md#what-caps-one) on them either.
+
+**To turn them off before you upgrade the first worker**, write `"followUp": { "mode": "off" }` in a trigger's `run` (or `"shadow"`,
+which records what would be sent and starts nothing), or `"followUps": false` on a project in projects.json. A worker of
+an earlier release ignores the trigger's field and refuses a projects file with the project's, so write the first before
+the upgrade and the second after it. Only pull requests of runs that end after the upgrade are followed: one that is red
+already stays as it is until its next run.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW optional `run.followUp`, with no new file version. A near miss of the name under `run` (`followup`, `follow_ups`, in any case or spelling of separators), which earlier releases dropped, now refuses the file, and so does the field on an issue trigger, where it could never act: run `pi-dispatch triggers check` with this release before you restart. |
+| Projects file | NEW optional `followUps: false` on a project, which makes the file version 3 (the console stamps it; by hand, write `"version": 3` too). A worker or console of an earlier release refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Upgrade every host and console first. A file without the field keeps its version. |
+| Job data | A follow-up carries `followUp` and is version 21, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Run records | NEW `followUp: { try, of, cause }` on a follow-up's run, and six reasons: `follow-up-cap`, `follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off`, `follow-up-stale`. Every other record is what it was. A console of an earlier release shows the words without an explanation. |
+| Defer records, `/feed` | NEW reason `item-busy`: a follow-up waits for another job of its issue or pull request. A console of an earlier release puts it under "A reason this console does not know". |
+| Valkey keys | No new key. The work records (`work:i:<item>`) gain `followUps`, `baseTip`, `refusedSeen` and, under `checks`, each failed check; their lane facts gain `followUp`. A record from before has none and reads as an item that is not followed. |
+| Forge calls | One more read as a run on a followed item ends (the branch's tip), and about ten, all with the credential the look uses, when a follow-up is due and again when it is picked up. On Forgejo the look now reads reviews and whether a pull request merges, which it did not before. On Forgejo the issue author's permission needs an account that administers the repository ([where they act](follow-ups.md#where-they-act)). |
+| Mixed versions | An upgraded worker follows what ended on it. An earlier worker that looks at the same item leaves the follow-ups' state as it is. Upgrade the worker and the console together: an earlier console shows a followed item's failed checks in Needs you while the follow-up is on its way. |
+| Rolling back | Turn follow-ups off first, and let the queued ones end: an earlier worker leaves them waiting as `newer-release`. Take `followUps` out of projects.json and set its version back before an earlier release starts on it. |
+
 ### Unreleased: the steps a skill declares (#1355)
 
 A skill may declare its [steps](workflows.md#say-what-a-skills-steps-are) in its `SKILL.md`, and a run whose trigger sets
@@ -679,7 +706,6 @@ skips the whole skill otherwise, in this release as in every earlier one.
 | Triggers file, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
 | Mixed versions | Safe in every order. A console of an earlier release reads a run's steps as phases, "Phase 3 of 5", their names to operators only. A job image of an earlier release has no `progressSteps`, so its runs report phases as before and say so; rebuild the image, and derived images on the new base, to see steps. A worker of an earlier release reads no steps. |
 | Rolling back | Safe: an earlier release never reads the key or the field. |
-
 ### Unreleased: a waiting job whose item closed is dropped (#1309)
 
 A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,

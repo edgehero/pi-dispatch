@@ -847,7 +847,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   refusal" below, and a label job's requester waited for a job that would never come. A reason the catalog cannot
   explain posts `REFUSED_UNEXPLAINED_COMMENT`, never nothing. Silent by decision, each with its why in
   `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`: `not-parked`, `recovery-superseded`, the two answer-draft provenance
-  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed. Answer drafts, watches, question groupings and local jobs are outside it
+  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed, and the six ends of a
+  follow-up, which nobody asked for on the item. Answer drafts, watches, question groupings and local jobs are outside it
   (`REQ-LOCAL-JOB-VISIBILITY` UNCHANGED, checked). The sentence is the catalog's word for word, so the trigger label is
   not mentioned and is not removed.
 
@@ -7837,7 +7838,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   ending), open or not; GitHub measured, the other forges `unknown` for review and
   mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309. **PARTIAL**
   (2026-12-13, issue #1309 part 4, closed items): a waiting job whose item closed is dropped at pickup, free ("Closed
-  items stop costing" below). Follow-ups (part 3) are still to come.
+  items stop costing" below). **PARTIAL** (2026-12-13, issue #1309 part 3, follow-ups): the record says where an item's
+  follow-ups stand (`REQ-FOLLOW-UPS`); the pages that show them are the next piece.
 - **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
   every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
   writes, with no text anyone wrote (`INT-WORK-RECORD`). **AMENDED 2026-12-12 (#1309, the pull request look)**: but the
@@ -7878,6 +7880,81 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   after the dropped job's item was opened again, its job is not refused against the dropped one.
 - **Traces to**: `INT-WORK-RECORD`, `INT-ASK-TIME-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`,
   `DES-ITEM-CLOSED-AT-PICKUP`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `OQ-060`
+
+## REQ-FOLLOW-UPS
+
+- **Status**: **PARTIAL** (2026-12-13, issue #1309 part 3, the worker; the owner accepted it on 2026-12-09, on by default):
+  the trigger's field, the project's opt-out, shadow and on, the claim, the job, its pickup and the record, on GitHub and
+  Forgejo, whose labs measured every field a start stands on (`FOLLOW_UP_ACTS`). GitLab (#1250) and Azure DevOps (#1253)
+  record what would be sent until theirs did. The console's pages and its two buttons are the next piece;
+  the operations they call are here (`worker/src/follow-up-asks.mjs`).
+- **Statement**: When a job's own pull request goes red or stops merging cleanly, pi-dispatch sends the work back to the job
+  that made the change, a few times at most, and then hands it to a person.
+- **Scope**: Runs of a label trigger with `run.resume: true` on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to
+  `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
+  closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
+  with that sentence rather than accepted and silent. Not comment, pull_request or cron runs, commands, replicas, forks or local runs.
+- **On by default**, read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
+  a project turns them off for its repositories with `followUps: false`, which wins. A trigger in shadow records what would
+  go (cause, signature, try) and starts and posts nothing.
+- **The rules**, each read again before the claim and again at pickup:
+  - **Only the job's own pull request, never a fork's.** This worker's identity opened it, from the host-minted branch on the
+    issue's own repository to the default branch; it is open and no draft, and the issue is open.
+  - **The same session on its branch.** The job is the trigger's that made the change, on the same issue, resuming the
+    session of `pi/issue-<n>`. Where the host that keeps it is not the one that takes the job, it starts cold with the issue and
+    what failed, as every resuming job does.
+  - **Never after someone else's push.** The head is the commit the last run on the item left on the branch, and the forge says
+    this worker's identity pushed it.
+  - **Never the same failures twice.** A signature is the sha256 of the cause and the sorted, distinct failed (name,
+    conclusion) pairs a job can do something about, or of `conflict` and the default branch's tip. One sent before, for this
+    or an earlier pull request of the item, is never sent again. A check that was only cancelled beside the failed one
+    does not move it.
+  - **At most `maxTries` (3) a pull request**, both causes together, the runs of a review trigger on it counted. A pull request the
+    job opens in place of its last one gets no new tries until a run someone asked for ended on the item.
+  - **One that ended at pickup without a run uses no try and leaves its failure unsent**, since nothing was left for it or it was
+    turned off, or its issue had closed. The bound is 20 follow-ups an item, these and every pull request's counted, so a
+    failure that is gone by each pickup and back after it ends there. One that any other limit refused keeps its try, and
+    the item goes to a person.
+  - **Only a whole set that says the change is broken.** Checks still running beside a failed one are waited for, two hours at
+    most. A set of only cancelled, approval-waiting, stale or warning checks starts nothing.
+  - **Held while a person is asked**, while a job of the item waits or runs, and while the queue is paused. At pickup another
+    job of the item, or of its pull request, holds it too: it goes back in line with no attempt spent, so two paid runs
+    never share a branch by it, and the first one's cost is on the record before the limit is judged. A conflict is said
+    all the same: on the record, and in one comment on the pull request a conflict, in mode on only.
+  - **The issue's author may still write** to the repository, the merge gate's own check. Who labelled the issue does not
+    count, and an issue pi-dispatch's own App opened gets none.
+  - **The trigger's label rule still holds** for the issue: every `on.all` label on it, no `on.none` one.
+  - **`maxItemUsd`**: the item's settled spend and the follow-up's own cap together stay within it, the cap being the larger of
+    the trigger's now and the one a queued job carries.
+  - **Only the last one sent for the item starts.** A person may retry an earlier one from the failed list after the next was
+    sent: it ends at its pickup and the last goes on, so two follow-ups never wait for each other.
+  - **The trigger asked at pickup is the job's own**, by the match it carries, not the last one that worked on the item.
+  - **A later attempt is asked again.** Where no container had started, all of it. Where one had, which the claim says from
+    the moment it starts, all but that the head is the pinned one and the failure the same.
+- **Once.** A start is claimed on the item's record before it is queued, under an id made from the item, its pull request and
+  how many were sent for it, so two looks, two workers or a worker that died between the two queue one job.
+- **Handed to a person**, with one of four reasons: `follow-up-cap`, `follow-up-repeat`, `follow-up-item-spend`,
+  `follow-up-head-taken`. A stop holds until a run someone asked for ended on the item after it, one that no limit refused. **Try once more** sends one
+  past the tries or past a repeated failure, at the head the person saw, with every other check standing; it is refused
+  after someone else's push, past `maxItemUsd` and for an item sent 20, and dropped after an hour. **Stop following** holds until it is taken back.
+- **What cannot be read starts nothing**, and the record says what: whose push it was, whether the author may write, whether a
+  person is asked, the queues, the triggers file.
+- **No model-callable tool** writes `run.followUp`, the opt-out, or either of the two asks.
+- **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
+  and wrote a comment (#1309).
+- **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
+  `pi/issue-<n>` and is told which checks failed, names fenced; a second look, a second worker and a crash after the claim
+  queue no other. Given the same failure after it, nothing starts and the record says `follow-up-repeat`; given three
+  tries, `follow-up-cap`; given a fork's, a person's or another branch's pull request, or a person's push, nothing ever
+  starts. Given an open question on the issue, it waits and a conflict is still said. Given a forge, a store or a file that
+  does not answer, nothing starts. Given any of these between the claim and the pickup, the job ends with nothing checked,
+  minted, reserved or posted, and the same failure may be sent again, 20 follow-ups an item at most. Given any of these
+  after a first attempt that died before its container, the second ends the same. Given another job of the item at the
+  pickup, it waits and then goes. Given its own recovery or a run still unwritten, its push is never said to be another's. Given mode shadow, or a forge not measured, the record says what would go and nothing starts.
+- **Traces to**: `DES-FOLLOW-UPS`, `INT-WORK-RECORD`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`,
+  `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-WORK-ITEMS`, `REQ-RESUMABLE-SESSION`,
+  `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`,
+  `CONST-MERGE-NEVER-AUTOMATIC`
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -13505,3 +13582,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1356, Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Home": `/` is the WorkHome card, its nine panels in the card's order under the first run's three, drawn on a first run too; Needs you keeps the overview's reads, items, notes and All clear rule without its two numbers; Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the agent's writes move into What pi did, Pinned and Coming up; the clauses of (a) hold of the panel that took each over. **`REQ-WORK-ITEMS`** status line: Home's strip draws the lanes now, still PARTIAL. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: Home draws references, counts and closed words, the sealed frame of a pin as before, and no title; a viewer reads no request's words, no tool name and no agent writes. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added (49). |
 | 2026-12-13 (#1309 part 4, closed items) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: NEW bullet "Closed items stop costing" with its acceptance and traces: a waiting forge job whose issue or pull request closed after it was last asked for ends `item-closed` at pickup, free and silent, and which jobs never do. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a request the semantic window joins to a live job leaves its time on it, and a job ending without starting takes none; the delivery layer UNCHANGED, checked, and a policy end still frees the window. **`REQ-WAIT-FOR` AMENDED**, its superseded acceptance: the job that goes on carries when the refused one was asked for. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `item-closed` joins the refusals that are silent by decision. `REQ-DEFERRED-START` UNCHANGED, checked: the dated gate's own read and its ends come first, which job goes on does not move, and a dated job it lets through meets this check after it. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an answer, a continuation and a decision are never asked. `REQ-ROADMAPS` UNCHANGED, checked: a run drive queued is asked whether drive may still start it first, then whether its item closed. |
 | 2026-12-13 (#1355, the steps a skill declares) | **`REQ-RUN-PROGRESS` AMENDED**, its statement and a NEW acceptance clause (i): a skill may declare its steps in its `SKILL.md`, a run whose trigger sets `run.progress` reports against them, every role reads the file's names, and the record keeps them with their source and commit; labels only, no job refused for them. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no page and no panel is added. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a step's name is the reviewed file's text and not the agent's, escaped like any other, and the note, the phase names and the transcript stay an operator's. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added, and `dispatch_runs` leaves the new field out. `REQ-PER-TRIGGER-SKILLS` UNCHANGED, checked: an injected skill's copy is read, never its source folder. |
+| 2026-12-13 (#1309 part 3, follow-ups) | **`REQ-FOLLOW-UPS` NEW**, PARTIAL: the worker's half of follow-ups on failed checks and merge conflicts, on by default as the owner decided on 9 Dec, on GitHub and Forgejo, for label triggers alone (a departure from #1309: an issue trigger's could never go), with a trigger's mode and a project's opt-out, the rules a start stands on, the claim, the four stop reasons and the two things a person may ask. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: its record says where an item's follow-ups stand. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a follow-up's six ends are silent by decision. `REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked: the self-identity refusal stands, since the worker's look queues a follow-up and no webhook does. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: a follow-up resumes by the same key, and cron runs still wait for cron resume. `REQ-DELEGATED-MERGE` UNCHANGED, checked: the gate judges a follow-up's run as any run of its trigger. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an open one holds a follow-up, and an answer to one it asked is never asked about the pull request again. `REQ-ROADMAPS` UNCHANGED, checked: a run drive started is followed as its trigger's label run is. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no action yet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page, tool or state answer carries a check's name, a signature or a label of the follow-ups' state. |

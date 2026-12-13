@@ -1,9 +1,9 @@
 {
  "forge": "github.com",
  "measured": "2026-12-12",
- "repository": "edgehero/work-look-lab, a private scratch repository made for this lab and deleted after, and public pull requests of cli/cli and edgehero/pi-dispatch read only",
- "maker": "the repository owner with a personal token (scopes repo, read:org); the jobs App token production mints reads the same routes",
- "note": "Issue #1309: the work look reads (findWorkPullRequest, lookPullRequestOf, reviewStateOf, checkCountsOf, itemStateOf) as the real routes answered, each answer trimmed to the fields the readers read. A review needs a second account, so approving and changes-requested answers come from public pull requests read only, their reviewers replaced by stand-in ids (1001 on). `rate.used` is the hour count after the read, `conditional` the same read sent again with its ETag: a 304 left the count where it was every time.",
+ "repository": "edgehero/work-look-lab, one private scratch repository, created 2026-12-12T09:28:40Z and kept: pull requests 1 to 5 are of that day, 6 and the calls marked `as: installation` of 2026-12-13. And public pull requests of cli/cli and edgehero/pi-dispatch, read only",
+ "maker": "the repository owner with a personal token (scopes repo, read:org); the jobs App token production mints reads the same routes. The calls marked `as: installation` are an installation token's, the one GitHub Actions gives a workflow's run: its App is GitHub's own `github-actions` (id 41898282), not a pi-dispatch App, whose own token is of the same kind",
+ "note": "Issue #1309: the work look reads (findWorkPullRequest, lookPullRequestOf, reviewStateOf, checkCountsOf, itemStateOf) as the real routes answered, each answer trimmed to the fields the readers read. A review needs a second account, so approving and changes-requested answers come from public pull requests read only, their reviewers replaced by stand-in ids (1001 on). `rate.used` is the hour count after the read, `conditional` the same read sent again with its ETag: a 304 left the count where it was every time. Issue #1309 part 3 (measured 2026-12-13): what a follow-up's start reads (pushedByOf, branchTipOf, checkCountsOf, issueAuthorCanWrite). `after_ms` is how long after the push the answer named it. The activity named each push 1.4 to 1.5 s after it, with its kind (branch_creation, push, force_push) and who made it; read at once it was empty or still held the push before. The branch itself named the new commit at the first read after every push: 12 pushes, read 277 to 561 ms after the push returned (`pushes`). The pull request still showed the old head for about 2 s after a push, its `mergeable` true and then null (`seen`: milliseconds after the push, which head, `mergeable`). An Actions job that failed has no note of its own: `output.title`, `summary` and `text` are null. Logins that are neither the owner's nor an App's are stand-ins.",
  "calls": [
   {
    "label": "pr1 first read after open",
@@ -1115,6 +1115,397 @@
    "conditional": {
     "status": 304,
     "used": 52
+   }
+  },
+  {
+   "label": "who pushed, the jobs' first push, read at once",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "answer": []
+  },
+  {
+   "label": "who pushed, the jobs' first push",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "etag": true,
+   "after_ms": 1488,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "0000000000000000000000000000000000000000",
+     "after": "1c875452eb5d93b6d8a9a3942db2f5fb512f5ef0",
+     "activity_type": "branch_creation",
+     "timestamp": "2026-12-13T06:50:52Z",
+     "actor": {
+      "id": 41898282,
+      "login": "github-actions[bot]",
+      "type": "Bot"
+     }
+    }
+   ]
+  },
+  {
+   "label": "who pushed, the jobs' second push, read at once",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "0000000000000000000000000000000000000000",
+     "after": "1c875452eb5d93b6d8a9a3942db2f5fb512f5ef0",
+     "activity_type": "branch_creation",
+     "timestamp": "2026-12-13T06:50:52Z",
+     "actor": {
+      "id": 41898282,
+      "login": "github-actions[bot]",
+      "type": "Bot"
+     }
+    }
+   ]
+  },
+  {
+   "label": "who pushed, the jobs' second push",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "etag": true,
+   "after_ms": 1418,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "1c875452eb5d93b6d8a9a3942db2f5fb512f5ef0",
+     "after": "8c123f268821c243108c17f11692bab284e4397b",
+     "activity_type": "push",
+     "timestamp": "2026-12-13T06:50:55Z",
+     "actor": {
+      "id": 41898282,
+      "login": "github-actions[bot]",
+      "type": "Bot"
+     }
+    }
+   ]
+  },
+  {
+   "label": "who pushed, the jobs' forced push, read at once",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "1c875452eb5d93b6d8a9a3942db2f5fb512f5ef0",
+     "after": "8c123f268821c243108c17f11692bab284e4397b",
+     "activity_type": "push",
+     "timestamp": "2026-12-13T06:50:55Z",
+     "actor": {
+      "id": 41898282,
+      "login": "github-actions[bot]",
+      "type": "Bot"
+     }
+    }
+   ]
+  },
+  {
+   "label": "who pushed, the jobs' forced push",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "etag": true,
+   "after_ms": 1397,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "8c123f268821c243108c17f11692bab284e4397b",
+     "after": "a3322f08eafe07e738af759f1b47d993b74a0066",
+     "activity_type": "force_push",
+     "timestamp": "2026-12-13T06:50:58Z",
+     "actor": {
+      "id": 41898282,
+      "login": "github-actions[bot]",
+      "type": "Bot"
+     }
+    }
+   ]
+  },
+  {
+   "label": "who pushed, after a person pushed",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/activity?ref=refs%2Fheads%2Fpi%2Fissue-101&per_page=1",
+   "as": "installation",
+   "status": 200,
+   "answer": [
+    {
+     "ref": "refs/heads/pi/issue-101",
+     "before": "5249e40c668b8ff26b56e132519b3ab9292ede2a",
+     "after": "cd149426b76f5ee2bd38afac5654c9e5a41460a1",
+     "activity_type": "push",
+     "timestamp": "2026-12-13T06:51:20Z",
+     "actor": {
+      "id": 6673123,
+      "login": "edgehero",
+      "type": "User"
+     }
+    }
+   ]
+  },
+  {
+   "label": "the jobs open their pull request",
+   "method": "POST",
+   "path": "/repos/edgehero/work-look-lab/pulls",
+   "as": "installation",
+   "status": 201,
+   "answer": {
+    "number": 6,
+    "user": {
+     "id": 41898282,
+     "login": "github-actions[bot]",
+     "type": "Bot"
+    }
+   }
+  },
+  {
+   "label": "the pull request in the first seconds after a push",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/pulls/6",
+   "as": "installation",
+   "status": 200,
+   "head": "5249e40c668b8ff26b56e132519b3ab9292ede2a",
+   "seen": [
+    {
+     "ms": 412,
+     "head": "old",
+     "mergeable": true
+    },
+    {
+     "ms": 1141,
+     "head": "old",
+     "mergeable": null
+    },
+    {
+     "ms": 1821,
+     "head": "new",
+     "mergeable": null
+    },
+    {
+     "ms": 2583,
+     "head": "new",
+     "mergeable": true
+    }
+   ]
+  },
+  {
+   "label": "the tip of the default branch",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/branches/main",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "name": "main",
+    "commit": {
+     "sha": "99e020db810ef1bad45b6a8e33764fb376757d25"
+    }
+   }
+  },
+  {
+   "label": "the tip of the jobs' branch",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/branches/pi%2Fissue-101",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "name": "pi/issue-101",
+    "commit": {
+     "sha": "5249e40c668b8ff26b56e132519b3ab9292ede2a"
+    }
+   }
+  },
+  {
+   "label": "the tip of the jobs' branch, the first read after each of 12 pushes",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/branches/{branch}",
+   "as": "installation",
+   "status": 200,
+   "pushes": [
+    {
+     "push": 1,
+     "kind": "first push",
+     "after_ms": 561,
+     "tip_is_new": true
+    },
+    {
+     "push": 2,
+     "kind": "push",
+     "after_ms": 292,
+     "tip_is_new": true
+    },
+    {
+     "push": 3,
+     "kind": "push",
+     "after_ms": 315,
+     "tip_is_new": true
+    },
+    {
+     "push": 4,
+     "kind": "push",
+     "after_ms": 309,
+     "tip_is_new": true
+    },
+    {
+     "push": 5,
+     "kind": "push",
+     "after_ms": 278,
+     "tip_is_new": true
+    },
+    {
+     "push": 6,
+     "kind": "push",
+     "after_ms": 282,
+     "tip_is_new": true
+    },
+    {
+     "push": 7,
+     "kind": "push",
+     "after_ms": 328,
+     "tip_is_new": true
+    },
+    {
+     "push": 8,
+     "kind": "push",
+     "after_ms": 291,
+     "tip_is_new": true
+    },
+    {
+     "push": 9,
+     "kind": "push",
+     "after_ms": 361,
+     "tip_is_new": true
+    },
+    {
+     "push": 10,
+     "kind": "push",
+     "after_ms": 291,
+     "tip_is_new": true
+    },
+    {
+     "push": 11,
+     "kind": "push",
+     "after_ms": 277,
+     "tip_is_new": true
+    },
+    {
+     "push": 12,
+     "kind": "push",
+     "after_ms": 280,
+     "tip_is_new": true
+    }
+   ]
+  },
+  {
+   "label": "a failed commit status of the jobs' own",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/commits/5249e40c668b8ff26b56e132519b3ab9292ede2a/status",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "state": "failure",
+    "statuses": [
+     {
+      "context": "ci/legacy",
+      "state": "failure",
+      "description": "3 of 20 failed",
+      "target_url": "https://ci.example.invalid/1"
+     }
+    ]
+   }
+  },
+  {
+   "label": "the check runs of a failed Actions workflow",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/commits/cd149426b76f5ee2bd38afac5654c9e5a41460a1/check-runs?per_page=100",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "total_count": 2,
+    "check_runs": [
+     {
+      "name": "unit tests",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/edgehero/work-look-lab/actions/runs/49078763676/job/150968755578",
+      "html_url": "https://github.com/edgehero/work-look-lab/actions/runs/49078763676/job/150968755578",
+      "output": {
+       "title": null,
+       "summary": null,
+       "text": null
+      },
+      "app": "github-actions"
+     },
+     {
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/edgehero/work-look-lab/actions/runs/49078763676/job/150968755444",
+      "html_url": "https://github.com/edgehero/work-look-lab/actions/runs/49078763676/job/150968755444",
+      "output": {
+       "title": null,
+       "summary": null,
+       "text": null
+      },
+      "app": "github-actions"
+     }
+    ]
+   }
+  },
+  {
+   "label": "an author's permission, the repository's admin",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/collaborators/edgehero/permission",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "permission": "admin",
+    "role_name": "admin"
+   }
+  },
+  {
+   "label": "an author's permission, an App's own account",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/collaborators/github-actions%5Bbot%5D/permission",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "permission": "none",
+    "role_name": ""
+   }
+  },
+  {
+   "label": "an author's permission, someone with no access",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/collaborators/somebody/permission",
+   "as": "installation",
+   "status": 200,
+   "answer": {
+    "permission": "none",
+    "role_name": ""
+   }
+  },
+  {
+   "label": "an author's permission, a login nobody has",
+   "method": "GET",
+   "path": "/repos/edgehero/work-look-lab/collaborators/nobody-by-this-name/permission",
+   "as": "installation",
+   "status": 404,
+   "answer": {
+    "message": "nobody-by-this-name is not a user"
    }
   }
  ]

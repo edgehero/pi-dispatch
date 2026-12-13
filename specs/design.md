@@ -8951,7 +8951,9 @@ decision model is still refused under a cap as `unboundable`.
   through the host clone's askpass helper: modes show symlinks and submodules, `-M` shows renames, and no working tree
   is checked out, so no attribute, filter or hook of the repository runs. The token is minted read only for the run's
   repository; Checks and Commit statuses are asked for where the App grants them, which a new App does
-  (`GITHUB_APP_GATE_PERMISSIONS`).
+  (`GITHUB_APP_GATE_PERMISSIONS`). Its checks are one page of 100 check runs and one of 100 commit statuses: a head with more
+  of either reads `unreadable` (2026-12-13, #1431, for the statuses), so it is left for a person, since a failed one past
+  the page would read as passed.
 - **Shadow is not held by the branch; merge mode is.** What the default branch requires (an approving review, stale
   approvals dismissed, required checks) is read from its active rulesets and recorded. Shadow decides nothing with it.
   Merge mode requires all three, and reads a classic protection rule too with the merge identity's Administration
@@ -9078,8 +9080,15 @@ decision model is still refused under a cap as `unboundable`.
   (`passed-once`). Written through, the record would flip between two meanings. Grants are few, so the double read is
   small; #1308's outcome record reuses `pr-look.mjs`, never a look of its own.
 - **Measured, then read.** Each new read was measured against a live forge before anything reads it (#1274's way): GitHub
-  on 2026-12-12. A forge not measured answers `unknown` for review and mergeability (`limitedWorkReads`) rather than a
-  guess from its documentation.
+  on 2026-12-12, Forgejo on 2026-12-13. A forge not measured answers `unknown` for review and mergeability
+  (`limitedWorkReads`) rather than a guess from its documentation.
+- **What a look read is handed on (NEW 2026-12-13, #1309 part 3)**, under the item's lease and after the record holds it
+  (`onLook`), to the follow-ups alone: the one thing a look may start (`DES-FOLLOW-UPS`). A fault there costs the look
+  nothing. It is handed the reads and the identity, as the look is, and nothing that merges.
+- **One refusal is not a conflict (NEW 2026-12-13, #1309 part 3).** Forgejo has one `false` for a conflict, a draft and a
+  check under way, and nothing beside it that tells them apart, so a look settles it by seeing it twice, a minute or more
+  apart, at one head and one base commit. REJECTED: reading it again within the look, since a busy instance checks for
+  longer than a look may wait; and asking the merge route, whose answer does tell them apart and which merges.
 - **Skipped by ETag, never by `updated_at`.** Measured: a commit status never moved a pull request's `updated_at`, and a
   review moved it only some time later, so a look that skipped the reviews while `updated_at` stood still would read a
   stale review. A conditional read's 304 was measured to cost nothing of the hour's budget, with one personal token
@@ -9117,9 +9126,11 @@ decision model is still refused under a cap as `unboundable`.
   answers `ERR unknown command`, `DES-HOST-REGISTRY`).
 - **Kept 15 seconds in the reader** (`WORK_LANES_KEEP_MS`): a lane moves when a run starts or ends or a look writes,
   minutes apart; a page's ticks need not list the queues each second.
-- **Failed checks and a conflict ask a person, until follow-ups.** An open pull request whose checks failed, or that
-  does not merge cleanly, with nothing running or waiting on it, is in Needs you; #1309 part 3's follow-ups will send
-  both back to its job first. A shadow gate's `left` asks nobody: in shadow mode a person merges anyway. A question
+- **Failed checks and a conflict go back to the job first (AMENDED 2026-12-13, #1309 part 3).** An open pull request whose
+  checks failed, or that does not merge cleanly, with nothing running or waiting on it, is in In line while a follow-up
+  waits to go back to its job (`followUp.word` `held`, while looks still come to the item), also where a merge-mode gate left it for those failed checks. It is
+  in Needs you where none will: follow-ups are off, only recorded, stopped, or cannot be sent (`DES-FOLLOW-UPS`). REJECTED: a
+  lane of its own for it, since the next thing that happens to it is a job in line. A shadow gate's `left` asks nobody: in shadow mode a person merges anyway. A question
   asked comes before a job running or waiting; a job running or waiting comes before what its pull request needs.
 - **One card for an issue and its own pull request.** A run, a question or a waiting job on a joined pull request
   counts for its issue, as its runs are one record. A lane's `since` comes from times a look does not rewrite, so the
@@ -9132,6 +9143,101 @@ decision model is still refused under a cap as `unboundable`.
   laned item's lane, bounded by the items read (600), so Coming up says each roadmap reference's state by `laneOf`'s one
   rule. A snapshot not asked for the lanes says nothing of them; one whose read failed says so and marks the pill.
   REJECTED: reading each Now item's record (up to 32 KiB each) on a live tick.
+
+## DES-FOLLOW-UPS
+
+- **Decision** (#1309 part 3, owner decisions of 2026-12-09): the worker's own look starts a follow-up. A look that read an item
+  judges it (`worker/src/follow-up.mjs`, pure), and where one is due reads everything again, writes the claim on the
+  item's record and queues the job (`worker/src/follow-up-start.mjs`). REJECTED: routes for check, status and pipeline events.
+  The receiver drops what our own identity sends, the poller has no such events, and the look works the same on every forge.
+- **Label triggers alone, a departure from #1309**, which names issue triggers too. An issue trigger fires when an issue closes,
+  and a closed issue gets no follow-up, so one there could never be sent. REJECTED: accepting the field and doing nothing,
+  the worst outcome for a file that says otherwise; the loader refuses it with that sentence.
+- **Two judgements, and the second is the one that counts.** The look's answer is worth a question; the start stands on reads
+  made for it. The pickup then makes them a third time, since a queue may hold the job for hours and nobody is waiting for
+  it: what is merely late for a person's job is wrong for one nobody asked for by itself. REJECTED: trusting the claim at
+  pickup, as a label job trusts its label. So a doubt starts nothing here, where a person's job starts on a doubt
+  (`DES-ITEM-CLOSED-AT-PICKUP`).
+- **An attempt is let through once its container starts, not once it passed.** A first attempt may pass every check and die
+  at a credential store that is down, and the second, or a person's Retry days later, then has everything to ask. So the
+  claim says `passed` as the container starts and a container does not start unless it was written; from then on an
+  attempt's own push may have moved the branch, so it asks the rest without the pinned head and the signature. REJECTED:
+  writing it at the check, which let a second attempt run on a merged pull request; and asking a later attempt nothing.
+- **The job's own trigger is asked at pickup**, by the match the job carries. REJECTED: the record's `made`, which the next run of
+  another trigger on the item replaces: one trigger's job then ran while it was off.
+- **Another job of the item holds a pickup and does not end it.** Two runs on one branch undo each other's push, and the one
+  that runs has put no cost on the record yet, so a limit judged beside it is judged short. It waits in line again
+  (`item-busy`, once a minute, no attempt spent). **Only the last follow-up sent waits; one before it ends**, since a person may
+  retry an earlier one after the next was sent, and each would wait for the other for ever. No other job can wait for a
+  follow-up, each kind checked: a recovery is no follow-up start and waits only for its own run's attempt; a follow-up has
+  no deduplication id, so no dated request joins it and no wait lease names it; and it gives back its lock, its place in
+  that lock's line and its slots before it is put back, where a job behind it then takes them. REJECTED: refusing
+  it, since what it is for is still there afterwards. A residual: a person's job picked up in the moment after the check runs
+  beside it, as two jobs of people do, and the item may pass its limit by what that run costs.
+- **The limit is judged with the dearer cap.** A job in line runs under the cap it was queued with, so a trigger's cap lowered
+  since would let it past the item's limit.
+- **The state is the record's, written with its compare-and-set.** A claim carries the signature, the try and the job id it
+  will have, before the job exists, so a crash leaves a claim the next look queues under the same id, and BullMQ answers an id
+  it holds. A job whose claim is not on the record ends at pickup. REJECTED: the queue alone as the guard, whose ids are
+  forgotten after 31 days and say nothing of a signature; a key family of its own, which an item's expiry would not take
+  with it.
+- **Who pushed, asked of the forge, and the head, pinned by the worker.** The branch's tip is read as a run ends
+  (`followUps.pushed`), as the merge gate pins a granted run's head, for every run on an item a following trigger worked on.
+  A run that pushed nothing leaves the tip it found there, which may be a person's, so the forge is also asked who pushed
+  that very commit (`pushedByOf`). Both must say it is ours. REJECTED: the pin alone, for that reason; the pusher alone,
+  since where the jobs run as a person's account their pushes are the same account's; commit authors, which a commit may
+  claim. Residuals: where the jobs run as a person's own account, that person's push during a run, or before a run that
+  pushes nothing, reads as the job's; and a forge whose activity is written late holds a start for up to 15 minutes before
+  it is a person's.
+- **Nobody is said to have taken a branch before three questions**, since that stop holds: whether a job of the item waits or
+  runs (a follow-up going on as its recovery pushes under another job's id), whether the pull request only lags its branch,
+  and whether the push is the worker's own and its run not on the record yet. A start that finds the branch moved asks whose
+  push it was first: the worker's own, left by a run that crashed, is a change to judge anew.
+- **Three tries, and no way round them.** Counted per pull request, as the issue has it, and also since the last run someone
+  asked for, whatever the pull request: the agent owns its branch and could open a new pull request after each try. The
+  failed pairs alone would not stop it either, since it may rename its checks. The record keeps 20 entries and sends
+  nothing past them, so a forgotten signature never reads as a new one. Those 20 are also the bound on follow-ups that end
+  at pickup, which use no try: an item gets 20 in all, refused ones and every pull request's counted. A person
+  asking for one more there is refused with those words (`item-limit`), since the tries may be unused.
+- **A stop holds until someone asks for a run.** REJECTED: judging each look afresh, by which a person who was handed the
+  work would be raced by a job because a check failed in another way an hour later.
+- **Only checks that say the change is broken** (`failure`, `error`, `timed_out`, `startup_failure`) start one, and only they are
+  signed: a matrix that stops at its first failure cancels others each time, and one failure read as three. A cancelled run, one
+  waiting for approval, a stale one and a warning alone are a person's. More checks than one read holds are not known to have
+  failed, and the record says so (`too-many-checks`). CHOSEN, the narrower reading of "goes red", and
+  decided so on 2026-12-13. Forgejo writes a cancelled Actions run as `failure` with the note `Has been cancelled`, which
+  is read as cancelled; its six other notes mean their word.
+- **No merge permission on a follow-up**, though its trigger holds `run.mayMerge`. CHOSEN, the narrower reading of "a follow-up
+  merges nothing", and decided so on 2026-12-13; drive's start carries it, by the owner's decision for drive, where a person's say-so stands behind each
+  start. The skew check knows the job left it out on purpose.
+- **Try once more goes past the tries and a repeated failure, and nothing else.** CHOSEN, and decided so on 2026-12-13: not past `maxItemUsd`, a person's own
+  number in a reviewed file, and not past someone else's push, where a comment or the label hands the branch back through
+  the gate that admits it. It writes the record; a worker's look starts the job, so asking can start nothing a look would
+  refuse.
+- **A follow-up that found nothing to do gives its signature and its try back.** Its own checks refused it at pickup, or its
+  issue had closed, and nothing ran: a question asked and answered while it waited must not cost the failure its one job.
+  REJECTED: the same for any other refusal, a spent budget say, which would queue and refuse one every five minutes, with a
+  comment each time, for as long as it held; that one keeps its try, and the item goes to a person, who may ask for one more.
+- **Who labelled the issue does not count, its author does** (decided 2026-12-13): an issue by someone who may not write gets no
+  follow-up though a maintainer labelled it, and neither does one pi-dispatch's own App opened, whose permission a forge
+  says is none. The gate's own check, and the one person no later event replaces.
+- **The trigger's `on.all` and `on.none` are asked of the issue again**, against the live file. Not `on.any`: a run often takes off
+  the label that started it.
+- **One comment a conflict, not one a commit** (accepted 2026-12-13). While main moves on under the same conflict at the same head nothing more is
+  said, so a busy default branch does not get a comment per commit. A conflict after a clean look, or at a new head against a new
+  commit, is another one.
+- **On Forgejo the author's permission needs an account that administers the repository**: the merge identity
+  (`FORGEJO_MERGE_TOKEN`) or the jobs' own account where it is one. Else the record says `unable`, `author-unread`, and nothing
+  starts. REJECTED, measured: the list of who may be assigned (`INT-WORK-RECORD`). `FORGEJO_PERMISSION_TOKEN` is made for
+  this read and is the receiver's alone: the worker does not take it (decided 2026-12-13).
+- **A forge acts by its lab, not by a setting.** `FOLLOW_UP_ACTS` is `true` for a forge only while its lab file holds an answer of
+  every field a start stands on, which a test checks. GitHub's was measured with the installation token GitHub Actions gives a
+  workflow, whose App is `github-actions`: a pi-dispatch App holds the same kind of token, and no lab of ours used one.
+- **The job goes on the shared queue**, as every label job does, so on several hosts it may meet a host without the session
+  and start cold, with the issue and what failed in its prompt. REJECTED: the queue of the host that ran the last run, where a
+  job would wait for ever once that host is gone.
+- **Traces to**: `REQ-FOLLOW-UPS`, `INT-WORK-RECORD`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`, `DES-DELEGATED-MERGE`,
+  `DES-ROADMAPS`, `DES-SESSION-KEY-IS-DERIVED-NOT-INDEXED`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-ITEM-CLOSED-AT-PICKUP
 
@@ -10220,7 +10326,8 @@ decision model is still refused under a cap as `unboundable`.
       one host deferred and another ran first among them.
     - *Not episodes*: `private_endpoint_hold` (the processor's deferral of a job whose private endpoint this host
       does not declare, on a fleet's shared queue, once a minute, or of a grant the pickup's own read did not
-      confirm, a rare race) logs as before. The host slot's own deferral (`host_busy_deferred`, a fixed 5s) runs only where a worker is built
+      confirm, a rare race) logs as before, and so does `follow_up_hold` (2026-12-13, #1309: a follow-up behind another job of
+      its item, once a minute). The host slot's own deferral (`host_busy_deferred`, a fixed 5s) runs only where a worker is built
       without a host budget, which the shipped worker never is, and the canary's deferral (a fixed 5s) logs no line.
     - **Rejected**: backing the 7s and 9s re-checks off as the scope's does, which the issue offered. The flood is
       cured by the episode alone, and each fixed delay is fixed for its own reason. Nothing wakes a delayed job when a
@@ -13870,7 +13977,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   ends of a dated request (issue #1126, `DES-DEFERRED-START`) that its requester withdrew or another job carries:
   `deferred-start-duplicate`, `deferred-start-replaced`, `deferred-start-pending`, `deferred-start-label-removed`,
   `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`; and `item-closed` (issue
-  #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started).
+  #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started); and the six
+  ends of a follow-up (issue #1309 part 3, `DES-FOLLOW-UPS`), which nobody on the item asked for: `follow-up-cap`,
+  `follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off` and `follow-up-stale`.
   Outside the net by job shape: local jobs (`REQ-LOCAL-JOB-VISIBILITY`, and every cron package canary is one), answer
   drafts, watches, question groupings, and a lost-lock replay (the first attempt already ran the net). No phrase
   guard: no refusal comment has carried one, and the receiver's bot-loop guard drops the worker's own comments first.
@@ -26193,3 +26302,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1309 part 4, closed items) | **`DES-ITEM-CLOSED-AT-PICKUP` NEW**: a waiting job asked at pickup whether its item closed after the job was last asked for (REJECTED: the receiver taking jobs off the queue on a close; the item's state alone; event times in job data; a mark on Retry), a request that joins a waiting job leaving its time on it in one script with the drop's own end (REJECTED: a join that only adds its time, a lock, the time in job data), only the forge's answer read now dropping a job, doubt starting it with a log line, silent on the item. CHOSEN, the owner asked: a job on an open issue starts though the issue's pull request ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: `item-closed` is silent by decision. `DES-DEFERRED-START` UNCHANGED, checked: which of two dated jobs goes on does not move, only what it carries. `DES-WORK-LANES` UNCHANGED, checked: In line is worked out from the queues, so a dropped job leaves it at once, and the look its run asks for puts the item in Done. `DES-WORK-RECORD-LOOK` UNCHANGED, checked: the check reads what the look wrote and writes nothing there. |
 | 2026-12-13 (#1355, the steps a skill declares) | **`DES-SKILL-STEPS` NEW**: steps in a skill's `SKILL.md` frontmatter, a strict parser that names the line and never guesses, one read after the prepare for every source and every kind of job, of the file pi itself loads, the agent's last note on each step kept for operators while the run's keys live, the list given to the prompt and to `report_progress` from one job input, an image capability that is not a gate, and the names shown to viewers because they are the file's. REJECTED: a YAML library, a read per preparer, the list in `prompt.md` or in an environment variable, a capability gate, a field in the strict progress key, and the commit alone in the record. **`DES-RUN-PROGRESS` AMENDED**: the record holds declared names, never a phase's. **`DES-AI-TRIGGER-FLOW-GATE` AMENDED**: a second, authority-free key of the same frontmatter; the gate itself UNCHANGED, checked. **`DES-OPERATOR-CONSOLE` AMENDED**: the run page's Progress panel. `DES-FLOW-RESOLUTION-TWO-ADVISORY-LAYERS` and `DES-RUN-TOOL-LOG` UNCHANGED, checked. |
 | 2026-12-13 (#1427, where a skill's frontmatter ends) | **`DES-AI-TRIGGER-FLOW-GATE` CORRECTED**: the frontmatter ends at the first line that starts with `---`, as for pi, and the gate reads nothing past it. A lone carriage return ends a line, as for pi. An empty one, and one closed by anything but exactly `---` between newlines, are a no. The scan passed over both and read the body up to the next `---` as the declaration, so a sentence or an example there opened the gate, where the entry says it fails closed. Every other answer is the one it was. `DES-SKILL-STEPS` UNCHANGED, checked: its parser already ended where pi does, and takes the steps of a file closed by such a line, which pi loads. `CONST-TRIGGER-AUTHOR-GATE` and `INT-OUTBOX-CONTRACT` UNCHANGED, checked: who may start a job and the order of the collector's checks do not move. |
+| 2026-12-13 (#1309 part 3, follow-ups) | **`DES-FOLLOW-UPS` NEW**: the worker's look starts a follow-up (REJECTED: routes for check events), everything read again at the claim and at pickup, the claim on the item's record before the job (REJECTED: the queue's ids alone), who pushed asked of the forge beside the pinned head, three tries no new pull request renews, a stop that holds until someone asks for a run, shadow by the same rules. CHOSEN, the narrower reading each time, and decided so on 2026-12-13: only checks that say the change is broken, no merge permission on a follow-up, Try once more not past `maxItemUsd` nor past someone else's push, the receiver's Forgejo permission token not taken by the worker, the issue's author asked and never who labelled it, one comment a conflict. A departure from #1309: no follow-ups on an issue trigger, whose field is refused. An attempt is let through once its container starts (REJECTED: once it passed the check), a job of the item holds a pickup (REJECTED: ends it), and one that ran nothing gives its try back within 20 an item. **`DES-WORK-LANES` AMENDED**: failed checks and a conflict are in In line while a follow-up waits for them. **`DES-WORK-RECORD-LOOK` AMENDED**: Forgejo measured, a refusal settled over two looks (REJECTED: a second read in one look, the merge route), and what a look read handed to the follow-ups. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a follow-up's six ends are silent. **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` AMENDED**: one more processor deferral that logs each time. `DES-DELEGATED-MERGE` UNCHANGED, checked: the gate keeps its own look, and its tally's state and names are what they were. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: `followUp` in job data and `followUps` in projects.json take its rule. `DES-ITEM-CLOSED-AT-PICKUP` UNCHANGED, checked: a follow-up meets it first. `DES-QUEUE-BULLMQ-OVER-CUSTOM` UNCHANGED, checked: no window, and the id is the guard. |
+| 2026-12-13 (#1431, commit statuses past the first page) | **`DES-DELEGATED-MERGE` CORRECTED**: a head with more than 100 commit statuses on GitHub reads `unreadable` and is left for a person, as one with more than 100 check runs was; it read as passed when the failed one came after the first page, and a grant in merge mode could merge it where the branch names no required checks. REJECTED: reading more pages, which the check runs' bound does not do either. |

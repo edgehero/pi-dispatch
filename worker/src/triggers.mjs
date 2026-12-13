@@ -11,6 +11,7 @@ import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from ".
 // Issue #1097: the dispatchers block, its shape in its own module.
 import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
 import { validateMergeGrant } from "./merge-grant.mjs";
+import { validateFollowUp } from "./follow-up.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -240,7 +241,7 @@ export function forgeActions(table, kind, at, type, path) {
 export const REVIEW_STATES = new Set(["approved", "changes_requested", "commented"]);
 
 /** The one action `on.reviewState` can narrow. Spelled once, read by the validator and named in its error. */
-const REVIEW_ACTION = "review_submitted";
+export const REVIEW_ACTION = "review_submitted";
 
 /**
  * The pi tool names a trigger may exclude (issue #291) -- the built-in set of the PINNED pi (the version
@@ -406,6 +407,10 @@ export const TRIGGERS_FILE_VERSION = 20;
  * `thinkingLevel` (issue #1409), at 20: an older loader drops the level and runs every job of the trigger at pi's default,
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
  * good file (whose jobs take the level at a current worker's pickup), and the level is never lost on the way.
+ *
+ * NOT here: `followUp` (issue #1309 part 3). Every older loader drops it and has no follow-ups to send, so the absence it
+ * reads is the truth for it, and every writer carries an entry's raw `run` keys whole. What an older worker must not touch
+ * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20 });
 
@@ -699,6 +704,10 @@ function normalizeTrigger(entry, index, path, state) {
 	// Issue #834: the merge grant, judged here once for every type, so a type it refuses hears why. Each normalizer that
 	// accepts it (a cron run on a repository, label, issue) carries it in its run literal.
 	try { validateMergeGrant(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
+	// Issue #1309 part 3: the follow-up settings, judged here once for every type as the grant is, so a type that can have
+	// none (an issue's close, a comment, a pull request, a cron or a watch rule, a local command) hears why instead of losing
+	// the field.
+	try { validateFollowUp(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
@@ -3237,10 +3246,11 @@ function normalizeLabel(on, run, index, path) {
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	const mergeGrant = validateMergeGrant(run, "label");
+	const followUp = validateFollowUp(run, "label");
 	const roadmapDrive = validateRoadmapDrive(run, command, mergeGrant, at, path);
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(roadmapDrive !== undefined && { roadmapDrive }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
 	};
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VALUE_VERSIONS, JOB_DATA_VERSION, JOB_DATA_VERSION_FIELD, jobDataNewer, jobDataVersionFor, withJobDataVersion } from "../src/job-data-version.mjs";
+import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VALUE_VERSIONS, JOB_DATA_VERSION, JOB_DATA_VERSION_FIELD, jobDataNewer, jobDataVersionFor, withJobDataVersion, triggerJobDataVersion } from "../src/job-data-version.mjs";
 import { neededVersion, underDeclared, valueNeededVersion, valueTableProblems, valueUnderDeclared, versionProblem, versionTableProblems } from "../src/store-version.mjs";
 
 // The one version rule for stores that had none (issue #761). These cases hold the rule itself; each store's own
@@ -106,8 +106,15 @@ const jobDataFields = () => {
 	return [...fields];
 };
 
+test("a trigger's run.followUp needs no job data version: it is the file's word, and only the follow-up itself carries the job field (#1309)", () => {
+	assert.equal(triggerJobDataVersion({ flow: "fix", followUp: { mode: "off" } }), 1);
+	assert.equal(triggerJobDataVersion({ flow: "fix", followUp: {}, thinkingLevel: "high" }), 20);
+	assert.equal(triggerJobDataVersion(undefined), 1);
+	assert.equal(jobDataVersionFor({ followUp: {} }), 21);
+});
+
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 20, "a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 21, "a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");

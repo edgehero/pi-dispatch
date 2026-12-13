@@ -281,6 +281,9 @@ A [merge grant](merge-grant.md) works on a Forgejo cron, label or issue trigger 
 second account's token, `FORGEJO_MERGE_TOKEN`, an admin of each repository whose grants merge: see
 [merge-grant.md, On Forgejo](merge-grant.md#on-forgejo). `FORGEJO_TOKEN`'s account stays a write collaborator.
 
+[Follow-ups](follow-ups.md#where-they-act) are sent on Forgejo once the worker can ask whether an issue's author may write, which
+takes that second account too. Without it they are recorded as `author-unread` and nothing starts.
+
 ## What is not supported
 
 - **Gogs.** Same header family, different and less-maintained project.

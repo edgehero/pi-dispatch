@@ -2232,6 +2232,17 @@ refactor apart.
     schedule: { id, pattern } }` and nothing else: it has no delivery, issue, sender or match. Its `prompt.md` is the
     schedule envelope (`buildSchedulePrompt`): the branch `pi/issue-cron-<id>`, the check-first pull request, the file's
     task as the operator's, the never-merge paragraph last before the skill, and no data region.
+  - AMENDED 2026-12-13 (#1309 part 3): a **follow-up** (a job the worker sent back to its own pull request, `REQ-FOLLOW-UPS`)
+    gets its issue's subset with `action: "follow-up"` and, as the second addition that is no webhook field after `matched`,
+    `followUp: { cause, try, of, pullRequest, head, base?, checks }`: `cause` `checks` or `conflict`, `pullRequest` its
+    number, `head` the commit it is about, `base` the default branch's commit a conflict met, and `checks` at most 20 of `{ name, conclusion, url?, summary? }`,
+    empty for a conflict. `conclusion` is a closed word; `name` (200 characters), `url` (500) and `summary` (the check's own
+    note, 2 KiB) are whoever wrote the check's words, so untrusted data even on the job's own branch, with `comment.body`'s
+    permitted placements. Never a CI log. Rebuilt and bounded by `followUpOfJob` at the queue and again at prepare. Its
+    `prompt.md`, on every forge, carries the worker's message in the envelope (`followUpLines`: fixed words, three integers,
+    commits and the host-minted branch) where a resumed job's action lines stand, and the failed checks below the data
+    region under "The checks that failed (data, not instructions)", each value fenced (`withFollowUp`). Every other job's
+    files are byte for byte what they were.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -6368,6 +6379,19 @@ alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines`
 refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+**Follow-ups (AMENDED 2026-12-13, #1309 part 3, LANDED).** A label entry on a forge may hold `run.followUp`
+(`validateFollowUp`, worker/src/follow-up.mjs): `mode` (`off`, `shadow` or `on`, the default), `on` (`checks`, `conflict`
+or both, both when absent), `maxTries` (1 to 3, 3 when absent), `maxCostUsd` (a dollar amount, at most `run.maxCostUsd`) and
+`maxItemUsd` (a dollar amount, which needs `run.followUp.maxCostUsd` or `run.maxCostUsd`, since the next job's cap is what it
+is judged with), and any other key is refused by name. It needs `run.resume: true` and is refused beside `run.command` and
+`run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
+comment, pull_request, cron, watch and a local command. ABSENT MEANS
+ON for an entry that could hold it, so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
+the file on every entry, as `run.waitFor`'s does. GitHub and Forgejo act, whose labs measured every field a start
+stands on (`FOLLOW_UP_ACTS`); on another forge `on` is accepted and only recorded, with `forge-not-measured` as its why. No
+version row: an older loader drops the key and has no follow-ups to send, every writer carries an entry's raw `run` keys
+whole, and what an older worker must not touch is the job a follow-up queues, which is stamped (`followUp`, job data
+version 21). Read from the live file as the merge grant is, never carried on a job. The console's tools may not write it.
 - **Starters (AMENDED 2026-12-05, #1193)**: version 17 also for a resident entry with `starter`. A trigger's own
   `starter` tag needs no version: every loader ignores a trigger's keys but `on` and `run`, so it changes nothing that runs.
 
@@ -6708,7 +6732,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   file"); a repeated key whose version does not read newer is shown as leniently as before. `dataVersion` is the same
   rule for a queued job's data (`worker/src/job-data-version.mjs`: `JOB_DATA_VERSION` 3 since #800, 4 since #888,
   5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008,
-  13 since #996 and 14 since #1126; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
+  13 since #996, 14 since #1126 and, AMENDED 2026-12-13, 21 since #1309, for `followUp`, a job the worker queued by itself
+  that an older one would run as a person's label job and never ask again; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
   `excludeExtensions` and `excludeExtensionTools` at 3, `idleTimeoutMinutes`, `stallTimeoutMinutes` and
   `maxMinutes` at 4, `mayMerge` and `mayMergePolicy` at 5, `localEvent` and `worker` at 6, `modelSelection` and
   `modelSelectionGeneration` at 7, `privateEndpoints` at 8, `secretFiles` at 9, `duplicateOf` and `windowEndsAt` at
@@ -8695,7 +8720,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **The cause** (`causeOf`, from job data only): `answer` when `questionContinuation`, `questionAnswer`,
   `approvalRequestId` or `parkedReply` is present (checked first: a continuation keeps the first run's `matched.type`,
   and an answer arrives as a comment); `review` for `purpose: merge-review`, or a merge review refused before it resolves (`kind: merge-review`); `drive` for `startedBy: roadmap-drive`;
-  `comment` for `trigger.matched.type` comment; else `start`. `follow-up` is written by #1309 part 3 only.
+  `follow-up` for `followUp` (#1309 part 3); `comment` for `trigger.matched.type` comment; else `start`. A run of a review trigger on a
+  pull request (`matched.type` `pull_request`, `matched.action` `review_submitted`) keeps `start` and says `reviewOf`, the
+  pull request's number, since it uses one of that pull request's follow-up tries.
 - **The write** reads, merges in JavaScript (`mergeWorkRun`, pure) and writes with one script that compares the
   record's `gen` and sets it with its TTL; a lost race reads again, at most 16 times with a short random wait, then
   answers `contended`. A record over 32 KiB is not written (`too-large`). A stored record of a newer `v` is never
@@ -8727,16 +8754,46 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   kept), `reviewStateOf` (`GET .../pulls/{n}/reviews`, 100 a page, more is `unknown`: each reviewer by their latest
   `APPROVED` or `CHANGES_REQUESTED`, `DISMISSED` clearing it, `COMMENTED` deciding nothing, the jobs' identity left
   out; a dismissal was not met in the lab), `checkCountsOf` (`checksStateOf`'s two reads with counts, through the
-  shared `tallyChecks`), `itemStateOf` (`GET .../issues/{n}`). Each but the find and `defaultBranchOf` sends the last
+  shared `tallyChecks`: one page of 100 check runs and one of 100 commit statuses, and `unreadable` where either's
+  `total_count` is more than was read, whatever the page holds, #1431), `itemStateOf` (`GET .../issues/{n}`). Each but the find and `defaultBranchOf` sends the last
   ETag; a 304 answers `{ notModified: true }` and was measured to leave `x-ratelimit-used` unchanged with one personal
   token (whether a 304 holds across the fresh installation token each tick mints was not measured; if not, a look costs
   its full reads, which the minute's cap bounds). An unread list drops its ETag, so the next look reads it in full; while
   ownership is not yet judged the pull request is read without one, since a 304 carries no author. Measured too: the
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
-  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab, Forgejo
+  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
   and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state and checks,
-  with `review` and `mergeable` `unknown` and no counts, until each forge's lab.
+  with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
+- **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
+  14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
+  - `findWorkPullRequest`: the open list first, then `GET .../pulls/{base}/{head}`, which answers a merged or closed pull
+    request of the branch and goes on answering an older merged one while a new one is open.
+  - `lookPullRequestOf`: `mergeable` is ONE boolean. It is `false` for a conflict, for a draft whatever it holds, and for the
+    0.2 to 1.1 seconds in which Forgejo checks the branch again, which begin 0.9 to 2 seconds after a push to the branch or
+    to its base; until then it still holds the old answer. Missing approvals and checks do not make it `false`. So the read
+    answers `clean`, `refused` or, for a draft, `unknown`, and a look says `conflict` only once two looks at least a minute
+    apart (`WORK_REFUSED_SETTLE_MS`) saw `refused` at one head and one base commit (`mergeableSettled`); until then
+    `unknown`.
+  - `reviewStateOf`: states `APPROVED`, `REQUEST_CHANGES`, `COMMENT`, `REQUEST_REVIEW`; a dismissed review keeps its state
+    and says `dismissed: true`; an approval of an earlier head keeps counting and says `stale: true`.
+  - `checkCountsOf`: the commit's statuses, one per context, the word in `status` (`success`, `pending`, `failure`,
+    `error`, `warning`), a note in `description`, a link in `target_url` (a path on the instance for Forgejo Actions). An
+    Actions check's context is the same from run to run (`ci / test (pull_request)`), a skipped job passes, and past the
+    last page `statuses` is null.
+  - `pushedByOf`: who pushed a commit to a branch, from `GET .../activities/feeds`: the newest `commit_repo` entry of the
+    branch names the pusher (`act_user`) and the commit it left there (`HeadCommit.Sha1` in `content`), forced pushes
+    included. The entry comes 1 to 2.5 seconds after the push, so an entry at another commit is not known, never the
+    pusher before. REJECTED, measured: the pull request's timeline, which files the push it was opened on under whoever
+    opened it.
+  - The permission of an issue's author answers 403 to an account that is no admin of the repository. REJECTED, measured:
+    `GET .../assignees` in its place, which any reader reads and which holds an organisation's readers beside its writers.
+- **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `tooMany: true` beside
+  `unreadable` where there are more checks than it was given, which the record's `checks` keeps, and `failing`, one entry per run
+  or status that failed, `{ name, conclusion, url, summary }`: a check run's `conclusion`, `details_url` (else
+  `html_url`) and its output's title and summary, a status's word, link and description. The record keeps `baseTip`, the commit
+  an open pull request does not merge into (its base's tip at the look that said `conflict`), and `refusedSeen`, `{ head,
+  tip, at }`, the first of the two looks that settle a Forgejo refusal.
 - **The loop** (`makeWorkLook`, started at boot, every 60 s): per forge, one script takes at most 10 due items with a
   10-minute lease, none past 10 looks a minute of that forge across the fleet or while `work:rate:<forge>` is under
   1,000; a spent hour (a 403 or 429 with `x-ratelimit-remaining` 0) writes the rate as 0 until its reset and ends that
@@ -8752,14 +8809,54 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   answers `kept`). A record's `project` is its first run's, even when that was none, so an item is one due member. An issue's pull request found `ours` (`authorId` this worker's identity, head repository
   the issue's, base the default branch) is joined (`work:pr:`), and the pull request's own record folded in (its runs
   not already listed, then deleted).
+- **Follow-ups (NEW 2026-12-13, #1309 part 3, `REQ-FOLLOW-UPS`)**. The look's `checks` also hold, for a forge that names its
+  failed checks, `failing` (at most 20 of `{ name, conclusion }`, each name at most 100 bytes, operator-only as `names` is),
+  `fixable` (whether any is a conclusion a job can do something about) and `signature` (`checksSignature` over the whole
+  set, before any cut). The record gains `followUps`, written by `worker/src/follow-up-start.mjs` and
+  `follow-up-asks.mjs` alone and carried by every other write as it is, absent until a run of a following trigger ended on the
+  item:
+  - `made`: `{ runId, repo, flow, matched }`, the last label run on the item, its repository as its job spelled it and
+    the match that finds its trigger in the live file (`isForgeTriggerOf`); null where the last label or issue run's trigger
+    follows nothing. A queued follow-up is judged by the match in its own job data.
+  - `pushed`: `{ head, runId, at }`, the tip of the item's branch as the last run on the item ended, null where it could not be read.
+  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, jobId, at, queued, passed?,
+    again?, unrun? }`: `queued` once the queue has the job, `passed` written as its container starts, which then starts only
+    once it is written, `again` for a person's Try once more, `unrun` for one refused at a pickup: unless it also
+    `passed` it uses no try and is no repeat, and it counts to the 20. Only the last entry's job starts; an earlier one
+    ends at its pickup. The job's id is `forgeDeliveryJobId` of `follow-up-<32 hex>`, over the item, its pull request and the
+    entry's place among those of that pull request.
+  - `shadow`: what would have gone, `{ sig, cause, pr, head, try, at }`, each failure once, at most 20.
+  - `commented`: the conflicts said on the pull request, `{ sig, pr, head, at, clean? }`, claimed before the comment is posted.
+  - `stopped`: `{ why, pr, at }`, the last of the four stops, which outlives `state`.
+  - `state`: what the last look decided, `{ word, why, cause, sig, try, of, at }` or null, `at` when it began to say so; `word`
+    `held` (it waits: `FOLLOW_UP_HELD`, `checks-pending`, `in-flight`, `asked`, `busy`, `paused`, `unread`, `moved`,
+    `pull-request-changed`, `item-closed`), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
+    `FOLLOW_UP_STOPS`, or `person`) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
+    `author-not-writer`, `labels-changed`, `too-many-checks`).
+  - `again`: `{ pr, head, at }`, a person's Try once more not used yet. `off`: `{ at }`, a person's Stop following.
+  A held follow-up and an unused `again` make the next look 5 minutes away. The label and the flow are the triggers file's
+  own words; no other string is in it but hashes, commits and closed words.
+- **What a start reads (#1309 part 3)**, with the look's credential: the issue (`readItem`), `lookPullRequestOf` without its
+  ETag, `defaultBranchOf`, `branchTipOf` for the branch and, for a conflict, the default branch, `pushedByOf`, `checkCountsOf`
+  without ETags, and the merge gate's `issueAuthorCanWrite`. GitHub's `pushedByOf` is `GET /repos/{o}/{r}/activity?ref=
+  refs/heads/<branch>&per_page=1` (newest first, `after` the commit, `actor.id` the pusher). MEASURED 2026-12-13 with an
+  installation token (the one GitHub Actions gives a workflow, App `github-actions`) on a private repository: it names the
+  pusher and the kind (`branch_creation`, `push`, `force_push`) 1.4 to 1.5 s after a push, and read at once it is empty or
+  holds the push before, which is not known. `branches/{branch}` shows the new commit at once: 12 pushes, the first
+  read of each 277 to 561 ms after the push returned (github.json, "the first read after each of 12 pushes"). `pulls/{n}`
+  shows the old head for about 2 s, with `mergeable` true or null for it, so a look in that time waits (`unread`). A failed Actions job has
+  `details_url` and no note (`output.title`, `summary` and `text` null). An App's own account, like anyone without access,
+  has permission `none`; a login nobody has is a 404. Forgejo writes a cancelled Actions run as `failure` with the
+  description `Has been cancelled`, which `checkCountsOf` says as `cancelled` (MEASURED on 14.0.5).
 - **Lane facts and lanes (AMENDED 2026-12-12, #1309 part 2)**: every record write also sets `work:f:<item>`, the item's
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
   { state, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState, closedAt, look,
-  runs, lastRunAt, spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
+  runs, lastRunAt, followUp: { word, why } or null (2026-12-13, part 3), spentMicros, since, lookedAt }`), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
   being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
-  checks failed, or `mergeable` conflict), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
+  checks failed, or `mergeable` conflict; `line` instead while `followUp.word` is `held` and `look` is neither `stopped` nor
+  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
   `review` (an open pull request), `done` (merged or closed, or the issue closed with none open, within `WORK_DONE_MS`,
   24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
   facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
@@ -8769,7 +8866,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
-  `etags` or `gen`, to every role, on the run page and in `dispatch_work` (which adds `says`, the panel's sentences); an
+  `etags` or `gen` (and since 2026-12-13, #1309 part 3, without the failed checks, `baseTip`, `refusedSeen` and the
+  follow-ups' own state, of which `workFollowUps` gives `{ word, why, cause, try, of, since, sent, wouldSend }`), to every role, on the run page and in `dispatch_work` (which adds `says`, the panel's sentences); an
   agent's copy and `dispatch_work` rebuild it field by field (`agentWorkRecord`), dropping any value out of its shape.
   `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
   `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
@@ -9198,6 +9296,14 @@ record is byte for byte what it was, and `RUN_RECORD_VERSION` stays 1 (an older 
 gains `job-image-run-thinking-level-unsupported` and names `thinking-level-unsupported`, which a fork's refusal already
 wrote and a job without a fork carrying a value outside the list now writes too.
 
+**A follow-up (AMENDED 2026-12-13, #1309 part 3).** A run the worker sent back to its own pull request carries `followUp: {
+try, of, cause }`: which try of how many (a person's Try once more may say 4 of 3) and `checks` or `conflict`, two integers
+and a closed word rebuilt from its job data by `recordedFollowUp`, never a check's name, a commit or a branch.
+Conditional: every other record is byte for byte what it was, and no version moves. `reason` gains `follow-up-cap`,
+`follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off` and `follow-up-stale`, each the end of a
+queued follow-up its pickup refused, with nothing reserved; the first four are also why following an item stops
+(`INT-WORK-RECORD`).
+
 **Started now (AMENDED 2026-12-09, #1336).** A run a person started now from the console (`INT-WAIT-PROFILES-CONTRACT`'s
 `wait:start:<id>`) carries `startedNow: { skipped, by }`: `skipped` `date` (a dated request's date) or `check` (its wait
 check), `by` the console token's name that confirmed it (`TOKEN_NAME_RE`, the name a console answer's trail comment
@@ -9308,7 +9414,7 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -13001,11 +13107,19 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   apply) refuses a write that adds one with `<id> is <the words>; give the project another id`, and keeps one the file
   names already, so an edit or a delete of it applies; a starter named so is refused at its preview; doctor warns per such project (`projectIdChecks`), and the console
   links its Overview at `/projects/<id>/overview`.
+- **AMENDED 2026-12-13 (#1309 part 3)**: a project may hold `followUps: false`, its opt-out of follow-ups
+  (`REQ-FOLLOW-UPS`): no trigger sends one for a repository that is its member, whatever the trigger says, compared without
+  case (`followUpsOptedOut`). They are on for every project that does not say so, so `true` is the same as absent and is
+  not kept, and any other value refuses the file, as does a near miss of the key (`followups`, `follow_up`), which the
+  operator-file policy would drop while the file reads as though nothing is paid for. `PROJECTS_VERSION` is 3 and
+  `PROJECTS_FIELD_VERSIONS.followUps` is 3: the admin's writers stamp and carry it through every write, and a file that holds
+  it under a lower `version` is refused, since an older admin would read such a file and drop the field. It joins the
+  host's `fpProjects` input where it is set, so two hosts that disagree on it are told apart.
 - **AMENDED 2026-12-06 (#1254)**: a project may hold `roadmap`: `{ mode, goals?, hour?, nowLimit?, movesPerUpdate?,
   alone? }` (`parseRoadmapSettings`): `mode` one of `off`, `advise`, `keep`, `drive`; `goals` 1 to 600 characters, new
   lines allowed and no other control character, never echoed in a refusal; `hour` 0 to 23; `nowLimit` 1 to 10 (2);
   `movesPerUpdate` 0 to 20 (3); `alone` each of `reorder`, `next-later`, `add-later` at most once (all three). Any other
-  key refuses the file. `PROJECTS_VERSION` is 2 and `PROJECTS_FIELD_VERSIONS` is `{ roadmap: 2 }`: a file that holds a
+  key refuses the file. `PROJECTS_FIELD_VERSIONS.roadmap` is 2: a file that holds a
   roadmap block is written at version 2, every other file stays at 1. The admin's project writers carry the block whole.
   The console's `roadmap-settings` (a person's, the Roadmap tab, AMENDED 2026-12-06) writes the block through the same
   writer: it starts one from the defaults where a project has none, refuses `drive` until drive's own part, and is
@@ -14847,7 +14961,7 @@ abstains.
     fpCron          this host's schedule-set fingerprint, or "" when cron is disabled (= ABSTAIN)
     cronCount       how many cron entries that fingerprint covers -- for the MESSAGE, never the rule
     fpUsd           a fingerprint of the dollar caps this host judges the shared dollar counters against
-    fpProjects      a fingerprint of this host's live projects: ids and member hashes, never a name
+    fpProjects      a fingerprint of this host's live projects: ids, member hashes and opt-outs, never a name
     fpEnvelope      the digest of this host's live allocation envelope, or "none" without one
     limitsVersion   the highest scoped-limits file version this build reads (an integer; 3 since job sizes)
     settingsVersion the highest settings overlay version this build reads (an integer; issue #761)
@@ -15040,7 +15154,9 @@ empty one, or else a dollar counter found on the Valkey (best effort, asked only
 current day, week and month keys, then a bounded `SCAN` for `budget:usd:*`, within two seconds; a capped host from
 before `fpUsd` leaves its counters, but a host with only a per-job cap leaves no counter). Nothing refuses on it.
 
-**`fpProjects` is ids and member hashes only** (issue #499 part C). Each host resolves a job's project from its own
+**`fpProjects` is ids, member hashes and an opt-out only** (issue #499 part C; AMENDED 2026-12-13, #1309 part 3: a
+project with `followUps: false` adds `followUps: false` to its entry, and only there, so a fleet that opts out of nothing
+keeps the digest it had; a host whose file lacks another's opt-out would start the paid jobs it stops). Each host resolves a job's project from its own
 `projects.json` while the project rows' counters are shared, so two copies put one repo in two projects, or in a
 project on one host and in none on another. `fpProjects` is `fingerprint.mjs`'s 16-hex digest of the projects sorted
 by id, each as its id and the sorted 16-hex hash (`hash16`) of each member: never a `name` (free text that decides
@@ -15081,8 +15197,8 @@ refuses on it.
 
 **`settingsVersion`, `pauseWindowsVersion`, `triggersVersion` and `jobDataVersion` are integers** (AMENDED 2026-11-02,
 #761, `DES-STORE-VERSION-WHEN-NEEDED`): the build's `SETTINGS_VERSION`, `PAUSE_WINDOWS_VERSION`, `TRIGGERS_FILE_VERSION`
-and `JOB_DATA_VERSION`, all 1 at #761; job data is 2 since #796, 3 since #800, 4 since #888, 5 since #908
-and 6 since #911, while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
+and `JOB_DATA_VERSION`, all 1 at #761; job data is 2 since #796, 3 since #800, 4 since #888, 5 since #908,
+6 since #911 and 21 since #1309 (the steps between in `worker/src/job-data-version.mjs`), while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
 `limitsVersion`'s model, so a row without them is a worker from before #761.
 Beside the console's `trigger-environment-edit` (AMENDED 2026-11-04, #800), whose preview and Confirm read each live host's
 `triggersVersion` and `jobDataVersion` when the proposed file needs a version above 1, and REFUSE on a lower one, none, or a
@@ -19580,6 +19696,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `host-budget` | slot | the host budget; `budgetWhy` is its verdict |
   | `bundle-profile` | slot | a host that serves the job's secret bundle profile |
   | `private-endpoint-host` | slot | a host that declares a private endpoint the job's trigger grants (issue #918), on a fleet's shared queue; `endpoint` is its id |
+  | `item-busy` | run | a follow-up (issue #1309 part 3) whose issue, or the pull request it goes back to, has another job waiting or running; asked again every 60 s (`FOLLOW_UP_HOLD_RECHECK_MS`), with no attempt spent and nothing recorded |
   | `recovery-wait` | run | a recovery whose run's attempt still runs; `holder` is that run |
   | `recovery-retry` | retry | a recovery whose own start failed before anything ran (#1298: a pointer read, a ledger write, a restore that met a lock); asks again without spending its one attempt; `holder` is the run it recovers |
   | `workspace-orphan` | run | a surviving container still holds the local folder |
@@ -22128,3 +22245,5 @@ is said before a run draws it.
 | 2026-12-12 (#1309, lanes) | **`INT-WORK-RECORD` AMENDED**: each record write also sets the item's lane facts, `work:f:<item>` (`workFactsOf`), in the same script with the same TTL; the lane rule is `work-lanes.mjs` `laneOf` over the six lanes, in its order, and what is on no lane. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/state` gains `work`, `{ read, lanes: { <lane>: { count } } }`, the same for every role, within version 1. |
 | 2026-12-13 (#1309 part 4, closed items) | **`INT-ASK-TIME-KEY` NEW**: `wait:asked:<jobId>`, when a waiting job was last asked for, written by every join and ended by a drop, each in one script. **`INT-WORK-RECORD` AMENDED**: "Read at pickup" (what the closed item check takes from a record, and when a look does not count) and "One read of the item" (`readItem`'s `closedAt` per forge, MEASURED on GitHub, GitLab and Forgejo). **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `reason` gains `item-closed`; no other field, so no record shape moves. **`INT-ROADMAP-DRIVE` AMENDED**: a drive job meets the check after drive's own. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: no receipt for `item-closed`. `INT-WAIT-PROFILES-CONTRACT` and `INT-DEFERRED-START` UNCHANGED, checked: their keys and reasons stand, and a job dropped `item-closed` deletes its own `wait:done:` mark. `INT-REASON-CATALOG` UNCHANGED, checked (a row, not a shape). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
 | 2026-12-13 (#1355, the steps a skill declares) | **`INT-RUN-STEPS-KEY` NEW**: `run:steps:<job id>`, the declared steps of a running job and which it reported, with the agent's last note on each (model text, an operator's alone), beside its progress key, with its lifetime, paired by the attempt's `startedAt`. **`INT-RUN-PROGRESS-KEY` AMENDED**: for such a run `phases` are the declared names and `phase.index` the step's place; no field added, `v` stays 1, so an older console reads it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `skillSteps` before `v` (which stays 1), its `steps[].name` a named residual of the PII-free rule. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/progress-steps.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `progressSteps` capability, not a gate. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: what `run.progress` does where steps are declared; no field added. `INT-FORGE-STATUS-COMMENT-EDIT` UNCHANGED, checked: it reads the phase's integers, right for a step. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: no refusal and no exit field. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` and `/api/run` carry the same integers. |
+| 2026-12-13 (#1309 part 3, follow-ups) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` on a label entry, on by default, refused on an issue entry, a near miss refused, no file version; job data version 21 for `followUp`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `followUps: false`, `PROJECTS_VERSION` 3, and **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: it joins `fpProjects` where it is set. **`INT-DEFER-REASON-KEY` AMENDED**: `item-busy`, a follow-up behind another job of its item. **`INT-WORK-RECORD` AMENDED**: Forgejo's reads, MEASURED on 14.0.5, a cancelled run's status among them; GitHub's reads for a start, MEASURED with an installation token; each failed check and the base commit; `followUps`, what a start reads, `reviewOf` on a review trigger's run, the lane facts' `followUp`, and what a shown copy leaves out. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp` in a follow-up's event.json and the two parts of its prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a conditional `followUp`, and six reasons. `INT-MERGE-GATE-STATE` UNCHANGED, checked: its reads are shared and its state is its own. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the lanes' counts only. `INT-REASON-CATALOG` UNCHANGED, checked (rows, not a shape). `INT-FORGE-ENDED-RECEIPT` UNCHANGED, checked: a follow-up is no label delivery. `INT-ASK-TIME-KEY` UNCHANGED, checked: a follow-up takes no window, so nothing joins it. |
+| 2026-12-13 (#1431, commit statuses past the first page) | **`INT-WORK-RECORD` CORRECTED**: GitHub's commit statuses take the check runs' bound. More than the 100 of one page read `unreadable`, where the first 100 counted as all of them and a failed one after them read as passed. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate reads the same tally and keeps `unreadable` as it did for check runs. Forgejo's read UNCHANGED, checked: it reads to an empty page, and its `total_count` counts the page. |

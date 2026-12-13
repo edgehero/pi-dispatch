@@ -613,6 +613,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["reviewed merge permission", plans.wideningFieldRefusal({ mayMerge: true }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool"],
       ["a granted trigger's edit", plans.planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { ...paths, triggersPath: grantedTriggers }, env }).refusal, "dispatch_trigger_edit cannot change trigger 0: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool"],
       ["merge grant", plans.wideningFieldRefusal({ run: { mergeGrant: {} } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool"],
+      ...["followUp", "follow_up", "FollowUps"].map((key) => [`follow-ups as ${key}`, plans.wideningFieldRefusal({ run: { [key]: { mode: "off" } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.followUp: the paid follow-ups a trigger's pull requests get are set by a person in the reviewed triggers file, never by a tool"]),
       ["private endpoint grant", plans.wideningFieldRefusal({ run: { privateEndpoints: ["bench-device"] } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.privateEndpoints (sent as run.privateEndpoints): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool"],
       ["residents block", plans.wideningFieldRefusal({ run: { residents: { triage: {} } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set residents (sent as run.residents): a resident is created or widened by hand in the reviewed triggers file, never by a tool"],
       ["quota reserve flag", plans.wideningFieldRefusal({ run: { quotaReserve: true } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.quotaReserve (sent as run.quotaReserve): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool"],
@@ -712,6 +713,33 @@ test("a trigger the add tool writes opts out of its project's bundle, and no too
     const edit = plans.planTriggerEdit({ params: { index: 1, flow: "g" }, paths, env: {} }).plan;
     assert.ok(writeTriggers({ triggersPath: paths.triggersPath, mutate: edit.mutate }).ok);
     assert.equal(JSON.parse(readFileSync(paths.triggersPath, "utf8")).triggers[1].run.secretBundle, false, "an edit keeps the opt-out");
+  } finally {
+    restore();
+  }
+});
+
+test("every write of the projects file keeps a project's opt-out of follow-ups, of the project it edits and of every other (#1309)", () => {
+  const { paths, restore } = deployment();
+  try {
+    const roadmap = { mode: "advise" };
+    writeFileSync(paths.projectsFile, JSON.stringify({ version: 3, projects: [{ id: "shop", members: ["github:acme/shop"], roadmap, followUps: false }, { id: "tools", members: ["github:acme/tools"] }] }));
+    const file = () => JSON.parse(readFileSync(paths.projectsFile, "utf8"));
+    const steps = [
+      () => plans.planProjectEdit({ params: { id: "shop", name: "Shop" }, paths, env: {} }),
+      () => plans.planProjectEdit({ params: { id: "tools", members: ["github:acme/tools", "github:acme/web"] }, paths, env: {} }),
+      () => plans.planProjectAdd({ params: { id: "docs", members: ["github:acme/docs"] }, paths, env: {} }),
+      () => plans.planRoadmapSettings({ params: { id: "shop", mode: "off" }, paths, env: {} }),
+      () => plans.planProjectDelete({ id: "tools", paths, env: {} }),
+    ];
+    for (const step of steps) {
+      const made = step();
+      assert.ok(made.plan, made.refusal);
+      assert.ok(writeProjects({ ...made.plan.writeArgs, expect: null }).ok);
+      assert.equal(file().projects.find((p) => p.id === "shop").followUps, false);
+      assert.equal(file().version, 3, "an older console refuses the file rather than drop the field");
+    }
+    assert.ok(writeProjects({ ...plans.planProjectDelete({ id: "shop", paths, env: {} }).plan.writeArgs, expect: null }).ok);
+    assert.equal(file().version, 1, "and no file keeps a version it no longer needs");
   } finally {
     restore();
   }

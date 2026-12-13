@@ -160,6 +160,8 @@ export function caseInput(name) {
 						trigger: { kind: "issue_comment", matched: { index: 3, type: "comment" } },
 						recoveryOf: "gh-9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
 						fork: { id: hex(32, "a"), fromJob: "gh-5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d", fromEntry: "0a1b2c3d", position: "at", sourceDigest: hex(64, "b"), rootKey: hex(32, "c") },
+						// Issue #1309 part 3: a follow-up's job data, of which the record keeps the try, the limit and the cause.
+						followUp: { cause: "checks", try: 2, of: 3, pullRequest: 40, head: hex(40, "c"), checks: [{ name: "test", conclusion: "failure" }] },
 						// Issue #1409: the thinking level the job asked for (a fork's chosen one here, a trigger's elsewhere).
 						thinkingLevel: "xhigh",
 						steer: true,

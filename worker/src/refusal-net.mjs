@@ -57,6 +57,13 @@ export const SILENT_REFUSALS = Object.freeze({
 	"deferred-start-item-gone": "the item no longer exists, so there is nothing to comment on",
 	// Issue #1309 part 4: the item closed while the job waited, so the request ended with it.
 	"item-closed": "the item is closed, and its close already says why nothing started: a comment there would call people back to work that is done",
+	// Issue #1309 part 3: a follow-up is the worker's own start, so there is nobody on the item to tell that it did not go.
+	"follow-up-cap": "nobody asked for this run on the item; the item's record and card say that following stopped and why",
+	"follow-up-repeat": "nobody asked for this run on the item; the item's record and card say that following stopped and why",
+	"follow-up-item-spend": "nobody asked for this run on the item; the item's record and card say that following stopped and why",
+	"follow-up-head-taken": "nobody asked for this run on the item, and whoever pushed to the branch knows it",
+	"follow-up-off": "a person turned it off, and nobody asked for this run on the item",
+	"follow-up-stale": "what the follow-up was for is gone, and nobody asked for this run on the item",
 	"deferred-start-trigger-gone": "a cron trigger fired by hand has no item to tell, and the command line and the record say it",
 });
 
