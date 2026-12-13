@@ -42,6 +42,9 @@ function repo(name, files, { branch = "main", also = () => {} } = {}) {
 const skillMd = (name, lines = [], body = "# It\n") => ["---", `name: ${name}`, "description: Does it.", ...lines, "---", body].join("\n");
 const steps = (...ids) => ["steps:", ...ids.flatMap((id) => [`  - id: ${id}`, `    name: The ${id} step`])];
 
+/** An hour after the commit the fixture repository holds: the one clock of the tests that name an instant. */
+const AT = Date.parse("2026-12-10T09:00:00.000Z");
+
 test("a repository's skills are read at its default branch's tip, with their steps, the branch and who made the commit", async () => {
 	const server = await serve({ token: "s3cret" });
 	const commit = repo("web", {
@@ -50,13 +53,13 @@ test("a repository's skills are read at its default branch's tip, with their ste
 		".pi/skills/fix/references/long.md": "x\n",
 		"src/app.js": "x\n",
 	}, { branch: "trunk" });
-	const got = await readRepositorySkills({ remoteUrl: server.url("web"), token: "s3cret" });
+	const got = await readRepositorySkills({ remoteUrl: server.url("web"), token: "s3cret", now: () => AT });
 	assert.deepEqual({ ...got, skills: got.skills.map(({ name, file, state, ai, steps: s, mentions }) => ({ name, file, state, ai, steps: s?.map((x) => x.id), mentions })) }, {
 		state: "read", commit, branch: "trunk", author: "sam", committedAt: "2026-12-10T08:00:00.000Z", more: 0, unnamed: 0,
 		skills: [{ name: "fix", file: "fix/SKILL.md", state: "loads", ai: true, steps: ["read", "change"], mentions: undefined }, { name: "notes", file: "notes/SKILL.md", state: "loads", ai: false, steps: undefined, mentions: ["fix"] }],
 	});
 	assert.deepEqual(listedSkills(JSON.parse(JSON.stringify(got))).skills, got.skills, "what it answers is what a key gives back");
-	assert.deepEqual(await readRepositorySkills({ remoteUrl: server.url("web"), token: "s3cret", known: commit }), { state: "same", commit, branch: "trunk" }, "a commit already read is not fetched again");
+	assert.deepEqual(await readRepositorySkills({ remoteUrl: server.url("web"), token: "s3cret", known: commit, now: () => AT }), { state: "same", commit, branch: "trunk" }, "a commit already read is not fetched again");
 });
 
 test("only the skills' files are asked for, of a server that knows how and of one that does not", async () => {
