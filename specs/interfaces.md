@@ -8734,9 +8734,37 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   ownership is not yet judged the pull request is read without one, since a 304 carries no author. Measured too: the
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
-  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab, Forgejo
+  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
   and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state and checks,
-  with `review` and `mergeable` `unknown` and no counts, until each forge's lab.
+  with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
+- **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
+  14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
+  - `findWorkPullRequest`: the open list first, then `GET .../pulls/{base}/{head}`, which answers a merged or closed pull
+    request of the branch and goes on answering an older merged one while a new one is open.
+  - `lookPullRequestOf`: `mergeable` is ONE boolean. It is `false` for a conflict, for a draft whatever it holds, and for the
+    0.2 to 1.1 seconds in which Forgejo checks the branch again, which begin 0.9 to 2 seconds after a push to the branch or
+    to its base; until then it still holds the old answer. Missing approvals and checks do not make it `false`. So the read
+    answers `clean`, `refused` or, for a draft, `unknown`, and a look says `conflict` only once two looks at least a minute
+    apart (`WORK_REFUSED_SETTLE_MS`) saw `refused` at one head and one base commit (`mergeableSettled`); until then
+    `unknown`.
+  - `reviewStateOf`: states `APPROVED`, `REQUEST_CHANGES`, `COMMENT`, `REQUEST_REVIEW`; a dismissed review keeps its state
+    and says `dismissed: true`; an approval of an earlier head keeps counting and says `stale: true`.
+  - `checkCountsOf`: the commit's statuses, one per context, the word in `status` (`success`, `pending`, `failure`,
+    `error`, `warning`), a note in `description`, a link in `target_url` (a path on the instance for Forgejo Actions). An
+    Actions check's context is the same from run to run (`ci / test (pull_request)`), a skipped job passes, and past the
+    last page `statuses` is null.
+  - `pushedByOf`: who pushed a commit to a branch, from `GET .../activities/feeds`: the newest `commit_repo` entry of the
+    branch names the pusher (`act_user`) and the commit it left there (`HeadCommit.Sha1` in `content`), forced pushes
+    included. The entry comes 1 to 2.5 seconds after the push, so an entry at another commit is not known, never the
+    pusher before. REJECTED, measured: the pull request's timeline, which files the push it was opened on under whoever
+    opened it.
+  - The permission of an issue's author answers 403 to an account that is no admin of the repository. REJECTED, measured:
+    `GET .../assignees` in its place, which any reader reads and which holds an organisation's readers beside its writers.
+- **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `failing`, one entry per run
+  or status that failed, `{ name, conclusion, url, summary }`: a check run's `conclusion`, `details_url` (else
+  `html_url`) and its output's title and summary, a status's word, link and description. The record keeps `baseTip`, the commit
+  an open pull request does not merge into (its base's tip at the look that said `conflict`), and `refusedSeen`, `{ head,
+  tip, at }`, the first of the two looks that settle a Forgejo refusal.
 - **The loop** (`makeWorkLook`, started at boot, every 60 s): per forge, one script takes at most 10 due items with a
   10-minute lease, none past 10 looks a minute of that forge across the fleet or while `work:rate:<forge>` is under
   1,000; a spent hour (a 403 or 429 with `x-ratelimit-remaining` 0) writes the rate as 0 until its reset and ends that

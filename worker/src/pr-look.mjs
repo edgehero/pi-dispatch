@@ -9,8 +9,9 @@
  * credentials (the merge gate's `reads(repo)`), and is handed only `{ kind, reads, read, selfId }`, never anything that
  * merges.
  *
- * A field a forge did not answer is `unknown` or `unreadable`, never passed. GitHub was measured on 2026-12-12 (#1309's
- * lab); the forges not measured yet answer `unknown` for review and mergeability (`limitedWorkReads`).
+ * A field a forge did not answer is `unknown` or `unreadable`, never passed. GitHub was measured on 2026-12-12 and Forgejo
+ * on 2026-12-13 (#1309's labs); the forges not measured yet answer `unknown` for review and mergeability
+ * (`limitedWorkReads`).
  */
 import { createHash } from "node:crypto";
 import { issueBranch } from "./branch.mjs";
@@ -52,7 +53,7 @@ export function limitedWorkReads(gate) {
 			const got = await gate.pullRequestStateOf({ request, repo, number });
 			if (got === null || !SHA.test(got.head ?? "")) return null;
 			const state = got.merged ? "merged" : got.closed ? "closed" : "open";
-			return { etag: null, number, state, draft: null, head: got.head, base: null, authorId: null, headRepo: null, mergeable: state === "open" ? "unknown" : null, closedAt: null };
+			return { etag: null, number, state, draft: null, head: got.head, branch: null, base: null, authorId: null, headRepo: null, mergeable: state === "open" ? "unknown" : null, closedAt: null };
 		},
 		async checkCountsOf({ request, repo, sha }) {
 			const { state, names } = await gate.checksStateOf({ request, repo, sha });
@@ -60,7 +61,23 @@ export function limitedWorkReads(gate) {
 		},
 		reviewStateOf: async () => ({ etag: null, review: "unknown" }),
 		itemStateOf: async () => null,
+		branchTipOf: gate.branchTipOf,
 	});
+}
+
+/** How far apart two looks must see a `refused` pull request for it to be a conflict and not a check under way. */
+export const WORK_REFUSED_SETTLE_MS = 60_000;
+
+/**
+ * A forge's `refused` as the record says it, and what to remember of it: `{ mergeable, seen }`. Forgejo answers one
+ * `false` for a conflict and for the moments in which it checks the branch again after a push to it or its base, so it
+ * is `conflict` only once two looks at least a minute apart saw it at the same head and the same base commit. Until then
+ * `unknown`, which brings the next look in 5 minutes. A base that could not be read settles nothing.
+ */
+export function mergeableSettled({ seen = null, head, tip, at }) {
+	if (typeof tip !== "string") return { mergeable: "unknown", seen: null };
+	if (seen !== null && seen.head === head && seen.tip === tip) return at - seen.at >= WORK_REFUSED_SETTLE_MS ? { mergeable: "conflict", seen } : { mergeable: "unknown", seen };
+	return { mergeable: "unknown", seen: { head, tip, at } };
 }
 
 /** The unit a forge's checks are counted in. */
@@ -146,8 +163,24 @@ export async function lookAt({ record, forge, at }) {
 				facts.review = review.review;
 				facts.etags.reviews = review.etag ?? undefined;
 			}
+			// Issue #1309 part 3: a pull request that does not merge is said with the commit it does not merge into, its base's tip
+			// now (the default branch's for a job's own, whose base a 304 does not carry), which also tells one conflict from the next.
+			const merges = facts.mergeable !== undefined ? facts.mergeable : record.mergeable;
+			if (merges === "conflict" || merges === "refused") {
+				const against = base ?? (pr.ours === true ? await read.defaultBranchOf({ request, repo }) : null);
+				facts.baseTip = against === null ? null : await read.branchTipOf({ request, repo, branch: against });
+				if (merges === "refused") {
+					const settled = mergeableSettled({ seen: record.refusedSeen ?? null, head: pr.head, tip: facts.baseTip, at });
+					facts.mergeable = settled.mergeable;
+					facts.refusedSeen = settled.seen;
+				}
+			} else if (facts.mergeable !== undefined) {
+				facts.baseTip = null;
+				facts.refusedSeen = null;
+			}
 		} else if (pr.state !== "open") {
 			facts.mergeable = null;
+			facts.baseTip = null;
 		}
 		facts.pr = pr;
 	}
@@ -207,14 +240,15 @@ function trackRate(request, rate) {
 /** `current` with a look's facts written in, `lookedAt` set. */
 export function applyLookFacts(current, facts, at) {
 	const next = { ...current, lookedAt: at, updatedAt: at, etags: Object.fromEntries(Object.entries(facts.etags ?? {}).filter(([, v]) => typeof v === "string")) };
-	for (const key of ["pr", "prs", "checks", "review", "mergeable", "itemState", "closedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
+	for (const key of ["pr", "prs", "checks", "review", "mergeable", "baseTip", "refusedSeen", "itemState", "closedAt", "measured"]) if (facts[key] !== undefined) next[key] = facts[key];
 	next.unreadable = facts.unreadable === true;
 	return next;
 }
 
 /**
  * When to look at `record` next, or null to stop: every 5 minutes while any of its checks runs, a measured forge is
- * still working out whether it merges, or the merge gate waits on it; every 30 minutes otherwise; an hour after an
+ * still working out whether it merges (not for a draft on Forgejo, which never says), or the merge gate waits on it;
+ * every 30 minutes otherwise; an hour after an
  * unreadable answer; and never again 7 days after the item last moved. An item moves when a run on it ends, when its
  * pull request is found or its head changes, and when its pull request ends; an open pull request nobody touches for 7
  * days is not looked at forever, and a new run follows it again.
@@ -229,7 +263,7 @@ export function nextLookOf(record, at) {
 	if (pr !== null && pr.state === "open") {
 		// A check still running is about to change, even beside one that already failed (the state is then `failed`). A
 		// forge whose mergeability is not measured answers `unknown` for good, which is not a forge still working it out.
-		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false) || record.gate?.outcome === "waiting";
+		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false && !(pr.draft === true && String(record.item).startsWith("forgejo:"))) || record.gate?.outcome === "waiting";
 		return at + (busy ? WORK_LOOK_BUSY_MS : WORK_LOOK_IDLE_MS);
 	}
 	return at + WORK_LOOK_IDLE_MS;

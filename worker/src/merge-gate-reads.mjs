@@ -172,31 +172,38 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 }
 
 /**
- * The tally behind `checksStateOf`: the state, the names and how many passed, failed and are pending. Issue #1309's work
- * look reads the counts ("2 of 9 failed"); the gate reads only the state and the names, as it always has.
+ * The tally behind `checksStateOf`: the state, the names, how many passed, failed and are pending, and each failed one as
+ * `{ name, conclusion, url, summary }`; `tooMany` where there are more than one read holds. Issue #1309's work look reads the counts ("2 of 9 failed") and the failed ones;
+ * the gate reads only the state and the names, as it always has.
  */
 export function tallyChecks(runs, statuses, required = null) {
 	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
 	// A page that does not hold every check run is not every check: the rest are unknown, never passed.
-	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [], passed: 0, failed: 0, pending: 0 };
+	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [], tooMany: true };
 	// The WORST state of each name: two workflows may each have a job named `test`, and a later success must not hide a
 	// failure, nor a finished run one still going.
 	const seen = new Map();
 	const worse = (a, b) => (a === "failed" || b === "failed" ? "failed" : a === "pending" || b === "pending" ? "pending" : "passed");
-	const note = (name, state) => seen.set(name, seen.has(name) ? worse(seen.get(name), state) : state);
+	// Issue #1309 part 3: each failed check with its conclusion, link and own note, what a follow-up is judged and told by.
+	// One entry per run that failed, not per name: two failures of one name may have ended in two ways.
+	const failing = [];
+	const note = (name, state, failed) => {
+		seen.set(name, seen.has(name) ? worse(seen.get(name), state) : state);
+		if (state === "failed") failing.push({ name, ...failed });
+	};
 	for (const run of list) {
 		if (typeof run?.name !== "string") continue;
-		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed");
+		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null });
 	}
 	for (const status of Array.isArray(statuses?.statuses) ? statuses.statuses : []) {
 		if (typeof status?.context !== "string") continue;
-		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed");
+		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null });
 	}
 	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
 	const count = (word) => counted.filter((c) => c === word).length;
-	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending") };
+	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */
@@ -331,8 +338,8 @@ export async function findWorkPullRequest({ request, repo, branch }) {
 }
 
 /**
- * One pull request as the look keeps it: `{ etag, number, state, draft, head, base, authorId, headRepo, mergeable,
- * closedAt }`, or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * One pull request as the look keeps it: `{ etag, number, state, draft, head, branch, base, authorId, headRepo, mergeable,
+ * closedAt }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
  * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
  * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
  * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
@@ -352,7 +359,7 @@ export async function lookPullRequestOf({ request, repo, number, etag = null }) 
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true || pr.merged_at ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === false || pr.mergeable_state === "dirty" ? "conflict" : pr.mergeable === true ? "clean" : "unknown";
-	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
+	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
 }
 
 /**
@@ -419,9 +426,31 @@ export async function checkCountsOf({ request, repo, sha, etags = {} }) {
 		if (statuses.notModified) statuses = await read(STATUSES, null);
 		return { etags: { runs: runs.etag, statuses: statuses.etag }, ...tallyChecks(runs.data, statuses.data) };
 	} catch (error) {
-		if (unreadable(error)) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0 };
+		if (unreadable(error)) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [] };
 		throw error;
 	}
+}
+
+/**
+ * Who pushed the commit `head` to `branch` (issue #1309 part 3): the account's id, or null when that is not known. The
+ * newest entry of the repository's activity on that branch must have left it at exactly `head`; any other answer (a newer
+ * push, an entry not written yet, a refusal) is not known, which the caller never reads as ours.
+ *
+ * Measured with an installation token on a private repository (2026-12-13): newest first, `{ ref, before, after,
+ * activity_type, actor }`, a branch's first push, a push and a forced push alike. A push is in it about a second and a half
+ * later; read at once it is empty or ends at the push before, which is the not known above.
+ */
+export async function pushedByOf({ request, repo, branch, head }) {
+	const [owner, name] = split(repo);
+	let data;
+	try {
+		({ data } = await request("GET /repos/{owner}/{repo}/activity", { owner, repo: name, ref: `refs/heads/${branch}`, per_page: 1, ...bounded() }));
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const last = Array.isArray(data) ? data[0] : null;
+	return last?.ref === `refs/heads/${branch}` && last.after === head && Number.isSafeInteger(last.actor?.id) ? last.actor.id : null;
 }
 
 /** An issue's open or closed state: `{ etag, state, closedAt }`, `{ notModified: true }`, or null. */

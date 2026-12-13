@@ -144,9 +144,10 @@ test("issue #1309: a forge that answers 403 or 404 reads as unreadable, never pa
 	await assert.rejects(lookAt({ record: { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "issue" }, forge, at: 1 }), (error) => error.rateLimited === true);
 });
 
+const MAIN_TIP = "c".repeat(40);
 function forgeOf(byRoute, opts) {
 	const lab = labRequest({ [REPO]: "repo default branch", ...byRoute }, opts);
-	return { lab, forge: { kind: "github", reads: async () => ({ request: lab.request }), read: { ...github, defaultBranchOf: async () => "main" }, selfId: () => 6673123 } };
+	return { lab, forge: { kind: "github", reads: async () => ({ request: lab.request }), read: { ...github, defaultBranchOf: async () => "main", branchTipOf: async () => MAIN_TIP }, selfId: () => 6673123 } };
 }
 
 test("issue #1309: a look at an issue finds its pull request, judges it ours, and reads its checks, review and the issue's state", async () => {
@@ -157,6 +158,7 @@ test("issue #1309: a look at an issue finds its pull request, judges it ours, an
 	assert.equal(facts.pr.ours, true);
 	assert.equal(facts.mergeable, "conflict");
 	assert.deepEqual({ ...facts.checks, names: facts.checks.names.length }, { state: "failed", unit: "check", passed: 1, failed: 1, pending: 1, names: 3 });
+	assert.equal(facts.baseTip, MAIN_TIP, "a conflict is said with the commit it does not merge into");
 	assert.equal(facts.review, "none");
 	assert.equal(join, "github:edgehero/work-look-lab#1");
 	assert.equal(rate.remaining, 4000);
@@ -224,6 +226,40 @@ test("issue #1309: an unread reviews list drops its ETag, so the next look reads
 	assert.equal(unread.review, "unknown");
 	assert.equal(unread.etags.reviews, undefined);
 	assert.equal(applyLookFacts(unread, (await lookAt({ record: unread, forge, at: 3 })).facts, 3).review, "approved", "read in full again");
+});
+
+test("issue #1309 part 3, GitHub measured with an installation token: who pushed, the branch's tip, a failed job and an author's permission", async () => {
+	const ACTIVITY = "GET /repos/{owner}/{repo}/activity";
+	const BRANCH = "GET /repos/{owner}/{repo}/branches/{branch}";
+	const PERMISSION = "GET /repos/{owner}/{repo}/collaborators/{username}/permission";
+	const APP = 41898282;
+	for (const [label, kind] of [["who pushed, the jobs' first push", "branch_creation"], ["who pushed, the jobs' second push", "push"], ["who pushed, the jobs' forced push", "force_push"]]) {
+		const head = call(label).answer[0].after;
+		const by = async (at) => github.pushedByOf({ ...labRequest({ [ACTIVITY]: at }), repo, branch: "pi/issue-101", head });
+		assert.equal(call(label).answer[0].activity_type, kind);
+		assert.equal(await by(label), APP, label);
+		assert.equal(await by(`${label}, read at once`), null, "empty, or still the push before: not known, never ours");
+	}
+	// The account that opens the jobs' pull request is the one that pushes: ours and by whom are told with one id.
+	assert.equal(call("the jobs open their pull request").answer.user.id, APP);
+	const theirs = call("who pushed, after a person pushed").answer[0];
+	assert.equal(await github.pushedByOf({ ...labRequest({ [ACTIVITY]: "who pushed, after a person pushed" }), repo, branch: "pi/issue-101", head: theirs.after }), 6673123);
+	const tip = await github.branchTipOf({ ...labRequest({ [BRANCH]: "the tip of the jobs' branch" }), repo, branch: "pi/issue-101" });
+	const first = call("the tip of the jobs' branch, the first read after each of 12 pushes").pushes;
+	assert.deepEqual([first.length, first.every((p) => p.tip_is_new), Math.min(...first.map((p) => p.after_ms)), Math.max(...first.map((p) => p.after_ms))], [12, true, 277, 561], "at once, every time");
+	const seen = call("the pull request in the first seconds after a push");
+	assert.equal(tip, seen.head, "the branch is at the new commit");
+	assert.deepEqual(seen.seen.map((s) => [s.head, s.mergeable]), [["old", true], ["old", null], ["new", null], ["new", true]], "and the pull request says so two seconds later, its mergeability last");
+	const STATUSLESS = { [RUNS]: "the check runs of a failed Actions workflow", [STATUS]: "a failed commit status of the jobs' own" };
+	const checks = await github.checkCountsOf({ ...labRequest(STATUSLESS), repo, sha: theirs.after });
+	assert.deepEqual([checks.state, checks.passed, checks.failed], ["failed", 1, 2]);
+	assert.deepEqual(checks.failing, [
+		{ name: "unit tests", conclusion: "failure", url: "https://github.com/edgehero/work-look-lab/actions/runs/49078763676/job/150968755578", summary: null },
+		{ name: "ci/legacy", conclusion: "failure", url: "https://ci.example.invalid/1", summary: "3 of 20 failed" },
+	], "an Actions job has no note: its name, its conclusion and its link");
+	// An App's own issues are nobody's who may write, so they get no follow-up; a login nobody has is not known.
+	const can = (label) => github.issueAuthorCanWrite({ request: async (route, params) => (route === ISSUE ? { data: { user: { login: "author" } } } : labRequest({ [PERMISSION]: label }).request(route, params)), repo, number: 1 });
+	assert.deepEqual([await can("an author's permission, the repository's admin"), await can("an author's permission, an App's own account"), await can("an author's permission, someone with no access"), await can("an author's permission, a login nobody has")], [true, false, false, null]);
 });
 
 test("issue #1309: a forge not measured yet answers review and mergeability unknown, never a guess", async () => {

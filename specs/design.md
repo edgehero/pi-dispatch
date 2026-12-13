@@ -9078,8 +9078,12 @@ decision model is still refused under a cap as `unboundable`.
   (`passed-once`). Written through, the record would flip between two meanings. Grants are few, so the double read is
   small; #1308's outcome record reuses `pr-look.mjs`, never a look of its own.
 - **Measured, then read.** Each new read was measured against a live forge before anything reads it (#1274's way): GitHub
-  on 2026-12-12. A forge not measured answers `unknown` for review and mergeability (`limitedWorkReads`) rather than a
-  guess from its documentation.
+  on 2026-12-12, Forgejo on 2026-12-13. A forge not measured answers `unknown` for review and mergeability
+  (`limitedWorkReads`) rather than a guess from its documentation.
+- **One refusal is not a conflict (NEW 2026-12-13, #1309 part 3).** Forgejo has one `false` for a conflict, a draft and a
+  check under way, and nothing beside it that tells them apart, so a look settles it by seeing it twice, a minute or more
+  apart, at one head and one base commit. REJECTED: reading it again within the look, since a busy instance checks for
+  longer than a look may wait; and asking the merge route, whose answer does tell them apart and which merges.
 - **Skipped by ETag, never by `updated_at`.** Measured: a commit status never moved a pull request's `updated_at`, and a
   review moved it only some time later, so a look that skipped the reviews while `updated_at` stood still would read a
   stale review. A conditional read's 304 was measured to cost nothing of the hour's budget, with one personal token

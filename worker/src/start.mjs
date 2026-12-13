@@ -201,6 +201,7 @@ import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
+import * as forgejoWorkReads from "./merge-gate-forgejo-reads.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
 import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
 import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
@@ -2705,12 +2706,11 @@ export async function startWorker(
 	});
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
 	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
-	// was measured (merge-gate-reads.mjs's work reads); every other forge answers review and mergeability `unknown` until
-	// its lab (limitedWorkReads).
-	const workLook = makeWorkLook({
-		store: workStore, now, log,
-		forges: Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: kind === "github" ? mergeGateReads : limitedWorkReads(adapter.read) }])),
-	});
+	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
+	// answers review and mergeability `unknown` until its lab (limitedWorkReads).
+	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads };
+	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: WORK_READS[kind] ?? limitedWorkReads(adapter.read) }]));
+	const workLook = makeWorkLook({ store: workStore, forges: workForges, now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });

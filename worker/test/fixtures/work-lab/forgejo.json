@@ -1,0 +1,1697 @@
+{
+ "forge": "Forgejo 14.0.5 (codeberg.org/forgejo/forgejo@sha256:a39d4e644a7b0169a03a9d990a973f76f99425f98b3722174f4ae02a74c74105), with Forgejo runner 11.3.1 for its Actions",
+ "measured": "2026-12-13",
+ "repository": "labowner/work-look-lab, a private repository on a container started for this lab and removed after",
+ "maker": "pibot (id 2), the jobs' identity, a collaborator with write access; labowner (id 1) owns the repository, reviewer (id 3) may write, stranger (id 4) may read. Each call says who made it.",
+ "note": "Issue #1309 part 3: the work look's reads and a follow-up's (findWorkPullRequest, lookPullRequestOf, reviewStateOf, checkCountsOf, itemStateOf, branchTipOf, pushedByOf, issueAuthorCanWrite) as the real routes answered, each answer trimmed to the fields the readers read, a feed to its newest pushes. Forgejo sent no ETag and no rate header on any of them. `mergeable` was true for 0.9 to 2 s after main moved, then false for as long as Forgejo checked (0.2 and 1.1 s), then settled: true where nothing conflicts, false where something does, and false for a draft whatever it holds. A push was in the activity feed 1 to 2.5 s after it, not at once. Forgejo's Actions write seven words of their own into `description` (services/actions/commit_status.go at v14.0.5): `Successful in <time>` and `Has been skipped` as success, `Failing after <time>` and `Has been cancelled` as failure, and `Has started running`, `Waiting to run` and `Blocked by required conditions` as pending. The two status calls of a second repository of the same name show them: a job a person cancelled while it ran, while it waited for a runner and while it waited for another job all read `failure`, `Has been cancelled`.",
+ "calls": [
+  {
+   "label": "pr1 settled, clean",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 7,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:19Z",
+    "mergeable": true,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8"
+    }
+   }
+  },
+  {
+   "label": "repo default branch",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "full_name": "labowner/work-look-lab",
+    "default_branch": "main"
+   }
+  },
+  {
+   "label": "default branch tip",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/branches/main",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "name": "main",
+    "commit": {
+     "id": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8"
+    },
+    "protected": false
+   }
+  },
+  {
+   "label": "job branch tip",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/branches/pi/issue-1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "name": "pi/issue-1",
+    "commit": {
+     "id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6"
+    },
+    "protected": false
+   }
+  },
+  {
+   "label": "pr1 statuses from Forgejo Actions",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/commits/d78fe88b0eb2b586241e59f71944f4aac858d1c6/status?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "state": "failure",
+    "total_count": 3,
+    "statuses": [
+     {
+      "id": 5,
+      "status": "failure",
+      "context": "ci / test (pull_request)",
+      "description": "Failing after 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:20Z"
+     },
+     {
+      "id": 7,
+      "status": "success",
+      "context": "ci / lint (pull_request)",
+      "description": "Successful in 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:22Z"
+     },
+     {
+      "id": 9,
+      "status": "success",
+      "context": "ci / skipped (pull_request)",
+      "description": "Has been skipped",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:24Z"
+     }
+    ]
+   }
+  },
+  {
+   "label": "pr1 statuses, the page past the last",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/commits/d78fe88b0eb2b586241e59f71944f4aac858d1c6/status?limit=50&page=2",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "state": "",
+    "total_count": 0,
+    "statuses": null
+   }
+  },
+  {
+   "label": "pr1 statuses of every word",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/commits/d78fe88b0eb2b586241e59f71944f4aac858d1c6/status?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "state": "failure",
+    "total_count": 8,
+    "statuses": [
+     {
+      "id": 5,
+      "status": "failure",
+      "context": "ci / test (pull_request)",
+      "description": "Failing after 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:20Z"
+     },
+     {
+      "id": 7,
+      "status": "success",
+      "context": "ci / lint (pull_request)",
+      "description": "Successful in 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:22Z"
+     },
+     {
+      "id": 9,
+      "status": "success",
+      "context": "ci / skipped (pull_request)",
+      "description": "Has been skipped",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T05:58:24Z"
+     },
+     {
+      "id": 10,
+      "status": "failure",
+      "context": "lab/unit",
+      "description": "2 of 90 tests failed",
+      "target_url": "https://ci.example.invalid/1",
+      "creator": {
+       "id": 1
+      },
+      "created_at": "2026-12-13T05:58:32Z"
+     },
+     {
+      "id": 11,
+      "status": "error",
+      "context": "lab/scan",
+      "description": "scanner crashed",
+      "target_url": "",
+      "creator": {
+       "id": 1
+      },
+      "created_at": "2026-12-13T05:58:32Z"
+     },
+     {
+      "id": 12,
+      "status": "warning",
+      "context": "lab/size",
+      "description": "bundle grew",
+      "target_url": "",
+      "creator": {
+       "id": 1
+      },
+      "created_at": "2026-12-13T05:58:32Z"
+     },
+     {
+      "id": 14,
+      "status": "pending",
+      "context": "lab/deploy",
+      "description": "waiting",
+      "target_url": "",
+      "creator": {
+       "id": 1
+      },
+      "created_at": "2026-12-13T05:58:32Z"
+     },
+     {
+      "id": 16,
+      "status": "success",
+      "context": "lab/build",
+      "description": "then passed again",
+      "target_url": "",
+      "creator": {
+       "id": 1
+      },
+      "created_at": "2026-12-13T05:58:32Z"
+     }
+    ]
+   }
+  },
+  {
+   "label": "statuses while runs wait, run and are blocked",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/commits/8b11c2c2e4a0684a18787ebe7853a13451a4d6ef/status?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "state": "failure",
+    "total_count": 6,
+    "statuses": [
+     {
+      "id": 7,
+      "status": "pending",
+      "context": "ci / long (pull_request)",
+      "description": "Has started running",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:39Z"
+     },
+     {
+      "id": 3,
+      "status": "pending",
+      "context": "ci / nobody (pull_request)",
+      "description": "Waiting to run",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:38Z"
+     },
+     {
+      "id": 2,
+      "status": "pending",
+      "context": "ci / second (pull_request)",
+      "description": "Blocked by required conditions",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:38Z"
+     },
+     {
+      "id": 8,
+      "status": "pending",
+      "context": "matrix / test (1) (pull_request)",
+      "description": "Has started running",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:41Z"
+     },
+     {
+      "id": 10,
+      "status": "failure",
+      "context": "matrix / test (2) (pull_request)",
+      "description": "Failing after 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:43Z"
+     },
+     {
+      "id": 11,
+      "status": "pending",
+      "context": "matrix / test (3) (pull_request)",
+      "description": "Has started running",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:45Z"
+     }
+    ]
+   }
+  },
+  {
+   "label": "statuses after a person cancelled the runs",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/commits/8b11c2c2e4a0684a18787ebe7853a13451a4d6ef/status?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "state": "failure",
+    "total_count": 6,
+    "statuses": [
+     {
+      "id": 15,
+      "status": "failure",
+      "context": "ci / long (pull_request)",
+      "description": "Has been cancelled",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:52Z"
+     },
+     {
+      "id": 13,
+      "status": "failure",
+      "context": "ci / nobody (pull_request)",
+      "description": "Has been cancelled",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:52Z"
+     },
+     {
+      "id": 12,
+      "status": "failure",
+      "context": "ci / second (pull_request)",
+      "description": "Has been cancelled",
+      "target_url": "/labowner/work-look-lab/actions/runs/1/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:52Z"
+     },
+     {
+      "id": 16,
+      "status": "failure",
+      "context": "matrix / test (1) (pull_request)",
+      "description": "Has been cancelled",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/0",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:52Z"
+     },
+     {
+      "id": 10,
+      "status": "failure",
+      "context": "matrix / test (2) (pull_request)",
+      "description": "Failing after 0s",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/1",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:43Z"
+     },
+     {
+      "id": 14,
+      "status": "failure",
+      "context": "matrix / test (3) (pull_request)",
+      "description": "Has been cancelled",
+      "target_url": "/labowner/work-look-lab/actions/runs/2/jobs/2",
+      "creator": null,
+      "created_at": "2026-12-13T08:08:52Z"
+     }
+    ]
+   }
+  },
+  {
+   "label": "reviews, none",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": []
+  },
+  {
+   "label": "reviews, one asked for",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 6,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_REVIEW",
+     "stale": false,
+     "official": true,
+     "dismissed": false,
+     "commit_id": "",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, a comment",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, changes requested",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 8,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_CHANGES",
+     "stale": false,
+     "official": true,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, changes requested then dismissed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 8,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_CHANGES",
+     "stale": false,
+     "official": true,
+     "dismissed": true,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, approved",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 8,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_CHANGES",
+     "stale": false,
+     "official": false,
+     "dismissed": true,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 9,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "APPROVED",
+     "stale": false,
+     "official": true,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, approved then a comment",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 8,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_CHANGES",
+     "stale": false,
+     "official": false,
+     "dismissed": true,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 9,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "APPROVED",
+     "stale": false,
+     "official": true,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 10,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": false,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, the page past the last",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=2",
+   "as": "pibot",
+   "status": 200,
+   "answer": []
+  },
+  {
+   "label": "pushes, right after a person pushed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/activities/feeds?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 107,
+     "op_type": "comment_pull",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "",
+     "content": "",
+     "created": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 98,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"d78fe88b0eb2b586241e59f71944f4aac858d1c6\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:19Z"
+    },
+    {
+     "id": 96,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "",
+     "created": "2026-12-13T05:58:19Z"
+    },
+    {
+     "id": 93,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 1
+     },
+     "ref_name": "refs/heads/main",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:19Z"
+    }
+   ]
+  },
+  {
+   "label": "pushes, after a person pushed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/activities/feeds?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 109,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"9599aa093dcfb6662cabe44856e58c40e3bbef7d\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:34Z"
+    },
+    {
+     "id": 107,
+     "op_type": "comment_pull",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "",
+     "content": "",
+     "created": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 98,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"d78fe88b0eb2b586241e59f71944f4aac858d1c6\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:19Z"
+    },
+    {
+     "id": 96,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "",
+     "created": "2026-12-13T05:58:19Z"
+    },
+    {
+     "id": 93,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 1
+     },
+     "ref_name": "refs/heads/main",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:19Z"
+    }
+   ]
+  },
+  {
+   "label": "timeline, after a person pushed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/issues/7/timeline?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "type": "pull_push",
+     "user": {
+      "id": 2
+     },
+     "body": "{\"is_force_push\":false,\"commit_ids\":[\"d78fe88b0eb2b586241e59f71944f4aac858d1c6\"]}",
+     "created_at": "2026-12-13T05:58:19Z"
+    },
+    {
+     "type": "review_request",
+     "user": {
+      "id": 1
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "review",
+     "user": {
+      "id": 3
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "review",
+     "user": {
+      "id": 3
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "dismiss_review",
+     "user": {
+      "id": 1
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "review",
+     "user": {
+      "id": 3
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "review",
+     "user": {
+      "id": 3
+     },
+     "body": "",
+     "created_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "type": "pull_push",
+     "user": {
+      "id": 3
+     },
+     "body": "{\"is_force_push\":false,\"commit_ids\":[\"9599aa093dcfb6662cabe44856e58c40e3bbef7d\"]}",
+     "created_at": "2026-12-13T05:58:34Z"
+    }
+   ]
+  },
+  {
+   "label": "reviews, approved and then a push",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7/reviews?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 7,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": true,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 8,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "REQUEST_CHANGES",
+     "stale": true,
+     "official": false,
+     "dismissed": true,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 9,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "APPROVED",
+     "stale": true,
+     "official": true,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 10,
+     "user": {
+      "id": 3
+     },
+     "team": null,
+     "state": "COMMENT",
+     "stale": true,
+     "official": false,
+     "dismissed": false,
+     "commit_id": "d78fe88b0eb2b586241e59f71944f4aac858d1c6",
+     "submitted_at": "2026-12-13T05:58:32Z"
+    }
+   ]
+  },
+  {
+   "label": "pushes, after the jobs' forced push",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/activities/feeds?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 111,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:37Z"
+    },
+    {
+     "id": 109,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"9599aa093dcfb6662cabe44856e58c40e3bbef7d\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:34Z"
+    },
+    {
+     "id": 107,
+     "op_type": "comment_pull",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "",
+     "content": "",
+     "created": "2026-12-13T05:58:32Z"
+    },
+    {
+     "id": 98,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"d78fe88b0eb2b586241e59f71944f4aac858d1c6\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:19Z"
+    },
+    {
+     "id": 96,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "",
+     "created": "2026-12-13T05:58:19Z"
+    }
+   ]
+  },
+  {
+   "label": "timeline, the jobs opened it on a branch a person pushed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/issues/8/timeline?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "type": "pull_push",
+     "user": {
+      "id": 2
+     },
+     "body": "{\"is_force_push\":false,\"commit_ids\":[\"dfacb1d6c40b3fa344507e3cef7153c1fc978a5a\"]}",
+     "created_at": "2026-12-13T05:58:40Z"
+    }
+   ]
+  },
+  {
+   "label": "pushes, the jobs opened a pull request on a branch a person pushed",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/activities/feeds?limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 117,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "refs/heads/pi/issue-2",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"dfacb1d6c40b3fa344507e3cef7153c1fc978a5a\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:41Z"
+    },
+    {
+     "id": 115,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "refs/heads/pi/issue-2",
+     "content": "",
+     "created": "2026-12-13T05:58:41Z"
+    },
+    {
+     "id": 113,
+     "op_type": "create_pull_request",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "",
+     "content": "",
+     "created": "2026-12-13T05:58:40Z"
+    },
+    {
+     "id": 111,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 2
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:37Z"
+    },
+    {
+     "id": 109,
+     "op_type": "commit_repo",
+     "act_user": {
+      "id": 3
+     },
+     "ref_name": "refs/heads/pi/issue-1",
+     "content": "{\"HeadCommit\":{\"Sha1\":\"9599aa093dcfb6662cabe44856e58c40e3bbef7d\"},\"Len\":1}",
+     "created": "2026-12-13T05:58:34Z"
+    }
+   ]
+  },
+  {
+   "label": "pr4 a draft, no conflict",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/10",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 10,
+    "state": "open",
+    "draft": true,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:43Z",
+    "mergeable": false,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-4",
+     "sha": "53c121ed8b5561a5f16c852703e6090be715f37e",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8"
+    }
+   }
+  },
+  {
+   "label": "pr3 in conflict, settled",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/9",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 9,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:43Z",
+    "mergeable": false,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-3",
+     "sha": "ca082d30dcee8c4f97655c7ed817c6c55fe04ba0",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b189cce07f3fdaeb128e4d99895d0896bde8596e"
+    }
+   }
+  },
+  {
+   "label": "pr1 while Forgejo checks it after an unrelated move of main, no conflict",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 7,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:37Z",
+    "mergeable": false,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b"
+    }
+   }
+  },
+  {
+   "label": "pr1 after that check, clean",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 7,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:37Z",
+    "mergeable": true,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b"
+    }
+   }
+  },
+  {
+   "label": "pr4 closed unmerged",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/10",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 10,
+    "state": "closed",
+    "draft": true,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": "2026-12-13T05:58:56Z",
+    "updated_at": "2026-12-13T05:58:56Z",
+    "mergeable": false,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-4",
+     "sha": "53c121ed8b5561a5f16c852703e6090be715f37e",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b"
+    }
+   }
+  },
+  {
+   "label": "pr5 merged",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/11",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 11,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-13T05:59:00Z",
+    "closed_at": "2026-12-13T05:59:00Z",
+    "updated_at": "2026-12-13T05:59:00Z",
+    "mergeable": true,
+    "merge_base": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b",
+    "merge_commit_sha": "b536f3942d301a847568f5178d898568690ecf02",
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-5",
+     "sha": "34045a9995a8a24b3a2e6c338fd9011f6fc7ce00",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "issue 5, closed by the merge",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/issues/5",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 5,
+    "state": "closed",
+    "closed_at": "2026-12-13T05:59:00Z",
+    "pull_request": null,
+    "user": {
+     "id": 3
+    }
+   }
+  },
+  {
+   "label": "issue 6, open",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/issues/6",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 6,
+    "state": "open",
+    "closed_at": null,
+    "pull_request": null,
+    "user": {
+     "id": 3
+    }
+   }
+  },
+  {
+   "label": "find merged by base and head",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/main/pi/issue-5",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 11,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-13T05:59:00Z",
+    "closed_at": "2026-12-13T05:59:00Z",
+    "updated_at": "2026-12-13T05:59:00Z",
+    "mergeable": true,
+    "merge_base": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b",
+    "merge_commit_sha": "b536f3942d301a847568f5178d898568690ecf02",
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-5",
+     "sha": "34045a9995a8a24b3a2e6c338fd9011f6fc7ce00",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "find closed by base and head",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/main/pi/issue-4",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 10,
+    "state": "closed",
+    "draft": true,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": "2026-12-13T05:58:56Z",
+    "updated_at": "2026-12-13T05:58:56Z",
+    "mergeable": false,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-4",
+     "sha": "53c121ed8b5561a5f16c852703e6090be715f37e",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "find by base and head, none",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/main/pi/issue-6",
+   "as": "pibot",
+   "status": 404,
+   "answer": null
+  },
+  {
+   "label": "open pull requests",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls?state=open&limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "number": 9,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:43Z",
+     "mergeable": false,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-3",
+      "sha": "ca082d30dcee8c4f97655c7ed817c6c55fe04ba0",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 8,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:40Z",
+     "mergeable": true,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-2",
+      "sha": "dfacb1d6c40b3fa344507e3cef7153c1fc978a5a",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 7,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:37Z",
+     "mergeable": true,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-1",
+      "sha": "6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    }
+   ]
+  },
+  {
+   "label": "pull requests of every state, newest first",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls?state=all&limit=50&page=1",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "number": 11,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-13T05:59:00Z",
+     "closed_at": "2026-12-13T05:59:00Z",
+     "updated_at": "2026-12-13T05:59:00Z",
+     "mergeable": true,
+     "merge_base": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b",
+     "merge_commit_sha": "b536f3942d301a847568f5178d898568690ecf02",
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-5",
+      "sha": "34045a9995a8a24b3a2e6c338fd9011f6fc7ce00",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 10,
+     "state": "closed",
+     "draft": true,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": "2026-12-13T05:58:56Z",
+     "updated_at": "2026-12-13T05:58:56Z",
+     "mergeable": false,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-4",
+      "sha": "53c121ed8b5561a5f16c852703e6090be715f37e",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 9,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:43Z",
+     "mergeable": false,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-3",
+      "sha": "ca082d30dcee8c4f97655c7ed817c6c55fe04ba0",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 8,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:40Z",
+     "mergeable": true,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-2",
+      "sha": "dfacb1d6c40b3fa344507e3cef7153c1fc978a5a",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    },
+    {
+     "number": 7,
+     "state": "open",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "closed_at": null,
+     "updated_at": "2026-12-13T05:58:37Z",
+     "mergeable": true,
+     "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+     "merge_commit_sha": null,
+     "user": {
+      "id": 2
+     },
+     "head": {
+      "ref": "pi/issue-1",
+      "sha": "6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49",
+      "repo": {
+       "full_name": "labowner/work-look-lab"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "b536f3942d301a847568f5178d898568690ecf02"
+     }
+    }
+   ]
+  },
+  {
+   "label": "find by base and head, an older merged one and a new open one",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/main/pi/issue-5",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 11,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-13T05:59:00Z",
+    "closed_at": "2026-12-13T05:59:00Z",
+    "updated_at": "2026-12-13T05:59:00Z",
+    "mergeable": true,
+    "merge_base": "9f9a7ceef2d398f54a836367951a37ffcd9a4f4b",
+    "merge_commit_sha": "b536f3942d301a847568f5178d898568690ecf02",
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-5",
+     "sha": "e5fec05d095718e5e8f95b5879e41c0f2055fdc5",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "a fork's pull request on the same branch name",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/13",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 13,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:59:05Z",
+    "mergeable": true,
+    "merge_base": "b536f3942d301a847568f5178d898568690ecf02",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 4
+    },
+    "head": {
+     "ref": "pi/issue-6",
+     "sha": "5854f4a09a657a7eb7ac0ba9b5079b84fc44587e",
+     "repo": {
+      "full_name": "stranger/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "an author's permission, asked by the jobs' identity",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/collaborators/reviewer/permission",
+   "as": "pibot",
+   "status": 403,
+   "answer": null
+  },
+  {
+   "label": "the same, asked by an admin of the repository",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/collaborators/reviewer/permission",
+   "as": "labowner",
+   "status": 200,
+   "answer": {
+    "permission": "write"
+   }
+  },
+  {
+   "label": "a read-only collaborator's permission, asked by an admin of the repository",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/collaborators/stranger/permission",
+   "as": "labowner",
+   "status": 200,
+   "answer": {
+    "permission": "read"
+   }
+  },
+  {
+   "label": "an author's permission, asked by a jobs' identity that is an admin",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/collaborators/reviewer/permission",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "permission": "write"
+   }
+  },
+  {
+   "label": "issue 1",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/issues/1",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "closed_at": null,
+    "pull_request": null,
+    "user": {
+     "id": 3
+    }
+   }
+  },
+  {
+   "label": "the pull request is gone",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/999",
+   "as": "pibot",
+   "status": 404,
+   "answer": null
+  },
+  {
+   "label": "pr1 under a protected base, approvals and checks missing",
+   "method": "GET",
+   "path": "/api/v1/repos/labowner/work-look-lab/pulls/7",
+   "as": "pibot",
+   "status": 200,
+   "answer": {
+    "number": 7,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "closed_at": null,
+    "updated_at": "2026-12-13T05:58:37Z",
+    "mergeable": true,
+    "merge_base": "15206b40a09df1b6e9420b42d6bbdbe87d6d2ea8",
+    "merge_commit_sha": null,
+    "user": {
+     "id": 2
+    },
+    "head": {
+     "ref": "pi/issue-1",
+     "sha": "6316c2593f47cf4cb4d2c0874d6b98a6dc9a4a49",
+     "repo": {
+      "full_name": "labowner/work-look-lab"
+     }
+    },
+    "base": {
+     "ref": "main",
+     "sha": "b536f3942d301a847568f5178d898568690ecf02"
+    }
+   }
+  },
+  {
+   "label": "an organisation's repository: who may be assigned, a team's reader among them",
+   "method": "GET",
+   "path": "/api/v1/repos/lab-org/o/assignees",
+   "as": "pibot",
+   "status": 200,
+   "answer": [
+    {
+     "id": 1
+    },
+    {
+     "id": 2
+    },
+    {
+     "id": 3
+    }
+   ]
+  },
+  {
+   "label": "that reader's permission, asked by an admin of the repository",
+   "method": "GET",
+   "path": "/api/v1/repos/lab-org/o/collaborators/reviewer/permission",
+   "as": "labowner",
+   "status": 200,
+   "answer": {
+    "permission": "read"
+   }
+  }
+ ]
+}
