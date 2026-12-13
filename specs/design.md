@@ -9122,6 +9122,85 @@ decision model is still refused under a cap as `unboundable`.
   rule. A snapshot not asked for the lanes says nothing of them; one whose read failed says so and marks the pill.
   REJECTED: reading each Now item's record (up to 32 KiB each) on a live tick.
 
+## DES-ITEM-CLOSED-AT-PICKUP
+
+- **Decision** (#1309 part 4, owner decision of 2026-12-09): a waiting job is asked at pickup whether its item closed
+  after the job was asked for, and ends `item-closed` when it did (`worker/src/item-closed.mjs`). REJECTED: the receiver
+  taking queued jobs off the queue when a close arrives. It would miss a close the receiver never heard (a merge on
+  GitLab or Azure DevOps, which no trigger reads, a receiver that was down, a poller between two cycles), and it would
+  write to a queue several hosts drain.
+- **Where it sits**: with the free gates, beside drive's own check and after the image and model gates, before the
+  credential check, the job's token, the clone, the token-cap read and every reserve (`CONST-BUDGET-BEFORE-TOKENS`). It
+  is a returned refusal (`CONST-RETRY-INFRA-ONLY`). One check there covers a queued, delayed, dated, paused, locked or
+  quota-held job alike, since each passes it again on the pickup that would start it. Its one read uses the worker's own
+  credential, as a status comment does; the job's token is minted later (`CONST-TOKEN-SCOPED-PER-JOB`).
+- **The order of two moments, never the item's state alone.** Someone may ask on a closed item on purpose, so a job is
+  dropped only when the close came after the job was last asked for. REJECTED: dropping every job on a closed item except
+  comments, which would lose a label or a review put there deliberately; and a list of who may ask there, the console's
+  re-run on it, since a re-run's own queue time already says whether it came after the close.
+- **When a job was last asked for** is the latest of its queue time, a Start now a person pressed, and every request that
+  joined it. The queue time stands for the event: no job carries its comment's or review's own time, and a label event has
+  none to carry. It is never before the event, so it can only judge a request later than it was made: one made just before
+  a close may start, as before this check, and one made after it is never dropped. Five seconds of slack cover a receiver
+  whose clock runs a little behind the forge's, as the dated gate's do. REJECTED: carrying each event's time in job data,
+  a new field on every forge job (and a version an older worker defers) to save a few seconds' cases.
+- **A request that joins a waiting job leaves its time on it** (`INT-ASK-TIME-KEY`, `worker/src/ask-time.mjs`). The first
+  review found it: a label queues A, the issue closes, a comment for the same flow is swallowed by A's window as a
+  duplicate of a live job, and A is then dropped, so the comment is lost without a word. The same happened on every path
+  that ends one job because another carries its request: `wait-superseded`, `deferred-start-duplicate`, `-replaced`,
+  `-pending` and `-joined`. Each now writes the request's time on the job that goes on, and passes on what joined the job
+  that ends.
+  - **One key, two writers, each in one script.** A drop first writes `ended` over exactly the value it judged; a join that
+    finds `ended` is refused, and the request makes or keeps a job of its own. So there is no moment at which a join is
+    acknowledged and then lost. REJECTED: a join that only adds its time, since the drop may have read the key just
+    before; a lock around the two, which a worker that dies holds; and the time in the surviving job's data, which BullMQ
+    rewrites whole, so a worker's own update would undo a receiver's.
+  - **A join that is not certain is not made**: the delivery fails as one whose add failed does, and a job in the wait
+    gate asks again 15 seconds later, as for a holder that could not be checked. Requests that cannot be read start the
+    job.
+  - **A job ending without starting gives up its window in that script**, since it ran nothing: its own release, which
+    follows, compares the owner and leaves the new one alone.
+- **Only the forge's own answer, read now, drops a job.** The record can save the read when a look saw the item open within
+  5 minutes, and so can this worker's own read for the same job, which a job handed back every minute (by a host that
+  lacks its secret bundle or is not its subscription's owner) would otherwise make again each time. REJECTED: remembering
+  that read per item, since two jobs wait on one item and the first may be what closes it. A look newer than the read that
+  says closed ends the memory. A record that says closed is
+  confirmed by the read, so an item opened again since is never taken for closed, and a close time the look made up on a
+  forge whose reads are not measured never counts.
+- **No close time, no guess.** Every forge says when an item closed. Where an answer has none, the ask is compared with the
+  record's last look instead: an item seen open at or after it closed later still. Anything else starts.
+- **Doubt starts the job and is said.** A drop has no comment to explain it, so a wrong one is a silent no-op, the worst
+  outcome; a wrong start costs what it cost before. A 410 says the item was deleted. A 404 does not: a forge gives the
+  same answer for an item the credential may not see, so it drops a job only where a look read the item before, and
+  starts it as a failed read otherwise.
+- **A later attempt goes on unchecked.** An attempt already ran, and a person's Retry of a failed job comes back exactly
+  like the queue's own retry, with the first attempt's queue time: nothing on the job tells them apart. The queue's own
+  comes back after a minute, but every gate can hold it again (a pause window, a quota that resets in days), and it then
+  starts however long ago its item closed. REJECTED for now: marking Retry in job data so the queue's own retry can be
+  asked; it saves one attempt on a closed item and costs a job data version.
+- **A job on an open issue starts, though that issue's own pull request merged or closed. CHOSEN, with the owner asked on
+  2026-12-13.** #1309 says "or its pull request merged or closed", which can be read as the pull request of an issue's
+  record. Read here as the job's own item: the drop is silent, and an issue that is still open usually has work left (a
+  pull request that did only part of it, or one closed to be done again). To turn it round: the issue's record already
+  holds its pull request (`pr.state`, `pr.closedAt`), so the check would judge the earlier of the two closes, confirmed by
+  one more read of the pull request.
+- **A job that starts takes back an `ended` of its own.** A drop or a join whose answer was lost may have written it while
+  the job goes on, and as long as it stood, every request arriving during the run would make a second job for the same
+  work. Not a worker that died: its job fails at the next pickup (`maxStalledCount: 0`) and is never judged again.
+- **A delivery is asked for once.** One the window swallowed made no job, so nothing says it was seen before: its first ask
+  time is kept under the id its job would have had, and a resend (a poller's cycle that failed midway, a hand resend
+  inside the window) joins with that time, never a newer one.
+- **Residuals.** A receiver or a worker of an earlier release joins a request and leaves no time on the job, so the request
+  can still be lost with it: while one runs, and for every job still waiting at the upgrade, a dated one for weeks
+  (`docs/upgrading.md`). An ask time is kept 31 days past the moment the job is known to wait for, at most a year; a job
+  held longer than that for a reason with no known end is judged without it. A request that arrives between a lost answer
+  and the start makes a job of its own, so the flow may run twice. A delivery sent again once the window is gone makes its
+  own job, judged by when it was sent again, as a Forgejo replay is, which carries a new id.
+- **Silent** (`SILENT_REFUSALS`, and no ended receipt): a comment on a closed issue calls people back to finished work.
+  The run is in the runs list and on the item's record with its reason.
+- **Traces to**: `REQ-WORK-ITEMS`, `INT-ASK-TIME-KEY`, `INT-WORK-RECORD`, `DES-WORK-RECORD-LOOK`,
+  `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`, `DES-DEFERRED-START`, `REQ-DEDUP-BY-DELIVERY-GUID`, `REQ-WAIT-FOR`, `OQ-060`
+
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
 - **Decision**: A trigger's `run.skillsDir` is **copied**, per job, into `<jobDir>/trigger-skills`, and
@@ -13779,7 +13858,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   `duplicate-request` (the notice posts its own comment, and a malformed one is answered by the record alone), and seven
   ends of a dated request (issue #1126, `DES-DEFERRED-START`) that its requester withdrew or another job carries:
   `deferred-start-duplicate`, `deferred-start-replaced`, `deferred-start-pending`, `deferred-start-label-removed`,
-  `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`.
+  `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`; and `item-closed` (issue
+  #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started).
   Outside the net by job shape: local jobs (`REQ-LOCAL-JOB-VISIBILITY`, and every cron package canary is one), answer
   drafts, watches, question groupings, and a lost-lock replay (the first attempt already ran the net). No phrase
   guard: no refusal comment has carried one, and the receiver's bot-loop guard drops the worker's own comments first.
@@ -25987,3 +26067,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-12 (#1309, This work) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "This work on today's run page": the WorkRun card's panel built now on the run page, in its card frame with the card's own parts inside, every role reading the same record with no check name; REJECTED: check names for operators, and waiting for #1360. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`. |
 | 2026-12-12 (#1309, lanes) | **`DES-WORK-LANES` NEW**: a lane worked out on every read by one shared pure function (REJECTED: storing it); lane facts beside the record, `work:f:<item>` (REJECTED: whole records on every tick, and a hash with per-field TTLs, which the pinned Valkey lacks); 15 seconds kept in the reader; failed checks and a conflict in Needs you until follow-ups, a question before a running job, a shadow gate's left in no person's lane; one card for an issue and its own pull request; a lane's since from times a look does not rewrite; what is on no lane, said (REJECTED: reading job data for a first run's item). **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
 | 2026-12-12 (#1356, Home) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Home": `/` is the WorkHome card in the card's frames and columns, each panel drawn from the overview's own reads and helpers (`needsNotes` and `spendTodayParts` factored out), three bounded new reads (the lanes, each listed running job's hold, Spend's cached 7-day read), drawn on a first run too, tiles for what is not built, the greeting by UTC; REJECTED a greeting in the reader's zone, the overview's two numbers, a title read now, merged pull requests from run records, buttons that do nothing. **`DES-WORK-LANES` AMENDED**, NEW bullet "What Home reads of them": each lane's spend, the projects counted and each laned item's lane, bounded by the items read; a snapshot not asked says nothing; REJECTED reading each Now item's record. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` still gives each lane's count alone. `INT-WORK-RECORD` UNCHANGED, checked: nothing written changes. |
+| 2026-12-13 (#1309 part 4, closed items) | **`DES-ITEM-CLOSED-AT-PICKUP` NEW**: a waiting job asked at pickup whether its item closed after the job was last asked for (REJECTED: the receiver taking jobs off the queue on a close; the item's state alone; event times in job data; a mark on Retry), a request that joins a waiting job leaving its time on it in one script with the drop's own end (REJECTED: a join that only adds its time, a lock, the time in job data), only the forge's answer read now dropping a job, doubt starting it with a log line, silent on the item. CHOSEN, the owner asked: a job on an open issue starts though the issue's pull request ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: `item-closed` is silent by decision. `DES-DEFERRED-START` UNCHANGED, checked: which of two dated jobs goes on does not move, only what it carries. `DES-WORK-LANES` UNCHANGED, checked: In line is worked out from the queues, so a dropped job leaves it at once, and the look its run asks for puts the item in Done. `DES-WORK-RECORD-LOOK` UNCHANGED, checked: the check reads what the look wrote and writes nothing there. |

@@ -28,7 +28,7 @@
 import { Octokit } from "@octokit/rest";
 import { BRANCH_PROTECTION_UNREADABLE } from "./comment-tables.mjs";
 import { configError } from "./config.mjs";
-import { commentOf, FORGE_COMMENTS_MAX, newestByLinkPaging } from "./forge-comments.mjs";
+import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging } from "./forge-comments.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -266,13 +266,16 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 	 * Issue #917: and its `state`, `open`, `closed` or `merged`, for the question sweep, which closes a question whose item
 	 * closed or merged. The issue view of a pull request carries `pull_request.merged_at`; anything it does not say is
 	 * `open`, the direction that keeps a question shown rather than closing it on a guess.
+	 *
+	 * Issue #1309: and `closedAt`, when it closed or merged, in milliseconds, null while it is open or where the forge said
+	 * no time, for the pickup that drops a waiting job whose item closed after it was asked for (item-closed.mjs).
 	 */
 	async function readItem(repo, target, token) {
 		const [owner, name] = splitRepo(repo);
 		const octokit = octokitFor(token);
 		const { data } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: target?.number });
 		const state = data?.state !== "closed" ? "open" : typeof data?.pull_request?.merged_at === "string" && data.pull_request.merged_at !== "" ? "merged" : "closed";
-		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state };
+		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(data?.closed_at) };
 	}
 
 	/**

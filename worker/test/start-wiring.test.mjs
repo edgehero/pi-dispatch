@@ -8774,3 +8774,43 @@ test("issue #1136: a resident's folder is refused inside the stores a local job'
 	assert.deepEqual(await args.preStart(args.entries().kept), { reason: "folder-overlap", field: "folder", with: "sandboxes" });
 	assert.deepEqual(await args.preStart(args.entries().skill), { reason: "folder-overlap", field: "folder", with: "skills" });
 });
+
+test("issue #1309: the closed item check asks this worker's own work records first, then the job's forge through a status comment's credential", { skip }, async () => {
+	const at = Date.parse("2026-12-13T12:00:00.000Z");
+	const asked = [];
+	const host = fakeHost({ readItem: async (job, target, token) => (asked.push([job.repo, target.number, token]), { labels: [], title: "", body: "", state: "closed", closedAt: at - 60_000 }) });
+	const repo = `acme/wiring-${process.pid}`;
+	const job = (number) => ({ kind: "github", repo, target: { type: "issue", number }, flow: "fix", trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi-fix" } } });
+	await runStart({
+		makeAuth: async () => ({ mintToken: async () => "worker-tok", selfId: 1, source: "gh" }),
+		makeHost: () => host,
+		now: () => at,
+		whileRunning: async ({ deps, captured }) => {
+			const queued = { askedAt: at - 600_000, attemptsMade: 0, jobId: `gh-wiring-${process.pid}` };
+			if (process.env.VALKEY_TEST_URL) {
+				const { emptyWorkRecord, workRecordKey } = await import("../src/work-record.mjs");
+				const item = `github:${repo}#12`;
+				await captured.redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, at - 900_000), type: "issue", itemState: "open", lookedAt: at - 60_000, etags: { item: "x" } }), "PX", 60_000);
+				try {
+					assert.deepEqual(await deps.checkItemClosed(job(12), queued), { ok: true });
+					assert.deepEqual(asked, [], "the record a look wrote a minute ago answers");
+				} finally {
+					await captured.redis.del(workRecordKey(item));
+				}
+				const { askedKey } = await import("../src/ask-time.mjs");
+				try {
+					// A request that joined the job after the close, as the receiver leaves it, keeps the job.
+					await captured.redis.set(askedKey(queued.jobId), String(at), "PX", 60_000);
+					assert.deepEqual(await deps.checkItemClosed(job(13), queued), { ok: true });
+					await captured.redis.del(askedKey(queued.jobId));
+					assert.deepEqual(await deps.checkItemClosed(job(13), queued), { closed: "closed" });
+					assert.equal(await captured.redis.get(askedKey(queued.jobId)), "ended");
+				} finally {
+					await captured.redis.del(askedKey(queued.jobId));
+				}
+				assert.deepEqual(asked, [[repo, 13, "worker-tok"], [repo, 13, "worker-tok"]], "no record: one read of the item each time");
+			}
+			assert.equal((await deps.readItem(job(14))).state, "closed", "the dated request's read is the same one");
+		},
+	});
+});

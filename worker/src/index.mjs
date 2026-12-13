@@ -40,6 +40,8 @@ import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHost
 import { governedDollars } from "./allocation.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
 import { answerOf, makeWaitState } from "./wait-state.mjs";
+import { makeAskTimes } from "./ask-time.mjs";
+import { ITEM_CLOSED_REASON, isOnItem } from "./item-closed.mjs";
 import { makeDeferTo } from "./defer-write.mjs";
 import { lifecycleAdmittedFields, lifecycleJobFields, workerAdmits } from "./lifecycle-feed.mjs";
 import { JOB_DATA_VERSION, jobDataNewer } from "./job-data-version.mjs";
@@ -424,6 +426,12 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 	};
 }
 
+/** The identity a wait coalesces on: the job's semantic id and the trigger that matched, or null for a job with none. */
+function waitDedupIdOf(job) {
+	const index = job.data?.trigger?.matched?.index;
+	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
+}
+
 export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
@@ -466,6 +474,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// another host), and `scopeBusy` holds no entry without a remembered waiter, so it can hold no more entries than
 	// that.
 	const { waits, scopeBusy } = waitEpisodes;
+	const askTimes = makeAskTimes({ redis, now });
 	const busyKey = (where, key) => `${where}\u0000${key}`;
 	const waitKey = (gate, job) => `${gate}\u0000${job.queueName ?? QUEUE}\u0000${job.id}`;
 	// One job fewer waits on `busy`; the entry goes with its last one. By identity: an entry a take removed or a quiet
@@ -892,12 +901,32 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// record and no comment, and wakes the hold, which reads the item and ends or holds on as the item now says. Free
 		// (one read of the item's index), before anything is held or spent. To run now instead, the date label comes off,
 		// the hold leaves the Waitlists, and then the job label goes on again (docs/wait-for.md).
+		// Issue #1309 part 4: when this job was asked for, as far as it knows alone (its queue time, or a later Start now), and
+		// the one way it ends because another live job carries its request: that time, and every time a request joined THIS
+		// job, go to the other one first (ask-time.mjs), so a job whose item closed is judged by the newest of them. False
+		// when it cannot be joined: the other one is ending without starting, or Valkey did not answer. Then nothing is
+		// decided, as for a holder that could not be checked, and the next pickup asks again. A job on no item joins as it
+		// always did: nothing is ever dropped there.
+		let askedAt = Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
+		const joinTo = async (holders, untilMs = null) => {
+			if (!isOnItem(job.data)) return true;
+			try {
+				return await askTimes.join({ jobId: job.id, holders: [holders].flat(), askedAt, untilMs });
+			} catch (error) {
+				deps?.log?.("ask_time_unwritten", { jobId: job.id, code: typeof error?.code === "string" ? error.code : "error" });
+				return false;
+			}
+		};
 		if (undatedLabelJob(job.data)) {
 			const holds = await pendingDatedHolds(job, { waitState, deps });
 			// A hold that already ended because its labels went counts too, when this job was queued before that moment: a
 			// re-fire an earlier gate deferred while the wake ended the hold (deferred-gate.mjs `queuedBeforeDatedEnd`).
 			const late = holds.length === 0 && await queuedBeforeDatedEnd(job, { waitState });
 			if (holds.length > 0 || late) {
+				if (holds.length > 0) {
+					const dates = await Promise.all(holds.map(async (hold) => (await waitState.datedHolder(hold.key))?.atMs ?? 0));
+					if (!(await joinTo(holds.map((hold) => hold.jobId), Math.max(...dates)))) await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: holds[0].jobId });
+				}
 				await promoteHeldDated(holds, { deps, waitState });
 				deps?.log?.("deferred_start_pending", { jobId: job.id, held: holds.length, ...(late ? { endedBefore: true } : {}) });
 				const at = new Date(now()).toISOString();
@@ -916,8 +945,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// flow legitimately share -- a label rule that waits a day and a comment rule that waits a minute
 			// would coalesce, and the second would be refused with a message claiming they wait on "the same
 			// conditions" when they do not. Adding the raw trigger index makes the key mean one intent.
-			const matchedIndex = job.data?.trigger?.matched?.index;
-			const dedupId = job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(matchedIndex) ? matchedIndex : "?"}` : null;
+			const dedupId = waitDedupIdOf(job);
 			const refuseWait = async (reason, logEvent, fields, sentence) => {
 				// The INJECTED clock, like both gates above: a record whose timestamps ignore the test clock
 				// is a record no test of this gate can assert about.
@@ -938,6 +966,17 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// so does every gate after this one (slots, limits, the budget, the models). Optional-called: an injected wait
 			// state written before it existed reads none.
 			const startNow = (await waitState.startNowOf?.(job.id)) ?? null;
+			// Issue #1309: pressing it asks for the job again, at that moment.
+			if (Number.isSafeInteger(startNow?.atMs)) {
+				askedAt = Math.max(askedAt ?? 0, startNow.atMs);
+				// Kept with the job too: the mark lives a day, and a lock or a quota can hold the job for longer.
+				if (isOnItem(job.data)) await askTimes.note(job.id, startNow.atMs).catch(() => {});
+			}
+			// This job ends since `holder` waits, or waited, for both: its request goes to that job first (`joinTo`).
+			const supersededBy = async (holder, fields, sentence) => {
+				if (!(await joinTo(holder, afterMs(job.data)))) await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder });
+				return await refuseWait("wait-superseded", "wait_superseded", fields, sentence);
+			};
 
 			// EVERY condition must be one this worker understands, checked before anything else. The loader
 			// refuses an unknown condition, but the loader is a DIFFERENT PROCESS: `job.data.waitFor` arrives
@@ -957,7 +996,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (dedupId && conditionsArmed) {
 				const satisfiedBy = await waitState.satisfiedBy(dedupId);
 				if (satisfiedBy && satisfiedBy !== job.id) {
-					return await refuseWait("wait-superseded", "wait_superseded", { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
+					return await supersededBy(satisfiedBy, { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
 				}
 			}
 
@@ -999,7 +1038,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				startedNow = { skipped: "date", by: startNow.by };
 				deps?.log?.("wait_started_now", { jobId: job.id, skipped: "date" });
 			}
-			const dated = await deferredStartGate({ job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end: refuseWait, maxMs: deferredStartMaxMs, supersedeRecheckMs: SUPERSEDE_RECHECK_MS, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), queueName: QUEUE, startedNow: skipDate });
+			const dated = await deferredStartGate({ job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end: refuseWait, maxMs: deferredStartMaxMs, supersedeRecheckMs: SUPERSEDE_RECHECK_MS, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), queueName: QUEUE, startedNow: skipDate, joinTo });
 			if (dated !== null) return dated;
 
 			// The pause gate's boundary guard, for its reason: a tick landing on the instant must run rather
@@ -1013,7 +1052,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (claim.heldBy) {
 					// Another delivery for this same target and flow is already holding. Both would clear
 					// together and both would be paid, which is the accumulation the acceptance forbids.
-					return await refuseWait("wait-superseded", "wait_superseded", { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
+					return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 				}
 				if (claim.retry) {
 					// The holder could not be checked. Holding anyway would put two jobs on one target and pay
@@ -1119,7 +1158,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// this gate's own header invokes. Tier 1 already claims in this order.
 					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive });
 					if (claim.heldBy) {
-						return await refuseWait("wait-superseded", "wait_superseded", { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
+						return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 					}
 					if (claim.retry) {
 						deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
@@ -2516,6 +2555,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					...(typeof deps.subscriptionRuntime.extend === "function" ? { extendSubscriptionAuth: (snapshot, { deadlineAt, signal: renewalSignal }) => deps.subscriptionRuntime.extend(snapshot, { deadlineAt, signal: renewalSignal ? AbortSignal.any([signal, renewalSignal]) : signal }) } : {}),
 					...(typeof deps.subscriptionRuntime.current === "function" ? { currentSubscriptionAuth: (snapshot, { signal: syncSignal }) => deps.subscriptionRuntime.current(snapshot, { signal: syncSignal ? AbortSignal.any([signal, syncSignal]) : signal }), watchSubscriptionAuth: (snapshot, changed) => deps.subscriptionRuntime.watch?.(snapshot, changed) } : {}),
 				} : {}),
+				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
+				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
+				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #502: the skew check must see `models` as the job ARRIVED, not as `effectiveJobOf` filled it from
 				// PI_ALLOWED_MODELS, or a trigger list a stale receiver dropped would read as present and the job would run on
 				// the deployment's list. Only when the wiring supplies the check, so a bare processor keeps the default.
@@ -2725,6 +2767,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// claim a removal its processor does not make.
 				killedClientSafeguard: hostBudget !== null && (!multiHost || (job.queueName ?? QUEUE) !== QUEUE),
 			});
+			// Issue #1309: a job dropped since its item closed takes back the mark that its wait was satisfied, or the next
+			// request on its target would be refused as superseded by a job that never ran.
+			if (result?.reason === ITEM_CLOSED_REASON) await waitState.clearSatisfied?.(job.id, { dedupId: waitDedupIdOf(job) });
 			// Gate round 4 of PR #479: stopped again as runJob returns, before anything is recorded (a result with no
 			// container never passed the exit stop above). A cancel that lands after is never acknowledged, and its
 			// requester's re-read says the job finished. One acknowledged before, on a result that is not the cancel (a

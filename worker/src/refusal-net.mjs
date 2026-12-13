@@ -55,6 +55,8 @@ export const SILENT_REFUSALS = Object.freeze({
 	"deferred-start-label-removed": "the person who removed the job label withdrew the request themselves, and the removal is on the item",
 	"deferred-start-cancelled": "the person who removed the date label cancelled the request themselves, and the removal is on the item",
 	"deferred-start-item-gone": "the item no longer exists, so there is nothing to comment on",
+	// Issue #1309 part 4: the item closed while the job waited, so the request ended with it.
+	"item-closed": "the item is closed, and its close already says why nothing started: a comment there would call people back to work that is done",
 	"deferred-start-trigger-gone": "a cron trigger fired by hand has no item to tell, and the command line and the record say it",
 });
 

@@ -356,6 +356,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   job's key is byte-identical to before; the prefix cannot be spelled by a real flow because `:` is
   outside the skill-name charset the loader enforces on webhook flows, the same argument `cmd:` already
   stands on. The delivery-GUID layer above is UNCHANGED by #231, checked.
+  **A request the window joins to a live job leaves its time on that job** (AMENDED 2026-12-13, #1309): the job then
+  carries both, and whether its item closed after it was asked for is judged by the newer (`INT-ASK-TIME-KEY`). A job that
+  is ending without starting takes none: its window is freed and the request makes its own job.
   **A dated request's key carries its date** (AMENDED 2026-11-28, #1126, `REQ-DEFERRED-START`): `:after:<epoch ms>`,
   or `:after:x` for a date that does not parse, after the flow slot and any fork part and before any `:r<i>`. So a dated
   request never joins an undated job's window (and is not swallowed by one), a changed date passes the window under a
@@ -844,7 +847,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   refusal" below, and a label job's requester waited for a job that would never come. A reason the catalog cannot
   explain posts `REFUSED_UNEXPLAINED_COMMENT`, never nothing. Silent by decision, each with its why in
   `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`: `not-parked`, `recovery-superseded`, the two answer-draft provenance
-  refusals and `duplicate-request`. Answer drafts, watches, question groupings and local jobs are outside it
+  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed. Answer drafts, watches, question groupings and local jobs are outside it
   (`REQ-LOCAL-JOB-VISIBILITY` UNCHANGED, checked). The sentence is the catalog's word for word, so the trigger label is
   not mentioned and is not removed.
 
@@ -7112,7 +7115,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `wait-after-beyond-max` — never held toward a bound it cannot reach. Given a condition this deployment
   cannot answer, the job is refused pre-spend rather than run unchecked. Given a second delivery for a
   target already held, it is refused `wait-superseded` rather than held beside the first, so one intent
-  produces one paid run; given a delivery after that hold has cleared, it is admitted. Given the authored
+  produces one paid run (since 2026-12-13, #1309, the first carries when the second was asked for, `INT-ASK-TIME-KEY`,
+  and is never then dropped for an item that closed in between); given a delivery after that hold has cleared, it is admitted. Given the authored
   trigger declares conditions the job arrived WITHOUT — a service below the version floor dropped the
   field — the job is refused `wait-skew` pre-spend rather than run immediately, and the refusal names both
   causes -- a service below the floor, or one still running against an older copy of the file. Given the
@@ -7804,7 +7808,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
   read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
   ending), open or not; GitHub measured, the other forges `unknown` for review and
-  mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309.
+  mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309. **PARTIAL**
+  (2026-12-13, issue #1309 part 4, closed items): a waiting job whose item closed is dropped at pickup, free ("Closed
+  items stop costing" below). Follow-ups (part 3) are still to come.
 - **Statement**: pi-dispatch keeps one record per piece of work, an issue or a pull request, that says in one place
   every run on it, why each run started, and what the item cost so far, kept by the worker from the run records it
   writes, with no text anyone wrote (`INT-WORK-RECORD`). **AMENDED 2026-12-12 (#1309, the pull request look)**: but the
@@ -7814,8 +7820,37 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Scope**: Every run of a job on an issue or a pull request on GitHub, Forgejo, GitLab or Azure DevOps, refusals
   included, and a merge review on the item it reviewed; not cron runs (until their pull request is found), roadmap jobs,
   local jobs or pi-dispatch's internal runs.
+- **Closed items stop costing (NEW 2026-12-13, #1309 part 4)**: a forge job picked up after its issue or pull request
+  closed shall end `item-closed`, a returned policy refusal, before the provider credential check, the job's token, the
+  clone and every reserve, when the item closed after the job was last asked for. A merged pull request is closed, and so
+  is an item the forge says is gone (410, or a 404 for one a look read before). Delayed, dated and held jobs meet the
+  check when they are picked up; a running job is never touched. Nothing is posted on the item.
+  - **Never dropped**: a job last asked for after the close, within 5 seconds (a comment, a review, a label on a closed
+    item, a re-run or Start now from the console, and a request of any of these kinds that joined the waiting job instead
+    of making its own, `INT-ASK-TIME-KEY`); a close trigger's job (an issue's or a pull request's close rule, a local
+    close listener); a question's answer or continuation, an approval's decision and a reply to a parked run; a recovery
+    or a later attempt of a run under way; and a job on no item or of pi-dispatch's own (cron, roadmap, watch,
+    dispatcher, answer draft, merge gate, merge review). A duplicate or wake notice is answered before the check.
+  - **What says it closed**: one read of the item, bounded at 10 seconds, and nothing else. A look, or this
+    worker's own read for the same job, that saw it open within 5 minutes saves that read and starts the job.
+  - **A request is never acknowledged and then lost**: one that meets a job being dropped makes or keeps its own.
+  - **An answer that cannot be had starts the job as before**, and the log says why (`item_state_unknown`): a forge that
+    refused, failed or did not answer, a 404 no look can explain, an Azure DevOps work item, whose closed states are not
+    read (`OQ-060`), a close with no time that no look can place after the request, or requests that could not be read.
+  - **The issue itself decides**: a job on an issue that is still open starts, though the issue's own pull request merged
+    or closed (a choice, `DES-ITEM-CLOSED-AT-PICKUP`; the owner was asked on 2026-12-13).
 - **Rationale**: Runs, pull requests, merge decisions and questions are each kept in their own place, so nobody can see
-  where an issue stands or what every attempt on it cost (#1309).
+  where an issue stands or what every attempt on it cost (#1309). A job that waited while its issue closed started and
+  spent all the same, since no check asked.
+- **Acceptance (closed items)**: Given a job queued, delayed, dated or held while its issue was open and picked up after
+  it closed, it is recorded `item-closed` with nothing reserved, minted, cloned, started or posted, and its item is no
+  longer In line. Given a comment, a review or a label after the close, or a re-run asked for then, the job starts; given
+  the same request swallowed by the older job's window, refused since that job waits, or joined to it at its date, the
+  older job starts. Given a request and a drop at the same moment, either the job starts or the request has its own. Given
+  a forge that answers 502, or a 404 for an item no look ever read, it starts and the log names the status. Given a label
+  after the dropped job's item was opened again, its job is not refused against the dropped one.
+- **Traces to**: `INT-WORK-RECORD`, `INT-ASK-TIME-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`,
+  `DES-ITEM-CLOSED-AT-PICKUP`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `OQ-060`
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -13441,3 +13476,4 @@ since every value in it is the console's and the person's.
 | 2026-12-12 (#1309, This work) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the run page shows This work (`p-wr-work`) below Outcome for every role, from the item's work record, with no check name; a failed read is said and marks the page. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the panel and `dispatch_work`. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the reads gain `dispatch_work`, one item's work record by its reference. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the record the console reads holds no check name and no text (`workShown`), so nothing new reaches a viewer, an agent or a page. |
 | 2026-12-12 (#1309, lanes) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: the six lanes of work in flight, counted in `/api/state` and listed by `dispatch_work` with no reference, for Home, the board and a project's views to draw. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_work` with no reference answers the lanes. |
 | 2026-12-12 (#1356, Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "Home": `/` is the WorkHome card, its nine panels in the card's order under the first run's three, drawn on a first run too; Needs you keeps the overview's reads, items, notes and All clear rule without its two numbers; Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the agent's writes move into What pi did, Pinned and Coming up; the clauses of (a) hold of the panel that took each over. **`REQ-WORK-ITEMS`** status line: Home's strip draws the lanes now, still PARTIAL. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: Home draws references, counts and closed words, the sealed frame of a pin as before, and no title; a viewer reads no request's words, no tool name and no agent writes. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added (49). |
+| 2026-12-13 (#1309 part 4, closed items) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: NEW bullet "Closed items stop costing" with its acceptance and traces: a waiting forge job whose issue or pull request closed after it was last asked for ends `item-closed` at pickup, free and silent, and which jobs never do. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a request the semantic window joins to a live job leaves its time on it, and a job ending without starting takes none; the delivery layer UNCHANGED, checked, and a policy end still frees the window. **`REQ-WAIT-FOR` AMENDED**, its superseded acceptance: the job that goes on carries when the refused one was asked for. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `item-closed` joins the refusals that are silent by decision. `REQ-DEFERRED-START` UNCHANGED, checked: the dated gate's own read and its ends come first, which job goes on does not move, and a dated job it lets through meets this check after it. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an answer, a continuation and a decision are never asked. `REQ-ROADMAPS` UNCHANGED, checked: a run drive queued is asked whether drive may still start it first, then whether its item closed. |

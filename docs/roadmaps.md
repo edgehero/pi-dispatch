@@ -361,7 +361,8 @@ resident (or pinned there).
   do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
   resident may switch its project's off. Only a person resumes drive, and setting the project's mode to anything but
   drive switches real starts off. A run drive queued that is
-  not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it.
+  not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it, and
+  `item-closed` once its issue closed ([closed items](triggers.md#when-the-item-closed-first)).
 - Drive itself merges nothing. A run it starts is its label trigger's run, so if that trigger permits merging
   (`run.mayMerge`) or holds a merge grant, the run may merge exactly as a person's label run of it would, under the
   same conditions.

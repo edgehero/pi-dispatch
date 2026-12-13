@@ -3,6 +3,7 @@ import { textMayMatchPhrase } from "./artifacts-comment.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
 import { REASONS } from "./reason-catalog.mjs";
 import { SILENT_REFUSALS } from "./refusal-net.mjs";
+import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 
 /**
  * The binding both receipts share (`INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`): an ORIGINAL GitHub polling
@@ -74,6 +75,8 @@ export function endedReceipt({ job, result = null, error = null } = {}) {
 		// requester withdrew, or an item that is gone, and the receipt's sentence ("the label that started it stays on this
 		// item: to ask again, remove the label and add it again") is false or wrong advice for every one of them.
 		if (SILENT_DATED_ENDS.has(result.reason)) return null;
+		// Issue #1309 part 4: and a job dropped because its item closed posts nothing on that closed item, this included.
+		if (result.reason === ITEM_CLOSED_REASON) return null;
 		if (result.budgetReserved === false) end = "refused";
 		else if (result.budgetReserved === true) end = "stopped";
 		else return null;

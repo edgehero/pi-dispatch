@@ -39,6 +39,15 @@ export const MODEL_ATTEMPT_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000
 export const WORK_KEPT_MS = 35 * 86_400_000;
 
 /**
+ * How long the time a request joined a waiting job is kept (`wait:asked:<jobId>`, ask-time.mjs, issue #1309), in
+ * MILLISECONDS, past the moment the job is known to wait for: a forge job's retention. A job held longer than that for a
+ * reason with no known end (a pause) is judged by its own queue time again.
+ */
+export const ASKED_KEPT_MS = FORGE_JOB_RETENTION_MS;
+/** The most a moment a job waits for adds to that: a year, far past `PI_DEFERRED_START_MAX_MS`'s 60 days. */
+export const ASKED_UNTIL_MAX_MS = 366 * 86_400_000;
+
+/**
  * A local or cron job's retention, in seconds. Local jobs are not redelivered, so their window only has to cover a
  * repeated `pi-dispatch run` and the console's re-run, not a forge's redelivery. Named here so the console can say how
  * long a re-run's data is kept by the same values the queue uses.

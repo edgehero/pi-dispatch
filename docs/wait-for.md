@@ -226,6 +226,8 @@ is re-examined on its next wake; it holds no scope slot and no concurrency slot 
   which cleared together can wake, and a sibling must find the answer rather than an empty lease. A delivery
   arriving inside that window is refused `wait-superseded` too, even though the queue's own 10-minute
   semantic dedup would have admitted it as new intent. Deliveries after it are admitted normally.
+  The first job remembers when the second was asked for, so it is not dropped for an issue that closed in between
+  ([closed items](triggers.md#when-the-item-closed-first)).
 
 ## Watching and cancelling
 
@@ -427,6 +429,9 @@ would run the job now; a date further out than `PI_DEFERRED_START_MAX_MS` (60 da
 at an earlier wake a label change brought (`deferred-start-unreadable`). A date already past when the request comes runs now. When the date comes while a job for
 the same flow on the item is already running, or queued within its 10-minute window, the dated job ends
 `deferred-start-joined` and says which job carries the request.
+
+An issue or pull request that closed after the request was made ends it too, silently: `item-closed`, as for any job that
+waited ([closed items](triggers.md#when-the-item-closed-first)).
 
 A comment whose `after` comes after a word that is no known flow and before a word that starts with a digit
 (`/pi tidy after 2026-12-01` with no flow `tidy`) is refused as invalid rather than read as prose, so a misspelt flow

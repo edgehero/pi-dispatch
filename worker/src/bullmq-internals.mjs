@@ -116,6 +116,11 @@ export function semanticIdOfKey(queue, key) {
 // answer and the key's PTTL: a request joined to an owner that has ENDED is never served, so its producer says so on
 // the forge, with the time the window closes. All reads and ownership are one snapshot, so a disappearing owner is
 // never called live.
+// Issue #1309: a request joined to a LIVE owner leaves the time it was asked on it, in this same snapshot (ask-time.mjs),
+// or is refused where the owner is ending without starting: that owner's window is given up here, since it ran nothing,
+// and the producer asks its add again. One script, so an owner that ends in between cannot take the request with it. The
+// caller hands over the keys and the Lua that writes the first (`note_ask`), since none is BullMQ's. The second is the
+// delivery's own: the time it first joined, which stands when the same delivery is sent again.
 const READ_SEMANTIC_OWNER = `
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then return {"changed"} end
 if redis.call("HGET", KEYS[2], "${JOB_FIELD.dedupId}") ~= ARGV[2] then return {"invalid"} end
@@ -126,6 +131,14 @@ if redis.call("ZSCORE", KEYS[3], ARGV[1]) then
   return {"completed", result, ttl}
 end
 if redis.call("ZSCORE", KEYS[4], ARGV[1]) then return {"failed", "", ttl} end
+if KEYS[5] then
+  local first = tonumber(redis.call("GET", KEYS[6]) or "") or tonumber(ARGV[3])
+  if not note_ask(KEYS[5], first, ARGV[4]) then
+    redis.call("DEL", KEYS[1])
+    return {"left", "", ttl}
+  end
+  redis.call("SET", KEYS[6], ARGV[3], "PX", ARGV[4], "NX")
+end
 return {"retained", "", ttl}
 `;
 
@@ -146,10 +159,15 @@ const semanticOwnerKeys = (queue, dedupId, jobId) => [semanticWindowKeyOf(queue,
  * Atomic snapshot of the key's actual owner, including the raw result witness for a conditional release: `state` is
  * `changed`, `invalid`, `completed`, `failed` (it used up its attempts) or `retained` (anything still live: waiting,
  * delayed, active, prioritized, paused), and `pttlMs` the key's own PTTL (-1 for no expiry), or null when not read.
+ *
+ * `ask` (issue #1309), when given, is the request being joined, `{ lua, key, firstKey, at, ttlMs }` (ask-time.mjs `windowAsk`): a
+ * `retained` owner then carries it, and one more state, `left`, says the owner is ending without starting, so its window
+ * was freed and nothing was joined.
  */
-export async function readSemanticWindowOwner(queue, dedupId, jobId) {
-	const reply = await (await queue.client).eval(READ_SEMANTIC_OWNER, 4, ...semanticOwnerKeys(queue, dedupId, jobId), queueKeyOf(queue, QUEUE_KEY.failed), jobId, dedupId);
-	if (!Array.isArray(reply) || !["changed", "invalid", "retained", "completed", "failed"].includes(reply[0])) throw new Error("semantic-window-state-unavailable");
+export async function readSemanticWindowOwner(queue, dedupId, jobId, ask = null) {
+	const keys = [...semanticOwnerKeys(queue, dedupId, jobId), queueKeyOf(queue, QUEUE_KEY.failed), ...(ask !== null ? [ask.key, ask.firstKey] : [])];
+	const reply = await (await queue.client).eval(`${ask !== null ? ask.lua : ""}${READ_SEMANTIC_OWNER}`, keys.length, ...keys, jobId, dedupId, ...(ask !== null ? [String(ask.at), String(ask.ttlMs)] : []));
+	if (!Array.isArray(reply) || !["changed", "invalid", "retained", "completed", "failed", "left"].includes(reply[0])) throw new Error("semantic-window-state-unavailable");
 	return { state: reply[0], rawResult: reply[0] === "completed" ? reply[1] : undefined, pttlMs: Number.isSafeInteger(reply[2]) ? reply[2] : null };
 }
 

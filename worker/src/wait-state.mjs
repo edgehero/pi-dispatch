@@ -56,6 +56,8 @@
  *                             notice (a label removed) finds them, on whichever queue holds each, without a scan. TTL
  *                             the longest hold it lists; every reader treats a member as a hint and asks the job itself
  *
+ * `wait:asked:<jobId>`, when a waiting job was last asked for, is ask-time.mjs's (issue #1309): the receiver writes it too.
+ *
  * Start now (issue #1336) adds one more, written by the operator console and read by the wait gate:
  *   wait:start:<jobId>        STRING `<skip> <atMs> <by>` -- a person asked this held job to start now: `skip` is what the
  *                             gate treats as cleared (`date`, a dated request's date; `check`, its wait check), `by` the
@@ -346,6 +348,20 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				return await redis.get(satisfiedKey(dedupId));
 			} catch {
 				return null;
+			}
+		},
+
+		/**
+		 * Take back this job's own satisfied mark (issue #1309): the job its wait cleared for was dropped unstarted, since its
+		 * item closed, so the target was satisfied for nobody, and a request made after a reopen must not be refused against
+		 * it. Only the mark this job wrote. Fail open: the mark goes by itself within `SATISFIED_MS`.
+		 */
+		async clearSatisfied(jobId, { dedupId }) {
+			if (!dedupId) return;
+			try {
+				if ((await redis.get(satisfiedKey(dedupId))) === jobId) await redis.del(satisfiedKey(dedupId));
+			} catch {
+				// Fail open, as above.
 			}
 		},
 

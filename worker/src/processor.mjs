@@ -43,6 +43,7 @@ import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedger
 import { billedModelRows, callableModelRefs, notionalSnapshotProviders, reserveVerdict } from "./reserve-estimate.mjs";
 import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
+import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
@@ -929,6 +930,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1254, drive's real starts: whether a job drive queued may still start, read fresh at pickup (its project's
 		// switch on, nothing stopped, the roadmap in drive mode), as `(job) => boolean`. Unwired, no drive job starts.
 		checkDriveStart = async () => false,
+		// Issue #1309 part 4: whether the job's issue or pull request closed after the job was asked for, as `(job, { answers }) =>
+		// { ok: true } | { closed }` (item-closed.mjs `makeItemClosedCheck`, the queue's own facts bound by index.mjs).
+		// Unwired, every job starts, as before it existed: this check only ever saves a run.
+		checkItemClosed = async () => ({ ok: true }),
 		// Issue #504 part B: the project decided at pickup on the folder as named, and a function giving the project of a
 		// folder from the same projects snapshot. A local job whose RESOLVED folder belongs to another project is refused
 		// after prepare, before any reserve. Absent on a bare wiring, which checks nothing.
@@ -1533,6 +1538,20 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (job.startedBy === "roadmap-drive" && (await Promise.resolve(checkDriveStart(job)).catch(() => false)) !== true) {
 			log("refused_roadmap_drive_off", { project: job.roadmapDrive?.project ?? null });
 			return { outcome: "policy", reason: "roadmap-drive-off", budgetReserved: false };
+		}
+		// Issue #1309 part 4 (`DES-ITEM-CLOSED-AT-PICKUP`): the job waited, and its issue or pull request closed meanwhile. FREE
+		// (one read of the item with the worker's own credential, or none where a look just saw it open) and determinate, so it sits
+		// with the free gates, before the credential check, the mint, the clone, the token-cap read and every reserve
+		// (CONST-BUDGET-BEFORE-TOKENS), and it RETURNS (CONST-RETRY-INFRA-ONLY). The check itself leaves every job alone that
+		// was asked for after the close, or that is not a request (item-closed.mjs `itemClosedExempt`). Two facts only this
+		// file holds are asked here: a decision on an approval request, and a comment that answers the question an issue's
+		// run parked on, which carries its trigger's phrase and no mark of its own. A check that throws starts the job.
+		const answersRun = Boolean(deps.approvalRequest) || (job.resume === true && job.trigger?.comment !== undefined && isParked(job));
+		const item = await Promise.resolve().then(() => checkItemClosed(job, { answers: answersRun })).catch(() => null);
+		if (item?.closed !== undefined) {
+			// No comment (`SILENT_REFUSALS`): the item is closed, and its close is what says why. The state is a fixed word.
+			log("refused_item_closed", { state: item.closed });
+			return { outcome: "policy", reason: ITEM_CLOSED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 		}
 		if (job.answerDraft?.project && job.answerDraft.project !== pickupProject) return { outcome: "policy", reason: "answer-draft-config-changed", budgetReserved: false };
 
