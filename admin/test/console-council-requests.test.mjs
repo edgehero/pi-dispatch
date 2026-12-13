@@ -306,6 +306,14 @@ test("Settled lists what the councils would have settled in the last seven days,
   }
 });
 
+test("what a later release's council settled by itself is listed as that, with its choice as the record has it", async () => {
+  const one = settled({ name: "s1", item: "web#601", hours: 1 });
+  const by = (over) => ({ ...one, record: { ...one.record, mode: "decide", outcomes: ["settled"], would: null, lean: null, person: { choice: "approve", by: "council", at: NOW - 60_000, ended: null, agreed: null }, ...over } });
+  const of = async (over) => said((await drawWith("parked", "", { world: await councilWorld({ came: {}, more: [by(over)] }) })).html, "p-wrq-settled");
+  assert.ok((await of({})).includes("Approve, 3 of 3 Its votes settled by the council"), await of({}));
+  assert.ok((await of({ person: null })).includes("not known Its votes settled by the council"));
+});
+
 test("the reader keeps a settled request seven days, ten of them, over the projects it is given, and reads no other", async () => {
   const day = 24;
   const many = Array.from({ length: COUNCILS_SETTLED_SHOWN + 2 }, (_, i) => settled({ name: `m${i}`, item: `web#${600 + i}`, hours: i + 1 }));

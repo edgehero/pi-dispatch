@@ -3642,8 +3642,10 @@ tool's name (never a phase name or note), or null when it has none, and `steer` 
 with `inbox`, that job's messages as `{id, mode, source, state, at, bytes}` and never their text (null when the job is
 not steer-armed or its inbox could not be read). A row in `parked` names its run and its item, or, for a question a
 resident asked on its page, `resident` with neither; a run that parked with a request carries `request`, its priority and
-how many blocks, choices, details, links and images it has, never a word, a name or an address of them. A part the console could not read is marked with a boolean (`fleetDegraded`,
-`parkedUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
+how many blocks, choices, details, links and images it has, never a word, a name or an address of them; and where its project's [council](council.md) was asked
+about it, `council`, `{state, outcomes}`: where the council stands and what it came to, in fixed words. `parked` and its count hold every request
+that waits, one a council has now too. A part the console could not read is marked with a boolean (`fleetDegraded`,
+`parkedUnknown`, `councilsUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
 a short `error` sentence. Beside `fleetDegraded`, `registryReadInPart` says the host registry answered and some hosts' rows were not read, and
 `unreadHosts` names those hosts, each with the code of Valkey's error reply for its row (`WRONGTYPE` for a key that is not a hash) or null
 for a row that got no answer; `fleetError` is that code for the registry itself. Whether waiting reads a row with a code depends on the code:
