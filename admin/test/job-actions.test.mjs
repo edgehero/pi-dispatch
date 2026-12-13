@@ -743,6 +743,7 @@ for (const targetType of ["issue", "pull_request"]) {
     const got = await planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", by: "alice", triggersPath, runsFn: async () => [], now: () => Date.parse("2026-10-15T11:00:00Z") });
     assert.ok(got.plan, JSON.stringify(got));
     assert.equal(got.plan.queue, "pi-jobs@worker", "preview reads the authoritative private session owner queue");
+    assert.deepEqual([got.plan.jobId, got.plan.target], [jobId, "org/repo#7"], "the item and the run the preview names (issue #1357)");
     assert.equal(got.plan.job.trigger.comment.body, "/approve");
     assert.equal(got.plan.job.approvalRequestId, "a".repeat(64));
     assert.equal(got.plan.reserve.capMicros, 3_500_000, "approval previews the raised reservation without changing the original policy fields");

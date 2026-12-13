@@ -1061,7 +1061,8 @@ export function residentNeedKinds(row, view, { now = null } = {}) {
  * which Resume clears, never a refusal's, an egress need's or a shared name's, which its page says how to meet), with
  * `stayed` for `egress-lost` (whether the proxy stayed on its network without the grant, so it may reach more than its
  * own hosts, rather than none), `host` for `twin` (the name two workers carry) and `fleetChat: true` for the fleet chat's
- * (issue #1292: it is in no resident list, but what it needs still needs a person). Takes the snapshot's residents or a
+ * (issue #1292: it is in no resident list, but what it needs still needs a person), and `at`, since when, where its stored
+ * stop or its egress facts say (issue #1357). Takes the snapshot's residents or a
  * role's (`residentsForRole`, `agentResidents`), whichever it is handed, and `now` for the egress facts' guard
  * (`residentNeedKinds`). A row Valkey did not answer for is not counted here: the residents' own page says it is not
  * known. A resident's open question (issue #1166) needs a person too, and is counted once, among Needs you's questions
@@ -1079,6 +1080,10 @@ export function residentsNeedingAPerson(view, { now = null } = {}) {
       if (r.entry ? r.entry.console === true : r.fleetChat === true) base.fleetChat = true;
       if (need === "egress-lost") base.stayed = r.entry ? ["blocked", "failed"].includes(r.status?.egress?.lost?.detach) : r.egressLost?.stayed === true;
       if (need === "twin") base.host = r.elsewhere.host;
+      // Issue #1357: since when, where it is known: its own stored stop, or when its egress was first found so.
+      const since = need === "crash-loop" || need === "exit-2" ? r.paused?.at : need === "egress-lost" ? (r.entry ? r.status?.egress?.lost?.at : r.egressLost?.at) : need === "egress-unread" ? (r.entry ? r.status?.egressUnread?.since : r.egressUnread?.since) : null;
+      const at = typeof since === "string" ? Date.parse(since) : NaN;
+      if (Number.isFinite(at)) base.at = at;
       out.push(base);
     }
   }

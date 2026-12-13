@@ -31,6 +31,7 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
+import { approvalConfigDigest } from "@edgehero/pi-dispatch/approval-policy";
 import { approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
@@ -2207,12 +2208,16 @@ function commentTriggerFor(triggersPath, kind, fs) {
   return null;
 }
 
+/** Issue #1357: an approval whose trigger says other gates, another deadline, raise or job cap than it was asked under. */
+export const APPROVAL_POLICY_MOVED = "its trigger's approval policy changed since it asked (its gates, their deadline, the raise or the job cap), so the worker refuses every decision on it (approval-policy-changed); start the work again under the trigger as it is now; nothing was queued";
+
 /**
  * Whether a parked run's RETAINED JOB can take an answer typed into the console (issues #642, #647): `{ kind, delivery,
  * rule }` or `{ refusal }`. The planner's refusals that the job's data and the triggers file decide, in its order: the
  * data expired (`data` null), data a newer pi-dispatch queued (`jobDataNewer`, issue #761), not a forge issue's run, a
- * pull request's park, and a comment trigger the receiver would not route a reply through (absent, a command, without
- * `run.resume`, without a flow). ONE predicate, so the run page's Chat panel offers the reply form exactly where
+ * pull request's park, an approval asked under another policy than its trigger has now (issue #1357), and a comment
+ * trigger the receiver would not route a reply through (absent, a command, without `run.resume`, without a flow). ONE
+ * predicate, so the run page's Chat panel offers the reply form exactly where
  * `planParkedAnswer` would plan it, and shows this sentence where it would not; whether the run is parked and still
  * unanswered is the caller's (the record and `chatModeOf`).
  */
@@ -2232,6 +2237,10 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
     const index = data.trigger?.matched?.index;
     const entry = loaded.entries[index];
     if (!entry || entry.run.kind !== kind || !entryTypeMatches(entry, data) || !entry.run.gates || entry.run.resume !== true) return { refusal: "the approval's original trigger no longer declares resumable gates; nothing was queued" };
+    // Issue #1357: the worker's own rule (`makeCheckApprovalPolicy`). It binds a request to the gates, the deadline, the
+    // raise and the job cap it was asked under, and refuses every decision once the trigger says others, or another trigger
+    // stands at its place: what a person would approve is no longer what was asked.
+    if (approvalConfigDigest(entry.run) !== approvalConfigDigest(data)) return { refusal: APPROVAL_POLICY_MOVED };
     return { kind, delivery, rule: { index, run: entry.run, entry }, approval: true };
   }
   if (data.target?.type !== "issue") return { refusal: `${jobId} parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge` };
@@ -2421,7 +2430,7 @@ export async function planParkedAnswer({
         comment: { body: bounded.text, ...(delivery.association ? { author_association: CONSOLE_ASSOCIATION } : {}) },
       },
     };
-    return { plan: { kind: "parked-answer", jobId, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "parked-answer", jobId, target: record.target, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2520,7 +2529,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2587,7 +2596,7 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
 
 /**
  * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
- * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, target, cue } }` or
+ * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, forge, target, askedRunId, cue } }` or
  * `{ refusal }`. A resident's question (issue #1166) is refused: it goes when it leaves its page.
  */
 export async function planQuestionWithdraw({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
@@ -2603,7 +2612,7 @@ export async function planQuestionWithdraw({ url, id, generation, redisFn = make
     if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };
     if (got.record.state !== "open" && got.record.state !== "answered") return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
     if (got.record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
-    return { plan: { kind: "question-withdraw", id, generation, target: targetFor(got.record.kind, got.record), cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
+    return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
   } finally {
     try {
       redis.disconnect?.();

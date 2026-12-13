@@ -49,7 +49,7 @@ import { ARTIFACTS_READ_MS, openHostArtifactTransfer, readHostArtifactsManifest 
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
-import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
+import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
 import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
@@ -1969,6 +1969,27 @@ function allocKeys(prefix) {
 export function envelopeJobCap({ settingsFile, env = {}, overlay = undefined, fs = nodeFs }) {
   const ov = overlay !== undefined ? overlay : readSettingsView({ settingsFile, fs })?.overlay;
   return deploymentDollarCaps(ov ?? {}, env).jobCapMicros;
+}
+
+/**
+ * What the run an answer starts may hold (issue #1357), for Needs you to name a cost before anyone presses:
+ * `{ limitMicros }`, the rule's own limit under the deployment's, null where neither sets one; and for an approval
+ * `raiseMicros`, the limit its trigger lets an approval raise the one run to, where it declares one. `{}` where the
+ * settings could not be read or hold a value nobody can parse: nothing is named then, and the preview says it.
+ */
+export function answerLimitsOf(run, approval, { settingsFile, env = {}, fs = nodeFs }) {
+  try {
+    const settings = typeof settingsFile === "string" && settingsFile !== "" ? readSettingsView({ settingsFile, fs }) : { overlay: {} };
+    if (settings.invalid) return {};
+    // The deployment's cap as the worker takes it (the overlay's over the environment's); a value nobody can parse throws.
+    const own = settings?.overlay?.maxCostUsd;
+    const deployment = own !== undefined && own !== null ? own : env[DOLLAR_ENV_NAMES.maxCostUsd] || null;
+    const raise = approval ? (run?.gateBudgetRaiseUsd ?? null) : null;
+    const malformed = () => { throw new TypeError("not an amount"); };
+    return { limitMicros: effectiveCostCapMicros(run?.maxCostUsd, deployment, malformed), ...(raise === null ? {} : { raiseMicros: effectiveCostCapMicros(raise, deployment, malformed) }) };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -6412,6 +6433,21 @@ export function createFleetReader(
     return withShort(entry.got);
   };
 
+  const roadmapService = makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn });
+  /**
+   * The roadmaps that wait for a person (issue #1357): `{ rows }` of counts (`roadmap-view.mjs` `waitingNow`), `{ rows: [],
+   * unreadable }` where Valkey did not answer or the projects file could not be read (which projects keep a roadmap is then
+   * not known, so that none waits is not either), and null for a deployment whose projects keep no roadmap, or whose projects
+   * file names none, so its snapshot is what it was. Bounded on its own: it is read for the badge of every page.
+   */
+  const roadmapsWaitingOf = async (projectsView) => {
+    if (projectsView?.unreadable || projectsView?.invalid) return { rows: [], unreadable: "projects-unread" };
+    const ids = (Array.isArray(projectsView?.projects) ? projectsView.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && typeof p.id === "string").map((p) => p.id);
+    if (ids.length === 0) return null;
+    const got = await withTimeout(roadmapService.waitingNow(ids), FLEET_READ_TIMEOUT_MS, { unreadable: "timeout" }).catch(() => ({ unreadable: "error" }));
+    return got?.unreadable || !Array.isArray(got?.rows) ? { rows: [], unreadable: got?.unreadable ?? "error" } : { rows: got.rows };
+  };
+
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -6430,7 +6466,7 @@ export function createFleetReader(
       return got?.titles !== undefined ? { titles: got.titles } : { unreachable: true };
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
-    roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
+    roadmap: roadmapService,
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
@@ -6562,6 +6598,8 @@ export function createFleetReader(
       // The projects as the WORKER reads them (issue #499 part C), read here rather than beside the settings below so the
       // waiting read (issue #737) can name a waiting job's project from it.
       const projectsView = readProjects({ projectsPath: paths.projectsFile });
+      // Issue #1357: the roadmaps that wait for a person, started beside the other reads and awaited at the end.
+      const roadmapsRead = roadmapsWaitingOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
       const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry.degraded !== null) : null;
@@ -6757,7 +6795,7 @@ export function createFleetReader(
           failures24hFloor: w.runs.length >= WIDE_RUNS && runAt(w.runs[w.runs.length - 1]) >= nowMs - DAY_MS,
           // A question store that did not answer makes the list as unknown as a window not read whole (issue #917).
           parkedUnreachable: w.partial ? scrubReason(w.partial) : questions.unreachable ? scrubReason(questions.unreachable) : null,
-          // Issue #917: the open questions past the read's bound (OPEN_QUESTIONS_MAX), which Parked and Needs you count
+          // Issue #917: the open questions past the read's bound (OPEN_QUESTIONS_MAX), which Needs you counts
           // aloud, never cut silently. 0 when every open question was read, or when the store was not (then unknown).
           parkedQuestionsMore: Number.isSafeInteger(questions.more) && questions.more > 0 && !questions.unreachable ? questions.more : 0,
           recordReasons: newestReasonsOf(w.runs),
@@ -6843,7 +6881,12 @@ export function createFleetReader(
       const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
+      const roadmapsWaiting = await roadmapsRead;
       return {
+        // Issue #1357: the roadmaps that wait for a person, by project, counts and a time (`roadmapsWaitingOf`): Needs you's
+        // rows on Home and Tasks, and the badge beside Tasks on every page. Never what a roadmap asks in words, which an
+        // operator's page reads for itself. Absent where no project keeps a roadmap.
+        ...(roadmapsWaiting !== null ? { roadmapsWaiting } : {}),
         // Issue #1309 part 2: `{ read, lanes, items }` (work-view.mjs `readWorkLanes`), only on a call that asked.
         ...(workBlock !== null ? { work: workBlock } : {}),
         defaultSize: resolveJobSize({ env: dollarEnvFn() ?? {} }),
@@ -7028,8 +7071,12 @@ export function createFleetReader(
         const questions = await questionsRead(w.runs);
         // Issue #917: a store that did not answer leaves the count unknown, as a partial window does.
         if (questions.unreachable) return null;
+        // Issue #1357: a roadmap that waits for a person counts too, as the snapshot's badge counts it, and one that could
+        // not be read leaves the count unknown.
+        const roadmaps = await roadmapsWaitingOf(readProjects({ projectsPath: paths.projectsFile }));
+        if (roadmaps?.unreadable) return null;
         // The open questions past the read's bound count too: the badge says how many wait, never only how many were read.
-        return readParkedRuns({ runs: w.runs, now: nowFn(), sessionsDir: null, fs, unansweredOnly: true, questions }).length + (Number.isSafeInteger(questions.more) && questions.more > 0 ? questions.more : 0);
+        return (roadmaps?.rows.length ?? 0) + readParkedRuns({ runs: w.runs, now: nowFn(), sessionsDir: null, fs, unansweredOnly: true, questions }).length + (Number.isSafeInteger(questions.more) && questions.more > 0 ? questions.more : 0);
       } catch {
         return null;
       }
@@ -7290,11 +7337,11 @@ export function createFleetReader(
       }
     },
     /**
-     * Issue #1165: the choices, with their labels, of the choice questions `ids` names, for an operator's Parked buttons:
+     * Issue #1165: the choices, with their labels, of the choice questions `ids` names, for an operator's buttons:
      * `{ choices, words }`, `choices` an object of id to `[{ key, label }]` (a record gone, of a newer release or of
      * another option is left out), or `{ unreachable: true }`. One read of the store, at most OPEN_QUESTIONS_MAX ids.
      * Issue #1166: `words` holds each resident's question's own words among them, id to `{ text, item }`, which an
-     * operator reads on Parked (a resident's question is asked on its living page, with no run page to read it on).
+     * operator reads in Needs you (a resident's question is asked on its living page, with no run page to read it on).
      * Never throws.
      */
     async questionChoices(ids) {
@@ -7341,7 +7388,7 @@ export function createFleetReader(
     },
     /**
      * Issue #1238: the named choices, with their labels and effects, of the approval requests `ids` names (64-hex
-     * request ids from parked run records), for an operator's approval form on Parked and the run page: `{ choices }`,
+     * request ids from parked run records), for an operator's approval form on the run page and the fleet chat: `{ choices }`,
      * request id to `[{ key, label, effect? }]` (a request gone, unreadable or without choices is left out), or
      * `{ unreachable: true }`. One read per request, at most OPEN_QUESTIONS_MAX. Never throws.
      */
@@ -7358,6 +7405,24 @@ export function createFleetReader(
           if (listed !== null) choices[wanted[i]] = listed;
         });
         return { choices };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #1357: when the approval requests `ids` names end by themselves, `{ ends }`, request id to the request's own
+     * `expiresAt` in millis, or null for one asked with no deadline; a request gone or unreadable is left out, and
+     * `{ unreachable: true }` where the store did not answer. The request's, never the trigger's: a trigger may change, or
+     * another stand at its place, and the request ends when it was asked to. A time and no word, for every role. Never throws.
+     */
+    async approvalEnds(ids) {
+      const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
+      if (wanted.length === 0) return { ends: {} };
+      try {
+        const store = makeApprovalStore({ redis });
+        const got = await withTimeout(Promise.all(wanted.map((id) => store.read(id))), FLEET_READ_TIMEOUT_MS, null);
+        if (!Array.isArray(got) || got.every((read) => read?.error !== undefined)) return { unreachable: true };
+        return { ends: Object.fromEntries(got.flatMap((read, i) => (read?.ok && read.request ? [[wanted[i], Number.isSafeInteger(read.request.expiresAt) ? read.request.expiresAt : null]] : []))) };
       } catch {
         return { unreachable: true };
       }
@@ -7504,7 +7569,8 @@ export function createFleetReader(
     },
     // Whether a parked run's retained job can take a console answer (issue #647): the planner's own predicate
     // (`parkedAnswerRefusalOf`) over the job's data and the triggers file, so the Chat panel offers the reply form
-    // exactly where `planParkedAnswer` would plan it. `{ refusal }` (a sentence), `{ ok: true }` or `{ unreachable: true }`.
+    // exactly where `planParkedAnswer` would plan it. `{ refusal }` (a sentence), `{ ok: true }` or `{ unreachable: true }`,
+    // an ok with what the run it starts may hold (`answerLimitsOf`, issue #1357): amounts, never a word of the job.
     // `lookup` is the question's (`{ live }` or `{ asked }`, `lookUp`). The job's `.data` never leaves this method. Never
     // throws.
     async parkedAnswerCheck(jobId, lookup = {}) {
@@ -7512,8 +7578,10 @@ export function createFleetReader(
       try {
         const job = await retainedJob(jobId, lookup);
         if (job === undefined) return { unreachable: true };
-        const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval: Array.isArray(job?.data?.gates), fs });
-        return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true };
+        // What the run asked is its record's to say: a question of a run whose trigger has gates is answered as a question.
+        const approval = typeof lookup.approval === "boolean" ? lookup.approval : Array.isArray(job?.data?.gates);
+        const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
+        return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true, ...answerLimitsOf(judged.approval === true ? job.data : judged.rule.run, judged.approval === true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
       } catch {
         return { unreachable: true };
       }
@@ -9724,8 +9792,8 @@ export const REQUEST_IMAGES_KEEP_MS = 60_000;
 export const REQUEST_IMAGES_HEARD_MAX = 64;
 /**
  * The most open questions residents asked that the console reads beside them (issue #1166), off the residents' own
- * index, so a resident's full page never takes a skill's place on Parked, nor the other way: two residents at their cap
- * (`RESIDENT_PAGE_QUESTIONS_MAX`, 50; a test pins that one always fits). Their words are drawn within Parked's own
+ * index, so a resident's full page never takes a skill's place in Needs you, nor the other way: two residents at their cap
+ * (`RESIDENT_PAGE_QUESTIONS_MAX`, 50; a test pins that one always fits). Their words are drawn within a page's own
  * budget (`RESIDENT_WORDS_BUDGET`), so both bounds full stay under half the live stream's buffer.
  */
 export const OPEN_RESIDENT_QUESTIONS_MAX = 100;
@@ -9737,7 +9805,7 @@ export const OPEN_RESIDENT_QUESTIONS_MAX = 100;
  * a record a newer release wrote, or null for none (expired, or never written); `open` the open ones among them, newest
  * ask first, at most OPEN_QUESTIONS_MAX off the index, plus `ids` (the questions the runs being shown name, read by id
  * so a resume-mode park is judged by its record). `more` counts the open questions this read did not see: the index's
- * total less every open one it read (off the index or by a run's id), so Parked and Needs you say how many are not
+ * total less every open one it read (off the index or by a run's id), so Needs you says how many are not
  * shown rather than cut them silently. A store that does not answer is `unreachable` with empty lists, and every
  * surface says so: never read as "nobody is asked anything".
  */
@@ -9801,7 +9869,7 @@ export const PARKED_APPROVALS_MAX = 200;
  *   - `deadlines` (`{ ids, whole }` off the approval store's deadline index, or null): read where the entry as it stands
  *     sets `gateTimeout`. Every request that entry keeps was parked under its approval digest, which holds the deadline,
  *     so each sits in that index until it is decided: the count is whole when the index was read whole.
- *   - `runs`: the parked runs the console read (the wide window, the Parked page's own read: a run ended
+ *   - `runs`: the parked runs the console read (the wide window, Needs you's own read: a run ended
  *     `awaiting-approval` names its request). Without a deadline this is the only list, and a run record is pruned long
  *     before its request ends, so such a count is never whole: it is `kept`, the requests those runs name.
  *
