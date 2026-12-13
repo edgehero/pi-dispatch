@@ -225,7 +225,7 @@ after(async () => {
 });
 
 /** A running console over `paths` with the real tickets and audit log; `actionDeps` overrides go in `a`. */
-async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null } = {}) {
+async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null, chat = null } = {}) {
   const tokenFile = structuredClone(FILE);
   let t = T0;
   const now = () => t;
@@ -276,6 +276,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
     devices,
     writes,
     setupLogins,
+    ...(chat ? { chat } : {}),
   });
   servers.push(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -10701,6 +10702,62 @@ test("a sign-in end to end through a real Valkey and a real host worker: its fra
   assert.ok(!seen.bodies.slice(from.bodies).some((b) => b.includes(PLAINTEXT)), "no answer the console sent");
   assert.ok(!seen.logs.slice(from.logs).some((l) => String(l).includes(PLAINTEXT)), "no console log line");
   assert.ok(!c.sessions.flashes.some((f) => JSON.stringify(f).includes(PLAINTEXT)), "nor the flash");
+});
+
+// ---- what a card of the fleet chat may open (#1441) ---------------------------------------------------------------------
+
+const CHAT_CONV = "c4f21a9e0d3b7c6e5a10";
+/** A console with a fleet chat whose one conversation is alice's, and what a card of it, or a kept page, asks. */
+async function chatConsole(paths, a = {}) {
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const c = await start({ paths, a, chat: { conversation: async (person, id) => (person === "alice" && id === CHAT_CONV ? { id } : null) } });
+  return Object.assign(c, { asks: (name, body, by = `chat=${CHAT_CONV}`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by }) });
+}
+
+test("issue #1441: a card of the fleet chat that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
+  const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, modelRoles: { default: { strong: { model: "anthropic/claude-sonnet-5-5" }, cheap: { model: "anthropic/claude-haiku-5-5" } } }, triggers: [], residents: {} }, null, 2)}\n`);
+  const work = tempDir("console-chat-asks-");
+  mkdirSync(join(work, ".git"));
+  const on = { paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [image] }] }), workerName: "mini1" };
+  const c = await chatConsole(paths, { residentEntries: createResidentEntryActions(on), starters: createStarterActions(on) });
+  const { PAGE_ASK_NOT_THIS, PAGE_ASK_CHAT_NOT_YOURS } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [
+    ["starter-apply", { starters: [{ name: "founder-weekly" }], folder: work }],
+    ["resident-add", { name: "triage-desk", purpose: "sorts new issues", command: "/desk founder-weekly", starter: "founder-weekly", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30" }],
+    ["resident-delete", { name: "triage-desk" }],
+    ["starter-undo", { names: ["founder-weekly"] }],
+  ]) {
+    const page = await c.asks(name, body, "id=gh-9575&name=report.html");
+    assert.deepEqual([page.status, page.json().error], [403, PAGE_ASK_NOT_THIS], `${name}: a kept page still may not`);
+    const other = await c.asks(name, body, "chat=cotherpersons0000000");
+    assert.deepEqual([other.status, other.json().error], [404, PAGE_ASK_CHAT_NOT_YOURS], `${name}: another person's conversation`);
+    const p = await c.asks(name, body);
+    assert.equal(p.status, 200, `${name}: ${p.text}`);
+    assert.match(p.json().html, /Asked by <b>the fleet chat<\/b>/);
+    const done = await c.confirm(name, p.json().ticket);
+    assert.equal(done.status, 200, `${name}: ${done.text}`);
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name, lastWrite(c).asked], [name, "ok", "alice", `fleet-chat:${CHAT_CONV}`]);
+  }
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents ?? {}, {}, "added and taken away again");
+});
+
+test("issue #1441: no card of the fleet chat opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
+  const { CHAT_PERSON_REFUSAL, PAGE_ASK_NOT_THIS } = await import("../src/console/page-ask.mjs");
+  const c = await chatConsole(deployment().paths);
+  const alone = ACTIONS.filter((action) => action.agent.mode === "person");
+  assert.ok(alone.length > 60 && alone.some((a) => a.name === "pause-windows") && alone.some((a) => a.name === "sessions-end-all"), `${alone.length} actions are a person's alone`);
+  for (const { name } of alone) for (const by of [`chat=${CHAT_CONV}`, "chat=cotherpersons0000000", `chat=${CHAT_CONV}&card=call_1`]) {
+    const r = await c.asks(name, {}, by);
+    assert.deepEqual([r.status, r.json().error], [403, CHAT_PERSON_REFUSAL], `${name}, asked by ${by}`);
+  }
+  for (const { name } of ACTIONS.filter((action) => action.agent.mode !== "person")) {
+    const { error = "" } = (await c.asks(name, {})).json();
+    assert.ok(error !== CHAT_PERSON_REFUSAL && error !== PAGE_ASK_NOT_THIS, `${name}: ${error}`);
+  }
+  assert.deepEqual(c.audit.rows.filter((row) => row.action === "write" && row.outcome === "ok"), [], "nothing was written");
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

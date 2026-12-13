@@ -29,6 +29,10 @@ const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
 export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
+/** A kept page's ask for an action that no page a job wrote may open (`PAGE_ASKABLE_ACTIONS`). */
+export const PAGE_ASK_NOT_THIS = "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed";
+/** Issue #1441: a fleet chat card's ask for an action that is a person's alone. */
+export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card of the fleet chat opens it: make it on the console's own page; nothing was changed";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
 export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>, and card=<call> for an answer card); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";

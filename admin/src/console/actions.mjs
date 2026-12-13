@@ -86,7 +86,7 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html } from "./html.mjs";
-import { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
+import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
@@ -3983,9 +3983,14 @@ export async function previewAction(ctx, action) {
   const asked = askedByOf(ctx.req?.headers?.[ASKED_BY_HEADER]);
   if (asked?.refusal) return refuse(ctx, "preview", 400, asked.refusal);
   if (asked !== null && session.role === "agent") return refuse(ctx, "preview", 403, PAGE_ASK_AGENT_REFUSAL, null, null, true);
+  // Issue #1441: a card of the fleet chat opens what an agent may make or a person confirms, and nothing that is a person's alone,
+  // whichever action it names. Before every list below, so that none of them lets one through.
+  const chatAsks = typeof asked?.chat === "string";
+  if (chatAsks && action.agent.mode === "person") return refuse(ctx, "preview", 403, CHAT_PERSON_REFUSAL);
   if (asked !== null && (action.name.startsWith("setup-") || action.private === true)) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
   // Issues #834 and #1228: a merge grant's mode and resuming merging are asked from the console's own pages alone.
-  if (asked !== null && !PAGE_ASKABLE_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed");
+  // What no kept page may ask the chat's own card still may (issue #1441): the card is the console's, not a page a job wrote.
+  if (asked !== null && !chatAsks && !PAGE_ASKABLE_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, PAGE_ASK_NOT_THIS);
   // Issue #1191: a fleet chat card names its conversation, which must be the signed-in person's own, so no page can
   // stamp another's conversation on the confirm's audit row.
   if (typeof asked?.chat === "string") {
@@ -4005,9 +4010,7 @@ export async function previewAction(ctx, action) {
     if (card.sent) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.sent);
     if (card.action !== action.name || !plainBody(ctx.body ?? {}) || answerCardDigest(action.name, ctx.body ?? {}) !== card.digest) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.notThis);
   }
-  // Issue #1193: a kept page never asks for a resident's entry, and an action that reads who asked gets it.
-  if (asked !== null && typeof asked.chat !== "string" && RESIDENT_ENTRY_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to change a resident's entry");
-  if (asked !== null && typeof asked.chat !== "string" && STARTER_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to add or undo a starter");
+  // Issue #1193: an action that reads who asked gets it (`actx.asked`).
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   actx.asked = asked;
