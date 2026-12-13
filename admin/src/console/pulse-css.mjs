@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "ae62bde60349e84a3633456e912f5ccd41ae563ee3a5e921eda1efa21117f6c0";
+export const PULSE_CSS_SHA256 = "c5b2b1044978f9b2501fc5c03e3898897456c431e7a8c7ffd1da564c19eaafc3";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -675,6 +675,8 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 .wf-fold__b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command wraps in its card */
+.wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
+.wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
 
 /* columns and lists */
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
