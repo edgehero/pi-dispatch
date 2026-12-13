@@ -245,8 +245,8 @@ test("/settings with no snapshot: counts and read-only cards from the files, no 
 test("/parked/rules: unread answer results draw no zero, and an unlisted standing list says it was not read", async () => {
   const none = wordsOf(await ANSWERER_DRAW["answerer-no-snapshot.operator"]());
   for (const said of ["No retained answer from a draft today", "cited 0 times", "sent as drafted"]) assert.ok(!none.includes(said), said);
-  assert.match(none, /Test command .* citations not known/);
-  assert.match(none, /History could not be read; no count is inferred\./);
+  assert.match(none, /Test command .* how often it was cited is not known/);
+  assert.match(none, /How its drafts did could not be read; no count is inferred\./);
   const draw = async (answerer) => wordsOf((await renderPage("answer-rules", { session: { name: "ops", role: "operator" }, data: { now: NOW, env: {}, answerer, snapshot: null }, query: {} })).html);
   const unread = await draw({ ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] });
   for (const said of ["No retained answer from a draft today", "cited 0 times"]) assert.ok(!unread.includes(said), said);

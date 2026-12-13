@@ -192,7 +192,7 @@ test("a console that takes no change keeps each ask and says why there is nothin
   const { data } = await needsData({ snapshot: s });
   for (const drawn of [list, String(needsList({ ...viewOf(s, { readOnly: true }), data }))]) {
     assert.ok(!drawn.includes("<form") && !drawn.includes("data-action") && !/>(?:Answer|Approve[^<]*|Decline|Retry|Resume)</.test(drawn), drawn);
-    for (const ref of ["api%23131", "web%23415"]) assert.match(drawn, new RegExp(`<a class="btn btn--sm" href="/tasks\\?open=github%3Aacme%2F${ref}#task-open">(?:(?!</a>).)*Open</a>`), "the way to read it stays");
+    for (const ref of ["api%23131", "web%23415"]) assert.match(drawn, new RegExp(`<a class="btn btn--sm" href="/tasks/github%3Aacme%2F${ref}">(?:(?!</a>).)*Open</a>`), "the way to read it stays");
     assert.match(drawn, /<a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">(?:(?!<\/a>).)*Open its page<\/a>/, "and to an automation's question, on its page");
   }
   assert.match(text(list), /Per API key, or per account/);
@@ -258,7 +258,7 @@ test("what is past the console's own read is counted, never cut silently, and on
   const parked = s.parked.map((p) => (p.jobId === "gh-6d3b" ? { ...p, answering: "gh-3c88", pendingScan: { jobId: "gh-3c88" } } : p));
   const page = await drawNeeds({ snapshot: { ...s, parked } });
   assert.equal(rowsOf(page).length, total - 1);
-  assert.match(listOf(page), /Being answered now: <a class="link" href="\/tasks\?open=github%3Aacme%2Fdocs%2388#task-open">docs#88<\/a> by <a class="link code" href="\/run\?id=gh-3c88">gh-3c88<\/a>\./);
+  assert.match(listOf(page), /Being answered now: <a class="link" href="\/tasks\/github%3Aacme%2Fdocs%2388">docs#88<\/a> by <a class="link code" href="\/run\?id=gh-3c88">gh-3c88<\/a>\./);
 });
 
 // ---- the roadmaps --------------------------------------------------------------------------------------------------------------
@@ -551,8 +551,8 @@ test("the request of a pull request joined to its issue opens the issue's task, 
   const run = { ...s.parked.find((p) => p.jobId === "gh-2f6a"), jobId: "gh-onpull", target: "acme/web#523" };
   const card = { ...s.work.cards.you[0], item: "github:acme/web#516", asks: ["gh-onpull"] };
   const at = (cards) => askHref(viewOf({ ...s, parked: [run], work: { ...s.work, cards: { ...s.work.cards, you: cards } } }), run);
-  assert.equal(at([s.work.cards.you[0], card]), "/tasks?open=github%3Aacme%2Fweb%23516#task-open", "the card that holds what the run asked");
-  assert.equal(at([]), "/tasks?open=github%3Aacme%2Fweb%23523#task-open", "with no card to say, the item the run names");
+  assert.equal(at([s.work.cards.you[0], card]), "/tasks/github%3Aacme%2Fweb%23516", "the card that holds what the run asked");
+  assert.equal(at([]), "/tasks/github%3Aacme%2Fweb%23523", "with no card to say, the item the run names");
 });
 
 test("a read of what waits begun before a person's change is never kept after it", async () => {

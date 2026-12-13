@@ -47,6 +47,16 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       await until("document.readyState==='complete'");
       await evaluate("document.fonts.ready.then(()=>true)");
     };
+    // A draft is read on its run's page and opened on its task's, where the reply is written (#1357): the link's own address.
+    const ANSWER = "#ans-1-w1";
+    const draftLink = `document.querySelector('#p-chat a[href^="/tasks/"][href*="draft=open"]')`;
+    const openDraft = async () => {
+      await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
+      assert.ok(await evaluate(`document.querySelector('#p-chat').textContent.includes(${JSON.stringify(fixture.model.privateDraft.draft)})`), "The run page reads the retained draft");
+      assert.equal(await evaluate("document.querySelectorAll('form[data-action=\"parked-answer\"]').length"), 0, "No reply is written before a person opens the draft or answers alone");
+      await navigate(await evaluate(`${draftLink}.getAttribute('href')`));
+      await until(`document.querySelector('${ANSWER}')`);
+    };
     const navigateDropReady = async () => {
       // An initial live panel can replace an enabled button between native mouse press and release. Gate that
       // request until the HTTP node is retained, then prove the real replacement was applied before clicking.
@@ -85,8 +95,11 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     // Issue #1357: the inbox is three pages. The list (/parked) names each question and how far its draft is, the question's
     // task has what was decided and from what, and /parked/rules has the rules, their numbers and the standing answers.
     const TASK = `/tasks?open=${encodeURIComponent("github:acme/web#512")}#task-open`;
+    /** The same task's own page, where every row of the list leads, and with its draft in the answer. */
+    const TASK_PAGE = `/tasks/${encodeURIComponent("github:acme/web#512")}`;
+    const DRAFT_OPEN = `${TASK_PAGE}?draft=open`;
     const checkPaint = async ({ role, width, theme }) => {
-      const result = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),heads:[...document.querySelectorAll('h2')].map(e=>e.textContent),actions:[...document.querySelectorAll('form[data-action]')].map(e=>e.dataset.action),text:document.body.textContent,csp:window.__answererCsp};})()`);
+      const result = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),heads:[...document.querySelectorAll('h2, h3')].map(e=>e.textContent),actions:[...document.querySelectorAll('form[data-action]')].map(e=>e.dataset.action),text:document.body.textContent,csp:window.__answererCsp};})()`);
       const past = result.width <= width + 1 ? [] : await evaluate(`[...document.querySelectorAll('main *,.wf-panel *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>${width}+1).slice(-6).map(e=>e.tagName+'.'+(e.getAttribute('class')??'')+' in .'+(e.parentElement.getAttribute('class')??'')+': '+e.textContent.slice(0,50))`);
       assert.ok(result.width <= width + 1, `${role} ${theme} ${width}: overflow to ${result.width}: ${JSON.stringify(past)}`);
       assert.equal(result.canvas, theme === "light" ? "#edeeec" : "#000000");
@@ -103,8 +116,8 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       const list = await evaluate(`(()=>{const panel=document.querySelector('#p-wrq-needs'),card=panel.querySelector('.wf-card'),wrap=panel.querySelector('.wt-wrap').getBoundingClientRect(),row=[...panel.querySelectorAll('tbody tr')].find(e=>e.querySelector('a')?.textContent==='web#512');return{ref:row.querySelector('td:nth-child(2) a').getAttribute('href'),fill:card.getBoundingClientRect().width/panel.getBoundingClientRect().width,row:row.textContent,open:[...row.querySelectorAll('a.btn')].map(a=>[a.textContent,a.getAttribute('href')]),cut:[...panel.querySelectorAll('tbody .btn')].filter(e=>{const r=e.getBoundingClientRect();return r.left<wrap.left-0.5||r.right>wrap.right+0.5}).length};})()`);
       assert.ok(list.fill >= 0.99, "The list fills its column, whoever reads it");
       assert.ok(list.row.includes(role === "operator" ? "Drafted for you" : "A draft is ready"), list.row);
-      assert.equal(list.ref, TASK, `${role}: the row leads to the question's task`);
-      assert.deepEqual(list.open, role === "operator" ? [["Open the draft", `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`]] : []);
+      assert.equal(list.ref, TASK_PAGE, `${role}: the row leads to the question's task`);
+      assert.deepEqual(list.open, role === "operator" ? [["Open the draft", DRAFT_OPEN]] : []);
       if (role === "operator") assert.ok(result.text.includes("Not answered for you"), "The question a rule passed on says so");
       if (width >= 1181) assert.equal(list.cut, 0, `${role} ${theme} ${width}: every button of the list is inside its table`);
       return result;
@@ -125,7 +138,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     };
     const checkRules = async ({ width, theme }) => {
       const result = await checkPaint({ role: "operator", width, theme });
-      for (const section of ["Answer rule:", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
+      for (const section of ["Answer rule", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
       return result;
     };
     const widths = [320, 375, 390, 760, 761, 800, 1024, 1181, 1280, 1440];
@@ -191,17 +204,16 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     }
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     stage = "live edited answer and separate standing adoption";
-    await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
-    await until("document.querySelector('#run-answer')");
-    assert.equal(await evaluate("document.querySelector('#run-answer').value"), fixture.model.privateDraft.draft);
+    await openDraft();
+    assert.equal(await evaluate(`document.querySelector('${ANSWER}').value`), fixture.model.privateDraft.draft);
     stage = "a checkbox alone holds a live panel even after focus leaves";
     await click("[data-keep-standing]"); await click("h1"); await fixture.refresh(61000);
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(await evaluate("document.querySelector('[data-keep-standing]').checked"), true, "The checkbox alone is dirty even when its string value is unchanged");
     const edited = "Use the reviewed npm test command. <script>synthetic text</script>";
-    await type("#run-answer", edited);
+    await type(ANSWER, edited);
     await fixture.refresh(); await new Promise(resolve => setTimeout(resolve, 100));
-    assert.deepEqual(await evaluate("({text:document.querySelector('#run-answer').value,keep:document.querySelector('[data-keep-standing]').checked})"), { text: edited, keep: true });
+    assert.deepEqual(await evaluate(`({text:document.querySelector('${ANSWER}').value,keep:document.querySelector('[data-keep-standing]').checked})`), { text: edited, keep: true });
     const countBefore = await fixture.queue.getJobCountByTypes("waiting");
     await evaluate("document.querySelector('form[data-action=\"parked-answer\"] button[type=\"submit\"]').focus()");
     for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r", unmodifiedText: "\r" } : {}) });
@@ -209,7 +221,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     assert.equal(await fixture.queue.getJobCountByTypes("waiting"), countBefore, "Preview sends no reply");
     assert.ok(await evaluate("document.querySelector('#confirm-slot').textContent.includes('Use the reviewed npm test command.')"));
     await fixture.refresh(); await click("[data-cancel]");
-    assert.equal(await evaluate("document.querySelector('#run-answer').value"), edited, "Cancel preserves the person's edit");
+    assert.equal(await evaluate(`document.querySelector('${ANSWER}').value`), edited, "Cancel preserves the person's edit");
     await click('form[data-action="parked-answer"] button[type="submit"]');
     await until("document.querySelector('[data-confirm]')&&!document.querySelector('[data-confirm]').disabled"); await click("[data-confirm]");
     try { await until("document.querySelector('[data-standing-adoption]').open&&document.activeElement?.name==='title'"); }
@@ -234,7 +246,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     assert.equal(await evaluate("[...document.querySelectorAll('[data-answerer-control]')].every(e=>e.disabled)"), true);
     assert.ok(await evaluate("document.body.textContent.includes('Reading and navigation work without JavaScript')")); await capture("answerer-rules-no-javascript");
     await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
-    assert.equal(await evaluate("document.querySelector('form[data-action=\"parked-answer\"] fieldset').disabled"), true, "No-script answers cannot submit text through a fallback GET");
+    assert.equal(await evaluate("document.querySelectorAll('form[data-action=\"parked-answer\"]').length"), 0, "A question whose reply is in line offers no second one");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
     stage = "final receipt and metadata checks";
     const state = await fixture.store.readMeta(fixture.sourceRunId);
@@ -246,7 +258,9 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     await login("operator");
     stage = "no JavaScript also disables dropping a retained draft";
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
-    assert.equal(await evaluate(`document.querySelector('form[data-action="answer-draft-drop"]').closest('fieldset').disabled`), true);
+    assert.equal(await evaluate(`document.querySelector('form[data-action="answer-draft-drop"] button[type="submit"]').disabled`), true);
+    await openDraft();
+    assert.equal(await evaluate("document.querySelector('form[data-action=\"parked-answer\"] button[type=\"submit\"]').disabled"), true, "No-script answers cannot submit text through a fallback GET");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
     stage = "stale drop confirmation refuses before changing the retained draft";
     await navigateDropReady();
@@ -261,7 +275,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
     assert.equal((await fixture.service.read({ role: "operator", runId: fixture.sourceRunId })).privateDraftProblem, "config-changed");
     await until("document.body.textContent.includes('This draft cannot be offered')");
-    assert.equal(await evaluate("document.querySelector('#run-answer').value"), "");
+    assert.equal(await evaluate("document.querySelector('#run-answer-w1').value"), "");
     await capture("answerer-stale-rule");
     fixture.saveDocument(originalDocument);
     await fixture.refresh();
@@ -275,7 +289,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     while ((await fixture.store.readMeta(fixture.sourceRunId))?.status !== "dropped" && Date.now() < dropEnd) await new Promise(resolve => setTimeout(resolve, 25));
     assert.equal((await fixture.store.readMeta(fixture.sourceRunId)).status, "dropped", "The actual confirmation dropped the retained body");
     await fixture.refresh(16000);
-    await until("document.readyState==='complete'&&document.querySelector('#run-answer')&&!document.querySelector('[name=draftRunId]')");
+    await until("document.readyState==='complete'&&document.querySelector('#run-answer-w1')&&!document.querySelector('[name=draftRunId]')");
     assert.equal((await fixture.store.readMeta(fixture.sourceRunId)).status, "dropped");
     assert.equal(await fixture.store.privateDraft(fixture.sourceRunId), null);
     assert.equal(await fixture.queue.getJobCountByTypes("waiting"), dropCount);
@@ -319,7 +333,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       const sources = [];
       for (const source of fixture.model.privateDraft.sources) sources.push(await labelsIn(".wf-panel dd, .wf-panel dd a", ".wf-panel", source.name));
       held(sources, "every source of the draft");
-      assert.equal(await evaluate("[...document.querySelectorAll('.wf-panel a')].find(e=>e.textContent==='Open the draft').getAttribute('href')"), `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`, "The way to the draft names the exact run");
+      assert.equal(await evaluate("[...document.querySelectorAll('.wf-panel a')].find(e=>e.textContent==='Open the draft').getAttribute('href')"), DRAFT_OPEN, "The way to the draft opens it on its task's own page");
       longPaints.push({ width, theme });
       if ([375, 800, 1440].includes(width)) await capture(`answerer-long-${theme}-${width}`);
       if (shots && width === 375) {
@@ -337,20 +351,29 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         }
         assert.equal(await evaluate(draft), true, "The way to the draft stays reachable by Tab");
         for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r", unmodifiedText: "\r" } : {}) });
-        await until(`location.pathname==='/run'&&new URLSearchParams(location.search).get('id')===${JSON.stringify(fixture.sourceRunId)}`);
-        await until("document.querySelector('#run-answer')");
-        assert.equal(await evaluate("document.querySelector('form[data-action=\"parked-answer\"] [name=jobId]').value"), fixture.sourceRunId);
-        assert.equal(await evaluate("document.querySelector('#run-answer').value"), fixture.model.privateDraft.draft, "Keyboard activation reaches this exact source's retained draft");
-        const sourceRun = await evaluate(`(()=>{const card=document.querySelector('#p-answer-draft .card'),link=[...card.querySelectorAll('p a')].find(e=>e.textContent===${JSON.stringify(fixture.sourceRunId)}),range=document.createRange();range.selectNodeContents(link);return{width:document.scrollingElement.scrollWidth,text:link.textContent,href:link.getAttribute('href'),card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),whiteSpace:getComputedStyle(link).whiteSpace}})()`);
-        assert.ok(sourceRun.width <= width + 1, "The destination run page also fits its viewport");
-        assert.equal(sourceRun.text, fixture.sourceRunId); assert.equal(sourceRun.href, `/run?${new URLSearchParams({ id: fixture.sourceRunId })}`);
-        assert.ok(sourceRun.lines.every(line=>line.left>=sourceRun.card.left-0.5&&line.right<=sourceRun.card.right+0.5), "The private draft origin preserves every source-id line inside its card");
-        assert.equal(sourceRun.whiteSpace, "normal");
+        await until(`location.pathname+location.search===${JSON.stringify(DRAFT_OPEN)}&&document.querySelector('${ANSWER}')`);
+        assert.equal(await evaluate(`document.querySelector('${ANSWER}').value`), fixture.model.privateDraft.draft, "Keyboard activation fills the answer with this exact source's retained draft");
+        await navigate(`/run?id=${encodeURIComponent(fixture.sourceRunId)}`);
+        await until(draftLink);
+        assert.ok(await evaluate(`document.querySelector('#p-chat').textContent.includes(${JSON.stringify(fixture.model.privateDraft.draft)})`), "The asking run's own page draws the same draft");
+        assert.equal(await evaluate("document.querySelector('form[data-action=\"answer-draft-drop\"] [name=runId]').value"), fixture.sourceRunId);
+        // The whole id in its request card, on the run's page and on its task's, whose draft is open with its exact source.
+        const idLines = panel => evaluate(`(()=>{const card=document.querySelector('${panel} .wf-card'),box=card.getBoundingClientRect(),named=[...card.querySelectorAll('*')].filter(e=>e.children.length===0&&e.getClientRects().length&&e.textContent===${JSON.stringify(fixture.sourceRunId)});return{width:document.scrollingElement.scrollWidth,named:named.map(e=>{const range=document.createRange();range.selectNodeContents(e);return [...range.getClientRects()].every(r=>r.width===0||r.left>=box.left-0.5&&r.right<=box.right+0.5)})}})()`);
+        const onRun = await idLines("#p-chat");
+        assert.ok(onRun.width <= width + 1, "The destination run page also fits its viewport");
+        assert.ok(onRun.named.length > 0 && onRun.named.every(Boolean), "The run page keeps every line of the asking run's id inside its request card");
         await capture(`answerer-long-run-${theme}-${width}`);
+        await openDraft();
+        const onTask = await idLines("#p-wt-ask");
+        assert.ok(onTask.width <= width + 1, "The task page with the draft open fits its viewport");
+        assert.ok(onTask.named.length > 0 && onTask.named.every(Boolean), "The task page keeps every line of the asking run's id inside its request card");
+        assert.equal(await evaluate("document.querySelector('form[data-action=\"parked-answer\"] [name=jobId]').value"), fixture.sourceRunId);
+        assert.equal(await evaluate(`document.querySelector('${ANSWER}').value`), fixture.model.privateDraft.draft, "The opened draft is this exact source's");
+        await capture(`answerer-long-task-${theme}-${width}`);
       }
       if ([375, 761, 800, 1024, 1440].includes(width)) {
         await navigate("/parked/rules");
-        const standingTitle = await evaluate(`(()=>{const title=[...document.querySelectorAll('.pa-st__n b')].find(e=>e.textContent===${JSON.stringify(fixture.model.standing[0].title)}),card=title.closest('.card'),range=document.createRange();range.selectNodeContents(title);return{width:document.scrollingElement.scrollWidth,text:title.textContent,card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(title)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
+        const standingTitle = await evaluate(`(()=>{const title=[...document.querySelectorAll('#p-wt-standing b')].find(e=>e.textContent===${JSON.stringify(fixture.model.standing[0].title)}),card=title.closest('.wf-card'),range=document.createRange();range.selectNodeContents(title);return{width:document.scrollingElement.scrollWidth,text:title.textContent,card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(title)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
         assert.ok(standingTitle.width <= width + 1); assert.equal(standingTitle.text, fixture.model.standing[0].title);
         assert.equal(standingTitle.hidden, false); assert.ok(standingTitle.lines.length > 0 && standingTitle.lines.every(line=>line.left>=standingTitle.card.left-0.5&&line.right<=standingTitle.card.right+0.5), "The rule page preserves every standing-title byte in visible wrapped lines at phone, intermediate and desktop widths");
         if (width <= 800) assert.ok(standingTitle.lines.length > 1, "A standing title wider than the rule card actually wraps");

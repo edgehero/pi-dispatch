@@ -83,6 +83,8 @@ export const SHOTS = Object.freeze([
   // with the parked question's task open beside it.
   ["tasks", "tasks", ""],
   ["tasks-open", "tasks", "view=list&open=github%3Aacme%2Fapi%23131"],
+  // And that task's own page, with its question in full.
+  ["task", "task", "item=github%3Aacme%2Fapi%23131"],
   ["parked", "parked", ""],
   ["answer-rules", "answer-rules", ""],
   ["insights", "insights", "range=7d"],
@@ -748,11 +750,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.
@@ -942,13 +944,13 @@ export function assertClean(key, html) {
 /**
  * Each panel `pagePanels` returns is exactly the inner HTML of its element in the page: a screen's `<section>`, or one
  * of the frame's panels (`SHELL_PANEL_IDS`, issue #737), a `<span>`: the Parked count in the navigation, the headline
- * under the title.
+ * under the title; or a title bar's own (issue #1357: a task's Open on its forge and Message pi), a `<div>`.
  */
 export function assertPanelsMatch(key, page) {
   assert.ok(page.panels.length > 0, `${key} has panels`);
   for (const { id, html } of page.panels) {
     assert.match(id, /^(?:p|cf)-[a-z-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) ? "span" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) ? "span" : id === "p-wt-head" ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

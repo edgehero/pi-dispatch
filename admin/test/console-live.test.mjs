@@ -296,7 +296,7 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children),
   // and a resident's page as it is since issue #1167 (its living page, its questions' records, its files and its run
   // checks).
-  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, parked: 5000, resident: 2000, "project-skills": 3000 });
+  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, parked: 5000, resident: 2000, "project-skills": 3000 });
   const now = clock();
   const h = hubOn({ now, pageMinMs: undefined });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "runs", query: { q: "zz1" } });
@@ -2385,7 +2385,7 @@ test("integration: every real page renders through the server, and a real live s
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);
@@ -2393,11 +2393,11 @@ test("integration: every real page renders through the server, and a real live s
     assert.equal(/ style=/.test(res.text), false, `${path}: no inline style`);
     for (const id of (await realPages.pagePanels(name, { query: name === "run" ? { id: "job-1" } : {}, session: { name: "alice", role: "operator" }, data: await realPages.loadPageData(name, name === "run" ? { id: "job-1" } : {}, pageDeps), readOnly: false })).map((p) => p.id)) {
       // A screen's panels are sections; the frame's (issue #737: the Parked count inside its navigation pill, the
-      // overview's headline under its title) are spans.
+      // overview's headline under its title) are spans, and a title bar's own (issue #1357, a task's) is a div.
       // The Zero touch page draws its rate card alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
       if (name === "zero-touch" && id.startsWith("p-zt-") && id !== "p-zt-rate") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) ? "span" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) ? "span" : id === "p-wt-head" ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.

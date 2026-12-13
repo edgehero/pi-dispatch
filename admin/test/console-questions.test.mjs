@@ -84,14 +84,14 @@ test("Runs by project: the asking run keeps its green completed pill, and the qu
   assert.deepEqual(archive.map((i) => i.kind), ["ok"]);
 });
 
-test("Needs you: a purple row with the cue's words, the item linked, Answer to its task for an operator, and the headline counts it", () => {
+test("Needs you: a purple row with the cue's words, the item and Answer to its task for an operator, and the headline counts it", () => {
   const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
   const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const draw = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   const operator = draw("operator");
   assert.match(operator, /Awaiting owner decision/);
-  assert.match(operator, /href="https:\/\/github\.com\/acme\/web\/issues\/1360" rel="noreferrer noopener" target="_blank"/, "the item, linked out");
-  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\?open=github%3Aacme%2Fweb%231360#task-open"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
+  assert.match(operator, /<a class="ny__ref" title="acme\/web#1360" href="\/tasks\/github%3Aacme%2Fweb%231360">/, "the item, which leads to its task");
+  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fweb%231360"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
   assert.ok(!operator.includes("owner-only"), "no model text");
   const viewer = draw("viewer");
   assert.ok(!viewer.includes("Awaiting owner decision") && !viewer.includes('href="/run?id=gh-ask"'), "a viewer reads its kind, no words and no control");
@@ -101,11 +101,15 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   const view = (role, question, asked = { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" }) => ({ page: "run", role, readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: asked }) }, question } });
   const open = { question: { ...questionViewOf(record()), target: "acme/web#1360", kind: "github", flow: "review", text: "Merge <b>it</b>?" } };
   const operator = String(runQuestion(view("operator", open)));
-  assert.match(operator, /<b>Awaiting owner decision<\/b>: open, waiting for an answer\./);
-  assert.match(operator, /Asked 2 times, without a saved conversation/);
-  assert.match(operator, /This run asked it\./);
+  assert.match(operator, /Awaiting owner decision: open, waiting for an answer/);
+  // Issue #1239: while it is open the whole request stands here, answered on its own record.
+  assert.match(operator, /2 times in all/);
+  assert.match(operator, /pi asked in <span class="code">gh-ask<\/span>/);
+  assert.match(operator, /data-action="question-answer"[^]*name="generation" value="2"[^]*value="approve" data-key="decision"/);
+  assert.match(operator, /data-action="question-withdraw"/);
   assert.ok(operator.includes("Merge &lt;b&gt;it&lt;/b&gt;?"), "the private copy, escaped");
-  assert.ok(!String(runQuestion(view("viewer", open))).includes("Merge"), "never for a viewer");
+  const watcher = String(runQuestion(view("viewer", open)));
+  assert.ok(!watcher.includes("Merge") && !watcher.includes("data-action") && watcher.includes("Awaiting owner decision"), "never for a viewer, who reads its cue's fixed words");
   const continued = { question: { ...questionViewOf(record({ state: "claimed", answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } };
   assert.match(String(runQuestion(view("viewer", continued))), /answered, and its flow continued with the answer, as <a[^>]*href="\/run\?id=gh-question-eeeeeeeeeeee-2"/);
   const merged = { question: { ...questionViewOf(record({ state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };

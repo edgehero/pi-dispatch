@@ -285,10 +285,9 @@ test("Needs you counts a failing doctor only of a host in the registry: a gone h
 test("Needs you: questions, failed jobs and failing doctors, each with its project and one action; the day's failures as the foot", () => {
   const op = draw(homeYou, snapshot());
   assert.match(op, /<h2>Needs you<\/h2>/);
-  // The question (issue #1356, the Needs you item): its project from its record, its item, its kind, Answer on its task beside the board
-  // (`askHref`, issue #1357).
-  assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="https:\/\/github\.com\/acme\/api\/issues\/12" rel="noreferrer noopener" target="_blank">api#12<\/a><span class="ny__kind">Question<\/span>/);
-  assert.match(op, /<a class="btn btn--sm" href="\/tasks\?open=github%3Aacme%2Fapi%2312#task-open"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
+  // The question (issue #1356, the Needs you item): its project from its record, its item, which leads to its task (#1357), its kind, Answer there.
+  assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a><span class="ny__kind">Question<\/span>/);
+  assert.match(op, /<a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fapi%2312"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
   // The failed job: Retry as the card draws it, with the fields the action reads and what its preview says; never
   // BullMQ's text.
   assert.match(op, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm" type="submit"><svg[^>]*><use href="#i-rerun"><\/use><\/svg>Retry<\/button><\/form>/);
@@ -301,11 +300,11 @@ test("Needs you: questions, failed jobs and failing doctors, each with its proje
   // Issue #1356: the definition of what needs you is behind the card's ?, which #1325 draws; Home draws no two numbers.
   assert.ok(!op.includes("big__n"));
   // A viewer: the same counts and ids, no write, no Answer, and a question's item without a control (the card's viewer
-  // row), its reference still leading to the item.
+  // row), its reference leading to its task as an operator's does.
   const viewer = draw(homeYou, snapshot(), { role: "viewer" });
   assert.ok(!viewer.includes("data-action") && !viewer.includes(">Answer<"));
   assert.ok(!viewer.includes('href="/run?id=gh-2f6a"'), "no Open on a request's item");
-  assert.match(viewer, /<a class="ny__ref" title="acme\/api#12" href="https:\/\/github\.com\/acme\/api\/issues\/12"[^>]*>api#12<\/a>/);
+  assert.match(viewer, /<a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a>/);
   assert.match(viewer, /href="\/run\?id=gh-5d10"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run<\/a>/);
   // A read-only console: an operator reads, and writes nothing; a question says where its choices are made, as the
   // card's read-only row does, since its run page's Chat panel takes no answer on a console that takes no change.

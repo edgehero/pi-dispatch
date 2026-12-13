@@ -1,7 +1,7 @@
 {
   "card": "ZeroTouchScreen",
   "pr": 777,
-  "words": "5ad0d2e83cddc5ce6da4e988874f5aed2651b11f521648a7ab457267095571a1",
+  "words": "8e258e512906579bee68396f1e8191307ad042cb511ff8a0c0e670c56e14e9fd",
   "elements": [
     {"el":"p-zt-rate","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchRate","golden":["panels/zero-touch-populated.operator"]},
     {"el":"p-zt-streak","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchStreak","golden":["panels/zero-touch-populated.operator"]},

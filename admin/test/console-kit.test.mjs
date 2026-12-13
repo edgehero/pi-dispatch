@@ -1046,31 +1046,16 @@ test("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs
   assert.throws(() => ui.sumStrip([], {}), TypeError, "a strip is named");
 });
 
-// ---- a parked run's question ----------------------------------------------------------------------------------------------------
-
-test("questionCard and answerForm: a parked run's question card, its answer box posting the parked answer's own fields", () => {
-  // An article and not the panel's section, named for who asks, the id a link to its run, the wait said for a screen reader, the card's quote holding whatever
-  // the caller puts there (the console's callers say where the question is read: no question text is on any panel).
-  const answer = ui.answerForm({ jobId: "gh-2f6a", id: "answer-gh-2f6a", hint: "Posted to acme/api#131 after you confirm. It resumes the run.", runHref: "/run?id=gh-2f6a" });
-  const card = out(ui.questionCard({ jobId: "gh-2f6a", runHref: "/run?id=gh-2f6a", waited: "26m", project: "api", target: html`<a class="link" href="/runs?q=acme%2Fapi%23131">acme/api#131</a>`, where: "triage, mini1", body: "The question is on its issue.", answer }));
-  const top = `<p class="qcard__top"><span class="tile tile--sm tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"></use></svg></span><b><a class="code" href="/run?id=gh-2f6a">gh-2f6a</a> asks</b><span class="qcard__wait"><span class="sr">waiting </span>26m</span></p>`;
-  const meta = `<p class="qcard__meta"><span class="ptag">api</span><a class="link" href="/runs?q=acme%2Fapi%23131">acme/api#131</a><span>triage, mini1</span></p>`;
-  assert.equal(card, `<article class="card card--ring tone-parked qcard" aria-label="gh-2f6a asks">${top}${meta}<div class="qcard__body">The question is on its issue.</div>${answer}</article>`);
-  // The answer box: the card's hidden label and field, its buttons, its hint, as the parked answer's form. The field
-  // posts `text` beside the hidden `jobId`, the names panels/common.mjs parkedAnswerForm posts and the action reads, and
-  // takes at most the worker's bound on an answer.
-  assert.equal(String(answer), `<form class="act qform" data-action="parked-answer" autocomplete="off"><input type="hidden" name="jobId" value="gh-2f6a"><label class="sr" for="answer-gh-2f6a">Your answer, as the reply on the issue</label><textarea id="answer-gh-2f6a" class="textarea" name="text" rows="3" maxlength="8192" placeholder="Write your answer" required aria-describedby="answer-gh-2f6a-hint"></textarea><div class="qform__act"><button class="btn btn--answer" type="submit"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"></use></svg>Preview the answer</button><a class="btn btn--ghost" href="/run?id=gh-2f6a">Open run</a></div><p class="field__hint" id="answer-gh-2f6a-hint">Posted to acme/api#131 after you confirm. It resumes the run.</p></form>`);
-  assert.equal(ui.ANSWER_MAX, ANSWER_TEXT_MAX_BYTES, "the worker's bound on an answer");
-  assert.ok(ACTIONS.some((a) => a.name === "parked-answer"), "an action the script posts");
-  const legacy = readFileSync(new URL("../src/console/panels/common.mjs", import.meta.url), "utf8");
-  assert.match(legacy, /actForm\("parked-answer", \{ hidden: \[\["jobId", jobId\]\], fields: area\("text", /, "the old form's field names, which the kit's keeps");
-  // With nothing but its id: no meta line, no body, no answer; no Open run and no hint on a bare form.
-  assert.equal(out(ui.questionCard({ jobId: "gh-1", runHref: "/run?id=gh-1" })), `<article class="card card--ring tone-parked qcard" aria-label="gh-1 asks"><p class="qcard__top"><span class="tile tile--sm tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"></use></svg></span><b><a class="code" href="/run?id=gh-1">gh-1</a> asks</b></p></article>`);
-  const bare = out(ui.answerForm({ jobId: "gh-1", id: "a1", hint: null }));
-  assert.ok(!bare.includes("Open run") && !bare.includes("field__hint") && !bare.includes("aria-describedby"), bare);
-  assert.throws(() => ui.questionCard({ jobId: "gh-1", runHref: "https://evil.example/" }), RangeError);
-  assert.throws(() => ui.questionCard({ jobId: html`<b>x</b>`, runHref: "/run?id=x" }), TypeError, "an id is text: it names the card");
-  for (const id of ["q", "p-answer", "Answer", ""]) assert.throws(() => ui.answerForm({ jobId: "gh-1", id, hint: "h" }), RangeError, id);
+test("a question's forms on its record: a button per choice, approve and decline, or a box; and its withdraw", () => {
+  const q = { questionId: "a".repeat(64), generation: 2, id: "answer-1" };
+  const forms = (over) => out(ui.questionAnswerForms({ ...q, ...over }));
+  const choices = forms({ options: "choice", choices: [{ key: "fix", label: "Fix <it>" }, { key: "review" }], hint: "h" });
+  assert.equal((choices.match(/data-action="question-answer"/g) ?? []).length, 2);
+  assert.ok(choices.includes('<div class="qform__act">') && choices.includes("Fix &lt;it&gt;") && choices.includes('name="choice" value="review"'), choices);
+  assert.equal((forms({ options: "approve-decline" }).match(/name="decision" value="(?:approve|decline)"/g) ?? []).length, 2);
+  assert.match(forms({ options: "free-text" }), /<textarea id="answer-1"[^>]*name="text"/);
+  assert.match(out(ui.questionWithdrawForm(q)), /data-action="question-withdraw"[^]*name="generation" value="2"[^]*Withdraw the question<\/button>/);
+  assert.throws(() => ui.questionWithdrawForm({ ...q, generation: 0 }), TypeError);
 });
 
 test("SEARCH_ID is reserved, and searchPill is the one helper that writes it", () => {
@@ -1159,12 +1144,10 @@ test("hostile text is escaped and its control bytes scrubbed in every helper tha
     ui.spendDots({ hours: [1], label: H }), ui.waitBar([{ icon: "slot", count: 1 }], { label: H }),
     ui.rowPill({ items: [H], end: { text: H, status: "attention" }, action: { label: H, href: "/run?id=\"><script>" } }), ui.rowPill({ items: [], end: H }), ui.rowPill({ items: [], end: { text: H, faint: true } }),
     ui.actForm({ action: "x", hidden: [["n", H]], label: H }),
-    // PR 4's filters, summaries and question card.
+    // PR 4's filters and summaries.
     ui.searchPill({ id: "s", name: "q", value: H, label: H, placeholder: H }), ui.filterToggle({ label: H, count: 2 }),
     ui.fpill({ label: H, count: 1, href: "/runs?q=\"><script>" }), ui.fchip({ label: H, value: H, href: "/runs?q=\"><script>" }), ui.chipRow([H], { label: H }),
     ui.sumStrip([{ n: H, label: H, status: "failed", href: "/runs?q=\"><script>" }], { label: H }), ui.tbl({ label: "t", heads: ["a"], rows: [{ group: H }, [H]] }),
-    ui.questionCard({ jobId: H, runHref: "/run?id=\"><script>", waited: H, project: H, target: H, where: H, body: H, answer: H }),
-    ui.answerForm({ jobId: H, id: "a", hint: H, runHref: "/run?id=\"><script>" }),
   ];
   for (const f of frags) {
     const s = out(f);
@@ -1191,10 +1174,9 @@ test("every link form the kit writes passes the page reference rule (assertOwnRe
     ui.outLink({ href: docsHref("docs/reasons.md#scope-cap"), label: "the reasons docs", code: true }),
     ui.outLink({ href: docsHref("docs/triggers.md"), label: "What triggers can do", btn: "ghost" }),
     ui.field({ label: "Answer", id: "answer", control: ui.textarea({ id: "answer" }), hint: "h", error: "e" }),
-    // PR 4's: the filter pills and chips, the summary strip's links, the question card's run link and its Open run.
+    // PR 4's: the filter pills and chips, and the summary strip's links.
     ui.chipRow([ui.fpill({ label: "web", count: 2, href: ui.pageHref(PAGES, "runs", { project: "web" }), on: true }), ui.fchip({ label: "Outcome", value: "failed", href: ui.pageHref(PAGES, "runs") })], { label: "Filters" }),
     ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: ui.pageHref(PAGES, "runs", { outcome: "failed" }) }], { label: "Runs" }),
-    ui.questionCard({ jobId: "gh-2f6a", runHref: ui.pageHref(PAGES, "run", { id: "gh-2f6a" }), answer: ui.answerForm({ jobId: "gh-2f6a", id: "answer-1", hint: "h", runHref: ui.pageHref(PAGES, "run", { id: "gh-2f6a" }) }) }),
     ui.searchPill({ id: ui.SEARCH_ID, name: "q" }),
   ].map(String);
   // A page around them: the sprite every icon names, the skip link's target, and the element `#why` names.
@@ -1335,9 +1317,8 @@ test("every icon a fragment uses is a symbol in the sprite, and every class it w
   assert.equal(used.size, ICON_NAMES.length, "the sweep drew every icon");
   // Every class the kit writes (and the samples' own `code`, `link` and `reason`) is a class PULSE_CSS has a rule for,
   // or one of the few the console styles itself where bundle.css has none (the kit's header): the summary strip, a
-  // table's day rows and a chip row in the runs page's rules, the question card and its form in the card's own, which
-  // every page that draws one serves. Each of those is named, so a class added to the kit that nothing styles fails.
-  const own = new Map([[RUNS_CSS, ["chip__x", "chiprow", "sumstrip", "sumstrip__i", "tbl-group"]], [QCARD_CSS, ["qcard", "qcard__body", "qcard__meta", "qcard__top", "qcard__wait", "qform", "qform__act"]]]);
+  // table's day rows and a chip row in the runs page's rules, a question's form in the Question card's own. Each of those is named, so a class added to the kit that nothing styles fails.
+  const own = new Map([[RUNS_CSS, ["chip__x", "chiprow", "sumstrip", "sumstrip__i", "tbl-group"]], [QCARD_CSS, ["qform", "qform__act"]]]);
   const styledBy = (css, c) => selectorsOf(css).some((sel) => new RegExp(`\\.${c.replace(/[-_]/g, "\\$&")}(?![a-z0-9_-])`).test(sel));
   const classes = new Set(OUT.flatMap((s) => Array.from(s.matchAll(/\sclass="([^"]*)"/g), (m) => m[1].split(" "))).flat());
   for (const c of classes) {

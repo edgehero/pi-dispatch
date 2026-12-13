@@ -25,6 +25,9 @@
  *     its Confirm in the window at each size; every button of every row is inside the card at 1440, 1280 and 1181 px before
  *     anything is scrolled; and an update of the list leaves the reader's place in a table wider than a phone;
  *   - the board's next update waits while one is open, and on Cancel lands, the focus back on the button;
+ *   - on a task's own page the previews open right under the form that asked with their Confirm in the window; the form sends
+ *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
+ *     an update of the request waits while a person writes;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -47,6 +50,9 @@ const ASKS = Object.freeze([
 	{ what: "a choice", path: "/tasks?open=github:acme/api%23131", button: "Per API key", card: "api#131", html: PREVIEWS.choice },
 	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Approve $8.00", card: "web#415", html: PREVIEWS.approval },
 ]);
+/** A task's own page with its question and with its approval, and that approval as a request with no suggestion draws it. */
+const TASK = Object.freeze({ question: "/tasks/github%3Aacme%2Fapi%23131", approval: "/tasks/github%3Aacme%2Fweb%23415", unsuggested: "/tasks/github%3Aacme%2Fweb%23415?draft=own" });
+const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task-approval").replace(...(url === TASK.unsuggested ? [' value="approve" data-key="decision" checked>', ' value="approve" data-key="decision" required>'] : ["", ""]));
 /** A desktop's window, a laptop's and a phone's. */
 const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 
@@ -62,6 +68,7 @@ async function listen() {
 		requests.push(entry);
 		const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
+		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
 		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 		if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 		if (req.method === "GET" && url.pathname === "/api/whoami") return json(200, {});
@@ -71,8 +78,9 @@ async function listen() {
 			return req.on("close", () => streams.delete(res));
 		}
 		if (req.method === "POST" && url.pathname === "/api/act/parked-answer/preview") {
-			req.resume();
-			return json(200, { ticket: "t-1", html: serving.preview });
+			const chunks = [];
+			req.on("data", (chunk) => chunks.push(chunk));
+			return req.on("end", () => { entry.body = JSON.parse(Buffer.concat(chunks).toString("utf8")); json(200, { ticket: "t-1", html: serving.preview }); });
 		}
 		entry.stray = true;
 		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
@@ -117,11 +125,11 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path) => {
+		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt') !== null") => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
-			await until("document.querySelector('.lanes, #p-wrq-needs .wt') !== null", "the page");
+			await until(ready, "the page");
 			for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.ok(server.live() > 0, "the page's stream is open");
 		};
@@ -159,7 +167,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref, tr.tk--asked .wt__t > .link')].map((x) => x.textContent),
 				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
 				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
-				answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
+				title: Math.round(s.querySelector('.confirm__h').getBoundingClientRect().top), answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
 			};
 		})()`;
 		const inView = (bar, said) => {
@@ -317,6 +325,80 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		server.push("p-wb-panel", (await evaluate("document.getElementById('p-wb-panel').innerHTML")).replaceAll(" open=\"\"", "").replace("26m", "28m"));
 		await until("document.getElementById('p-wb-panel').textContent.includes('28m')", "the panel's update");
 		assert.equal(await evaluate("[...document.querySelectorAll('#p-wb-panel details')].find((d) => d.textContent.includes('Under the hood')).open"), true, "a fold the reader opened");
+
+		// A task's own page: the answer's form sends what a person picked or wrote, and its preview opens right under it.
+		const task = (path) => open(path, "document.querySelector('#p-wt-ask form[data-action=\"parked-answer\"] [type=submit]')?.disabled === false");
+		const asked = () => server.requests.filter((r) => r.path === "/api/act/parked-answer/preview").map((r) => r.body);
+		const at = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "center", behavior: "instant" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		const FORM = '#p-wt-ask form[data-action="parked-answer"]';
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			for (const [path, html, body] of [[TASK.question, PREVIEWS.choice, { jobId: "gh-2f6a", choice: "per-key" }], [TASK.approval, PREVIEWS.approval, { jobId: "gh-7b21", decision: "approve" }]]) {
+				server.serving.preview = html;
+				await task(path);
+				await click(await at(`${FORM} [type=submit]`));
+				await previewed("the preview on the task's page");
+				assert.deepEqual(asked().at(-1), body, "what pi suggests, as the page opened");
+				const bar = await evaluate(BAR);
+				const said = `${path} at ${width}x${height}: ${JSON.stringify(bar)}`;
+				assert.equal(bar.after, "act ny ny--full", `right under the form: ${said}`);
+				assert.ok(bar.shows, `its Confirm is in the window, with nothing over it: ${said}`);
+				assert.ok(bar.title >= 0, `and so is its title, whole: ${said}`);
+				assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+				previews.push([path, `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
+			}
+		}
+		await size(1280, 800);
+		server.serving.preview = PREVIEWS.choice;
+		await task(TASK.question);
+		// A box for a person's own words stands in the form only while its row is picked, so the button is not pushed down.
+		const boxes = () => evaluate(`[...document.querySelectorAll('${FORM} [data-with]')].filter((e) => e.getClientRects().length > 0).map((e) => e.dataset.with)`);
+		const own = async () => {
+			await click(await at(`${FORM} input[value="_words"]`));
+			await click(await at(`${FORM} [data-with="_words"] textarea`));
+			await tab.send("Input.insertText", { text: "Per key, at 120 a minute." });
+		};
+		assert.deepEqual(await boxes(), []);
+		await own();
+		assert.deepEqual([await boxes(), await evaluate(`document.querySelector('${FORM} input[type=radio]:checked').value`)], [["_words"], "_words"]);
+		await click(await at(`${FORM} input[value="per-account"]`));
+		assert.deepEqual(await boxes(), [], "another row picked, its box is gone");
+		await click(await at(`${FORM} [type=submit]`));
+		await previewed("the preview of another choice");
+		assert.deepEqual(asked().at(-1), { jobId: "gh-2f6a", choice: "per-account" }, "and the words written there are not sent");
+		await task(TASK.approval);
+		assert.deepEqual(await boxes(), []);
+		await click(await at(`${FORM} input[value="decline"]`));
+		assert.deepEqual(await boxes(), ["decline"], "its own box, and no other");
+		// An update lands on a request nobody writes in, and leaves the folds as the reader left them.
+		const folds = () => evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].map((d) => d.open)");
+		await task(TASK.question);
+		await evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].forEach((d, i) => { d.open = i % 2 === 1; })");
+		const left = await folds();
+		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("26m", "31m"));
+		await until("document.getElementById('p-wt-ask').textContent.includes('31m ago') && document.getElementById('p-wt-props').textContent.includes('31m')", "the task's update");
+		assert.ok(left.includes(true) && left.includes(false));
+		assert.deepEqual(await folds(), left, "each fold as the reader left it");
+		await task(TASK.question);
+		await own();
+		// An update of the request waits while a person writes, so no words are lost.
+		server.push("p-wt-ask", (await evaluate("document.getElementById('p-wt-ask').innerHTML")).replaceAll("26m ago", "29m ago"));
+		await until("document.querySelector('#p-wt-ask .held') !== null", "the kept-still note");
+		assert.equal(await evaluate(`document.querySelector('${FORM} [data-with="_words"] textarea').value`), "Per key, at 120 a minute.");
+		await click(await at(`${FORM} [type=submit]`));
+		await previewed("the preview of one's own words");
+		assert.deepEqual(asked().at(-1), { jobId: "gh-2f6a", text: "Per key, at 120 a minute." });
+		// Where pi suggests nothing, nothing is picked and a press sends nothing.
+		await task(TASK.unsuggested);
+		const before = asked().length;
+		await click(await at(`${FORM} [type=submit]`));
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.deepEqual([asked().length, await evaluate(`document.querySelectorAll('${FORM} :invalid').length > 0`), await evaluate("document.getElementById('confirm-slot').hidden")], [before, true, true], "the browser asks for a choice first");
+		await click(await at(`${FORM} input[value="decline"]`));
+		server.serving.preview = PREVIEWS.approval;
+		await click(await at(`${FORM} [type=submit]`));
+		await previewed("a decline's preview");
+		assert.deepEqual(asked().at(-1), { jobId: "gh-7b21", decision: "decline" });
 
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");

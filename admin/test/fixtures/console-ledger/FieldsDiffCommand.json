@@ -75,7 +75,7 @@
       "el": "The answer textarea",
       "kind": "readme",
       "status": "real",
-      "source": "admin/src/console/panels/common.mjs#parkedAnswerForm"
+      "source": "admin/src/console/kit.mjs#requestForm"
     },
     {
       "el": "maxTurns 30 to 40, claude-sonnet-5-5, the key colour, gh-b3d7, gh-e9a0 and the valid key list",

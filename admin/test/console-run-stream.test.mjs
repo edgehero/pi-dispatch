@@ -205,7 +205,7 @@ test("a live swap promotes the parked question to the hero and returns live chat
   const d = runConsoleScript(CONSOLE_SCRIPT, layout);
   const s = d.streams[0], chat = d.document.getElementById("p-chat"), transcript = d.document.querySelector("[data-transcript]");
   s.emit("entry", { html: String(transcriptEntryHtml({ id: "1-0", kind: "assistant", text: "What now?", ts: AT })) }, "1-0");
-  s.emit("panel", { id: "p-chat", html: '<article class="qcard"><div data-run-question></div><form><textarea name="text"></textarea></form></article>' });
+  s.emit("panel", { id: "p-chat", html: '<div class="wf-card"><div data-run-question></div><div class="ny ny--full"><form><textarea name="text"></textarea></form></div></div>' });
   assert.equal(chat.parentNode, d.document.querySelector(".run-main"));
   assert.equal(chat.parentNode.firstChild, chat);
   assert.equal(d.document.querySelector("[data-run-question]").textContent, "What now?");
