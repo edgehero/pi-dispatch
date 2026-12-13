@@ -48,17 +48,13 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ParkedAnswerer | WorkTask | pi's suggestion and the answer rule |
 | ParkedDraftPhone | none | the phone is not designed now (#1352) |
 | ParkedDraftViewer | WorkTask | as a viewer |
-| ParkedPhone | none | the phone is not designed now (#1352) |
-| ParkedRequests | WorkRequests | the whole page |
-| ParkedRequestsPhone | none | the phone is not designed now (#1352) |
 | ProjectCouncil | WorkProjectSettings | Council |
 | ProjectDetail | WorkProjectSettings | the whole page |
 | ProjectHome | WorkProject | the whole page |
 | ProjectLoads | WorkProjectSettings | What its runs load |
 | ProjectsScreen | WorkProjects | the whole page |
 | ProjectsTimeline | WorkTimeline | the whole page |
-| RequestAnatomy | WorkRequests | Checked by pi-dispatch; the question in full on WorkTask |
-| RequestStates | WorkRequests | every state |
+| RequestAnatomy | WorkTask | the question in full, and who writes and sees each part |
 | RequestTool | WorkTask | the fields a question carries |
 | ResidentDetail | WorkResident | the whole page |
 | ResidentPage | WorkResident | its page |

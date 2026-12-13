@@ -1,7 +1,7 @@
 {
   "card": "WorkHome",
   "pr": 1356,
-  "words": "5ccddd2569b1510d0b0fc25e96ab605c0cea8a02c3c97b9fc9b2ba7c3bd02e70",
+  "words": "176186ee622bf5bd7add953a90988e3d369ffaaff1e47a822c2f6dc62b2398ec",
   "elements": [
     {"el":"p-wh-flow","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator","overview.viewer"],"shows":["Where the work is","Open the board"],"reason":"each lane opens the board at that lane (#1357); a lane counts tasks, so Working's line says the runs that work on no task (a local or scheduled run), which pi is working on lists; Done holds what ended in the last 24 hours (WORK_DONE_MS), so its line says so where the card says today"},
     {"el":"p-wh-new","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeNew","golden":["overview.operator"],"shows":"Waits for #1358","reason":"the composer is #1358's: until then the card's waiting tile (its states table), hidden to a viewer and on a read-only console"},

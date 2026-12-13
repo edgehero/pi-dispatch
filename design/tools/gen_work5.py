@@ -13,9 +13,14 @@ Cards:
 - WorkRoadmapItem: one roadmap item: its lane and reason, Move and Pin, its parent and parts, what it waits on, what it
   costs, its history, and work that is not on the roadmap (RoadmapPage, #1301, #1274).
 - WorkRequests: Tasks > Needs you: every request with what it blocks, the council's lists, what pi-dispatch checked,
-  and each state a request can be in (ParkedRequests, RequestStates, RequestAnatomy)."""
+  and each state a request can be in (the Parked page's own cards until #1357 built it)."""
 from gen_work4 import *
 
+# WorkRequests, built by #1357: what the console does not draw yet, and where it says a thing another way than the card.
+REQUESTS_BUILT = ("**Built (#1357)**, at `/parked`, the address the Parked inbox had. Not yet in the console: what the council holds and what it settled, with "
+                  "its votes, Decide now and the decision notes, which wait for #1240; the council run among the checked facts, with it. Where the console differs: every wait is a "
+                  "row, so there is no fold for two more; a request's own words are quoted; a question takes its answer on its task, which its reference and Answer open, and "
+                  "an always-on automation's on its page; 20 rows show at a time, with More urgent and Less urgent; a press's preview opens above the rows with the row that asked ringed.")
 P5 = "**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed."
 
 TASKS_VIEWS = ["Board", "Needs you"]
@@ -260,6 +265,9 @@ def requests_page():
 
     def row(n, x):
         kind = f'<small>{x["kind"]}</small>' if x["kind"] not in ("Question", "Approval", "Setup problem") else ""
+        # What is on a forge leads there too, for every role; the whole reference where two repositories share a short name.
+        if re.search(r"#[0-9]+$", x["ref"]):
+            kind += '<small><a class="link" href="#">On GitHub</a></small>'
         acts_ = {"api#131": btn("Answer", "answer", "comment"), "web#415": btn("Approve $8.00", "", "spend") + btn("Decline", "ghost"), "docs#88": btn("Answer", "", "comment"),
                  "inbox-desk": btn("Answer", "", "comment") + btn("Its page", "ghost", "chev-r")}.get(x["ref"]) or btn(x["btns"][0][0], "", x["btns"][0][1])
         return [mark(x["mk"]), f'<span class="wt__t"><a class="link" href="#">{x["ref"]}</a> {says[x["ref"]]}{kind}</span>', x["prio"], x["blocks_short"], x["since"], acts_]
@@ -284,7 +292,7 @@ def requests_page():
                                                                  ("Expires", "30 days after it was asked, or when api#131 closes"), ("Held back", "no secrets found; 3 links, all https")]) +
                  note("Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
     how = wcard("How a request reaches you", nexts([
-        ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation"),
+        ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too"),
         ("fleet", "The council votes", "when its project has one: each member reads the request, the project and how you decide, and picks one choice"),
         ("flag", "You decide the rest", "what the council could not settle: split, unsure, too little context, flagged, or outside its mandate")]) +
         note("Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to the answer rule, or straight to you."), id_="p-wrq-how")
@@ -299,7 +307,7 @@ def requests_page():
         state_tile(None, "The council did not run", "Its daily cap was spent, so it came straight to you.", ""),
         state_tile("fix", "Parts held back", "A link that is not https, 2 secrets replaced by the redactor.", ""),
         state_tile(None, "From an older runner", "No request fields: read it on its issue or run.", ""),
-        state_tile(None, "Expired", "An approval is declined by the system after 7 days, with no raise, and pi goes on with that. A question closes after 30 days.", ""),
+        state_tile(None, "Expired", "An approval whose gate has a deadline is declined by the system when it passes, with no raise, and pi goes on with that. A question closes after 30 days.", ""),
         state_tile(None, "Withdrawn", "A person took the question back. Its run stops waiting, and no answer starts one.", ""),
         state_tile(None, "As a viewer", "Each row keeps its mark, reference, kind, priority, how many it blocks and its wait, and says how the council decided. No title or words, and no buttons.", ""),
         state_tile(None, "On a read-only console", "Each row keeps its ask, priority, blocks and wait, with no choice and no suggestion. This console is read-only: the choices are made on one that takes changes. References and Open stay.", ""),
@@ -307,7 +315,7 @@ def requests_page():
     ])
     states = wcard("Every state a request can be in", f'<div class="stts">{tiles}</div>', id_="p-wrq-states")
     inner = (head("Tasks", "Everything that waits for a person, and what the council settled.") + views(TASKS_VIEWS, "Needs you", "Tasks views") +
-             f'<div class="wf-cols"><div class="wf-stack">{needs}{council}{settled}</div><div class="wf-stack">{checked}{how}</div></div>' + states)
+             f'<div class="wf-cols wf-cols--list"><div class="wf-stack">{needs}{council}{settled}</div><div class="wf-stack">{checked}{how}</div></div>' + states)
     return wshell("Tasks", ["Tasks", "Needs you"], inner, tab="Tasks")
 
 
@@ -341,10 +349,10 @@ README5 = {
                           "The roadmap state and its moves (#1254), the forge's parent and sub-issue reads, work records (#1309), item cost (#1318).",
                           "It keeps RoadmapPage's item, pins and Not on the roadmap whole.", P5),
     "WorkRequests": rd("Tasks > Needs you: everything that waits for a person with what it blocks, the roadmaps that wait, what is with the council and what it settled, what pi-dispatch checked, how a request gets here, and each state a request can be in.",
-                       "- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.\n- **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.\n- **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.\n- **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.\n- **With the council**: votes so far; Decide now.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether you agreed. Under it, the one fixed comment the worker posts on the issue (#1241).\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering holds, expiry, what was held back.\n- **How a request reaches you**: pi asks, the council votes, you decide the rest, and what always comes to you.\n- **Every state**: fifteen, from awaiting a decision to withdrawn, a viewer's list, a read-only console and nothing that needs you.",
+                       "- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its way to its issue on the forge, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.\n- **Width**: the side cards stand beside the list from 1438 px, and under it, beside each other, below that: the list keeps the room its buttons need.\n- **An approval whose automation changed or moved since pi asked** takes no answer: End this request stands in place of Approve, Decline and its choices, here, on Home and on its task.\n- **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.\n- **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.\n- **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.\n- **With the council**: votes so far; Decide now.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether you agreed. Under it, the one fixed comment the worker posts on the issue (#1241).\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering holds, expiry, what was held back.\n- **How a request reaches you**: pi asks, the council votes, you decide the rest, and what always comes to you.\n- **Every state**: fifteen, from awaiting a decision to withdrawn, a viewer's list, a read-only console and nothing that needs you.",
                        ["p-wrq-needs", "p-wrq-council", "p-wrq-settled", "p-wrq-checked", "p-wrq-how", "p-wrq-states"],
                        "Requests and their fields (#1239), council runs (#1240, #1241), the parked index, expiry, the redactor; what pi-dispatch raises itself, as Home reads it; the subscriptions' state and each waiting job's check; the roadmaps' requests and proposals (#1254).",
-                       "It keeps ParkedRequests, RequestStates and RequestAnatomy whole as the Needs you view of Tasks.\n\n**Added for #1357.** From the carry-over list: the always-on automation's question, the waits a person can clear, the roadmaps that wait, and how a request reaches you. The list now holds every item Home counts, and what answering holds agrees with the task's own limit.", P5),
+                       "It is the Parked page as the Needs you view of Tasks: one list for everything a person can clear, in the order Home uses, so no request is found by looking in two places.\n\n**Added for #1357.** From the carry-over list: the always-on automation's question, the waits a person can clear, the roadmaps that wait, and how a request reaches you. The list now holds every item Home counts, and what answering holds agrees with the task's own limit.", REQUESTS_BUILT),
 }
 
 CARDS5 = [

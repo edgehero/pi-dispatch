@@ -1,4 +1,4 @@
-"""Run refused, run parked, Parked on a phone, approval request (#649) and fork a run (#648), on the Pulse kit."""
+"""Run refused, run parked, approval request (#649) and fork a run (#648), on the Pulse kit."""
 import os
 from pulse import *
 from gen_runs import RUN_PATH_STYLE, run_path
@@ -177,73 +177,7 @@ From the fixture: gh-2f6a, acme/api#131, triage on mini1, local, trigger 7 (inde
 """)
 
 # ======================================================================
-# 3. Parked on a phone
-# ======================================================================
-SEG_Q = '<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">Questions <b>1</b></button><button aria-pressed="false">Approvals <b>1</b></button></div>'
-
-def parked_phone():
-    q = f"""<section class="card card--ring tone-parked pp-card" id="p-questions" data-panel aria-labelledby="pp-q">
-  <p class="pp-top"><span class="tile tile--sm tone-parked">{ic('parked', 'ic ic--sm')}</span><b id="pp-q"><span class="code">gh-2f6a</span> asks</b><span class="pp-wait">26m</span></p>
-  <p class="pp-meta">{tag('api')}<a class="link" href="#">acme/api#131</a><span>triage, mini1</span></p>
-  <p class="pp-where">{ic('info', 'ic ic--sm')}<span>The question is the run's last message: read it on <a class="link" href="#">acme/api#131</a>, or on <a class="link" href="#">its run page</a> while its transcript is kept (24 hours after the run).</span></p>
-  <label class="sr" for="pp-a">Your answer</label>
-  <textarea id="pp-a" class="textarea" rows="3" placeholder="Write your answer"></textarea>
-  <div class="pp-act">{btn("Preview answer", "answer", "parked", sm=False)}{btn("Open run", "ghost", sm=False)}</div>
-  <p class="pp-hint">Posted to acme/api#131 after you confirm. It resumes the run.</p>
-</section>"""
-    a = f"""<p class="pp-sect">1 approval also waits</p>
-<section class="card pp-card pp-appr" id="p-approvals" data-panel aria-labelledby="pp-ap">
-  <p class="pp-top"><span class="tile tile--sm tone-parked">{ic('shield', 'ic ic--sm')}</span><b id="pp-ap"><span class="code">gh-7b21</span> asks to raise its run cap</b><span class="pp-wait">12m</span></p>
-  <p class="pp-meta">{tag('web')}<a class="link" href="#">acme/web#415</a><span>budget-raise</span></p>
-  <p class="pp-risk">{ic('shield', 'ic ic--sm')}Worker-enforced: the declared cap only after approval.</p>
-  <div class="pp-act">{btn("Approve", "primary", "done", sm=False)}{btn("Decline", "danger", "", sm=False)}</div>
-</section>"""
-    inner = q + a
-    body = shell("Parked", inner, "Parked", sub="Runs that stopped to wait for a person", end=SEG_Q, parked=2)
-    style = """
-.pp-card { display: grid; gap: 12px; }
-.pp-top { display: flex; align-items: center; gap: 10px; font-size: 15px; }
-.pp-top b { flex: 1; min-width: 0; }
-.pp-top .code { font-size: 14px; font-weight: 700; }
-.pp-wait { font-size: 12px; font-weight: 700; color: var(--parked-ink); }
-.pp-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
-.pp-where { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-md); background: var(--parked-tint); font-size: 13px; line-height: 20px; }
-.pp-where .ic { flex: none; margin-top: 3px; }
-.pp-act { display: flex; gap: 6px; flex-wrap: wrap; }
-.pp-act .btn { flex: 1 1 auto; }
-.pp-act .btn--ghost { flex: 0 0 auto; }
-.pp-hint { font-size: 12px; color: var(--ink-muted); }
-.pp-sect { margin: 6px 4px 0; font-size: 12px; font-weight: 650; color: var(--ink-muted); }
-.pp-risk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-muted); }
-.seg b { font-weight: 800; }
-"""
-    write("ParkedPhone", card_marker("Screens, phone", 1300, 390, "Parked on a phone: who asks and where to read the question, the answer box, one tap to preview"),
-          "Parked on a phone", body, style)
-    readme("ParkedPhone", """
-The Parked page at phone width: each parked run is a card with who asks, its target and wait time, where to read the question, and an answer box one tap from the preview.
-
-## How a person uses it
-- The person opens the console from a notification. Questions and approvals share the inbox and its count.
-- The question card shows who asked, the project and target, how long it has waited, and where to read the question: on its issue or pull request, or on its run page while its transcript is kept.
-- **Preview answer** opens the same two-step confirm as the run page. Nothing is posted until they confirm.
-- Below the questions, a compact card shows the approval that also waits (#649): the action, the target, the risk line, and Approve or Decline as full-width buttons.
-- Everything fits 390px with no sideways scroll; the nav pills scroll inside their own row.
-
-## Panels
-`p-questions`, `p-approvals`.
-
-## The server provides
-Parked runs (questions and approval requests) with their target, project and wait time, and whether an answer can be built here. Never the question or the gate's text.
-
-## Why it works this way
-The question is the run's last message, text a run wrote after reading issue text. The console shows it on the run page and nowhere else (REQ-CONSOLE-SECURITY (l)), so this card says where to read it, as the shipped page does.
-
-## Fixture note
-From the fixture: gh-2f6a, acme/api#131, triage on mini1, parked 26 minutes. The budget-raise approval is sample content. Approval controls are built by #649.
-""")
-
-# ======================================================================
-# 4. Approval request (#649)
+# 3. Approval request (#649)
 # ======================================================================
 SEG_A = '<div class="seg" role="group" aria-label="Show"><button aria-pressed="false">Questions <b>1</b></button><button aria-pressed="true">Approvals <b>2</b></button></div>'
 
@@ -284,11 +218,11 @@ Run id, target, project, parked time, declared gate action and whether the exist
 The budget-raise request is illustrative. The production inbox uses the existing question-card and answer-form kit, and shows both request kinds together rather than hiding either behind a tab.
 
 ## Planned successor
-#1232 designs a richer request that explains itself: its priority, what it blocks, named choices with what each does and the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. #1238 to #1242 build it. See ParkedRequests, RequestAnatomy and ProjectCouncil.
+#1232 designs a richer request that explains itself: its priority, what it blocks, named choices with what each does and the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. #1238 to #1242 build it. See WorkRequests, RequestAnatomy and ProjectCouncil.
 """)
 
 # ======================================================================
-# 5. Fork a run (#648)
+# 4. Fork a run (#648)
 # ======================================================================
 def fork_run():
     from gen_runs import fork_controls
@@ -321,5 +255,5 @@ The run is the completed gh-9575 on acme/web#490. Entry identifiers and saved po
 """)
 
 if __name__ == "__main__":
-    run_refused(); run_parked(); parked_phone(); approval(); fork_run()
+    run_refused(); run_parked(); approval(); fork_run()
     print("parked screens written")

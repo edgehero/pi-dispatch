@@ -1,9 +1,11 @@
 Tasks > Needs you: everything that waits for a person with what it blocks, the roadmaps that wait, what is with the council and what it settled, what pi-dispatch checked, how a request gets here, and each state a request can be in.
 
-**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed.
+**Built (#1357)**, at `/parked`, the address the Parked inbox had. Not yet in the console: what the council holds and what it settled, with its votes, Decide now and the decision notes, which wait for #1240; the council run among the checked facts, with it. Where the console differs: every wait is a row, so there is no fold for two more; a request's own words are quoted; a question takes its answer on its task, which its reference and Answer open, and an always-on automation's on its page; 20 rows show at a time, with More urgent and Less urgent; a press's preview opens above the rows with the row that asked ringed.
 
 **How a person uses it.**
-- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.
+- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its way to its issue on the forge, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.
+- **Width**: the side cards stand beside the list from 1438 px, and under it, beside each other, below that: the list keeps the room its buttons need.
+- **An approval whose automation changed or moved since pi asked** takes no answer: End this request stands in place of Approve, Decline and its choices, here, on Home and on its task.
 - **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.
 - **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.
 - **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.
@@ -17,7 +19,7 @@ Tasks > Needs you: everything that waits for a person with what it blocks, the r
 
 **The server provides.** Requests and their fields (#1239), council runs (#1240, #1241), the parked index, expiry, the redactor; what pi-dispatch raises itself, as Home reads it; the subscriptions' state and each waiting job's check; the roadmaps' requests and proposals (#1254).
 
-**Why it works this way.** It keeps ParkedRequests, RequestStates and RequestAnatomy whole as the Needs you view of Tasks.
+**Why it works this way.** It is the Parked page as the Needs you view of Tasks: one list for everything a person can clear, in the order Home uses, so no request is found by looking in two places.
 
 **Added for #1357.** From the carry-over list: the always-on automation's question, the waits a person can clear, the roadmaps that wait, and how a request reaches you. The list now holds every item Home counts, and what answering holds agrees with the task's own limit.
 
