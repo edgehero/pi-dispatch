@@ -44,7 +44,8 @@ Every field may be left out, and so may `followUp` itself.
 It is accepted on label triggers alone, needs `"resume": true`, and is refused beside `command` and `replicas`. An issue
 trigger fires when an issue closes, and a closed issue gets no follow-up, so the field could never act there: the file is
 refused with that sentence rather than loaded with a field that does nothing. `maxItemUsd` needs a cap to add, the follow-up's or the trigger's. A near miss of the name (`followup`) refuses the file: follow-ups are
-on when the field is absent, so a dropped typo would go on paying. Only a person writes it; no `dispatch_*` tool can.
+on when the field is absent, so a dropped typo would go on paying. Only a person writes it, in the file or on the trigger's
+[page](console.md#an-automations-follow-ups); no `dispatch_*` tool can.
 
 ### What caps one
 
@@ -63,9 +64,10 @@ costs.
 
 ## Turning them off
 
-- **For one trigger:** `"followUp": { "mode": "off" }`, or `"shadow"` to see first what they would do.
-- **For a project:** `"followUps": false` on the project in [projects.json](projects.md#the-file), on every host. It wins over
-  whatever a trigger says.
+- **For one trigger:** Turn off, or Put in shadow to see first what they would do, under Follow-ups on its page. In the file:
+  `"followUp": { "mode": "off" }`, or `"shadow"`.
+- **For a project:** the Follow-ups switch in its [Settings](console.md#one-project). In the file: `"followUps": false` on the project in
+  [projects.json](projects.md#the-file), on every host. It wins over whatever a trigger says.
 
 Both are read again before each start and at each pickup, so a follow-up still in line ends
 [`follow-up-off`](reasons.md#follow-up-off), free.
@@ -147,10 +149,10 @@ moved for 7 days, is looked at again after its next run.
 
 | Reason | What happened |
 |---|---|
-| [`follow-up-cap`](reasons.md#follow-up-cap) | The pull request used its tries. The follow-ups sent for it count, and so do the runs of a [review trigger](triggers.md) on it. A pull request the job opens in place of the last one gets no new tries by itself |
-| [`follow-up-repeat`](reasons.md#follow-up-repeat) | The same checks failed the same way again, or the branch still does not merge into the same commit. The same failure is never sent twice, at whatever commit it comes back |
-| [`follow-up-item-spend`](reasons.md#follow-up-item-spend) | One more would pass `maxItemUsd` |
-| [`follow-up-head-taken`](reasons.md#follow-up-head-taken) | Someone else pushed to the branch |
+| [`follow-up-cap`](reasons.md#follow-up-cap) | **After 3 tries** on one pull request, checks and conflicts together. Fewer where `maxTries` says so. The follow-ups sent for it count, and so do the runs of a [review trigger](triggers.md) on it. A pull request the job opens in place of the last one gets no new tries by itself |
+| [`follow-up-repeat`](reasons.md#follow-up-repeat) | **The same checks fail again.** The same failures are never sent twice. That holds at whatever commit they come back, and for a conflict too: a branch that still does not merge into the same commit |
+| [`follow-up-item-spend`](reasons.md#follow-up-item-spend) | **The task's limit.** The next try would pass what one task may cost. That is the trigger's `maxItemUsd` |
+| [`follow-up-head-taken`](reasons.md#follow-up-head-taken) | **Someone else pushed** to its branch: a person took over. |
 
 It stays that way until a run someone asked for, with a comment, a review or the label, ended on the item; one that a limit
 refused does not count. Then its push is followed again, within the same pull request's tries.

@@ -28,6 +28,16 @@ export const FOLLOW_UP_TRIES_MAX = 3;
 export const FOLLOW_UP_RUN_TYPES = Object.freeze(["label"]);
 /** The four reasons following stops and a person takes over. `person` beside them is Stop following, a person's own act. */
 export const FOLLOW_UP_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat", "follow-up-item-spend", "follow-up-head-taken"]);
+/**
+ * What each stop says, for an automation's page and docs/follow-ups.md alike, one list: `lead` what happened (after how many
+ * tries where it is the tries), `rest` the end of the sentence, and `came` how a task that stopped this way came to a person.
+ */
+export const FOLLOW_UP_STOP_WORDS = Object.freeze({
+	"follow-up-cap": Object.freeze({ lead: (tries) => `After ${tries} ${tries === 1 ? "try" : "tries"}`, rest: " on one pull request, checks and conflicts together.", came: "after its last try" }),
+	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again" }),
+	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next try would pass what one task may cost.", came: "at the task's limit" }),
+	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
+});
 /** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
 export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "checks-pending", "asked", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
 export const FOLLOW_UP_UNABLE = Object.freeze(["draft", "push-unread", "author-not-writer", "author-unread", "labels-changed", "too-many-checks"]);

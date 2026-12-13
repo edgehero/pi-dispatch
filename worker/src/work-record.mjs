@@ -293,6 +293,8 @@ const CAS_TRIES = 16;
 const CAS_JITTER_MS = 15;
 /** The most titles one read asks for: every item the looks follow, and those only running or waiting beside them. */
 const WORK_TITLES_READ = 800;
+/** The most whole records one read asks for: each may be 32 KiB, and a page only sums them. */
+export const WORK_RECORDS_READ = 200;
 
 /** How many items the looks follow across every forge, and how many of one project (issue #1309). */
 export const WORK_DUE_MAX = 500;
@@ -558,6 +560,22 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
 				return Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) === 1 ? "ok" : "none";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * The records of `items`, `{ records }` by item (none for one that has no record or one this release cannot read, which
+		 * `unread` counts), or `{ error }`: at most `WORK_RECORDS_READ`, the first ones, in one command. For a reader that sums
+		 * many items and shows none whole.
+		 */
+		async readMany(items) {
+			const asked = [...new Set(Array.isArray(items) ? items : [])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_RECORDS_READ);
+			if (asked.length === 0) return { records: {}, unread: 0 };
+			try {
+				const raws = await redis.mget(...asked.map((item) => workRecordKey(item, prefix)));
+				const got = asked.map((_item, i) => (typeof raws?.[i] === "string" ? workRecordOf(raws[i]) ?? { newer: true } : null));
+				return { records: Object.fromEntries(asked.map((item, i) => [item, got[i]]).filter(([, record]) => record !== null && record.newer !== true)), unread: got.filter((record) => record?.newer === true).length };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
