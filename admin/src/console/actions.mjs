@@ -1516,6 +1516,21 @@ export function waitingLine(row) {
 /** What a queued job's cancel does, the preview's last line. */
 const CANCEL_QUEUED_LINE = "It is removed from its queue before it starts; the run records of other jobs are not touched.";
 
+/** What a cancel does to the approval request its job answers (issue #1357, `planCancelQueued`'s `approval`), or null. */
+const CANCEL_APPROVAL_LINES = Object.freeze({
+  ends: "A worker had already taken the decision this job carries, so its approval request ends with it: pi does not go on. Run the work again, and it can ask again.",
+  waits: "The approval request it answers waits for a person again.",
+  unread: "Whether the approval request it answers ends with it could not be read.",
+});
+/** That line for a held job, whose own row says nothing of an approval: the same planner's word, and nothing where it has none. */
+async function takenApprovalLine(ctx, jobId) {
+  if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
+  const approval = (await Promise.resolve().then(() => ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId })).catch(() => null))?.plan?.approval;
+  return approval === "ends" || approval === "unread" ? [CANCEL_APPROVAL_LINES[approval]] : [];
+}
+/** Said after a cancel whose request was not seen to end. */
+const APPROVAL_END_UNREAD = "whether the approval request it had taken ended could not be read";
+
 /** Issue #1336: what still applies to a job started now, every time. */
 export const START_NOW_STILL_LINE = "Still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for any job.";
 /** Issue #1336: what a host that does not know Start now does with the job. */
@@ -1626,11 +1641,11 @@ const jobActions = [
       if (!s.snapshot) return s;
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
-      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited."] };
+      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await takenApprovalLine(ctx, jobId))] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
-      return funnelResult(res, { jobId: entry.payload.jobId });
+      return funnelResult(res, { jobId: entry.payload.jobId, ...(res?.approval === "unread" ? { note: APPROVAL_END_UNREAD } : {}) });
     },
   },
   {
@@ -1688,18 +1703,19 @@ const jobActions = [
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
+      const ends = Object.hasOwn(CANCEL_APPROVAL_LINES, p.approval ?? "") ? [CANCEL_APPROVAL_LINES[p.approval]] : [];
       return {
         target: jobId,
         payload: { jobId, queue: p.queue },
         // What the confirm holds the job to: where it was found, and that it has still made no attempt and never stalled.
         expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter },
-        summary: [`Cancel queued job ${jobId}${p.target ? ` (${p.target})` : ""}`, ...(why ? [why.text] : []), CANCEL_QUEUED_LINE],
-        barLines: [...(why ? [why.bar] : []), CANCEL_QUEUED_LINE],
+        summary: [`Cancel queued job ${jobId}${p.target ? ` (${p.target})` : ""}`, ...(why ? [why.text] : []), CANCEL_QUEUED_LINE, ...ends],
+        barLines: [...(why ? [why.bar] : []), CANCEL_QUEUED_LINE, ...ends],
       };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId, expect: entry.expect });
-      return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, held: res?.held === true });
+      return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, held: res?.held === true, ...(res?.approval === "unread" ? { note: APPROVAL_END_UNREAD } : {}) });
     },
   },
   {

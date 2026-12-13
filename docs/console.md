@@ -3057,6 +3057,10 @@ applies, and reads the job once more right before the removal, refusing then too
 between; then it removes the job the way `pi-dispatch cancel` does (a held job's hold first, then the job, then its
 recorded reason), writing no run record.
 
+A job that answers an approval says one thing more. Where a worker had already taken the decision (a later check put the job
+back in line), the approval request ends with the job: pi does not go on, and the item takes a run again. Where it had not,
+the request waits for a person again.
+
 A worker can still take the job in the moment between that last read and the removal. A job that is not held, taken
 and still running, is refused by the queue itself, and the job runs on: the bar says it started since the preview and
 that nothing was changed. A held job taken before the console reads its state once more is refused by that read, with

@@ -33,7 +33,7 @@ import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@ed
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
 import { approvalConfigDigest, makeCheckApprovalPolicy } from "@edgehero/pi-dispatch/approval-policy";
 import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
-import { approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
@@ -1273,12 +1273,15 @@ export async function dispatchRunAlready({ url, folder, flow, env = {}, queueFn 
  * when it names a scheduler, and its waiting row (`readWaitingRow`, so the preview can say why it waits). The job's
  * `.data` is read inside this function for `recoveryOf` and `targetFor` alone, and never leaves it.
  *
- * Returns `{ plan: { jobId, queue, state, held, attemptsMade, stalledCounter, kind, target, waiting } }`, where `held`
+ * Returns `{ plan: { jobId, queue, state, held, attemptsMade, stalledCounter, kind, target, waiting, approval? } }`, where `held`
  * is whether the worker holds it on `run.waitFor` (its `wait:job` hash has a clock: the hold's keys go with it),
  * `waiting` its waiting row or null when that could not be read, and `target` the record's spelling (`targetFor`) or
  * null; `{ refusal, status }` (400 an id outside the charset, 404 a job no fleet queue holds, 409 a job the rules do
  * not cancel: `cancelQueuedRefusal`'s words); or `{ unreachable }` when Valkey did not answer within `timeoutMs`.
  * `projects`/`triggers` (the projects list and the triggers view, optional) name the row's project as `readWaiting` does.
+ * `approval` (issue #1357) is on the plan of a job that answers an approval: `"ends"` where a worker already wrote its
+ * decision, since the removal then ends the request too (`removeQueuedJob`), `"waits"` where the request asks a person again,
+ * `"closed"` where it ended, `"unread"` where its store did not say.
  */
 export async function planCancelQueued({ url, jobId, queue = null, projects = null, triggers = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500 } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
@@ -1311,6 +1314,7 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
         kind: typeof found.job.name === "string" && JOB_KIND_RE.test(found.job.name) ? found.job.name : null,
         target: targetOf(found.job.data),
         waiting: row?.row ?? null,
+        ...(await approvalOfQueued(found.job.data, jobId, { redis, timeoutMs })),
       },
     };
   })();
@@ -1324,6 +1328,15 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
     release();
     work.then(release, release);
   }
+}
+
+/** What a queued job's removal means for the approval request it answers, as `planCancelQueued`'s plan says it; `{}` for any other job. */
+async function approvalOfQueued(data, jobId, { redis, timeoutMs }) {
+  if (typeof data?.approvalRequestId !== "string") return {};
+  const got = await within(makeApprovalStore({ redis }).read(data.approvalRequestId), timeoutMs, () => ({ error: "timeout" }));
+  if (!got.ok) return { approval: "unread" };
+  if (approvalTakenBy(got.request, jobId)) return { approval: "ends" };
+  return { approval: got.request?.state === "pending" ? "waits" : "closed" };
 }
 
 /** The `expect` a cancel-queued apply must carry (the plan's queue and counts), or the refusal for one that does not. */
@@ -1444,7 +1457,8 @@ export function boundedText(text) {
  * a job not read back, and a held job whose removal failed after its hold was cleared (`heldClearedAnswer`, from its
  * state read again).
  *
- * Returns `{ ok: true, jobId, queue, held }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`. Answers
+ * Returns `{ ok: true, jobId, queue, held, approval? }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`, where
+ * `approval` is `removeQueuedJob`'s word of a request the job had taken. Answers
  * within `timeoutMs` for each phase whatever Valkey does: its queues' close is started, never awaited (`releaseOf`).
  * `removeQueuedJobFn` is a seam (the worker's `removeQueuedJob` by default). `lifecycleFeed` (issue #1136) is the
  * caller's job lifecycle feed, where the removed job's lines are written; null writes none.
@@ -1502,7 +1516,7 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
     // `partial`: the removal was asked for, so the job may be gone or its hold may be. The console's bar then says it did
     // not finish, never "nothing was changed" (actions.mjs `funnelResult`, the confirm's `partial` state).
     if (res?.timedOut) return removalUnknown(jobId, held, true);
-    if (res?.ok) return { ok: true, jobId, queue: found.queue, held: res.held === true, ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
+    if (res?.ok) return { ok: true, jobId, queue: found.queue, held: res.held === true, ...(res.approval ? { approval: res.approval } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
     // The guard refused: nothing was sent.
     if (res !== null && typeof res === "object" && Object.hasOwn(res, "refused")) return { invalid: typeof res.refused === "string" ? res.refused : unreadBeforeRemoval(jobId) };
     if (typeof res?.invalid === "string" && res.cleared === true) {

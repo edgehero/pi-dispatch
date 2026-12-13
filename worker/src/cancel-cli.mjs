@@ -235,6 +235,9 @@ export async function runCancel(jobId, url, { write = (chunk) => process.stdout.
 		const queued = await removeQueuedJob({ redis: probe, queue: owner, job, jobId, touchStore, touchOutbox, now, feed: lifecycleFeed });
 		if (queued.localSignalChanged) return fail(`local event cancellation ${queued.localSignalChanged === "yes" ? "was stored" : "may have been stored"}, but removal of ${jobId} was not confirmed. Run \`pi-dispatch cancel ${jobId}\` again to remove or stop it; later matching events remain eligible.`);
 		if (queued.ok && queued.touchWarning) errWrite("warning: the job was removed; touch tracking is incomplete. Do not repeat the cancellation.\n");
+		// Issue #1357: a job that had taken an approval's decision takes the request with it, or its item would wait for ever.
+		if (queued.ok && queued.approval === "ended") write("the approval request it had taken ended with it, so pi does not go on. Run the work again, and it can ask again\n");
+		if (queued.ok && queued.approval === "unread") errWrite("warning: the job was removed. Whether the approval request it had taken ended with it could not be read: until it ends, its item takes no other run.\n");
 		if (queued.ok && queued.held) {
 			// A hold consumes no attempt (`skipAttempt`), so a held job that ran is a retry held again by its conditions.
 			write(`cancelled ${jobId}: it was held on its wait condition, and ${ranBefore(queued)}\n`);

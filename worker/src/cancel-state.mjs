@@ -50,6 +50,7 @@ function stopTouch(job, queue, jobId, now) {
  *                             the queue's own sets.
  */
 
+import { approvalTakenBy, makeApprovalStore } from "./approval-state.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
@@ -205,6 +206,7 @@ const noAnswerOf = (err) => (noAnswer(err) ? { noAnswer: err?.message ?? String(
  * key goes too (`dropModelAttempt`, issue #812: bounded by `timeoutMs`, best-effort), since no retry is left to read it.
  * `dropDefer` (removeQueuedJob's) deletes the job's defer record beside it, both sent before either is waited for, so the
  * two cost a caller one bound, as they do for a waiting job, rather than two in a row.
+ * An approval the job had taken ends with it (`endTakenApproval`, issue #1357), said as `approval` on the answer.
  * `feed` (issue #1136) is the caller's job lifecycle feed: a removal that succeeded writes the job's `ended` line there
  * (`lifecycleRemovalLines`), in the feed of the process that removed it. A held job was picked up once, so it was
  * admitted then.
@@ -267,9 +269,9 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		const removal = interventionOrigin === "agent" ? await remove() : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: remove, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 		step = null;
 		lifecycleRemovalLines(feed, job);
-		await Promise.all([dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+		const [approval] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
 		// Issue #477: what the job had done, for the caller's sentence (`ranBefore`); read off the job just removed.
-		return { ok: true, jobId, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+		return { ok: true, jobId, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...approval, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
 	} catch (err) {
 		const invalid = err?.message ?? String(err);
 		if (!cleared) return { invalid, ...noAnswerOf(err) };
@@ -328,6 +330,8 @@ export const QUEUED_STATES = Object.freeze(["delayed", "waiting", "prioritized",
  *                                                            An `error` with `valkeyMayStillRun` was sent and not answered,
  *                                                            so the remove may yet run (issue #867).
  * `attemptsMade` is the job's own count for the caller's sentence (`ranBefore`), 0 when it is not a positive whole number.
+ * Either `ok` carries `approval` where the job had taken an approval's decision: `"ended"`, or `"unread"` where the store did
+ * not say (`endTakenApproval`, issue #1357).
  *
  * `feed` (issue #1136) is the caller's job lifecycle feed (`pi-dispatch cancel`'s, the console's, the panel's): a job
  * removed here, held or waiting, ends in it once its removal succeeded (`lifecycleRemovalLines`: its `ended` line, and
@@ -347,7 +351,7 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 		if (stop !== null) return stop;
 		const res = await removeHeldJob({ redis, queue, jobId, timeoutMs, dropDefer: true, touchStore, touchOutbox, now, interventionOrigin, feed });
 		if (!res.ok) return res.cleared === true ? { invalid: res.invalid, cleared: true, ...(res.unanswered ? { unanswered: res.unanswered } : {}) } : { invalid: res.invalid, ...(res.noAnswer !== undefined ? { noAnswer: res.noAnswer } : {}) };
-		return { ok: true, held: true, jobId: res.jobId, attemptsMade: res.attemptsMade, ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
+		return { ok: true, held: true, jobId: res.jobId, attemptsMade: res.attemptsMade, ...(res.approval ? { approval: res.approval } : {}), ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
 	}
 	if (!job) return { notQueued: true, state: "unknown" };
 	const current = typeof state === "string" ? state : await stateOf(job);
@@ -368,8 +372,30 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
 	}
 	lifecycleRemovalLines(feed, job);
-	await Promise.all([dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
-	return { ok: true, held: false, jobId, state: current, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+	const [approval] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+	return { ok: true, held: false, jobId, state: current, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...approval, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+}
+
+/**
+ * End the approval request a removed job had taken (issue #1357). A pickup decides and claims a request before the gates that
+ * may put its job back in line (a subscription limit, a private endpoint's slot, a secret bundle, a lock's keeper), and from
+ * there that job alone can finish it: removed without this, the request stays claimed, and its item takes no answer and no
+ * run again. One still pending is left as it is, since a person is then asked again. `{}` for a job that took none, else
+ * `{ approval: "ended" }`, or `{ approval: "unread" }` where the store did not answer and the request may still stand.
+ */
+async function endTakenApproval(redis, job, jobId, { now, timeoutMs }) {
+	const requestId = job?.data?.approvalRequestId;
+	if (typeof requestId !== "string" || typeof redis?.eval !== "function" || typeof redis.get !== "function") return {};
+	let timer;
+	const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, { approval: "unread" }); });
+	const end = (async () => {
+		const store = makeApprovalStore({ redis, now });
+		const got = await store.read(requestId);
+		if (!got.ok) return { approval: "unread" };
+		if (!approvalTakenBy(got.request, jobId)) return {};
+		return (await store.cancel({ requestId, jobId })).ok ? { approval: "ended" } : { approval: "unread" };
+	})().catch(() => ({ approval: "unread" }));
+	try { return await Promise.race([end, late]); } finally { clearTimeout(timer); }
 }
 
 /** `removeQueuedJob`'s guard asked: null to go on (no guard, or a null answer), else `{ refused }`, or `{ refused: null, error }` for a throw. */

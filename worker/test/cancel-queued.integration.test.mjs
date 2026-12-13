@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 /**
@@ -45,7 +46,9 @@ async function world(t) {
 	const queues = [];
 	const keys = new Set();
 	const held = new Set();
+	const cleanups = [];
 	t.after(async () => {
+		for (const clean of cleanups) await clean().catch(() => {});
 		for (const q of queues) {
 			for (const d of (await q.getJobSchedulers(0, -1, true).catch(() => [])) ?? []) await q.removeJobScheduler(typeof d === "string" ? d : (d.key ?? d.id ?? d.name)).catch(() => {});
 			await q.obliterate({ force: true }).catch(() => {});
@@ -78,7 +81,7 @@ async function world(t) {
 		assert.equal(await redis.exists(key), 1, "the attempt was written (this test is vacuous otherwise)");
 		return key;
 	};
-	return { ...deps, redis, queue, keys, held, writeReason, writeAttempt };
+	return { ...deps, redis, queue, keys, held, cleanups, writeReason, writeAttempt };
 }
 
 test("removeQueuedJob removes a delayed, a waiting, a prioritized and a paused-queue job, each with its defer record", { skip }, async (t) => {
@@ -186,4 +189,92 @@ test("pi-dispatch cancel says the same bytes, and leaves no defer record behind"
 	assert.equal(out.join(""), `cancelled ${jobId}: it was held on its wait condition, and it never ran; no record written\n`);
 	assert.equal(await w.redis.exists(heldRecord), 0);
 	assert.equal(await w.redis.sismember(w.HELD_SET, jobId), 0);
+});
+
+/** Issue #1357: an approval request on an item of its own, and the pickup of a reply to it, the worker's own code. */
+async function approvalWorld(w) {
+	const { approvalDueKey, approvalTargetKey, APPROVAL_DUE_KEY, makeApprovalStore } = await import("../src/approval-state.mjs");
+	const { makeApprovalRuntime } = await import("../src/approval-runtime.mjs");
+	const store = makeApprovalStore({ redis: w.redis });
+	const runtime = makeApprovalRuntime({ store, checkPolicy: () => ({ ok: true, digest: "digest" }), host: "mini1" });
+	return async (requestId, jobId) => {
+		const item = { kind: "github", repo: `acme/${jobId}`, target: { type: "issue", number: 7 } };
+		w.keys.add(`run:approval:request:${requestId}`);
+		w.keys.add(approvalTargetKey(item));
+		const data = { ...item, gates: ["deploy:staging"], resume: true, approvalRequestId: requestId, console: { by: "ops" }, trigger: { comment: { body: "/approve" }, deliveryId: "d" } };
+		const asking = { ...item, gates: ["deploy:staging"], resume: true };
+		assert.equal((await store.publish({ requestId, runId: "gh-asked", ...item, action: "deploy:staging", toolCallId: "c1", configDigest: "digest", sessionKey: "s", host: "mini1", createdAt: Date.now(), resumeJob: asking, expiresAt: Date.now() + 86_400_000 })).ok, true);
+		w.cleanups.push(() => Promise.all([APPROVAL_DUE_KEY, approvalDueKey("mini1")].map((key) => w.redis.zrem(key, requestId))));
+		return {
+			data,
+			pickup: () => runtime.before({ ...data, id: jobId }),
+			state: async () => (await store.read(requestId)).request,
+			due: async () => Promise.all([APPROVAL_DUE_KEY, approvalDueKey("mini1")].map((key) => w.redis.zscore(key, requestId))),
+			again: () => runtime.before({ ...asking, id: `${jobId}-again`, trigger: { deliveryId: "e" } }),
+		};
+	};
+}
+
+test("a job removed after it took an approval's decision ends the request, held or not, so its item takes a run again; one still pending waits on", { skip }, async (t) => {
+	const w = await world(t);
+	const q = w.queue();
+	const ask = await approvalWorld(w);
+	const hex = () => [...Array(64)].map(() => Math.floor(Math.random() * 16).toString(16)).join("");
+	for (const held of [false, true]) {
+		const jobId = `cq-${tail()}-taken`;
+		const a = await ask(hex(), jobId);
+		// The pickup claims it, and a later gate puts the job back in line with no attempt counted (a subscription limit).
+		assert.equal((await a.pickup()).ok, true);
+		assert.equal((await a.state()).state, "claimed");
+		assert.deepEqual(await a.again(), { refused: "approval-pending" }, "until it ends, the item takes no other run");
+		await q.add("github", a.data, { jobId, delay: 600_000 });
+		if (held) {
+			w.keys.add(w.jobKey(jobId));
+			w.held.add(jobId);
+			await w.redis.hset(w.jobKey(jobId), "since", String(Date.now()));
+			await w.redis.sadd(w.HELD_SET, jobId);
+		}
+		const res = await w.removeQueuedJob({ redis: w.redis, queue: q, job: await q.getJob(jobId), jobId });
+		assert.deepEqual([res.ok, res.held, res.approval], [true, held, "ended"]);
+		assert.deepEqual([(await a.state()).state, (await a.state()).decision.decision, await a.due()], ["finished", "approved", [null, null]]);
+		assert.equal((await a.again()).ok, true, "a new run on the item passes the approval check");
+	}
+	const waiting = `cq-${tail()}-waits`;
+	const p = await ask(hex(), waiting);
+	await q.add("github", p.data, { jobId: waiting, delay: 600_000 });
+	const before = JSON.stringify(await p.state());
+	const res = await w.removeQueuedJob({ redis: w.redis, queue: q, job: await q.getJob(waiting), jobId: waiting });
+	assert.deepEqual([res.ok, res.approval], [true, undefined], "its answer was never taken");
+	assert.equal(JSON.stringify(await p.state()), before, "the request asks a person again");
+	// Another job claimed it: this one's removal changes nothing of it.
+	const other = `cq-${tail()}-other`;
+	const o = await ask(hex(), other);
+	assert.equal((await o.pickup()).ok, true);
+	const bystander = `${other}-bystander`;
+	await q.add("github", o.data, { jobId: bystander, delay: 600_000 });
+	const left = await w.removeQueuedJob({ redis: w.redis, queue: q, job: await q.getJob(bystander), jobId: bystander });
+	assert.deepEqual([left.approval, (await o.state()).state], [undefined, "claimed"]);
+	// A store that does not answer: the removal stands, and says what it does not know.
+	const lost = `cq-${tail()}-lost`;
+	const l = await ask(hex(), lost);
+	assert.equal((await l.pickup()).ok, true);
+	await q.add("github", l.data, { jobId: lost, delay: 600_000 });
+	const silent = new Proxy(w.redis, { get: (target, key) => (key === "get" ? (name) => (String(name).startsWith("run:approval:") ? new Promise(() => {}) : target.get(name)) : typeof target[key] === "function" ? target[key].bind(target) : target[key]) });
+	const unread = await w.removeQueuedJob({ redis: silent, queue: q, job: await q.getJob(lost), jobId: lost, timeoutMs: 200 });
+	assert.deepEqual([unread.ok, unread.approval], [true, "unread"]);
+});
+
+test("pi-dispatch cancel says when the approval request a job had taken ended with it", { skip }, async (t) => {
+	const w = await world(t);
+	const { runCancel } = await import("../src/cancel-cli.mjs");
+	const q = w.queue();
+	const ask = await approvalWorld(w);
+	const jobId = `cq-${tail()}-cli-taken`;
+	const a = await ask(createHash("sha256").update(jobId).digest("hex"), jobId);
+	assert.equal((await a.pickup()).ok, true);
+	await q.add("github", a.data, { jobId, delay: 600_000 });
+	const out = [];
+	assert.equal(await runCancel(jobId, url, { write: (c) => out.push(c), errWrite: (c) => out.push(c), refusalFn: async () => null, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], fleetQueueNamesFn: () => [], unionQueueNamesFn: () => [q.name] }), 0, out.join(""));
+	assert.equal(out.join(""), `the approval request it had taken ended with it, so pi does not go on. Run the work again, and it can ask again\nremoved ${jobId} (delayed): it never ran; no record written\n`);
+	assert.equal((await a.state()).state, "finished");
 });

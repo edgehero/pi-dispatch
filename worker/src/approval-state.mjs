@@ -84,6 +84,13 @@ export function approvalChoicesOf(request) {
 	return out.length > 0 ? out : null;
 }
 
+/**
+ * Whether the job `jobId` took the decision of `request`: it claimed it, or decided it and has not claimed it yet. A pickup
+ * writes both before the gates that may put its job back in line, and a decision is for good, so nothing else can finish the
+ * request from there (issue #1357).
+ */
+export const approvalTakenBy = (request, jobId) => (request?.state === "claimed" && request.jobId === jobId) || (request?.state === "decided" && request.decision?.decisionId === jobId);
+
 const PUBLISH = `local prior = redis.call('GET', KEYS[1])
 if prior then
  local valid, r = pcall(cjson.decode, prior)

@@ -7,6 +7,8 @@ import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { deferHsetArgs, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
+import { approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { ACTIONS } from "../src/console/actions.mjs";
 
 /**
  * Issue #737: the console's `cancel-queued` planner and funnel against a LIVE Valkey and the pinned BullMQ (5.80.4): a
@@ -146,6 +148,41 @@ test("a never-started delayed job: the plan says why it waits; the confirm remov
     assert.equal(gone.status, 404);
     assert.match(gone.refusal, new RegExp(`^no job ${jobId} in \\d+ queues?.*; nothing was changed$`));
   } finally {
+    await v.done();
+  }
+});
+
+test("issue #1357: cancelling a job that had taken an approval's decision says that its request ends and ends it; one whose request still waits leaves it waiting", live, async () => {
+  const v = await setup();
+  const store = makeApprovalStore({ redis: v.redis });
+  const keys = [];
+  const preview = async (jobId) => (await ACTIONS.find((a) => a.name === "cancel-queued").preview({ jobId, queue: v.name }, { a: { paths: { valkeyUrl: URL_ }, rm: { planCancelQueued } } })).summary.at(-1);
+  const asked = async (jobId, n) => {
+    const requestId = randomBytes(32).toString("hex");
+    const item = { kind: "github", repo: `acme/cq-${tail()}`, target: { type: "issue", number: n } };
+    keys.push(`run:approval:request:${requestId}`, approvalTargetKey(item));
+    assert.equal((await store.publish({ requestId, runId: "gh-asked", ...item, action: "deploy:staging", toolCallId: "c1", configDigest: "d", sessionKey: "s", host: "mini1", createdAt: Date.now() })).ok, true);
+    await v.queue.add("github", { ...forgeData(n, item), approvalRequestId: requestId }, { jobId, delay: 60_000 });
+    return requestId;
+  };
+  try {
+    const taken = v.id("taken");
+    const requestId = await asked(taken, 5);
+    for (const op of [() => store.decide({ requestId, decisionId: taken, decision: "approved", actor: { kind: "operator", id: "a".repeat(64) } }), () => store.claim({ requestId, jobId: taken })]) {
+      assert.equal((await op()).ok, true);
+      assert.equal((await planCancelQueued({ url: URL_, jobId: taken, queue: v.name })).plan.approval, "ends", "decided or claimed, only its own job can end it");
+    }
+    assert.match(await preview(taken), /its approval request ends with it: pi does not go on\. Run the work again, and it can ask again\./);
+    const expect = { queue: v.name, attemptsMade: 0, stalledCounter: 0 };
+    assert.deepEqual(await cancelQueuedJob({ url: URL_, jobId: taken, expect }), { ok: true, jobId: taken, queue: v.name, held: false, approval: "ended" });
+    assert.equal((await store.read(requestId)).request.state, "finished");
+    const waits = v.id("waits");
+    const open = await asked(waits, 6);
+    assert.match(await preview(waits), /waits for a person again/);
+    assert.deepEqual(await cancelQueuedJob({ url: URL_, jobId: waits, expect }), { ok: true, jobId: waits, queue: v.name, held: false });
+    assert.equal((await store.read(open)).request.state, "pending");
+  } finally {
+    await v.redis.del(...keys).catch(() => {});
     await v.done();
   }
 });
