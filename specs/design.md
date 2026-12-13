@@ -19116,6 +19116,27 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     its own for one request (#1357 gives the task a page, which takes these parts); an order of its own for the page (Home
     draws its five in the same one); counting what pi-dispatch raises itself in the badge now (one rule for the number is the
     attention budget's, #1325, and the list says what it counts); and a council panel with invented rows before #1240.
+  - **A task's page (NEW 2026-12-13, #1357, #1239).** `/tasks/<item>` is the WorkTask card, and the one place every way to
+    answer stands. The request is one function, `panels/request.mjs` `requestFull`, over the Needs you item in full: the
+    task's page draws it for each request `requestsOf(snapshot, item)` finds, and the run page for the request its own data
+    says it waits on (`requestOfRun`), so the two cannot drift. The load asks for one task (`boardQuery` `only`, the board's
+    own reads held to its item) and then, for an operator, what its requests need, side by side (`taskRequestsRead`): the
+    draft, the runs that asked, the answer in line and, where it cannot be answered here, its transcript's last entries.
+    The answer is one form whose rows are radios (`kit.mjs` `requestForm`): a row names the key its value is posted under
+    (`data-key`) and a box the row it belongs to (`data-with`), read by `bodyOf`, so the actions and their bodies are the
+    ones every other surface posts. Nothing is picked where pi suggests nothing, so a press alone never approves. The
+    title bar carries a panel of its own (`p-wt-head`), since Message pi comes and goes with the run. The answer rules' page
+    is the card's other page (`panels/rules.mjs`). REJECTED: one form per choice, as the lane card has, whose boxes for a
+    reason and a question back would stand apart from the choice they belong to; the request drawn again by the run page in
+    its own words; the answer's job found from the snapshot alone (a fresh-mode question's waits on no key of the item's
+    question, so the operator's read asks the item's own waiting jobs); a page keyed by the request, which would end with
+    it; and the name of who opened the item in the work record, which every role reads (it stands beside the title, in the
+    title's own key, for an operator: `INT-WORK-RECORD`). AMENDED 2026-12-13: a box for a person's own words shows while its
+    row is picked, by the stylesheet alone (`:has`), so the button that sends is in the first screen; a browser without it
+    shows them all. What was answered is read off the queued job by the planner that would take it back
+    (`answerSaid`, `planAnswerWithdraw`), for an operator's load; its audit row is the one this console process wrote
+    (`answerRecorded`). REJECTED: a search of the audit log on every live tick; the answer's words in the snapshot, which
+    every role's load shares.
   - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
     its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
@@ -21230,8 +21251,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-SKILL-STEPS
 
-- **Status**: issue #1355 (2026-12-13), the worker, the runner and today's run page. The Skills page, the automation
-  page, the Flows map and the task page that draw the same steps are later changes of that issue.
+- **Status**: issue #1355 (2026-12-13), built: the worker, the runner, the run page, the Skills page, the trigger's page,
+  the Flows map, the Tasks board and a task's own page (#1357) draw the same steps.
 - **Decision**: a skill may declare its steps in its own `SKILL.md` frontmatter, beside `ai-trigger`: 1 to 12, each an
   `id`, a `name` and optionally the skill it `uses`. The worker reads them from the file the job loads, before the
   container starts, and for a job whose trigger sets `run.progress` hands them to the runner: the prompt lists them and
@@ -21363,8 +21384,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
 ## DES-SKILLS-PAGE
 
 - **Status**: issue #1355 (2026-12-13), built. The Tasks board says a running task's step and, in the task open beside
-  it, the whole list (#1357); the task page's steps wait for that page, and an automation's chain for #1359: until
-  then the trigger's page opens the steps.
+  it and on the task's own page, the whole list (#1357); an automation's chain waits for #1359: until then the trigger's
+  page opens the steps.
 - **Decision**: a project's Skills page (`/projects/<id>/skills`, the WorkSkills card) lists every skill pi can run in the
   project, what it declares, what it calls, what starts it and where it lives, before any run. Its repositories are read by
   a worker that holds their read credential, asked for by the page and kept some minutes (`INT-SKILLS-KEYS`); its folders by
@@ -22615,6 +22636,29 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **Traces to**: `REQ-ZERO-TOUCH-RATE`, `REQ-CONSOLE-SECURITY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-SESSION-STORE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-CONSOLE-AUDIT-LOG`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `CONST-MERGE-NEVER-AUTOMATIC`.
+
+## DES-ANSWER-WITHDRAW-IS-A-CANCEL
+
+- **Decision** (issue #1357): taking back an answer given at a console (`REQ-ANSWER-WITHDRAW`) is the cancel of the queued
+  job that answer became, and adds no state anywhere. It can be one because everything an answer does is its pickup's: the
+  comment on the forge, the compare-and-set that decides an approval, the bind of a question's answer, the reserve. So the
+  request never left its state, and removing the job, which also frees the queue's ten-minute dedup key, leaves exactly what
+  stood before: the same record, deadline, held replies and choices.
+- **Why the store is asked as well**: a pickup decides an approval, or binds a question's answer, and only then passes
+  gates that may put the job back in line with no attempt counted. Such a job looks untouched to the queue while its
+  decision is made for good, which the approval store means (`DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`). So the plan, and
+  the last guard inside `cancelQueuedJob` (`alsoGuard`), read the request's own state, and refuse a decided one as taken.
+- **What is left of the race**: the guard's read is the store's and the removal BullMQ's script, so a pickup could decide
+  and defer between the two. The state is read once more after the removal and a lost race is said as a change that did not
+  finish, with what to do; a test decides in that gap through a stub.
+- **REJECTED**: a way back from `decided` in the approval store, which would let a raise be un-approved after a worker
+  acted on it, and needs every older worker to know the state; a hold before each answer's job starts, a delay on every
+  answer for the few taken back; a tombstone the pickup reads, a second truth beside the queue; withdrawing a reply given
+  on the forge, whose comment stands there for everyone; and counting it as a stop in Zero touch (the run never was one).
+- **Found and left**: `cancel-queued` on a job whose approval a pickup already claimed removes the job and leaves the
+  request claimed by a job that is gone. Withdraw refuses that job; the older cancel does not.
+- **Traces to**: `REQ-ANSWER-WITHDRAW`, `REQ-APPROVAL-GATES`, `REQ-QUESTION-LIFECYCLE`,
+  `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-APPROVAL-STATE-CONTRACT`, `INT-QUESTION-STATE-CONTRACT`.
 
 ## DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN
 
@@ -26669,3 +26713,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1405, images in a request's details) | **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: a kept file a run's request names is an operator's alone, by a mark on the file in the store that the reader enforces by default; six ways rejected. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the kept files' manifest at version 2 for that mark, and why the two records, the run record and the job environment need none. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: no page, panel or action is added, and the one new rule of the stylesheet came through `design/`. `DES-AWAIT-INPUT-ENDS-THE-JOB` UNCHANGED, checked: the park's order is what it was, and the names are read before the files are kept, after the container has gone. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: the record says what was shown, the store whether it is still there. |
 | 2026-12-13 (#1357, Needs you) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Needs you": one table of Home's items and the board's own, worked out once for the load and the panels, 20 rows read at a time; a request answered on its task, found by its item; the raise's amount and the policy from the planner's own check, a person's end for a request its trigger left behind, the end from the request; the preview names the task; the columns fold by what fits; the waiting roadmaps in the snapshot for the badge of every page. REJECTED: answer boxes in rows, every request's words on every tick, a page for one request, an order of its own, the badge counting what nobody asked before #1325, council rows before #1240. The bullet "On the board the slot goes above the lanes" AMENDED: the list too. "Parked: a card per question, and no question text" SUPERSEDED. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-FLEET-CHAT` AMENDED**, words only: where a verdict shows, and the page an answer card's item is read through. UNCHANGED, checked: `DES-WORK-LANES` (the page reads the lanes' cards and places none), `DES-TERMINAL-CHAT`, the planner's check, the roadmap store and who writes it. |
 | 2026-12-13 (#1240, the council, its job and count) | **`DES-COUNCIL-COUNT-IS-CODE` NEW**: closed answers and one pure count, every condition and every outcome that applies, every request classed by its question, by all its words and again with its issue (REJECTED: a chairing model; the likeliest class alone; a class of half a text, or of several in one call; an approval by its gate alone; counting the members who did choose). **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` NEW**: one job and one container queued by the park, everything asked three times by one function, the day held last before the reserves, the least thinking each model allows inside a counted cap, the count inside the record's compare-and-set (REJECTED: a job per member; the request's own runtimes asking one; judging a race on what was read before the write). `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` UNCHANGED, checked: a draft still drafts no approval and no choice question, and a person still sends it. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a council's own calls, and no other job's, are bounded at the cap they send where Anthropic's, Google's or OpenAI's own host answers them; the guard of every other job is unchanged, held over pi's whole catalog. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a comment a forge hands back says who wrote it and when it was changed, which a resident's file leaves out. **`DES-MODEL-ROLES` AMENDED**: four more jobs take no role map, three of which a map had broken. `DES-DELEGATED-MERGE` and `DES-DISPATCHER-DECISION-ENGINE` UNCHANGED, checked: their own jobs, holds and collects do not move. |
+| 2026-12-13 (#1357, #1239, #1355, a task's page) | **`DES-ANSWER-WITHDRAW-IS-A-CANCEL` NEW**: taking an answer back is the cancel of its queued job, with the request's own store asked too (REJECTED: a way back from a decided approval, a hold before every answer, a tombstone, withdrawing a forge reply). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A task's page": one request function for the task's page and the run page, one form of rows and boxes over the existing actions (REJECTED: a form per choice, a page keyed by the request, the opener's name in the record every role reads), a box for words shown by its picked row, and what was answered read off the queued job. `DES-SKILL-STEPS` and `DES-SKILLS-PAGE` AMENDED, Status alone: the task's page draws the steps. UNCHANGED, checked: `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`, `DES-WORK-LANES` (no lane changed: an answered fresh question reads as in line on its own page alone). |

@@ -42,9 +42,10 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 | `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
 
 The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
-worker's store, cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked. A
-choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on the
-buttons of the question's task and on the run page.
+worker's store, cleaned of the job's secrets, and shown escaped to an operator on [its task's
+page](console.md#a-tasks-page) and the run page of the run that asked. A
+choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on those pages
+and the buttons of the question's open task.
 
 `withdraw_question({ key })` says the item no longer needs a question this flow asked in an earlier run, for example
 because the change it asked about was fixed. It does not end the run, and it counts only when the run ends normally: a
@@ -83,8 +84,8 @@ does for every job that can ask; a job of an older worker, or on an older image,
 parks as before. The worker judges the fields again against the job's forge, cleans every text of the job's secrets as
 it cleans the question, holds back a link or a ref the cleaning changed, and keeps them in the question's record
 beside the private copy of the question. The run record gains only the priority and how many blocks, choices, details
-and links the request kept. The console's Needs you and the question's task draw them for an operator ([the Needs you
-item](console.md#the-needs-you-item)).
+and links the request kept. [Needs you](console.md#the-needs-you-item), the [task's page](console.md#a-tasks-page) and the run
+page draw them for an operator, with what each field holds and who reads it (#1239).
 
 Since issue #1356 the tool also takes `summary`: what the agent asks, in a few sentences of plain text (16,384
 characters at most, line breaks allowed), which a person reads first, In short, before the question. It is offered only
@@ -163,10 +164,15 @@ withdraw or its expiry.
 ## Answering in the console and the terminal
 
 Tasks' [Needs you](console.md#needs-you) lists every open question with what it asks, its item and how long it has
-waited, the most urgent first. Its **Answer** opens the question's task, where an operator answers it (an answer box,
-Approve and a decline with a reason, or a button per choice) or withdraws it, each through a preview and a Confirm,
-recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer starts. A viewer sees
-the questions and cannot answer. No agent tool can answer or withdraw a question.
+waited, the most urgent first. Its **Answer** opens [its task's page](console.md#a-tasks-page), where an operator answers it
+(an answer box, Approve and Decline, or each choice) or withdraws the question, each through a preview and a Confirm,
+recorded in the audit log ([answering](console.md#answering-a-request)). The preview shows the cap of the run the answer
+starts. Until a worker takes the answer, **Withdraw** takes it back, and the question is open again as it was
+([Answering a parked run](console.md#answering-a-parked-run)). A viewer sees the
+questions and cannot answer. No agent tool can answer or withdraw a question.
+
+A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
+on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
@@ -187,7 +193,9 @@ Where a question shows ([console.md](console.md)):
   Home's headline.
 - **Tasks**: its issue or pull request is a card in the board's Needs you lane, for an operator with the question and
   its choices ([the board](console.md#tasks)).
-- **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
+- **Its task's page**: the whole request with every way to answer ([console.md](console.md#a-tasks-page)).
+- **The run page**: the same request while it is open; then a Question card says what the question's record says now
+  (answered and continued as a run;
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
   copy for an operator, with a choice question's choices and the one taken.
 
@@ -324,7 +332,8 @@ await_human_input({
 The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
 the question names.
 
-- **In the console**: the pull request's task shows the question with three buttons: "Fix it in this pull
+- **In the console**: the pull request's [task](console.md#a-tasks-page) shows the question with its three choices and
+  what each does: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
   token name. A viewer sees that a question waits, and no buttons.

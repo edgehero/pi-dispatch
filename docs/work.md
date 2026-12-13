@@ -32,12 +32,15 @@ reply to a parked run), `comment`, `review` (a merge review of the pull request)
 The record holds no title, no comment text and no branch name: references, run ids, numbers, closed words and times.
 The flow is the operator's own name for it.
 
-**The title** is kept beside the record, in a key of its own (`work:t:<item>`), for the Tasks board alone. The worker
+**The title**, and who opened the item, are kept beside the record, in a key of their own (`work:t:<item>`), for the Tasks
+board and a task's page alone. The worker
 writes it when a run starts on the item and when a look reads the item in full (GitHub's and Forgejo's for now), and lets it go
 35 days after the last write, as the record. A job that waited brings the title of the day it was queued, so a newer one
 stays. It is text a stranger may have written, so it is cut at 200 characters,
-control and invisible characters go out of it, and the worker's configured secrets are replaced, before it is stored.
-**An operator signed in to the console reads titles, and nobody else**: not a viewer, not `/api/state`, not an agent
+control and invisible characters go out of it, and the worker's configured secrets are replaced, before it is stored. Who
+opened the item is the login its forge gave when a look read it in full: letters, digits, `.`, `_` and `-`, at most 64 of
+them. A name of any other shape, as Azure DevOps' mail addresses are, is not kept, and GitLab's is not read yet.
+**An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
 token or `dispatch_work`, not the fleet chat, and not a log line. An item without one is shown by its reference.
 
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a

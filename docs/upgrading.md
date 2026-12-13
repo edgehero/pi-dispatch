@@ -667,13 +667,14 @@ Release numbers come from the git tags.
 
 The console's Tasks opens a board of every task pi works on ([Tasks](console.md#tasks)). The Parked inbox is now its
 [Needs you](console.md#needs-you), at the same address `/parked`: one list of everything that waits for a person, with the
-roadmaps that wait among it, which now count in the number beside Tasks and in Home's Needs you. A question is answered
-on its task, open beside the board, and `/parked/rules` keeps its address. **Release the worker and the console together.** The job image and the receiver have no
+roadmaps that wait among it, which now count in the number beside Tasks and in Home's Needs you. A request is answered
+on its task, which has [a page of its own](console.md#a-tasks-page) at `/tasks/<item>` and opens beside the board too;
+`/parked/rules` keeps its address. **Release the worker and the console together.** The job image and the receiver have no
 change.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | NEW `work:t:<item>`, an item's title for an operator's board: at most 200 characters, control characters out, the worker's configured secrets replaced, 35 days after its last write ([work items](work.md#what-the-record-holds)). Written when a run starts on an item and when GitHub's or Forgejo's look reads it in full, so the titles of items already followed come in over about the first hour. Deleting one shows the reference instead; nothing to move. |
+| Valkey keys | NEW `work:t:<item>`, an item's title and who opened it, for an operator's board and a task's page: at most 200 characters and a login, control characters out, the worker's configured secrets replaced, 35 days after its last write ([work items](work.md#what-the-record-holds)). Written when a run starts on an item and when GitHub's or Forgejo's look reads it in full, so the titles of items already followed come in over about the first hour. Deleting one shows the reference instead; nothing to move. |
 | Lane facts | `work:f:<item>` gains how many checks passed and in what, and the newest run's id, flow, trigger row, cause, outcome, reason, whether it was final and whether its container ran (also in the work record, on each new run). Their `followUp` ([below](#unreleased-a-red-pull-request-goes-back-to-its-job-up-to-3-more-paid-jobs-each-1309)) also says what it goes back for and which try of how many. A console of this release reads facts an older worker wrote: those cards say "checks passed" without a count until the item's next look or run. |
 | Mixed versions | Safe in every order. Beside a worker of an earlier release the board shows references for the items that worker handles, and beside a console of an earlier release nobody reads the titles. |
 | Rolling back | Safe: an earlier release reads neither the titles nor the new facts, and the titles expire by themselves. |

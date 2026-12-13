@@ -74,9 +74,17 @@ actions; they cannot add authority or credentials to a draft.
 
 Tasks > Needs you shows operators the verdict on the question's row, and the question's task its source names and
 draft-run link. The rules, their numbers and the standing answers are on their own page, `/parked/rules`, linked from
-Needs you. The source run page offers the question, draft, citations and answer form. Preview binds the draft ID/digest; Confirm rechecks the rule, project
+Needs you. [The question's task](console.md#a-tasks-page) offers the question, draft, citations and answer form, and the
+source run page the same. Preview binds the draft ID/digest; Confirm rechecks the rule, project
 and source/configuration before queueing. A stale/dropped draft refuses with a named reason. “Answer myself”
-opens the ordinary answer path; “Don’t draft these” shows a narrower configuration proposal for hand review.
+opens the ordinary answer path; “Don’t draft these” opens the rule at `/parked/rules`, where each kind it drafts has a
+button that previews the rule without it. An answer sent from a draft can be withdrawn until its run starts; its draft then
+counts as dropped, and the next answer is the person's own.
+
+`/parked/rules` shows each rule whole: what starts a draft and what it may cost, 30 days of answers sent as drafted,
+edited, dropped and passed to a person, how much it may do, what it may draft and never drafts, and today's answers sent
+from a draft. Only a person changes a rule there, adds one or adopts a standing answer, each through a preview. Sending
+without a person is locked.
 The viewer and agent projections contain no source, classification, rule, standing text or draft.
 
 After sending, the optional adoption checkbox prepares a separate standing-answer preview with the exact text

@@ -181,6 +181,11 @@ image declares `progressSteps`, as the shipped one does ([job image](job-image.m
 the steps with their ids and the agent reports an id. Without `progress` the run reports none, and its record still holds
 what was declared. On an older image the run reports its own phases, and says so.
 
+**They show** on [the task's page](console.md#a-tasks-page) and beside the board ("Step 3 of 5: Change the code", with the
+list done, now and not reached), on the [run page](console.md#run-progress), on the page of the trigger that starts the
+skill, in the project's [Skills](console.md#a-projects-skills), and as calls on the [Flows map](graph.md). Each says which
+file they came from, and a run's the commit it read.
+
 ## A standing instruction, and what it is not
 
 `run.instructions` on a forge trigger attaches one line of your own text to every job that trigger
