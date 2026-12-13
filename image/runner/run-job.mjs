@@ -7,6 +7,7 @@ import { verifySubscriptionAuthEntries, installSubscriptionRegistrationGuard } f
 import { readQuestionGrouping, executeQuestionGrouping } from "./src/question-grouping.mjs";
 import { readModelPoolCheck, executeModelPoolCheck } from "./src/model-pool-check.mjs";
 import { readAnswerDraft, createAnswerDraftTools } from "./src/answerer.mjs";
+import { readCouncil, executeCouncil } from "./src/council.mjs";
 import { existsSync } from "node:fs";
 import { readWatchDecision, executeWatchDecision } from "./src/watch-decision.mjs";
 import { readWatchTools, createWatchTools } from "./src/watch-tools.mjs";
@@ -63,6 +64,7 @@ import {
 	EXIT_POLICY,
 	loadRetryPredicate,
 	MODEL_POOL_CHECK_REFUSED,
+	COUNCIL_REFUSED,
 } from "./src/outcome.mjs";
 import { restoreEnvProxyDispatcher } from "./src/env-proxy.mjs";
 import { readCgroupUsage } from "./src/cgroup-usage.mjs";
@@ -337,6 +339,10 @@ async function main() {
 	const modelPoolCheckInput = readModelPoolCheck();
 	if (modelPoolCheckInput && (watchReadOnly || watchDecisionInput || questionGroupingInput || answerDraftInput || cfg.maxCostMicros === null)) throw configError("a model pool check requires its own mode and a cost cap", MODEL_POOL_CHECK_REFUSED);
 	if (modelPoolCheckInput) assertWatchCompatible(cfg);
+	// Issue #1240: a council's votes are their own mode too: chat calls under one cap, with no loader, session or tool.
+	const councilInput = readCouncil();
+	if (councilInput && (watchReadOnly || watchDecisionInput || questionGroupingInput || answerDraftInput || modelPoolCheckInput || cfg.maxCostMicros === null)) throw configError("a council requires its own mode and a cost cap", COUNCIL_REFUSED);
+	if (councilInput) assertWatchCompatible(cfg);
 	if (watchDecisionInput && (!watchReadOnly || cfg.maxCostMicros === null)) throw configError("watch decisions require a read-only marker and a cost cap", "watch-config-invalid");
 	const watchToolsConfig = watchReadOnly && !watchDecisionInput ? readWatchTools() : null;
 	// Issue #789: a workflow dispatcher's step. The host's reviewed waits beside the read-only investigation marker arm
@@ -345,7 +351,7 @@ async function main() {
 	try { workflowInput = readWorkflowFile(JOB_DIR); } catch { throw configError("invalid workflow file", "watch-config-invalid"); }
 	if (workflowInput && (!watchReadOnly || watchDecisionInput || cfg.maxCostMicros === null)) throw configError("a workflow step requires the read-only marker and a cost cap", "watch-config-invalid");
 	const roleInputs = readRoleInputs();
-	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput) assertWatchCompatible(cfg, { roles: roleInputs });
+	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput) assertWatchCompatible(cfg, { roles: roleInputs });
 	// Issue #704 part 3: a project secret bundle's plain variables on a gateway venue, from the job's own directory into
 	// this process's environment (pi's), before any runtime or request exists. Same moment, same exit code: a flag
 	// without a usable file refuses before spend rather than running the job without a variable it was given.
@@ -369,7 +375,7 @@ async function main() {
 	// (src/mcp.mjs `readJobMcp`). Null for a job whose trigger names none, which then builds exactly what it always has.
 	// Read first, since the job's MCP adds the names an exclusion may carry (codemode, a server's tools).
 	const mcpDocument = readJobMcp();
-	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput) assertWatchCompatible(cfg, { roles: roleInputs, mcp: mcpDocument });
+	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput) assertWatchCompatible(cfg, { roles: roleInputs, mcp: mcpDocument });
 	if (cfg.excludeTools.length > 0) assertExcludeToolsKnown(cfg.excludeTools, [...excludableToolNames(), ...mcpExcludableNames(mcpDocument)]);
 
 	// A command job's prompt is rebuilt from PI_COMMAND rather than read from disk: one in-container
@@ -452,7 +458,7 @@ async function main() {
 	const { sessionManager, resumed: sessionResumed, reason: sessionReason } = cfg.fork
 		? openForkSessionManager({ sessionFile: cfg.sessionFile, cwd: WORKSPACE, fork: cfg.fork })
 		: openSessionManager({ sessionFile: cfg.sessionFile, cwd: WORKSPACE, log });
-	if ((watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput) && sessionResumed) throw configError("restricted jobs require a fresh session", "watch-config-invalid");
+	if ((watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput) && sessionResumed) throw configError("restricted jobs require a fresh session", "watch-config-invalid");
 	applyApprovalDecision(sessionManager, approvalDecisionFromEvent(cfg.approvalDecision, { jobDir: JOB_DIR }));
 	const rootSessionId = sessionManager.getSessionId();
 	// Issue #645: a recovery attempt resumes the checkpoint the worker staged, or it does not run. An empty or quarantined
@@ -554,7 +560,7 @@ async function main() {
 	// Issue #1136: a resident's guard carries the two bounds its segment settles by (`unansweredBoundMicros`,
 	// `inflightBoundMicros`), its own and, through guardFields, its children's; `unresolved` is the meter's own count of
 	// calls in flight, which every one of them must hold a ticket for. A job's line stays as it was.
-	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros(), bounds: resident !== null ? { unresolved: () => meter.state.unresolved } : null });
+	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros(), bounds: resident !== null ? { unresolved: () => meter.state.unresolved } : null, council: councilInput !== null });
 	// The job's first refusal (issue #985): a child's, when its refusal is what stopped the job (childWatch.refusal), else
 	// this guard's own, each a rule with its own numbers.
 	const jobRefusal = () => childWatch.refusal() ?? (policyGuard?.refusedWhy() ? { why: policyGuard.refusedWhy(), numbers: policyGuard.refusal() } : null);
@@ -629,6 +635,24 @@ async function main() {
 			: classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)));
 		const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" && terminal ? failureObserver.failure(terminal) : null;
 		exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...(providerFailure ? { providerFailure } : {}) });
+		return outcome.code;
+	}
+
+	if (councilInput) {
+		// Issue #1240: the members' votes own this container as a pool check's one call does. The result's digest is noted after
+		// the class and after each vote, so whichever line ends the job carries the last one written: a council a person stopped,
+		// or one the cap ended, keeps the votes it had. A vote that never came ends as the runner reads its provider's answer.
+		loaded.record("none");
+		const isRetryable = await loadRetryPredicate({ module: usageMeter.ok ? usageMeter.module : null, candidates: resolvePiAiCompat() });
+		let result;
+		try { result = await executeCouncil({ input: councilInput, runtime: modelRuntime, capMicros: cfg.maxCostMicros, notional, stopped: () => meter.state.stopReason, note: (digest) => exitWriter.note({ councilDigest: digest }), log }); }
+		finally { usageMeter.uninstall(); failureObserver.uninstall(); subscriptionCredentials?.uninstall(); subscriptionRegistration?.uninstall(); }
+		const terminal = result.stop === "unanswered" && ["error", "aborted"].includes(result.terminal?.stopReason) ? result.terminal : null;
+		const outcome = meterStopAtExit() ?? (result.refused ? { code: EXIT_POLICY, reason: result.refused } : terminal ? classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)) : { code: 0, reason: "stop" });
+		const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" && terminal ? failureObserver.failure(terminal) : null;
+		// A code and a reason, never the provider's own words: an answer to a bad request may quote the request, and what the members
+		// read holds the agent's question, the issue and the person's notes.
+		exitWriter.writeExit({ ...capExitMessage(outcome), message: undefined, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...(providerFailure ? { providerFailure } : {}) });
 		return outcome.code;
 	}
 

@@ -32,7 +32,7 @@ test("pickup resolves a review before the boundaries and the slot, and both pick
 	const pickup = index.indexOf("if (isMergeReview(job.data)) {");
 	assert.ok(pickup > 0 && pickup < index.indexOf("const sandboxBoundary = await deps.checkSandboxWorkspace"), "resolved before the boundaries, the slot and the pickup");
 	assert.equal([...index.matchAll(/if \(isMergeReview\(job\.data\) && result\?\.outcome !== "completed"\) await deps\.mergeReview\?\.refused\(job\.data, result\)\.catch\(\(\) => \{\}\);/g)].length, 2, "both pickup paths, with and without the host budget");
-	assert.match(index, /deferred = error instanceof DelayedError;\n(\t+\/\/[^\n]*\n)?\t+if \(!deferred && isMergeReview\(job\.data\)\) await deps\.mergeReview\?\.refused\(job\.data, null\)\.catch\(\(\) => \{\}\);\n\t+throw error;/, "a throw ends its one attempt with no verdict");
+	assert.match(index, /deferred = error instanceof DelayedError;\n(\t+\/\/[^\n]*\n)?\t+if \(!deferred && isMergeReview\(job\.data\)\) await deps\.mergeReview\?\.refused\(job\.data, null\)\.catch\(\(\) => \{\}\);\n(?:\t+[^\n]*\n)*?\t+throw error;/, "a throw ends its one attempt with no verdict");
 	assert.match(index, /step === "check-deadline" \? await deps\.mergeGate\.reviewDeadline\(subject\)/);
 	assert.match(index, /deps\.mergeGate\.check\(subject, step === "check-review" \? reviewStepOf\(subject\) : /, "the verdict's look starts from the look that asked");
 });
@@ -43,8 +43,8 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	const processor = source("processor.mjs");
 	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
-	assert.match(processor, /const chain = job\.answerDraft \|\| job\.purpose === "merge-review" \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
-	assert.match(processor, /const plan = job\.answerDraft \|\| job\.purpose === "merge-review" \? null : await collectPlan/, "and nothing else in its outbox is applied");
+	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
+	assert.match(processor, /const plan = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \? null : await collectPlan/, "and nothing else in its outbox is applied");
 	const container = source("run-container.mjs");
 	for (const field of ["allowGlobalExtensions", "forwardEnv", "workspaceReadOnly"]) {
 		const line = container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.dispatcherDecision"));

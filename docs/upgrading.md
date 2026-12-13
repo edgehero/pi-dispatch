@@ -681,6 +681,24 @@ change.
 | The fleet chat's `dispatch_parked` | Lists requests in Needs you's order (blocking, high, then the longest waiting), where it listed the newest first; its fields are the same. |
 | Run records, job data, triggers file, `/api/state` | UNCHANGED, checked. In Home's and `/api/state`'s lane counts, In line now also holds a first run that still waits, and Needs you a task whose last run could not start for [the setup](work.md#lanes), which no lane held before, and a question that has waited more than 7 days, which left its lane. |
 
+### Unreleased: a project's council, off until you write one (#1240)
+
+A project may have a [council](council.md): a few AI models that vote on what its runs ask, before a person does. It is off
+for every project until you write a `council` in its entry, and even then a person still decides every request.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | NEW optional `council` on a project, which makes the file version 4 (the console stamps it; by hand, write `"version": 4` too). A worker or console of an earlier release refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Upgrade every host and console first. A near miss of the name (`councils`, `Council`) refuses the file from this release on, where earlier ones dropped it. A file without the field keeps its version. |
+| Job data | NEW kind `council`, version 22: a reference to the council's record. A worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Valkey keys | NEW `council:*` ([backup.md](backup.md)): the records with the text they judged, kept 35 days, the issue while a council waits for it, at most 7 hours, the day's money, 3 days, and the project's earlier choices, 90 days. Nothing is written for a project with no council. |
+| Run records | NEW `council: { id }` on a council's own run, whose `purpose` is `council`, and eleven reasons: `council-unavailable`, `council-not-needed`, `council-taken-over`, `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-day-cap`, `council-late`, `council-refused`, `council-over-cap` and `job-image-council-unsupported`. A console of an earlier release shows the words without an explanation. |
+| Decisions | Every reader of an approval, a question and a run record now accepts one made by a `council`. Nothing writes one in this release: it is read already so that the release that does can run beside this one. |
+| Model roles | A deployment with a `modelRoles` block: model pool checks, question grouping and dispatcher decisions run. Until now the worker handed each of them the role map, which needs the base commit's agent files beside it, and these jobs have no commit: each failed before its container started (`the trusted agent snapshot could not be staged`). |
+| Cost limits | No job's limit is counted another way. A council's own calls have a bound of their own: at Anthropic's, Google's and OpenAI's own APIs a member that thinks is counted at the output cap its vote is given. |
+| Job image | NEW capability `council`. A council on an image without it is refused before any spend; every other job runs as before. Rebuild derived images on the new base before you turn a council on. |
+| Mixed versions | Write the first `council` only when every worker and console runs this release. |
+| Rolling back | Take `council` out of projects.json, set its version back, and let a queued council end. An earlier release never reads the keys, and they go by themselves. |
+
 ### Unreleased: a red pull request goes back to its job, up to 3 more paid jobs each (#1309)
 
 **After this upgrade up to 3 more paid jobs may start by themselves for each pull request your jobs open.** Every label

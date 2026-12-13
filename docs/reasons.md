@@ -771,6 +771,13 @@ verdict. Nothing was spent, and the merge gate leaves the pull request for a per
 
 What to do: rebuild or replace the image with one declaring `mergeReview`. See [merge grants](merge-grant.md).
 
+### job-image-council-unsupported
+
+The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+spent, and the request waits for a person, as every request does.
+
+What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+
 ### job-image-replicas-unsupported
 
 The image does not declare replica support, so its guardrails would name the wrong branch. See
@@ -2323,6 +2330,78 @@ What to do: Rebuild the job image from this release (it declares dispatcherWorkf
 The queued dispatcher reference was malformed. No call was made.
 
 What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### council-unavailable
+
+The council could not be held (issue #1240): its record could not be read, or this worker cannot run one. No member was asked,
+and the request waits for a person.
+
+What to do: Check the worker's connection to Valkey and that every worker runs this release.
+
+### council-not-needed
+
+This council already ended, or another attempt started it, so no member was asked again.
+
+What to do: Nothing to do.
+
+### council-taken-over
+
+A person decided the request first, or it ended, before any member was asked. Nothing was spent.
+
+What to do: Nothing to do.
+
+### council-request-changed
+
+The request, or the project's council settings, changed before any member was asked. Nothing was spent, and the request as it
+stands waits for a person.
+
+What to do: Nothing to do.
+
+### council-trigger-changed
+
+The trigger the request was asked under changed, or is gone, before any member was asked, so no vote could stand. Nothing was
+spent, and what becomes of the request is the trigger's to say. The council's record says `request-changed`, with this reason.
+
+What to do: If the change was meant, nothing. Else put the trigger back as it was.
+
+### council-no-files
+
+Nothing of `AGENTS.md` or `README.md` would have reached the members, so they would have known nothing of the project: neither
+could be read at the commit the run worked from, or the request and the notes left no room. Nobody was asked and nothing was
+spent. The council's record says `thin-context`.
+
+What to do: Give the repository an `AGENTS.md` or a `README.md` that is a plain file, not a link, of at most 64 KB. If it has
+one, shorten the council's notes. See [councils](council.md#what-it-looks-at).
+
+### council-day-cap
+
+The project's councils have no room left in their day for another, so this one did not start and nothing was spent. Its
+record says `cap-reached`.
+
+What to do: Raise `dayUsd` in the project's `council`, or wait for the next UTC day. See [councils](council.md#what-it-costs).
+
+### council-late
+
+The council waited more than 6 hours for a slot, so it was not held. Nothing was spent.
+
+What to do: Check what holds the job queue: a full host or a paused worker.
+
+### council-refused
+
+The council's input, or one of its members' models, could not be used in the job image, before any call. Nothing was spent,
+and the request waits for a person.
+
+What to do: Check that each member's model in the project's `council` is a chat model the job image knows.
+
+### council-over-cap
+
+One member's vote, beside reading what the request is about, could cost more than the whole council may, so no member was asked
+and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
+
+What to do: Raise the council's `maxCostUsd` in projects.json: the job's log says what one vote needs (`council_over_cap`,
+`needsMicros`, in millionths of a dollar). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's
+own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can
+write. See [councils](council.md#what-it-costs).
 
 ### merge-review-invalid
 

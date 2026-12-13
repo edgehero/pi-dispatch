@@ -5,6 +5,7 @@
  * out of run records and logs. Claiming again with the same job id supports infrastructure retry after queue.add.
  */
 import { createHash } from "node:crypto";
+import { readableActor } from "./decision-actor.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_APPROVAL_OWN, REQUEST_CHOICE_KEY_RE, REQUEST_CHOICE_LABEL_MAX, REQUEST_EFFECT_MAX, REQUEST_SUMMARY_MAX } from "./request-contract.mjs";
@@ -139,7 +140,7 @@ const exposed = (raw) => {
 	try {
 		const request = JSON.parse(raw);
 		if (request?.version !== 1 || !normalized(request) || !["pending", "decided", "claimed", "finished"].includes(request.state)) return null;
-		if (request.state !== "pending" && (!request.decision || !["approved", "declined", "question"].includes(request.decision.decision) || !["forge", "operator", "panel", "system"].includes(request.decision.actor?.kind) || !word(request.decision.actor.id, 200) || !instant(request.decision.at) || typeof request.decision.text !== "string")) return null;
+		if (request.state !== "pending" && (!request.decision || !["approved", "declined", "question"].includes(request.decision.decision) || !readableActor(request.decision.actor?.kind, request.decision.actor?.id) || !word(request.decision.actor.id, 200) || !instant(request.decision.at) || typeof request.decision.text !== "string")) return null;
 		delete request.identity;
 		return request;
 	} catch { return null; }

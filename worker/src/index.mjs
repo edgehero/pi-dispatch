@@ -60,6 +60,7 @@ import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteH
 import { semanticItemOf } from "./forges.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 import { isMergeReview } from "./merge-review.mjs";
+import { isCouncil } from "./council-runtime.mjs";
 import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { requestedFiles } from "./request-images.mjs";
@@ -176,6 +177,7 @@ export const NEWER_KINDS_BY_WHAT = Object.freeze({
 	"the continuation model binding": "checkpoint",
 	"the previous attempt's run record": "run-record",
 	"the random model policy": "model-policy",
+	"a council's record": "council",
 });
 
 /** The newer-release record's `newer` field for a gate's `what`, or nothing for a `what` the table does not name. */
@@ -811,7 +813,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			await recordRun({ job, result, startedAt: new Date(nowMs).toISOString(), endedAt: new Date(nowMs).toISOString(), project: null });
 			return result;
 		}
-		const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);
+		// Issue #1240: a council runs on no folder, and its project is the asking run's: the project's caps, its share and its
+		// slots hold a council as they hold that run, and the record is the project's. Read off the runtime's own resolve.
+		const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(job.data, pickupProjects);
 		// BullMQ marks this pickup active before entering here. The canary takes its exclusive
 		// lease before proving all active lists empty, so either side of that race sees the other.
 		if (await deps?.canaryBusy?.()) await deferTo(job, token, nowMs + SCOPE_BUSY_RECHECK_MS, "canary", { project });
@@ -3245,6 +3249,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (resolved.result) return recordBeforePickup(job, resolved.result);
 			job.data = resolved.data;
 		}
+		// Issue #1240: a project's council, a reference to its record, resolved against the request and the settings as they
+		// stand now into a local job of its own (council-runtime.mjs). What moved meanwhile ends it here, free.
+		if (isCouncil(job.data)) {
+			if (!deps.councilRuntime) return recordBeforePickup(job, { outcome: "policy", reason: "council-unavailable", exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			const resolved = await deps.councilRuntime.resolve(job.data, job.id);
+			if (typeof resolved.newer === "string") {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
+			}
+			if (resolved.result) return recordBeforePickup(job, resolved.result);
+			job.data = resolved.data;
+		}
 		// Issue #789: a workflow dispatcher's step, a reference to one workflow at one step, resolved against the file and the
 		// workflow as they stand now: every gate again, the step's hold taken in the processor before any reserve.
 		if (isWorkflowStep(job.data)) {
@@ -3312,6 +3328,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.workflowStep && result?.outcome !== "completed") await deps.workflowRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
+			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
 			return result;
 		}
 		// The pickup's TICKET: the ledger entry this pickup takes carries it, and only this pickup's release or
@@ -3326,6 +3343,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.workflowStep && result?.outcome !== "completed") await deps.workflowRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
+			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
 			hostBudget.forget(job.id);
 			return result;
 		} catch (error) {
@@ -3380,6 +3398,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			deferred = error instanceof DelayedError;
 			// Issue #834: a review has one attempt, so a throw that is no deferral ends it: no verdict, and the gate looks again.
 			if (!deferred && isMergeReview(job.data)) await deps.mergeReview?.refused(job.data, null).catch(() => {});
+			// Issue #1240: a council has one attempt too. One whose container ran was ended by its own collect already.
+			if (!deferred && isCouncil(job.data)) await deps.councilRuntime?.refused(job.data, null);
 			throw error;
 		} finally {
 			if (!deferred) for (const gate of WAIT_EPISODE_GATES) forgetWait(waitKey(gate, job));

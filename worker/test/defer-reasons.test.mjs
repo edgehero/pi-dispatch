@@ -392,7 +392,7 @@ test("a newer-release record names what is newer, its versions and this host's r
 	const fields = written(deferHsetArgs({ ...GOOD, why: "newer-release", newer: "job-data", declared: 19, reads: 18, release: "5.6.1" }));
 	const parsed = parseDefer(reply(fields));
 	assert.deepEqual([parsed.newer, parsed.declared, parsed.reads, parsed.release], ["job-data", 19, 18, "5.6.1"]);
-	assert.deepEqual([...DEFER_NEWER_KINDS], ["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event"]);
+	assert.deepEqual([...DEFER_NEWER_KINDS], ["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council"]);
 	for (const release of ["5.6.0", "10.0.12", "5.7.0-rc.1"]) assert.ok(DEFER_RELEASE_RE.test(release), release);
 	const hostile = { newer: "the triggers file", declared: String(DEFER_STORE_VERSION_MAX + 1), reads: "0", release: "5.6.0; rm -rf /" };
 	const args = deferHsetArgs({ ...GOOD, why: "newer-release", ...hostile });

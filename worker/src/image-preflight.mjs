@@ -452,6 +452,18 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	// not fit, after its container started, which is a fork's rule and exactly what a fallback list must not meet. A fork's
 	// own level is the `fork` row's, so this row asks nothing of a fork.
 	Object.freeze({ token: "runThinkingLevel", needed: (job) => job?.thinkingLevel !== undefined && job?.fork === undefined, result: "runThinkingLevelUnsupported", reason: "job-image-run-thinking-level-unsupported", event: "refused_image_run_thinking_level_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a trigger's thinking level (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would run the job at pi's default level instead of \`run.thinkingLevel\`. Rebuild the image from a version that has this feature. Not run.` }),
+	// Issue #1240: a council's votes, a mode of its own (image/runner/src/council.mjs). An older runner reads no council input
+	// and would run an agent on an empty prompt with the members' models and the council's cap. `also`: `exitAuth`, since the
+	// worker trusts the votes only off the digest on a signed line.
+	Object.freeze({
+		token: "council",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => Boolean(job?.council),
+		result: "councilUnsupported",
+		reason: "job-image-council-unsupported",
+		event: "refused_image_council_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take both \`council\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

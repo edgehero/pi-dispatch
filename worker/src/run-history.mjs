@@ -4,6 +4,7 @@ import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
 import { LOADED_LINE_CUT, recordedLoaded } from "./loaded-record.mjs";
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
+import { readableActor } from "./decision-actor.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
 import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { recordedModelSelection } from "./model-selection-record.mjs";
@@ -164,6 +165,16 @@ export function parseExitAnswerDraftDigest(text) {
 	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.answerDraftDigest ?? "") ? line.answerDraftDigest : null;
 }
 
+/**
+ * Issue #1240: the digest of a council's votes (`/outbox/council.json`), off the decisive exit line whatever its code: a
+ * council a person stopped (143) or its cap ended (2) keeps the votes it had. Only the log sink's authenticated branch may
+ * hand it on, and the worker reads the file only when its bytes match.
+ */
+export function parseExitCouncilDigest(text) {
+	const line = decisiveExitLine(text);
+	return /^[a-f0-9]{64}$/.test(line?.councilDigest ?? "") ? line.councilDigest : null;
+}
+
 export function parseExitQuestionRefDigest(text) {
 	const line = decisiveExitLine(text);
 	return line?.code === 0 && line.reason === "awaiting-input" && /^[a-f0-9]{64}$/.test(line?.questionRefDigest ?? "") ? line.questionRefDigest : null;
@@ -247,6 +258,11 @@ export function parseExitTurns(text) {
 export const MCP_RUNNER_REASONS = Object.freeze(["mcp-unavailable", "mcp-config-invalid", "mcp-config-mismatch", "mcp-secret-missing", "mcp-command-missing", "mcp-shadowed"]);
 export const ANSWER_DRAFT_RUNNER_REASONS = Object.freeze(["answer-draft-refused"]);
 /**
+ * The runner's exit-2 refusals of a council (issue #1240), each before any call: its input or a member's model could not be
+ * used, and a cap that has no room for one vote of one member, which the worker records as `cap-reached`.
+ */
+export const COUNCIL_RUNNER_REASONS = Object.freeze(["council-refused", "council-over-cap"]);
+/**
  * The runner's exit-2 refusals of a job armed with `run.awaitInput` (issue #625), each before the prompt: another
  * extension registers the tool a parked run ends on (`await-input-shadowed`), or the job has no session file to park
  * a transcript in (`await-input-without-session`, a worker regression, since the worker arms the flag only beside
@@ -281,7 +297,7 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -356,7 +372,7 @@ export function requestRecordOf(value) {
 
 export function approvalRecordOf(value) {
 	if (!value || !/^[0-9a-f]{64}$/.test(value.requestId ?? "") || typeof value.action !== "string" || !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(value.action) || value.action.length > 80) return null;
-	if (value.decision !== undefined && (!["approved", "declined", "question"].includes(value.decision) || !["forge", "operator", "panel", "system"].includes(value.actorKind) || !/^(?:[0-9a-f]{64}|expiry|revocation)$/.test(value.actorId ?? "") || !Number.isSafeInteger(value.decidedAt) || value.decidedAt < 0)) return null;
+	if (value.decision !== undefined && (!["approved", "declined", "question"].includes(value.decision) || !readableActor(value.actorKind, value.actorId) || !/^(?:[0-9a-f]{64}|expiry|revocation)$/.test(value.actorId ?? "") || !Number.isSafeInteger(value.decidedAt) || value.decidedAt < 0)) return null;
 	return { requestId: value.requestId, action: value.action, ...(value.decision !== undefined ? { decision: value.decision, actorKind: value.actorKind, actorId: value.actorId, decidedAt: value.decidedAt } : {}) };
 }
 
@@ -1469,7 +1485,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		jobId: job.id,
 		// Internal references can refuse before they resolve to a local execution envelope. Keep the public
 		// forge/local vocabulary intact; purpose below identifies this analysis without inventing a forge kind.
-		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" ? null : kind ?? null,
+		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" || kind === "council" ? null : kind ?? null,
 		target: targetFor(kind, data),
 		flow: data.flow ?? null,
 		startedAt: startedAt ?? null,
@@ -1751,6 +1767,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...((data.purpose === "dispatcher-decision" || kind === "dispatcher-decision") && /^[a-z][a-z0-9-]{0,47}$/.test(data.dispatcherDecision?.dispatcherId ?? "") ? { purpose: "dispatcher-decision", dispatcherDecision: { dispatcherId: data.dispatcherDecision.dispatcherId } } : {}),
 		// Issue #834: a merge grant's review; its target names the pull request, and it is out of workload rates.
 		...(data.purpose === "merge-review" || kind === "merge-review" ? { purpose: "merge-review" } : {}),
+		// Issue #1240: a project's council, by its record's id alone (a digest), and out of workload rates. The votes, the count and
+		// what came of them are that record's (INT-COUNCIL-RECORD), never this one's.
+		...((data.purpose === "council" || kind === "council") && /^[a-f0-9]{64}$/.test(data.council?.id ?? "") ? { purpose: "council", council: { id: data.council.id } } : {}),
 		...(data.purpose === "answer-draft" && ANSWER_RUN_RE.test(data.answerDraft?.runId ?? "") && ANSWER_ID_RE.test(data.answerDraft?.ruleId ?? "") ? { purpose: "answer-draft", answerDraft: { sourceRunId: data.answerDraft.runId, ruleId: data.answerDraft.ruleId } } : {}),
 		...(touchTracking ? { touchTrackingVersion: 1, touchScopeId: touchScopeOf(data, host) } : {}),
 		...(Array.isArray(source.touches) ? { touches: source.touches.slice(0, 16).map(cleanTouch).filter(Boolean) } : {}),
@@ -2069,6 +2088,8 @@ export function targetFor(kind, data) {
 	if (kind === "watch") return typeof data.watch?.ruleId === "string" && WATCH_ID_RE.test(data.watch.ruleId) ? `watch:${data.watch.ruleId}` : null;
 	// Issue #834: a merge review has no folder; its target is the pull request it reviewed.
 	if ((kind === "merge-review" || kind === "local" && data.purpose === "merge-review") && typeof data.mergeReview?.subject?.repo === "string" && Number.isSafeInteger(data.mergeReview.pullRequest)) return `${data.mergeReview.subject.repo}#${data.mergeReview.pullRequest}`;
+	// Issue #1240: the item a council's request is on, the resolved job's own; a reference alone names none.
+	if (kind === "council" || kind === "local" && data.purpose === "council") return typeof data.council?.item === "string" ? data.council.item : null;
 	if (kind === "local") return `local:${basename(data.folder ?? "")}`;
 	// Issue #834: a cron run on a repository has no issue or pull request, so its target is the repository alone.
 	if (isForgeKind(kind) && data.cron === true) return typeof data.repo === "string" ? data.repo : null;
@@ -2191,6 +2212,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			const approval = parseExitApproval(exitText);
 			const answerDraftDigest = keyed && exitAuth === "verified" ? parseExitAnswerDraftDigest(exitText) : null;
 			const questionRefDigest = keyed && exitAuth === "verified" ? parseExitQuestionRefDigest(exitText) : null;
+			const councilDigest = keyed && exitAuth === "verified" ? parseExitCouncilDigest(exitText) : null;
 			const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
 			const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
 			const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
@@ -2250,7 +2272,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 		}
 
 		return { write, close };

@@ -41,11 +41,17 @@ export function forgeTimeOf(text) {
 
 /**
  * One comment as a read hands it on: `{ author, at, body }`, `author` a short name or `""`, `at` an ISO time or null,
- * `body` a string (`""` where the forge gave none). Never the raw object.
+ * `body` a string (`""` where the forge gave none). Never the raw object. A council also asks who wrote it and whether it was
+ * changed since (issue #1240): `by`, the account's id as the worker knows its own, and `editedAt`, each there only where the
+ * forge says it.
  */
-export function commentOf(author, at, body) {
-	const time = typeof at === "string" && Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : null;
-	return { author: typeof author === "string" ? author : "", at: time, body: typeof body === "string" ? body : "" };
+export function commentOf(author, at, body, { by, editedAt } = {}) {
+	const iso = (time) => (typeof time === "string" && Number.isFinite(Date.parse(time)) ? new Date(Date.parse(time)).toISOString() : null);
+	const edited = iso(editedAt);
+	return {
+		author: typeof author === "string" ? author : "", at: iso(at), body: typeof body === "string" ? body : "",
+		...(typeof by === "number" || (typeof by === "string" && by !== "") ? { by: String(by) } : {}), ...(edited !== null && edited !== iso(at) ? { editedAt: edited } : {}),
+	};
 }
 
 /**

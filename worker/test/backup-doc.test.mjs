@@ -258,6 +258,8 @@ const KEY_FAMILIES = new Map([
 	["lock:*", [["worker/src/named-locks.mjs", "`lock:q:"], ["worker/src/named-locks.mjs", "`lock:w:"]]],
 	["watch:*", [["worker/src/watch-store.mjs", 'prefix = "watch"']]],
 	["dispatcher:*", [["worker/src/dispatcher-store.mjs", 'prefix = "dispatcher"']]],
+	// Issue #1240: each project's councils, their day's money and the choices its people made before.
+	["council:*", [["worker/src/council-record.mjs", 'COUNCIL_PREFIX = "council:"']]],
 	["merge-gate:*", [["worker/src/merge-gate-store.mjs", 'MERGE_GATE_PREFIX = "merge-gate"']]],
 	// Issue #1309: each item's work record and a pull request's join to its issue.
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],

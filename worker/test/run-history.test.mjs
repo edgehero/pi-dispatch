@@ -4,7 +4,7 @@ import { constants as fsConstants, lstatSync, readdirSync, readFileSync, symlink
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { createHmac, randomBytes } from "node:crypto";
-import { authenticExitLines, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, recordedStartedNow, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
+import { authenticExitLines, parseExitCouncilDigest, parseExitLoaded, AWAIT_INPUT_RUNNER_REASONS, EXCLUDE_RUNNER_REASONS, PROGRESS_RUNNER_REASONS, STEER_RUNNER_REASONS, buildRecord, recordedStartedNow, COST_CAP_WHYS, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, RECORD_CLOCK_SKEW_MS, RECORD_CORE_FIELDS, RECORD_TMP_MAX_AGE_MS, RECORD_TMP_RE, RUN_RECORD_VERSION, earlierFrom, recordOfThisJob, recordReadable, recordVerdict, recordVersionOf, UNREADABLE_RECORD, parseExitCode, parseExitContext, parseExitReason, parseExitSession, parseExitTokens, parseExitTurns, parseExitUsage, parseExitWhy, parseExitCostRefusal, costRefusalOf, COST_REFUSAL_KEYS, parseExitResources, parseExitOomKilled, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RESOURCE_KEYS, PLAN_RECORD_REASONS, recordSettlesAttempt, RUNNER_COMPLETED_REASONS, RUNNER_POLICY_REASONS, sanitizeJobId, TOKEN_KEYS } from "../src/run-history.mjs";
 import { MODEL_REF_PATTERN } from "../src/model-ref.mjs";
 import { FLOOR_COUNTERS } from "../src/dollar-budget.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
@@ -3052,4 +3052,22 @@ test("buildRecord says a person started the run now, what it skipped and who, an
 		assert.equal(recordedStartedNow(bad), null, JSON.stringify(bad));
 		assert.equal(Object.hasOwn(buildRecord({ ...base, startedNow: bad }), "startedNow"), false);
 	}
+});
+
+// --- a council's votes, off the signed line (issue #1240) ---
+
+test("a council's digest is read off the decisive line on any code, only as a digest, and never off an unsigned one", async () => {
+	const { exitLineMac } = await import("../../image/runner/src/exit-line.mjs");
+	const digest = "a".repeat(64);
+	const line = (fields) => JSON.stringify({ event: "exit", jobId: "pi-job-x", ...fields });
+	for (const code of [0, 2, 143]) assert.equal(parseExitCouncilDigest(line({ code, councilDigest: digest })), digest, String(code));
+	for (const councilDigest of [undefined, "", "A".repeat(64), `${digest}0`, 7, null]) assert.equal(parseExitCouncilDigest(line({ code: 0, councilDigest })), null);
+	assert.equal(parseExitCouncilDigest(""), null);
+	const key = "cd".repeat(32);
+	const close = async (text, options) => { const sink = makeLogSink({ logsDir: tempDir("pd-council-sink-"), enabled: false, log: () => {} })("pi-job-x", options); sink.write(Buffer.from(`${text}\n`)); return sink.close(); };
+	const body = line({ code: 143, councilDigest: digest });
+	const signed = `${body.slice(0, -1)},"auth":"${exitLineMac(key, body)}"}`;
+	assert.equal((await close(signed, { exitKey: key })).councilDigest, digest);
+	assert.equal((await close(body, { exitKey: key })).councilDigest, undefined, "a line nobody signed hands over no votes");
+	assert.equal((await close(body, {})).councilDigest, undefined, "nor does one from a container that was given no key");
 });

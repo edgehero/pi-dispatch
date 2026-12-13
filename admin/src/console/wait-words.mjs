@@ -225,6 +225,7 @@ const NEWER_WORDS = Object.freeze({
 	"run-record": "Its previous attempt's run record",
 	"model-policy": "The random model policy",
 	"local-event": "Its local event's record",
+	council: "Its council's record",
 });
 
 /**

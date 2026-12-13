@@ -2498,10 +2498,49 @@ export function callOutputBound(method, model, context, options, env = process.e
 	return costBoundParts(method, model, context, options, env, body).output;
 }
 
+/**
+ * A council's own bound (issue #1240, `INT-COUNCIL-JOB`): callCostBound for the calls of a job that is nothing but a council's
+ * votes. Most of today's larger models cannot think nothing at all, and step 5 bounds any call that thinks by the model's whole
+ * output limit, which no vote's cap can hold. So here, and nowhere else, a call that names its cap is bounded at that cap where
+ * `thinkingInTheCap` holds. Every other call, any extension's and any other job's, is judged by callCostBound: `createPolicyGuard`
+ * is handed this pair only by a job that read a council's input, which loads no extension.
+ */
+export function councilCostBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body, thinkingInTheCap(model)).bound;
+}
+/** The output part of councilCostBound, as callOutputBound is callCostBound's. */
+export function councilOutputBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body, thinkingInTheCap(model)).output;
+}
+
+/** The hosts, by api, whose provider counts thinking inside the output cap pi sends it: Anthropic's, Google's and OpenAI's own. */
+const THINKING_IN_THE_CAP = Object.freeze({
+	"anthropic-messages": /^api\.anthropic\.com$/,
+	"openai-responses": /^api\.openai\.com$/, "openai-completions": /^api\.openai\.com$/,
+	"google-generative-ai": /^generativelanguage\.googleapis\.com$/, "google-interactions": /^generativelanguage\.googleapis\.com$/,
+	// pi's catalog writes the region as `{location}` and the SDK fills it in.
+	"google-vertex": /^(?:(?:\{location\}|[a-z0-9-]+)-)?aiplatform\.googleapis\.com$/,
+});
+/**
+ * Whether a call to `model` that thinks can spend no more output than the cap it names: its own provider answers it, over
+ * https on the default port, and pi sends the cap as it was given. On `anthropic-messages` pi adds a thinking budget to the cap
+ * (`adjustMaxTokensForThinking`) unless the model thinks adaptively, where it returns before that. On any other host the same
+ * model may be billed its thinking beside the cap, so there the model's own limit stays the bound.
+ */
+export function thinkingInTheCap(model) {
+	if (!Object.hasOwn(THINKING_IN_THE_CAP, model?.api ?? "") || (model.api === "anthropic-messages" && model.compat?.forceAdaptiveThinking !== true)) return false;
+	try {
+		const url = new URL(model.baseUrl);
+		return url.protocol === "https:" && url.port === "" && THINKING_IN_THE_CAP[model.api].test(url.hostname);
+	} catch {
+		return false;
+	}
+}
+
 const UNBOUNDED = Object.freeze({ bound: Infinity, output: Infinity });
 
-/** callCostBound's steps, answering the bound and its output part together (see there). */
-function costBoundParts(method, model, context, options, env, body) {
+/** callCostBound's steps, answering the bound and its output part together (see there). `inTheCap` is a council's (`councilCostBound`). */
+function costBoundParts(method, model, context, options, env, body, inTheCap = false) {
 	// 1.
 	if (!PRICED_APIS.includes(model?.api)) return UNBOUNDED;
 	// 2. The tables before tiers; each must be usable.
@@ -2563,7 +2602,7 @@ function costBoundParts(method, model, context, options, env, body) {
 		} else {
 			output = sendsMaxTokens(model, options) ? (asked ?? modelMax) : modelMax;
 		}
-		if (options?.reasoning) output = modelMax === undefined || output === undefined ? undefined : Math.max(output, modelMax);
+		if (options?.reasoning && !inTheCap) output = modelMax === undefined || output === undefined ? undefined : Math.max(output, modelMax);
 		if (output === undefined) return UNBOUNDED;
 		if (MIN_OUTPUT_APIS.has(model.api)) output = Math.max(output, MIN_OUTPUT_TOKENS);
 		output = samplingOutput(model, options, output);
@@ -4259,13 +4298,14 @@ export function createAllowanceGuard({ allowanceMicros, notional = null, settled
  * whenever an allowance is set, with no notional provider too (it then refuses nothing), so a job whose calls are all
  * billed is not refused as unenforceable. Its snapshot (`allowanceMicros`) comes after `modelRefused`, TOKEN_KEYS' order.
  */
-export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null, bounds = null }) {
+export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null, bounds = null, council = false }) {
 	const model = allowedModels === null ? null : createModelGuard({ allowedModels, log, env, now, subscriptionAdmission, subscriptions, refreshCredentials });
 	const proven = model !== null && typeof subscriptionAdmission === "function" ? notional : null;
 	// `external` (issue #500), its in-flight part and the turn's readers (issue #985) reach the cost guard only: they are
 	// spend, which only a cap judges. The clock and the timer are its waiters' (issue #985), injected by tests. So does
-	// `bounds` (issue #1136), a resident's: the two bounds its snapshot then carries are the cap's.
-	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds });
+	// `bounds` (issue #1136), a resident's: the two bounds its snapshot then carries are the cap's. `council` (issue #1240) is a
+	// job that is nothing but a council's votes, whose calls alone are judged by its own bound (councilCostBound).
+	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds, ...(council ? { bound: councilCostBound, outputBound: councilOutputBound } : {}) });
 	const allowance = allowanceMicros === null ? null : createAllowanceGuard({ allowanceMicros, notional: proven, settled: settledNotional, log, env });
 	const guards = [model, cost, allowance].filter((guard) => guard !== null);
 	if (guards.length === 0) return null;

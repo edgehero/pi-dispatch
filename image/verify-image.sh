@@ -609,6 +609,18 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				[ "$ps_code" = 0 ] && echo "$ps_out" | grep -q '^progress steps capability holds$' \
 					|| fail "the image declares 'progressSteps' but a job of its baked runner does not report against the steps it was given (exit $ps_code): $ps_out"
 				;;
+			council)
+				# Issue #1240. The claim is about a JOB: the runner reads the council the worker wrote into the job directory and asks
+				# its members, where a runner that ignores the file would run an agent on the prompt, with the same models and cap. So
+				# the baked run-job.mjs itself runs five councils against a provider on the container's own loopback: the three texts are classed
+				# and two models vote twice on the whole request, each under its role, with their result's digest on the signed line;
+				# one round asks each once; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
+				# nothing.
+				co_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/council-smoke.mjs 2>&1) && co_code=0 || co_code=$?
+				[ "$co_code" = 0 ] && echo "$co_out" | grep -q '^council capability holds$' \
+					|| fail "the image declares 'council' but a job of its baked runner does not hold the council it was given (exit $co_code): $co_out"
+				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_STEER" /app/image/runner/src/config.mjs 2>/dev/null \

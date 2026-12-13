@@ -168,7 +168,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -425,6 +425,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(makeGitLabAuth ? { makeGitLabAuth } : {}),
 			...(makeGitLabHost ? { makeGitLabHost } : {}),
 			...(makeResidentForgeReader ? { makeResidentForgeReader } : {}),
+			...(makeCouncilRuntime ? { makeCouncilRuntime } : {}),
 			...(residentForgeFetch ? { residentForgeFetch } : {}),
 			...(now ? { now } : {}),
 			...(sleep ? { sleep } : {}),
@@ -8888,6 +8889,55 @@ test("issue #1263: an item read counts a forge as configured only while this wor
 	const deadline = new AbortController();
 	await reader.read({ repo: "github:acme/api", type: "pull_request", number: 5, signal: deadline.signal });
 	assert.ok(requests.length === 2 && requests.every((r) => r.signal === deadline.signal));
+});
+
+test("issue #1240: the council runtime reads the live projects, the standing answers and the trigger a request was asked under, with a read-only token, and a job that failed above the processor is told to it", { skip }, async () => {
+	const { makeCouncilRuntime: real } = await import("../src/council-runtime.mjs");
+	const { enqueueCouncilJob } = await import("../src/queue.mjs");
+	assert.equal(typeof enqueueCouncilJob, "function");
+	const dir = tempDir("pi-council-start-");
+	const [projects, triggers] = [join(dir, "projects.json"), join(dir, "triggers.json")];
+	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
+	writeFileSync(projects, JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
+	const standing = { id: "limits", title: "Limits", text: "Per key.", projects: ["web"], repo: "github:acme/web" };
+	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing] }));
+	const asked = [];
+	const refused = [];
+	let options = null;
+	let state = null;
+	let preparer = null;
+	const { captured, registered } = await runStart({
+		env: { PI_PROJECTS_FILE: projects, PI_TRIGGERS_FILE: triggers, GITLAB_TOKEN: "glpat-x", FORGEJO_URL: "https://forge.example", FORGEJO_TOKEN: "x", FORGEJO_WEBHOOK_SECRET: "y" },
+		makeAuth: async () => ({ mintToken: async (ask) => (asked.push(ask), "gh-tok"), selfId: 1, source: "gh" }),
+		whileRunning: async () => { state = await options.jobState("council-none"); },
+		makePrepareWorkspace: (given) => { preparer = given; return async () => { throw new Error("never run here"); }; },
+		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, refused: async (data, result) => refused.push([data, result]) }; },
+	});
+	assert.deepEqual(options.projects().map((p) => [p.id, p.council.mode]), [["web", "shadow"]]);
+	assert.deepEqual(options.standingAnswers().map((a) => a.id), ["limits"]);
+	writeFileSync(triggers, JSON.stringify({ version: 999, triggers: [] }));
+	assert.throws(() => options.standingAnswers(), (error) => error.newer === true, "a later release's file is said as one");
+	assert.deepEqual(await options.approvalPolicy({ kind: "github", trigger: { matched: { index: 0 } } }, { action: "budget-raise" }), { newer: true });
+	assert.deepEqual(await options.questionPolicy({ triggerIndex: 0, configDigest: "a".repeat(64) }), { newer: true });
+	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [] }));
+	assert.deepEqual(await options.questionPolicy({ triggerIndex: 0, configDigest: "a".repeat(64) }), { refused: "question-policy-changed" });
+	assert.deepEqual([options.selfId("github"), options.selfId("azure"), options.selfId("nowhere")], [1, null, null], "its own account, on a forge it has one");
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /selfId: \(kind\) => \(kind === "azure" \? forges\.azure\?\.auth\?\.selfId\?\.id : forges\[kind\]\?\.auth\?\.selfId\) \?\? null,/, "Azure DevOps' is an object");
+	assert.equal((await options.approvalPolicy({ kind: "github", trigger: { matched: { index: 0 } } }, { action: "budget-raise" })).refused, "approval-policy-changed");
+	assert.equal(await options.mint({ kind: "github", repo: "acme/web" }), "gh-tok");
+	assert.deepEqual(asked.at(-1), { kind: "github", repo: "acme/web", permissions: { contents: "read", metadata: "read" } }, "one repository, read only");
+	assert.equal(options.remoteUrlFor({ kind: "github", repo: "acme/web" }), "https://github.com/acme/web.git");
+	assert.equal(options.remoteUrlFor({ kind: "gitlab", repo: "acme/web" }), "https://gitlab.com/acme/web.git");
+	assert.equal(options.remoteUrlFor({ kind: "forgejo", repo: "acme/web" }), "https://forge.example/acme/web.git");
+	assert.equal(typeof options.readItem, "function");
+	assert.equal(typeof options.resolveClassifier, "function");
+	assert.equal(state, "missing", "a job nobody queued");
+	assert.equal(typeof captured.deps.councilRuntime.resolve, "function", "handed to the pickup and the processor");
+	assert.equal(preparer.councilRuntime, captured.deps.councilRuntime, "and the same one to the preparer");
+	const data = { kind: "council", council: { id: "a".repeat(64) } };
+	registered.failed({ id: "council-x", data, attemptsMade: 1, finishedOn: 5, opts: {} }, new Error("stalled"));
+	registered.failed({ id: "council-x", data, attemptsMade: 1, opts: {} }, new Error("stalled"));
+	assert.deepEqual(refused, [[data, null]], "the last failure alone");
 });
 
 test("issue #1136: a resident's folder is refused inside the stores a local job's folder is (the kept sandboxes), and inside a trigger's skills, through the worker's own wiring", { skip }, async () => {

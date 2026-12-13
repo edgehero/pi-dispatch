@@ -46,6 +46,9 @@ export const MODEL_AGENTS_INVALID_COMMENT = "Refused: the base commit's agent de
 
 export const TERMINAL_COMMENTS = {
 	"model-pool-check-refused": "Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.",
+	// Issue #1240. Two refusals before any call, so each says that nothing was spent.
+	"council-refused": "Stopped: the council's input or one of its members' models could not be used in the job image, before any call. The request waits for a person. Not retried.",
+	"council-over-cap": "Stopped: one member's vote, beside reading what the request is about, could cost more than this council may, so no member was asked and nothing was spent. The request waits for a person. Not retried.",
 	"question-group-refused": "Stopped: the reviewed grouping model or private input could not be used. Check Zero touch status. Not retried.",
 	"question-group-unanswered": "Stopped: the classifier returned no confident grouping. Check Zero touch status. Not retried.",
 	"model-roles-invalid": "Stopped: the job image could not read its reviewed model roles and agent definitions. Rebuild the image and check its job inputs. Not retried.",
@@ -148,6 +151,9 @@ export const QUESTION_COMMENTS = Object.freeze({
 // a question that has one. One sentence for an issue and a pull request alike: it says how the run continues, never
 // how to reply. Fixed words, no quote of the reply, no mention.
 export const HELD_TAKEN_COMMENT = "The run had asked a question and took the reply above as the answer, so it continues from here.";
+
+/** What a finished label job's receipt says under its marker (`terminalReceipt`). A run that asked in fresh mode has one too. */
+export const TERMINAL_RECEIPT_SENTENCE = "pi-dispatch finished this job. This receipt records scheduling completion only; it does not verify the work.";
 
 // Issue #502: the `model-unknown` refusal's comment. Names no model: the reader may be an issue author.
 export const MODEL_UNKNOWN_COMMENT = "Refused: this job names an AI model that this deployment does not know (it is in neither pi's model catalog nor the overlay models.json), so no container was started and nothing was spent. Ask the operator to check the trigger's model settings. Not run.";

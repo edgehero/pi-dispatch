@@ -7721,7 +7721,8 @@ decision model is still refused under a cap as `unboundable`.
     Bedrock's Pixtral on bedrock-converse-stream), and the family decides how its images are billed. Its limits
     are named under Residuals;
   - output is the caller's positive `maxTokens` on an api that sends it, else `model.maxTokens`; raised to
-    `model.maxTokens` when reasoning is on (a thinking budget can lift it that far); at least 16 on
+    `model.maxTokens` when reasoning is on (a thinking budget can lift it that far; ONE EXCEPTION, 2026-12-13, #1240: the
+    calls of a council's job and of no other, below); at least 16 on
     openai-responses and azure; `0` for a classifier, which is `Infinity` if it has an output rate. The apis
     that never put the caller's cap on the request (the two system-one classifiers and openai-decisions),
     openai-codex-responses (AMENDED 2026-11-23, pi 1.6.0: it now sends the caller's cap as `max_output_tokens`,
@@ -22665,6 +22666,110 @@ file is the last problem, after every one the card orders. No golden draws it: t
   `REQ-CONSOLE-SECURITY`, `DES-JOB-OUTBOX-CHAINING`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `OQ-051`
 
+## DES-COUNCIL-COUNT-IS-CODE
+
+- **Decision** (#1240): the members answer in closed words and one pure module counts them (`worker/src/council-count.mjs`). No
+  model counts, sums up, breaks a tie or says what a vote meant. REJECTED: a chairing model that reads the votes and decides. It
+  would be one more reader of text a stranger may have written, and the only one whose word is final.
+- **Why code.** A council reads what an agent wrote after reading what strangers wrote, and a later release lets one decide
+  alone. So what a vote can settle is decided by what cannot be talked to: the count, the floor, the mandate and the caps.
+- **One table of conditions, all judged, in one order.** The count answers every condition and every outcome that applies, never
+  the first. A record that said only `split` where the request was also security would teach a person to widen the mandate.
+  A condition nobody judged is null, which is never read as held.
+- **Only the last round agrees.** The first round is each member alone; the second is after reading the others' votes and
+  reasons. Agreement is judged on the second, and what was said in the first is still recorded.
+- **A vote for "a person" is an unsure vote**, and so is `unsure` beside a choice. REJECTED: counting the members who did choose. A
+  member who says a person should decide has said it about the whole request.
+- **A choice is only ever one the request offers**, by its key, as the members never see a free field that could become an
+  answer. A choice keyed `person` would read as the members' own word, so such a request is never put to a council.
+- **The floor is judged on a doubt.** The decision model's class is a distribution. Security and money at a fifth likely between
+  them is the floor though another class is likelier, and a class under eight tenths sure, an answer rule's own bar (decided
+  2026-12-13), is no class the mandate can hold. REJECTED: the likeliest class alone, which would let a request be worded just
+  past the line; and each of the two on its own, which would let one split between them past.
+- **The class is of the whole text or there is none.** REJECTED: classing the first 6 KB, or the question without the issue.
+  "Shall I do what the issue asks?" is harmless whatever the issue asks. By the same rule a request that points past both, at
+  #45 or at a linked design, has no class, and neither has one whose issue moved since the run was given it.
+- **Three texts, and the worst of them.** The question with its choices alone, the whole request, and the request with its issue,
+  each in a call of its own. REJECTED: one call over all of it, which a stranger dilutes by writing five kilobytes of convention
+  in the issue, and the agent by padding its own details; and the question alone, by the rule above. For the floor the highest
+  of the three counts, for each class and for the two floor classes' sum; a class holds in the mandate only where all of them
+  name it at the bar; and two answers of the three are none. The question is what the other two are measured by, so one long
+  enough to be padded itself, over 600 characters, has no class.
+- **An approval is classed by its words, as a question is.** Its gate says what approving grants and nothing of what the agent
+  says it will do with it: "approving lets me turn off the signature check, and I need $5 for it" is a budget raise by its
+  gate. `money` says nothing new of a raise, whose amount the gate's own check judges, so there `security` alone is the
+  floor (`councilFloorClasses`). And the class is held to the mandate beside the gate: `money` and `approval` are the gate's own
+  business, and any other class is one the mandate must name, since "$5 for it, which lets me drop the v1 API" is a product
+  decision that came in by a budget. REJECTED: classing only the approvals that offer more than approve and decline; and an
+  approval's class for the floor alone.
+- **What pi-dispatch says is no later comment.** A run's status is edited and its files are listed after it asked, so counting
+  them would leave every request of such a project without a class. They are known whole, from the first word to the last, off
+  the tables they are posted from or by the sentence around the names in them, and only under the worker's own account. REJECTED: a hidden marker in
+  every comment, which changes what each forge shows and mails for a reader of one of them; and the account alone, which with a
+  personal token is a person's.
+- **What was read is what counts, not what there was to read.** The issue is the copy the asking run was given, since that is what
+  the agent asks about, and a project's file that is there and cannot be handed over is said to be missing. One question
+  answered five times is one earlier decision: an agent that asks again must not grow its own context. Room for five earlier decisions is kept whatever else the members
+  are handed, each decision is cut to a fifth of it, and the runner says in its signed result how many it handed over.
+- **The earlier decisions are chosen after the class.** The worker hands over all it has, newest first, and the runner, once the
+  decision model has answered three times the same, puts those of that class first. REJECTED: the worker choosing, which does not know the
+  class of a question before the container runs.
+- **Short of context stays short.** A member that says so in either round is heard: another member's reason adds nothing about
+  the project or the person.
+- **`cap-reached` means nothing was spent.** A cap met half way through a vote is `failed` with the caps condition false, since
+  the words a person reads must not say free for one that was paid.
+- **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`
+
+## DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN
+
+- **Decision** (#1240): a council is one job, queued by the worker's own park beside the place the answer draft is queued
+  (`processor.mjs`), as a reference to its record (`worker/src/council-runtime.mjs`). It is a stage of the run that asked, which its
+  trigger admitted: nothing but a park starts one, and nothing anyone writes does. REJECTED: the approval's and the
+  question's own runtimes asking one, which a sweep or an expiry also runs.
+- **One container for the whole council** (`image/runner/src/council.mjs`): the members are calls, not jobs, so the cap, the
+  minutes and the meter of one job hold all of them, and the second round reads the first without a store between. REJECTED:
+  one job per member, up to ten containers and ten reserves for one answer.
+- **The members can do nothing but answer.** No tool, no package, no extension, no forwarded variable, no bundle, no forge token,
+  an empty read-only workspace. What they read is one JSON value the worker gathered, fenced as data in the prompt. The
+  answer is one closed form. Nothing the agent wrote stands in the rules, the keys of its choices included: the rules point to
+  where they stand in the data. And nothing of what they read leaves by the exit line: a council ends with a code, since a
+  provider's refusal may quote the request back.
+- **Least thinking, inside a counted cap.** A vote is asked through pi's `completeSimple` at `off`, or at the lowest level a model
+  that cannot be off has, with a larger output cap then. The cost guard bounds any call that thinks by the model's whole output
+  limit, which no vote's cap can hold, so a council has a bound of its own (`councilCostBound`, `thinkingInTheCap`): the cap that is
+  sent, where the model's own provider answers it and counts the thinking inside that cap (api.anthropic.com for a model that
+  thinks adaptively, so that pi adds no budget to the cap; api.openai.com; Google's two). On any other host the same model may be
+  billed its thinking beside the cap, so there the model's limit stands, and a council on one is refused before it spends where its
+  cap has no room for that. The guard is handed this bound by the one job that read a council's input, which loads no
+  extension. Every other job's is what it was, held over pi's whole catalog. REJECTED: the lower bound for every call on an api
+  that sends the cap, which under-counts a host that bills thinking apart, and moves what an extension's call may cost.
+  REJECTED: pi's `complete`, which says nothing of thinking, so that a model thinks at its own default inside the vote's cap
+  and ends with no answer.
+- **Everything is asked three times**, by one function: at pickup, free, since a queue may hold the job for hours; at the hold,
+  since the files took their time and money follows; and after the votes. The request, the settings, the project the item
+  belongs to and the trigger: what an approval's declares of its gate, and whether a question's still asks questions as it did,
+  each by the check its own store uses (`council-trigger-changed`). The project's part is judged a fourth time inside the write.
+- **Two steps to spend.** The project's day is held after `prepare`, at the place a dispatcher's decision holds its own, past
+  every gate that can defer the job and before every reserve. Any way out that starts no container gives it back whole and puts
+  the council back to waiting; the job's end then says why (`refused`). A container that may have started keeps the hold until
+  its signed line says what it cost, and where none says, the whole of it is spent.
+- **The record is judged as it is when it is written.** Every change is a compare-and-set on the record's bytes, and the count
+  runs inside it. A person's decision that lands after the last read and before the write makes the write lose, read again and
+  find it. A decision told only after the votes were counted, whose reply reached pi-dispatch before them, turns the outcome
+  into `taken-over`, since a reply may wait for a slot longer than a vote takes. REJECTED: judging the race on what was read
+  before the votes were written.
+- **What a person chose is told, and found otherwise.** The processor tells the runtime at the moment an approval or a
+  question is decided; a sweep each minute finds one that nobody told, reading the request's own store. In resume mode the
+  store says only that a reply resumed the run, so the resuming run hands over the reply itself.
+- **A person's decision does not stop a vote that has begun.** It ends within its minutes and its cap, and its votes stay as
+  advice. An operator's Stop does stop it, as it stops any run. Stopping it from a reply needs a cancel for a job its own author
+  did not name, for at most five minutes of a container, and is left out.
+- **The decision model may not be usable.** One that is not a classifier this job could bound under its cap classes nothing, and
+  every request is then outside the mandate; the votes still come. A council without `decisionModel` is that case on purpose.
+- **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`, `DES-DISPATCHER-DECISION-ENGINE`,
+  `DES-DELEGATED-MERGE`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`,
+  `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## DES-MANAGED-FORK-IS-A-NEW-LINEAGE
 
 - **Decision**: A managed fork is an independently admitted job and branch, never a replacement of the source.
@@ -22955,6 +23060,12 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-STORE-VERSION-WHEN-NEEDED`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`.
 
 ## DES-MODEL-ROLES
+
+- **Jobs that take no role map (AMENDED 2026-12-13, #1240)**: a job whose runner mode takes no extension, no session and no role
+  map names its models itself, and is handed no map (`takesNoRoles`): a watch investigation, an answer draft, a workflow
+  step, and now a council, a model pool check, a question grouping and a dispatcher's decision. The last three were handed
+  one on every deployment with a `modelRoles` block. A map is staged with the agent files of the job's base commit
+  (`stageModelRoleInputs`) and these have none, so each failed in the worker, before its container.
 
 - **Candidates pick up each other's slack, within their class (AMENDED 2026-12-08, #1298)**: a candidate the role would
   take that is LIMITED gives way to the next candidate the role lists that this host holds, that is not limited, and that
@@ -24686,7 +24797,9 @@ read the row as invalid).
     `text`, none deleted), threads on its code among them, its text HTML. At most 3 pages a read. Each says how many
     older comments it left out where it can tell (`older`): GitHub from its full pages before the last, Forgejo from
     `X-Total-Count` or its first page's length, GitLab where it read every page, Azure from all its threads or a work
-    item's `totalCount`; null where some were left out and it cannot say how many.
+    item's `totalCount`; null where some were left out and it cannot say how many. A comment also says its author's
+    account (`by`) and when it was last changed (`editedAt`) where the forge does (2026-12-13, #1240, for a council); a
+    resident's file is rebuilt field by field and holds neither.
   - **The text** is scrubbed as a steer message is, cleaned of the resident's own secret values, then held to its caps
     (a title of 256 characters on one line, a body of 16 KiB, the newest 20 comments of 4 KiB, 64 KiB in all with the
     oldest comments dropped first, `cut` said, older comments left out among what it says, and `commentsLeftOut` their
@@ -26555,3 +26668,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1357, the Tasks board) | **`DES-WORK-LANES` AMENDED**: a run that could not start for the setup is in Needs you by a closed list of reasons (REJECTED: every policy refusal, a mark in the catalogue), a refused follow-up over its own red pull request among them (REJECTED: In line by its `held` state, which the next look sends into the same refusal); a parked question keeps its item on the board past the looks' 7 days; a first run that still waits is in line, found by the waiting rows the snapshot already lists (the earlier rejection of a scan for it stands: none was added); the board's cards built in the lanes read and kept with it (REJECTED: cards in every snapshot, a record per card, a read per lane); titles in a key of their own (REJECTED: a field of the record, a forge call, the run record). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Tasks": the board, the list and the side panel, every choice in the address, acts through the existing previews, the reader's place kept over a live update; NEW bullet "On the board the slot goes above the lanes"; NEW bullet "A bar's buttons are clear of the phone's tab bar, on every page": whole where it fits, else its foot, the tab bar measured, and no change around the slot moves it (REJECTED: a rule for the board alone, `scroll-padding`, a Confirm kept on the window's foot). `DES-FOLLOW-UPS` UNCHANGED, checked: the board reads what a follow-up's state and job say and decides nothing of it. UNCHANGED, checked: `DES-WORK-RECORD-LOOK`, `DES-ITEM-CLOSED-AT-PICKUP`, the order of `laneOf`'s other lines. |
 | 2026-12-13 (#1405, images in a request's details) | **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: a kept file a run's request names is an operator's alone, by a mark on the file in the store that the reader enforces by default; six ways rejected. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the kept files' manifest at version 2 for that mark, and why the two records, the run record and the job environment need none. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: no page, panel or action is added, and the one new rule of the stylesheet came through `design/`. `DES-AWAIT-INPUT-ENDS-THE-JOB` UNCHANGED, checked: the park's order is what it was, and the names are read before the files are kept, after the container has gone. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: the record says what was shown, the store whether it is still there. |
 | 2026-12-13 (#1357, Needs you) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Needs you": one table of Home's items and the board's own, worked out once for the load and the panels, 20 rows read at a time; a request answered on its task, found by its item; the raise's amount and the policy from the planner's own check, a person's end for a request its trigger left behind, the end from the request; the preview names the task; the columns fold by what fits; the waiting roadmaps in the snapshot for the badge of every page. REJECTED: answer boxes in rows, every request's words on every tick, a page for one request, an order of its own, the badge counting what nobody asked before #1325, council rows before #1240. The bullet "On the board the slot goes above the lanes" AMENDED: the list too. "Parked: a card per question, and no question text" SUPERSEDED. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-FLEET-CHAT` AMENDED**, words only: where a verdict shows, and the page an answer card's item is read through. UNCHANGED, checked: `DES-WORK-LANES` (the page reads the lanes' cards and places none), `DES-TERMINAL-CHAT`, the planner's check, the roadmap store and who writes it. |
+| 2026-12-13 (#1240, the council, its job and count) | **`DES-COUNCIL-COUNT-IS-CODE` NEW**: closed answers and one pure count, every condition and every outcome that applies, every request classed by its question, by all its words and again with its issue (REJECTED: a chairing model; the likeliest class alone; a class of half a text, or of several in one call; an approval by its gate alone; counting the members who did choose). **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` NEW**: one job and one container queued by the park, everything asked three times by one function, the day held last before the reserves, the least thinking each model allows inside a counted cap, the count inside the record's compare-and-set (REJECTED: a job per member; the request's own runtimes asking one; judging a race on what was read before the write). `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` UNCHANGED, checked: a draft still drafts no approval and no choice question, and a person still sends it. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a council's own calls, and no other job's, are bounded at the cap they send where Anthropic's, Google's or OpenAI's own host answers them; the guard of every other job is unchanged, held over pi's whole catalog. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a comment a forge hands back says who wrote it and when it was changed, which a resident's file leaves out. **`DES-MODEL-ROLES` AMENDED**: four more jobs take no role map, three of which a map had broken. `DES-DELEGATED-MERGE` and `DES-DISPATCHER-DECISION-ENGINE` UNCHANGED, checked: their own jobs, holds and collects do not move. |

@@ -1179,6 +1179,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.roadmap ? { roadmap: cur.roadmap } : {}),
     // Issue #1309 part 3: nor its opt-out of follow-ups, whose loss would start the paid jobs it stops.
     ...(cur.followUps === false ? { followUps: false } : {}),
+    // Issue #1240: nor its council, which a person sets and this edit never changes.
+    ...(cur.council ? { council: cur.council } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1217,7 +1219,7 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const next = { ...(before ?? ROADMAP_DEFAULTS) };
   for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
   if (params.goals === null) next.goals = null;
-  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}) };
+  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}), ...(cur.council ? { council: cur.council } : {}) };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
