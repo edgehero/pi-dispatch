@@ -13,6 +13,10 @@ export const QUESTION_GROUP_UNANSWERED = "question-group-unanswered";
 export const ANSWER_DRAFT_REFUSED = "answer-draft-refused";
 /** Issue #1108: a model pool check's input or model could not be used, before any call. */
 export const MODEL_POOL_CHECK_REFUSED = "model-pool-check-refused";
+/** Issue #1240: a council's input or one of its models could not be used, before any call. */
+export const COUNCIL_REFUSED = "council-refused";
+/** Issue #1240: one vote of a member could cost more than the whole council may, so no member was asked. */
+export const COUNCIL_OVER_CAP = "council-over-cap";
 export const EXIT_POLICY = 2; // not retried: turn budget, cap, config error, provider refused the credential or the request
 
 /**

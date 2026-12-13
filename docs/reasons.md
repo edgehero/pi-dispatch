@@ -771,6 +771,13 @@ verdict. Nothing was spent, and the merge gate leaves the pull request for a per
 
 What to do: rebuild or replace the image with one declaring `mergeReview`. See [merge grants](merge-grant.md).
 
+### job-image-council-unsupported
+
+The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+spent, and the request waits for a person, as every request does.
+
+What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+
 ### job-image-replicas-unsupported
 
 The image does not declare replica support, so its guardrails would name the wrong branch. See
@@ -2323,6 +2330,21 @@ What to do: Rebuild the job image from this release (it declares dispatcherWorkf
 The queued dispatcher reference was malformed. No call was made.
 
 What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### council-refused
+
+The council's input, or one of its members' models, could not be used in the job image, before any call. Nothing was spent,
+and the request waits for a person.
+
+What to do: Check that each member's model in the project's `council` is a chat model the job image knows.
+
+### council-over-cap
+
+One vote of one member could cost more than the whole council may, so no member was asked and nothing was spent. The council's
+record says `cap-reached`, and the request waits for a person.
+
+What to do: Raise the council's `maxCostUsd` in projects.json, or put the member on a cheaper model. See
+[councils](council.md#what-it-costs).
 
 ### merge-review-invalid
 

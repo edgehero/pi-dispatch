@@ -1418,6 +1418,7 @@ export function makeRunContainer({
 				let approval = null;
 				let answerDraftDigest = null;
 				let questionRefDigest = null;
+				let councilDigest = null;
 				// Issue #917: the question file's digest, off a signed completed line only; the processor reads the file with it.
 				let askDigest = null;
 				let approvalDigest = null;
@@ -1458,7 +1459,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, approvalDigest = null, waitDigest = null, thinkingLevel: ranThinking = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, waitDigest = null, thinkingLevel: ranThinking = null } = await sink.close());
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1469,6 +1470,7 @@ export function makeRunContainer({
 					approval = null;
 					askDigest = null;
 					approvalDigest = null;
+					councilDigest = null;
 					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
@@ -1521,6 +1523,8 @@ export function makeRunContainer({
 				const auth = exitKey !== null ? { exitAuth: exitAuthResult } : {};
 				if (job.answerDraft && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(answerDraftDigest ?? "")) Object.defineProperty(prepared, "answerDraftDigest", { value: answerDraftDigest, configurable: true });
 				if (job.awaitInput && code === 0 && exitReason === "awaiting-input" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(questionRefDigest ?? "")) Object.defineProperty(prepared, "questionRefDigest", { value: questionRefDigest, configurable: true });
+				// Issue #1240: a council's votes, on any ending of its container that wrote a signed line, since a stopped one keeps them.
+				if (job.council && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(councilDigest ?? "")) Object.defineProperty(prepared, "councilDigest", { value: councilDigest, configurable: true });
 				// Issue #917: the question file's digest rides the result only off a verified completed line of a job armed to ask,
 				// so a line from a runner the worker did not arm, or an unsigned one, hands over nothing. The file is read by the
 				// processor once a copying venue has brought the session folder back (question-runtime.mjs readQuestionHandoff).
