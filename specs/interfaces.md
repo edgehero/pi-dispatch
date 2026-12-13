@@ -10476,7 +10476,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   two: `steps`, as the file declares them (1 to 12; `STEP_ID_RE`, a name of 1 to 64 code points, `SKILL_NAME_RE`), with
   `reported`, whether the run was asked to report against them, `why` when it was not (`SKILL_STEPS_WHY`), and, when the
   worker read its reports, `reached`, the indexes reported, ascending, and `last`, the newest of them; or `unreadable`,
-  the file's line and a word of `STEP_FAULTS`, the line absent when the file itself could not be read, with `why` beside
+  the file's line and a word of `STEP_FAULTS`, the line absent when the file itself could not be read (`file`) or the
+  machine was too busy to read it (`busy`), with `why` beside
   it only when that is `progress-off`. Present for a run
   whose trigger sets no `run.progress` too, since the list says what the job was. `recordedSkillSteps`
   (`worker/src/skill-steps.mjs`) rebuilds it: a list that is not the parser's drops the whole key. **`steps[].name` and `file` are
@@ -18952,6 +18953,45 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
   draws them for that role, `/api/state` and `/api/run` carry integers, and `agentReadProjection` leaves both fields out.
 - **Acceptance**: `REQ-RUN-PROGRESS` (i).
 
+## INT-SKILLS-KEYS
+
+**A console's page ⇄ Valkey ⇄ every worker.** What a project's Skills page asks for and what the workers answer (issue
+#1355, `DES-SKILLS-PAGE`). The module is the worker's, `@edgehero/pi-dispatch/skill-asks`, with its constants and both
+readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's shape `worker/src/skill-listing.mjs`.
+
+- **`skills:asks`**, a hash: field a repository as projects.json spells it (`github:acme/web`), or `hosts` for what every
+  host holds of its own; value `p:<ms>`, asked then, or `t:<ms>:<host>`, taken then by that host. Written by a console in
+  one script that clears the fields past their time, never overwrites one and adds none past 64. An ask waits
+  `SKILL_ASK_MS` (30 seconds) and a taken one `SKILL_TAKEN_MS` (90 seconds). A worker looks every 2 seconds and takes an ask
+  by compare and set, only where it has the forge's credential and its OWN projects.json names the repository; an ask for
+  any other lapses. Nobody takes `hosts`: every host answers it once.
+- **`skills:repo:<16 hex of sha256 of the member>`**, a string: JSON `{ v: 1, member, at, host, state, ... }`, `state` one of
+  `read` (`commit`, `branch?`, `author?`, `committedAt?`, the list), `empty` (no commit), `over` (`commit`, `branch?`,
+  `reason`, a materialiser's refusal: its jobs are refused for it), each of `read` and `over` with `lastTry: { at, why }`
+  where a later read failed and it was kept, and `unread` (`why`, a word of `REPOSITORY_SKILLS_WHY`: `no-credential`, `refused`, `not-found`, `redirected`,
+  `no-answer`, `too-large`, `timeout`, `failed`). Never git's own words.
+- **`skills:host:<name>`**, a string: JSON `{ v: 1, at, host, places, cut? }`, at most 64 places, each the list with `source`
+  `overlay`, `package` (`package`, `version`) or `trigger` (`digest`, a hash of the `run.skillsDir` as the triggers file
+  spells it, never the path). `cut` says places were left out to keep it under 1 MiB.
+- **The list**: `{ skills, more, unnamed, unknown? }`, at most 128 skills and 256 KiB. A skill is `{ name, file, state, ai,
+  steps?, unreadable?, front?, mentions? }`: `state` `loads`, `skipped` (pi drops the file), `taken` (another has the
+  name), `odd` (no name a flow can have), `shut` (it did not open, or is past a bound) or `busy` (the machine had no time for it); `ai` whether the AI trigger gate opens for it, so only for the file at `<name>/SKILL.md`; `file` its path under its place, or
+  `?`; `steps` and `unreadable` as `INT-RUN-HISTORY-FILE-CONTRACT`'s `skillSteps` has them; `front` the frontmatter's text,
+  at most 64 lines of 200 characters and 4096 in all, controls written out, with which lines are the steps; `mentions` at
+  most 8 skills of the same place its text names, for a skill that declares no steps. `unknown` says why the place may hold
+  more, or `busy` where a file of it is.
+- **Life**: an answer is kept 30 minutes by its TTL. A page asks again for one older than 5 minutes, a minute for an
+  `unread` one, one with a `lastTry` or one with a `busy` file, whose commit is then read again though HEAD is the same; a worker holds to the same ages by Valkey's own count of the TTL, so a clock that
+  is off and any number of asks make it read no more. `same` HEAD renews an answer with no fetch.
+- **UNTRUSTED ON BOTH SIDES.** `front`, a step's `name` and `author` are text of a repository; every reader rebuilds an
+  answer (`repositorySkillsOf`, `hostSkillsOf`, `listedSkills`) and takes nothing else of it. No token, URL or host path is in
+  any of the keys.
+- **Who reads it**: a console's Skills page, a trigger's page and an ended run's. Nothing decides from it: no job, gate, bound
+  or registry. Deleting all of it costs one read.
+- **The log**: `repository_skills_read` `{ kind, state, why?, reason? }` for each read and `skill_asks_failed` `{ code }` once
+  for a fault that lasts. Neither names the repository.
+- **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS`, "a project's Skills".
+
 ## INT-ARTIFACT-PINS-KEY
 
 **The console, an agent's tools and a resident's worker → Valkey → every console's Overview.** The kept files and pages
@@ -22247,3 +22287,4 @@ is said before a run draws it.
 | 2026-12-13 (#1355, the steps a skill declares) | **`INT-RUN-STEPS-KEY` NEW**: `run:steps:<job id>`, the declared steps of a running job and which it reported, with the agent's last note on each (model text, an operator's alone), beside its progress key, with its lifetime, paired by the attempt's `startedAt`. **`INT-RUN-PROGRESS-KEY` AMENDED**: for such a run `phases` are the declared names and `phase.index` the step's place; no field added, `v` stays 1, so an older console reads it. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `skillSteps` before `v` (which stays 1), its `steps[].name` a named residual of the PII-free rule. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/progress-steps.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `progressSteps` capability, not a gate. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: what `run.progress` does where steps are declared; no field added. `INT-FORGE-STATUS-COMMENT-EDIT` UNCHANGED, checked: it reads the phase's integers, right for a step. `INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked: no refusal and no exit field. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/state` and `/api/run` carry the same integers. |
 | 2026-12-13 (#1309 part 3, follow-ups) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` on a label entry, on by default, refused on an issue entry, a near miss refused, no file version; job data version 21 for `followUp`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `followUps: false`, `PROJECTS_VERSION` 3, and **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: it joins `fpProjects` where it is set. **`INT-DEFER-REASON-KEY` AMENDED**: `item-busy`, a follow-up behind another job of its item. **`INT-WORK-RECORD` AMENDED**: Forgejo's reads, MEASURED on 14.0.5, a cancelled run's status among them; GitHub's reads for a start, MEASURED with an installation token; each failed check and the base commit; `followUps`, what a start reads, `reviewOf` on a review trigger's run, the lane facts' `followUp`, and what a shown copy leaves out. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp` in a follow-up's event.json and the two parts of its prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a conditional `followUp`, and six reasons. `INT-MERGE-GATE-STATE` UNCHANGED, checked: its reads are shared and its state is its own. `INT-CONSOLE-STATE-API` UNCHANGED, checked: the lanes' counts only. `INT-REASON-CATALOG` UNCHANGED, checked (rows, not a shape). `INT-FORGE-ENDED-RECEIPT` UNCHANGED, checked: a follow-up is no label delivery. `INT-ASK-TIME-KEY` UNCHANGED, checked: a follow-up takes no window, so nothing joins it. |
 | 2026-12-13 (#1431, commit statuses past the first page) | **`INT-WORK-RECORD` CORRECTED**: GitHub's commit statuses take the check runs' bound. More than the 100 of one page read `unreadable`, where the first 100 counted as all of them and a failed one after them read as passed. `INT-MERGE-GATE-STATE` UNCHANGED, checked: the gate reads the same tally and keeps `unreadable` as it did for check runs. Forgejo's read UNCHANGED, checked: it reads to an empty page, and its `total_count` counts the page. |
+| 2026-12-13 (#1355, a project's Skills page) | **`INT-SKILLS-KEYS` NEW**: `skills:asks`, `skills:repo:<hash>` and `skills:host:<name>`, what a page asks for and what the workers answer of a project's skills, kept 30 minutes, rebuilt on every read, deciding nothing. `INT-RUN-STEPS-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONSOLE-STATE-API`, `INT-HOST-REQUESTS` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the record and the run's key hold what they held, `/api/state` carries none of it, the asks are no host request since any host that can may take one, and no field of a trigger is added. |

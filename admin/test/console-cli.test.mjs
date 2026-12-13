@@ -116,6 +116,7 @@ function fakeModules({ tokens = [{ name: "alice", role: "operator", sha256: "a".
       FAILED_READ_KEEP_MS,
       configLocationsOf,
       readTriggerEditor,
+      makeFolderSkills: () => () => null,
       writePauseWindows: () => ({ ok: true }),
       panelEnv: ({ env }) => ({ env: { ...env }, dir: null, notice: undefined }),
       panelValkeyContext: (args) => (calls.push(["panel-context", args.pointerDir]), {}),

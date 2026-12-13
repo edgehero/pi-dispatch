@@ -3769,14 +3769,21 @@ test("the declared steps are read once the job is prepared and about to start, w
 	const prepared = { workspace: "/w", jobDir: "/j", sha: "a".repeat(40) };
 	const run = (over) => {
 		const asked = [];
-		const { deps: d, calls } = deps({ imagePreflight: async () => image, prepareWorkspace: async () => prepared, skillStepsOf: (...args) => (asked.push(args), calls.push("steps"), STEP_FACTS), ...over });
+		const { deps: d, calls } = deps({ imagePreflight: async () => image, prepareWorkspace: async () => prepared, skillStepsOf: async (...args) => {
+			asked.push(args);
+			calls.push("steps asked");
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			calls.push("steps");
+			return STEP_FACTS;
+		}, ...over });
 		return { d, calls, asked };
 	};
 	let handed;
-	const done = run({ runContainer: async (ctx) => ((handed = ctx.skillSteps), { code: 0, aborted: false, skillSteps: REPORTED_STEPS }) });
+	const done = run({ runContainer: async (ctx) => ((handed = ctx.skillSteps), done.calls.push("container"), { code: 0, aborted: false, skillSteps: REPORTED_STEPS }) });
 	const result = await runJob({ ...ghJob, flow: "fix", progress: true }, done.d);
 	assert.deepEqual(result.skillSteps, REPORTED_STEPS, "with what the run reported");
 	assert.equal(handed, STEP_FACTS);
+	assert.deepEqual(done.calls.filter((call) => ["steps asked", "steps", "container"].includes(call)), ["steps asked", "steps", "container"], "the container waits for a read that takes its time");
 	assert.equal(done.asked.length, 1);
 	assert.equal(done.asked[0][0].flow, "fix");
 	assert.equal(done.asked[0][1], prepared);
@@ -3797,10 +3804,10 @@ test("steps decide nothing: a refusal before the container asks for none, a read
 	const refused = await runJob(ghJob, over.deps);
 	assert.deepEqual([refused.reason, asked.length, Object.hasOwn(refused, "skillSteps")], ["over-budget", 0, false]);
 	const lines = [];
-	const broken = deps({ log: (event, fields) => lines.push([event, fields]), skillStepsOf: () => { throw Object.assign(new Error("no"), { code: "EIO" }); } });
+	const broken = deps({ log: (event, fields) => lines.push([event, fields]), skillStepsOf: async () => { await new Promise((resolve) => setTimeout(resolve, 20)); throw Object.assign(new Error("no"), { code: "EIO" }); }, runContainer: async () => { lines.push(["container", {}]); return { code: 0, aborted: false }; } });
 	const result = await runJob(ghJob, broken.deps);
 	assert.deepEqual([result.outcome, Object.hasOwn(result, "skillSteps")], ["completed", false]);
-	assert.deepEqual(lines.filter(([event]) => event === "skill_steps_failed"), [["skill_steps_failed", { code: "EIO" }]]);
+	assert.deepEqual(lines.filter(([event]) => ["skill_steps_failed", "container"].includes(event)), [["skill_steps_failed", { code: "EIO" }], ["container", {}]], "and the container starts after it failed");
 	let ctx;
 	const none = deps({ skillStepsOf: () => null, runContainer: async (c) => ((ctx = c), { code: 0, aborted: false }) });
 	const plain = await runJob(ghJob, none.deps);

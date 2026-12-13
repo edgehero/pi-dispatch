@@ -21,6 +21,7 @@ import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
+import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -1173,6 +1174,10 @@ const RUN_CARD_STATES = {
   "run-steps.viewer": () => runCard({ ...STEPS_LIVE(), role: "viewer" }),
   "run-steps-ended.viewer": () => stepsRun({ skillSteps: { ...DECLARED_STEPS, reached: [0, 1, 2, 4], last: 4 } }),
   "run-steps-unreadable.viewer": () => stepsRun({ flow: "triage", skillSteps: { skill: "triage", source: "repository", commit: DECLARED_STEPS.commit, unreadable: { line: 9, fault: "no-id" } } }),
+  // Steps and the skills they call with the longest names there can be, none with a space.
+  "run-steps-long.viewer": () => stepsRun({ skillSteps: { ...DECLARED_STEPS, skill: "s".repeat(64), steps: DECLARED_STEPS.steps.map((step, i) => ({ ...step, name: "W".repeat(64), uses: `${i}`.repeat(64) })), reached: [0], last: 0 } }),
+  // A skill with no steps whose text names another: the WorkRun card's possible calls, marked as a guess.
+  "run-possible-calls.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-90b2", target: "acme/web#518", flow: "answer", progress: { turns: 6, steps: 9, failed: 0, toolMs: 21_000, longestStepMs: 9_000, phasesDeclared: 3, lastPhaseIndex: 2, tools: { read: 6, bash: 3 } } }), possibleCalls: { skill: "answer", names: ["pr-note"], where: "acme/web", commit: DECLARED_STEPS.commit } }),
   // Issue #1309: This work, as the WorkRun card draws it; on a forge whose reads were not measured, past the bounds, as a
   // viewer reads it; and a work record Valkey did not answer for.
   "run-work.operator": () => runCard({ rec: WORK_RUN(), work: { record: WORK_RECORD() } }),
@@ -1368,6 +1373,7 @@ const DRAW = {
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
+  ...SKILLS_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   ...RUN_CARD_STATES,

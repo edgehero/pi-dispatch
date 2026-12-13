@@ -18,7 +18,7 @@
 // Must equal graph-model.mjs's GRAPH_EDGE_KINDS; a parity test in graph-html.test.mjs compares the
 // two literals. Duplicated rather than re-exported because this module is allowed no dependencies
 // at all: the parity test is the anti-drift wire the missing `from` clause would otherwise be.
-export const GRAPH_HTML_KINDS = Object.freeze(["config", "observed", "potential", "cron-rearm"]);
+export const GRAPH_HTML_KINDS = Object.freeze(["config", "declared", "observed", "potential", "cron-rearm"]);
 
 // ---- geometry (Node-RED editor constants where they exist, repo choices where they do not) ----
 const NODE_H = 30; // Node-RED node height
@@ -62,7 +62,7 @@ const UNDER_ROUTE_EXTRA = 44;
 // skills, and without an offset the two beziers overlay. Sibling 0 stays straight; each later
 // sibling bows alternately up/down by 14px at the control points.
 const PARALLEL_BOW = 14;
-// Wire labels (the observed count, the word mention) are 10px text, and each is placed beside its own wire at
+// Wire labels (the observed count, the word possible, a declared call's step) are 10px text, and each is placed beside its own wire at
 // the first candidate spot whose box is clear of every wire, loop, ring, chip, badge, title, box border and
 // label already placed, and whose nearest wire is its own (issue #483). Two earlier rules were each refuted by a scene: a label at
 // its curve's midpoint with a sibling stepped 10.5px drew mention across the count; a stack per (from, to)
@@ -482,6 +482,9 @@ function normalizeModel(model) {
       loops: Array.isArray(n.loops)
         ? n.loops.slice(0, 3).flatMap((l) => (typeof l?.hint === "string" && l.hint !== "" ? [{ hint: clip(l.hint, 80) }] : []))
         : [],
+      // The steps a skill declares and what they use (issue #1355): a count and skill names, as the model bounds them.
+      steps: intOr(n.steps, null),
+      calls: Array.isArray(n.calls) ? n.calls.slice(0, 12).flatMap((c) => (typeof c?.name === "string" && Array.isArray(c.steps) ? [{ name: clip(c.name, 64), steps: c.steps.filter(Number.isSafeInteger).slice(0, 12), found: c.found === true }] : [])) : [],
       aiTrigger: n.aiTrigger === true,
       unread: n.unread === true,
       description: typeof n.meta?.description === "string" ? clip(n.meta.description, 120) : null,
@@ -538,7 +541,7 @@ function chipWidth(label) {
 
 /**
  * Place the normalised model: one Node-RED group rect per folder, triggers at rank 0 inside it,
- * skills ranked by longest path over config/observed/potential edges, rows ordered by two median
+ * skills ranked by longest path over config/declared/observed/potential edges, rows ordered by two median
  * sweeps with an alphabetical tiebreak (no randomness anywhere -- determinism is a test). Reached
  * through `buildGraphScene`, whose `layout` result is this function's, so the layout invariants
  * (left-to-right wires, group containment, no overlaps) stay testable without parsing SVG back out
@@ -708,13 +711,22 @@ function wireLabel(w, nowMs) {
     const ago = relTime(nowMs, w.edge.lastEndedAt);
     return ago !== null ? `(${w.edge.count}× · ${ago})` : `(${w.edge.count}×)`;
   }
-  if (w.kind === "potential") return "mention";
+  if (w.kind === "potential") return POSSIBLE_LABEL;
+  if (w.kind === "declared") return w.edge.label;
   if (w.kind === "cron-rearm" && w.edge.label !== null) return w.edge.label;
   return null;
 }
 
+/**
+ * A call read from the text (issue #1355), in the word the WorkFlowsMap card's key has for it. Its width is its own, not the
+ * column count's: four of its eight letters are narrow, so at 10px it draws 37px in the system font and 41 in DejaVu Sans,
+ * the widest a browser here falls back to, where eight columns would be 48. At 48 a fan-out that held its labels hid one.
+ */
+const POSSIBLE_LABEL = "possible";
+const POSSIBLE_LABEL_W = 42;
+
 function labelHalfWidth(label) {
-  return (drawnColumns(label) * WIRE_LABEL_COL_W) / 2;
+  return (label === POSSIBLE_LABEL ? POSSIBLE_LABEL_W : drawnColumns(label) * WIRE_LABEL_COL_W) / 2;
 }
 
 // Give every wire that leaves its group its own gutter, gap line and lane. The gutter goes by target: the
@@ -1443,6 +1455,8 @@ function buildTip(n, flags, groupLabel, nowMs, outcomeWords) {
     if (n.portfolio) lines.push("portfolio: its jobs write the budget split");
   }
   if (n.aiTrigger) lines.push("chainable: ai-trigger allow");
+  // Issue #1355: what its steps use, the skill this map has no node for among them, since no wire can say that.
+  if (n.steps !== null) lines.push(`declares ${n.steps} ${n.steps === 1 ? "step" : "steps"}${n.calls.map((c) => `; ${c.steps.length === 1 ? "step" : "steps"} ${c.steps.join(", ")} ${c.steps.length === 1 ? "uses" : "use"} ${c.name}${c.found ? "" : ", which is not found here"}`).join("")}`);
   if (n.kind === "skill" && n.loops.length > 0) {
     lines.push(`loops in skill: ${n.loops.map((l) => l.hint).join(" · ")}`);
   }
@@ -1561,8 +1575,9 @@ function nodeSvg(p, flags, hasIn, hasOut) {
 
 function wireStyle(w) {
   if (w.kind === "observed") return { stroke: WIRE_OBSERVED, width: 3, dash: null };
-  if (w.kind === "config") return { stroke: WIRE_CONFIG, width: 2, dash: null };
-  if (w.kind === "potential") return { stroke: w.edge.strong ? PAGE_ACCENT : WIRE_POTENTIAL, width: 2, dash: "6,4" };
+  // A declared call is as solid as a trigger's: both are what a reviewed file says (issue #1355).
+  if (w.kind === "config" || w.kind === "declared") return { stroke: WIRE_CONFIG, width: 2, dash: null };
+  if (w.kind === "potential") return { stroke: PAGE_ACCENT, width: 2, dash: "6,4" };
   return { stroke: CHIP_FILL.cron, width: 2, dash: "4,3" }; // cron-rearm: dashed in the trigger's own hue
 }
 
@@ -1575,7 +1590,7 @@ function wireSvg(w) {
   // A label with no clear spot rides the wire's tooltip instead of being drawn over something (issue #483).
   if (w.labelHidden === true && w.label !== null) parts.push(`<title>${escapeHtml(w.label)}</title>`);
   const label = w.labelHidden === true ? null : w.label;
-  const fill = w.kind === "observed" ? WIRE_OBSERVED : w.kind === "potential" ? (w.edge.strong ? PAGE_ACCENT : WIRE_POTENTIAL) : w.kind === "cron-rearm" ? CHIP_FILL.cron : PAGE_DIM;
+  const fill = w.kind === "observed" ? WIRE_OBSERVED : w.kind === "potential" ? PAGE_ACCENT : w.kind === "cron-rearm" ? CHIP_FILL.cron : PAGE_DIM;
   if (label !== null) parts.push(`<text x="${fmt(w.labelX)}" y="${fmt(w.labelY)}" text-anchor="middle" font-size="10" fill="${fill}">${escapeHtml(label)}</text>`);
   parts.push("</g>");
   return parts.join("");
@@ -1628,13 +1643,13 @@ export function legendHtml(norm, hiddenLabels = 0) {
   rows.push("<h2>edges</h2>");
   row(legendSample(WIRE_CONFIG, 2, null), "config: the trigger names this flow");
   row(legendSample(WIRE_OBSERVED, 3, null), "observed ×n: chained in run records");
-  row(legendSample(WIRE_POTENTIAL, 2, "6,4"), "potential: a text mention, not a promise");
-  row(legendSample(PAGE_ACCENT, 2, "6,4"), "potential (strong): near chain vocabulary");
+  row(legendSample(WIRE_CONFIG, 2, null), "declared, with its step: the skill's steps use this one");
+  row(legendSample(PAGE_ACCENT, 2, "6,4"), "possible: read from the text of a skill with no steps");
   row(legendSample(CHIP_FILL.cron, 2, "4,3"), "cron re-arm: the schedule itself");
   rows.push("<h2>badges</h2>");
   row(legendSwatch(`<circle cx="8" cy="6" r="5" fill="${BADGE_ORANGE}"/>`), "unread / injected ai-trigger / PR spend-loop risk");
   row(legendSwatch(`<circle cx="8" cy="6" r="4" fill="none" stroke="${BADGE_GREEN}" stroke-width="2"/>`), "chainable: ai-trigger allow");
-  row(legendSwatch(`<rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke="${CHIP_STROKE}" stroke-dasharray="8,3"/>`), "orphan: no trigger, no ai-trigger, no mention");
+  row(legendSwatch(`<rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke="${CHIP_STROKE}" stroke-dasharray="8,3"/>`), "orphan: no trigger, no ai-trigger, no step or mention");
   row(legendSwatch(`<rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke="${DANGER}" stroke-dasharray="10,4"/>`), "dangling: absent in every checkable tier or name invalid");
   row(legendSwatch(`<rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke="${PAGE_AMBER}" stroke-dasharray="10,4"/>`), "not at HEAD: some skill tiers not checkable from this session");
   row(legendSwatch(`<rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke="${PAGE_DIM}" stroke-dasharray="10,4"/>`), "unverified: repo not readable from this host");

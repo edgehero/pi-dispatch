@@ -50,7 +50,7 @@ import { thinkingLevelAllowed } from "./thinking-level.mjs";
 import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { homedir, networkInterfaces, release as osRelease, userInfo } from "node:os";
-import { dirname, basename, join, resolve as resolvePath } from "node:path";
+import { dirname, basename, join, resolve as resolvePath, isAbsolute } from "node:path";
 import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
@@ -216,6 +216,8 @@ import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs"
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
+import { readRepositorySkills } from "./repository-skills.mjs";
+import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -1157,6 +1159,8 @@ export async function startWorker(
 		makeScopeClaimSweeper: makeScopeClaimSweeperFn = makeScopeClaimSweeper,
 		makeClaimSweeper: makeClaimSweeperFn = makeClaimSweeper,
 		makeHostRegistry: makeHostRegistryFn = makeHostRegistry,
+		// Issue #1355: the fetch behind a project's Skills page, so a test can see what it is asked for with no forge.
+		readRepositorySkills: readRepositorySkillsFn = readRepositorySkills,
 		// Issue #1096: the history and artifacts channels' subscriptions and their retries, seams so a wiring test fails a
 		// subscription at boot and sees it held on a later try, with no real wait.
 		serveHistory: serveHistoryFn = serveHistory,
@@ -2597,6 +2601,14 @@ export async function startWorker(
 	const mergeGateStore = makeMergeGateStore({ redis });
 	// Issue #1231: an Azure repository, `project/repository`, as its tokenless clone URL.
 	const azureRepoUrl = (repo) => { const [project, repository] = String(repo).split("/"); return azureRemoteUrl(config.azure?.orgUrl, { repo, azure: { project, repository } }); };
+	// A read of one repository by this host and no job: the token, narrowed to reading that one repository where the forge has
+	// a narrower one than its jobs' own, and the tokenless clone URL of its forge (issues #834, #1231 and #1355).
+	const readTokenFor = async (repo, kind, what) => {
+		const auth = await ensureAuth(kind);
+		if (!auth) throw new InfraRetry(`${kind} auth is unavailable for ${what}`, { reason: "container-never-started" });
+		return kind === "github" ? auth.mintToken({ kind, repo, permissions: { contents: "read", metadata: "read" } }) : auth.mintToken({ kind, repo });
+	};
+	const cloneUrlFor = (repo, kind) => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`);
 	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
 	// the host: the review's container gets none.
 	mergeReview = makeMergeReview({
@@ -2606,12 +2618,8 @@ export async function startWorker(
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		enqueueStep: (step, subject) => enqueueMergeGateJob(runtimeQueue, step, subject, { jobId: mergeGateJobId(subject.runId, step) }),
 		// Issue #1231: the subject's forge. Forgejo has no narrower token than the jobs' own, which stays on the host.
-		mint: async (repo, kind = "github") => {
-			const auth = await ensureAuth(kind);
-			if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the merge review`, { reason: "container-never-started" });
-			return kind === "github" ? auth.mintToken({ kind, repo, permissions: { contents: "read", metadata: "read" } }) : auth.mintToken({ kind, repo });
-		},
-		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`),
+		mint: (repo, kind = "github") => readTokenFor(repo, kind, "the merge review"),
+		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
 		now, log,
 	});
 	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
@@ -3712,6 +3720,21 @@ export async function startWorker(
 	// (artifacts-channel.mjs). Its own subscription and request count, so a download never waits on history browsing, and
 	// (issue #1096) its own retries and lines, so neither channel's failure holds the other's back.
 	extraClosers.push(keepServingFn({ start: () => serveArtifactsFn({ redis, host: config.workerName, storeDir: config.artifactsDir }), log, unavailable: "artifacts_channel_unavailable", recovered: "artifacts_channel_recovered" }));
+	// Issue #1355: the console's asks for a project's skills, which this host answers for the repositories of its own
+	// projects.json on the forges it holds a credential for, and for its own overlay, packages and triggers' skills folders.
+	// Beside the processor and never in it: no job, no slot, no money, no model.
+	extraClosers.push(makeSkillAskTaker({
+		redis, host: config.workerName, now, log,
+		members: () => (projects.current ?? []).flatMap((project) => project.members),
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		readRepository: async ({ kind, repo, known, signal }) => readRepositorySkillsFn({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a project's Skills page"), known, signal, env }),
+		// The triggers file as it is now. One that does not load names no folder, and the page says which folder no host told it of.
+		hostPlaces: () => {
+			let skillsDirs = [];
+			try { skillsDirs = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers.map((trigger) => trigger?.run?.skillsDir).filter((dir) => typeof dir === "string" && isAbsolute(dir)); } catch {}
+			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
+		},
+	}).start());
 	if (subscriptions) {
 		const publish = () => publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime).catch(() => log("subscription_status_unavailable", {}));
 		await publish();

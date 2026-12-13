@@ -3870,6 +3870,14 @@ ${FIT_JS}
       document.head.appendChild(timelineCss);
     } else historyUi = legacyHistory();
   }
+  // Issue #1355: on a phone a page's views are one row that scrolls, so the open one is brought into it: a project has five,
+  // and its last two stood past the edge with nothing to say where the reader is. The row alone moves, never the page.
+  var openView = typeof document.querySelector === "function" ? document.querySelector('.wf-views [aria-current="page"]') : null;
+  var viewRow = openView && openView.parentNode;
+  if (viewRow && viewRow.scrollWidth > viewRow.clientWidth && typeof openView.getBoundingClientRect === "function") {
+    var past = openView.getBoundingClientRect().right - viewRow.getBoundingClientRect().right;
+    if (past > 0) viewRow.scrollLeft += Math.ceil(past);
+  }
   // Issue #1254: a roadmap's Timeline view draws its forecasts with the same timeline library, loaded only here and not
   // on a phone, where the table the page draws beside it is the view; a script or style that does not load says so.
   // Issue #1294: mounted again after a move draws the board again (boardMount), and on a project's own Gantt, for an

@@ -134,6 +134,8 @@ export const SHOTS = Object.freeze([
   ["project-roadmap-none", "project-roadmap", "id=api"],
   // The same roadmap as a timeline: its forecasts and what each waits on, with the table beside the chart.
   ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
+  // Issue #1355: web's skills as the workers keep them (`seedSkills`).
+  ["project-skills", "project-skills", "id=web"],
   ["automation", "automation", ""],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
@@ -265,6 +267,22 @@ async function seedBackups(redis, NOW_MS) {
   await publishBackups(redis, { v: 1, host: "mini1", at: NOW_MS, dir: true, backups: [row("2026-10-07T020000Z", at(7, 2), "full", { from: "mini1" }), row("2026-09-30T020000Z", Date.UTC(2026, 8, 30, 2), "full", { from: "mini1", entries: 380, bytes: 2_900_000, release: "5.6.0" })], more: 0, unsafe: 0, last: { op: "backup", backup: "2026-10-07T020000Z", state: "completed", reason: null, at: at(7, 2), endedAt: at(7, 2) + 64_000, stoppedSec: 38, entries: 412 } }, keep);
   await publishBackups(redis, { v: 1, host: "build3", at: NOW_MS, dir: true, backups: [row("2026-10-01T020000Z", at(1, 2), "files-only", { from: "build3", entries: 96, bytes: 410_000 })], more: 0, unsafe: 0, last: { op: "backup", backup: "2026-10-08T140000Z", state: "refused", reason: "drain-timeout", at: at(8, 14), endedAt: at(8, 14) + 600_000, stoppedSec: null, entries: null } }, keep);
   await publishBackups(redis, { v: 1, host: "mini2", at: NOW_MS, dir: false, backups: [], more: 0, unsafe: 0, last: null }, keep);
+}
+
+/**
+ * Issue #1355: what the workers read of web's skills, as they keep it (`skill-asks.mjs`): the repository's own at a commit,
+ * and each machine's overlay. Two triggers of the fixture start a skill there (the label's `frontend-fix` and the comment's
+ * `fix`), one the repository's `triage`, whose steps do not read; build3 has said nothing of its own yet.
+ */
+async function seedSkills(redis, NOW_MS) {
+  const { hostSkillsKey, repositorySkillsKey, SKILLS_KEEP_MS } = await import("../../../worker/src/skill-asks.mjs");
+  const { listOf, skillMd, WEB_FILES } = await import("./skills-goldens.mjs");
+  const at = new Date(NOW_MS - 2 * 60_000).toISOString();
+  const member = "github:acme/web";
+  const files = { ...WEB_FILES, "fix/SKILL.md": skillMd("fix", "Fix a bug and open a pull request.", [["read", "Read the issue and the code"], ["fix", "Change the code"], ["test", "Run the tests"]], ["ai-trigger: allow"]) };
+  await redis.set(repositorySkillsKey(member), JSON.stringify({ v: 1, member, at, host: "mini1", state: "read", commit: "9c1e2f4b7d3a5c6e8f0a1b2c3d4e5f6a7b8c9d0e", branch: "main", author: "sam", committedAt: new Date(NOW_MS - 3 * 86_400_000).toISOString(), ...listOf(files) }), "PX", SKILLS_KEEP_MS);
+  const overlay = { source: "overlay", ...listOf({ "lint-fix/SKILL.md": skillMd("lint-fix", "Mend what the linter says.") }) };
+  for (const host of ["mini1", "mini2"]) await redis.set(hostSkillsKey(host), JSON.stringify({ v: 1, at, host, places: [overlay] }), "PX", SKILLS_KEEP_MS);
 }
 
 export async function renderStatic() {
@@ -513,6 +531,7 @@ async function renderInChild() {
     await seedRoadmap(admin, paths.logs, NOW);
     await seedLists(admin, paths.logs, NOW);
     await seedBackups(admin, NOW);
+    await seedSkills(admin, NOW);
     await seedWork(admin, NOW);
     // Issue #737: the jobs in line, through BullMQ and the worker's own deferral.
     await seedWaiting({ url, W, NOW });

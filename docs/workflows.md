@@ -150,6 +150,10 @@ steps:
 **Steps are labels.** They add no tool, stage or permission, and nothing decides anything from them. The agent may skip,
 repeat or reorder them, and its report of where it is can be wrong.
 
+**Where they show.** Before a run, on the project's [Skills page](console.md#a-projects-skills), which names every skill pi
+can run there and what to mend, and on the page of each trigger that starts the skill. In a run, on
+[its page](console.md#run-progress). And on the [Flows map](graph.md#how-to-read-an-edge), where `uses` is a declared call.
+
 **The form is strict.** pi-dispatch reads this list and nothing looser: the file's first line exactly `---`, `steps:`
 alone on its line, each step starting
 with two spaces and `- `, its other fields under it at four spaces, and each value as plain text or in one pair of quotes.
@@ -168,7 +172,9 @@ such text. So when a run page says "steps unreadable", mend the line before the 
 that name is the one read, whether or not it declares steps: a `SKILL.md` that pi skips, for its frontmatter or for a
 missing `description`, gives way to the next. It is read before the agent starts, so an agent cannot change the steps of its
 own run. Where pi-dispatch cannot tell which file pi will load (an ignore file that may name it, a package that lists its
-skills by pattern), it shows no steps and logs `skill_steps_not_known`. A step's name is shown to viewers as well as operators, so keep to words anyone who may open the console may read.
+skills by pattern, frontmatter longer than 64 KiB), it shows no steps and logs `skill_steps_not_known`. The same on a machine
+too busy to read the skills, a second for all of them: the log, the run page and the record then say `busy`, "the machine was too busy to read them",
+and nothing is wrong with the file. A step's name is shown to viewers as well as operators, so keep to words anyone who may open the console may read.
 
 **To see a run move through them**, its trigger sets [`"progress": true`](triggers.md#optional-run-fields) and its job
 image declares `progressSteps`, as the shipped one does ([job image](job-image.md#a-skills-steps)). The prompt then lists

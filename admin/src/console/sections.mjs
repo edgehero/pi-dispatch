@@ -40,8 +40,8 @@ export const SIDEBAR = Object.freeze({
   system: Object.freeze([["runs", "Runs", "runs"], ["fleet", "Fleet", "fleet"], ["spend", "Spend", "spend"], ["settings", "Settings", "config"]]),
 });
 
-/** A project's own tabs, on each of its pages: its Overview, its runs, and its settings (today's project page). */
-export const PROJECT_TABS = Object.freeze([["project-home", "Overview"], ["project-roadmap", "Roadmap"], ["project-runs", "Runs"], ["project", "Settings"]]);
+/** A project's own tabs, on each of its pages, each with its mark (the WorkSkills card's row): `[page, label, icon]`. */
+export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-roadmap", "Roadmap", "flag"], ["project-runs", "Runs", "runs"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
 
 /** The section `id` names, or null. */
 export function sectionOf(id) {

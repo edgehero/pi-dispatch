@@ -1135,6 +1135,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
+      folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,

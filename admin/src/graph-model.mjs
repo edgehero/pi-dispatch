@@ -147,11 +147,11 @@ export function findLoopHints(text) {
 // The closed edge and flag vocabularies. Closed on purpose and pinned in the tests: every consumer
 // (the text renderer, the TUI view, the HTML export) switches on these strings, and a producer
 // minting a new one without a renderer arm should go red in a unit test, not render as nothing.
-export const GRAPH_EDGE_KINDS = Object.freeze(["config", "observed", "potential", "cron-rearm"]);
+export const GRAPH_EDGE_KINDS = Object.freeze(["config", "declared", "observed", "potential", "cron-rearm"]);
 export const GRAPH_FLAGS = Object.freeze([
   "no-skill", // config edge target absent in EVERY checkable applicable tier (readFlowGate's precise token, now with the full ladder behind it)
   "charset-invalid", // run.flow fails SKILL_NAME_RE: can never materialise, a distinct defect from no-skill
-  "orphan", // no trigger, no ai-trigger, no incoming mention: dead by every path the system has
+  "orphan", // no trigger, no ai-trigger, no step that uses it, no incoming mention: dead by every path the system has
   "ai-reachable-no-trigger", // no trigger but ai-trigger: allow -- deliberately chain/dispatch_run-reachable
   "injected-ai-trigger", // an injected skill carrying ai-trigger: allow is a silent no-op (OQ-022)
   "unread", // SKILL.md unreadable/oversized at enumeration: facts unknown, gate read as closed
@@ -185,8 +185,11 @@ const TIER_STAGED = "staged packages";
  *
  *   - every trigger with a `run.flow` gets exactly one `config` edge, always;
  *   - `observed` edges come only from run records (they carry count + lastEndedAt);
+ *   - `declared` edges come only from a step's `uses` in the skill's frontmatter (issue #1355), and say which step: the
+ *     author's own word that this skill calls that one, inside the same job, so no chain and no gate;
  *   - `potential` edges come only from a text mention, labelled `strong`/`eligible`, and eligibility
- *     is a NODE badge (`aiTrigger`), never an all-pairs edge;
+ *     is a NODE badge (`aiTrigger`), never an all-pairs edge. A skill that declares its steps has none: it
+ *     has said what it calls, and a name in its prose adds a guess to an answer;
  *   - `cron-rearm` is the one self-edge every cron trigger carries by definition;
  *   - no chain edge is ever drawn out of a forge trigger's flow or across folders -- the harness
  *     makes both unrepresentable (OQ-009), and drawing either would draw a lie;
@@ -307,6 +310,10 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
       // happens INSIDE this one node's job, which is why consumers group the marker inside the
       // skill rather than drawing an edge anywhere.
       loops: Array.isArray(skill.loops) ? skill.loops.filter((l) => typeof l?.hint === "string") : [],
+      // How many steps it declares (issue #1355), null for a skill that declares none or whose list does not read; `calls`
+      // is what those steps use, each with whether a skill of that name was found here to draw the wire to.
+      steps: Array.isArray(skill.steps) ? skill.steps.length : null,
+      calls: [],
       unread: skill.unread === true,
       isFlow: false, // set true when a config edge lands on it
       mentionedBy: 0,
@@ -594,13 +601,38 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
     model.edges.push({ from: from.id, to: to.id, kind: "observed", count: Number.isInteger(edge.count) ? edge.count : 0, lastEndedAt: edge.lastEndedAt ?? null });
   }
 
-  // ---- potential edges from text mentions, within each enumerated folder only ----
+  // ---- declared calls, and potential edges from text mentions where none are declared, within each enumerated folder ----
   for (const [path, result] of Object.entries(folders)) {
     const group = folderByPath.get(path);
-    for (const skill of Array.isArray(result?.skills) ? result.skills : []) {
-      if (skill?.isSub === true) continue;
+    const folderSkills = Array.isArray(result?.skills) ? result.skills : [];
+    // A `uses` is looked up as the loader does, by the name pi has for a skill and not its folder's (`loads`, read-model.mjs).
+    const loaded = new Map();
+    for (const skill of folderSkills) {
+      const node = skillNode.get(`${group.key} ${skill?.name}`);
+      const name = skill?.loads === undefined ? skill?.name : skill.loads;
+      if (node && typeof name === "string" && !loaded.has(name)) loaded.set(name, node);
+    }
+    for (const skill of folderSkills) {
       const from = skillNode.get(`${group.key} ${skill?.name}`);
       if (!from) continue;
+      if (Array.isArray(skill.steps)) {
+        const steps = new Map(); // the skill a step uses -> the numbers of the steps that do
+        skill.steps.forEach((step, i) => {
+          if (typeof step?.uses === "string" && step.uses !== "") steps.set(step.uses, [...(steps.get(step.uses) ?? []), i + 1]);
+        });
+        for (const [name, numbers] of steps) {
+          // The loader's order below the folder: the overlay, then the staged packages. A trigger's own skills folder is not
+          // asked, since the call is the skill's and the same under every trigger.
+          const own = loaded.get(name);
+          const to = own?.kind === "skill" ? own.id : overlayNodeId.get(name) ?? stagedRows.find((row) => row.name === name)?.id ?? null;
+          from.calls.push({ name, steps: numbers, found: to !== null });
+          if (to === null) continue;
+          if (to === own?.id) own.mentionedBy++;
+          model.edges.push({ from: from.id, to, kind: "declared", label: `step${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")}` });
+        }
+        continue;
+      }
+      if (skill.isSub === true) continue;
       for (const mention of Array.isArray(skill?.mentions) ? skill.mentions : []) {
         const to = skillNode.get(`${group.key} ${mention?.name}`);
         if (!to || to.isSub) continue;
@@ -629,7 +661,7 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
       if (node.aiTrigger) {
         model.flags.push({ nodeId: id, flag: "ai-reachable-no-trigger", detail: "no trigger names it, but ai-trigger: allow keeps it chain/dispatch_run-reachable" });
       } else if (node.mentionedBy === 0) {
-        model.flags.push({ nodeId: id, flag: "orphan", detail: "no trigger, no ai-trigger, no mention: dead by every path the system has" });
+        model.flags.push({ nodeId: id, flag: "orphan", detail: "no trigger, no ai-trigger, no step that uses it, no mention: dead by every path the system has" });
       }
     }
   }

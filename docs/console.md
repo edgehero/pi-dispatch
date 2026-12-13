@@ -929,9 +929,10 @@ opens the page it pointed at.
 | `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
 | `/projects/timeline` | Every project's roadmap on one timeline (#1254): each project's items of Now, Next and Later as bars in its row (the flow's forecast, or an estimate in the roadmap's order), what each depends on as an arrow, across projects too, and what holds it (parked, held, being worked, waiting for a person), with a Done (14 days) group of what was closed, over a table of the same. Each [central list](roadmaps.md#central-lists) is a header row of its own under the projects, its items of Now, Next and Later drawn as their projects' bars in the list's order, with the arrows between them, and a table of the same that says which item has no bar. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists): every declared list (its name, its projects, its Now limit, a note where a project left it or where its projects' jobs and residents may not move its items), and the one the address names (`?id=`, else the first) drawn whole: its lanes as a project's Roadmap tab draws them (each item by its project and its short reference, its pin, blocked on the forge), Not on the list, what it says (its goals, an operator's to read) and what changed. An operator adds, changes and deletes lists, and moves and pins their items, on a console that takes changes; a viewer sees the same lanes and no control. |
-| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
+| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
+| `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
@@ -2367,9 +2368,11 @@ run page is a live page: its panels and transcript share one connection and one 
   from its record, with the last step it reported; that one counts as done only on a run that completed. Under each step an
   operator also reads pi's last note on it, while the run goes and for a day after; a viewer reads that there are notes
   for operators only. On such a run the panel's counts of what pi did read "Tool calls" and "Recent tool calls", so that
-  "step" is always the skill's. When the file's steps are not in the form they need, the panel says "steps unreadable, line
+  "step" is always the skill's. A step that calls another skill names it under its own name. When the file's steps are not in the form they need, the panel says "steps unreadable, line
   9", the file and what to change; when the job image does not take steps, or the trigger does
-  not set `progress`, it says that.
+  not set `progress`, it says that. For a skill that declares no steps, the panel of an ended run names the skills its text
+  mentions as **Possible calls**, read from the repository or the folder as it was last read and not from the run: a guess,
+  and said to be one. It says nothing where that was not read.
 - **It is advisory.** The agent can write its own transcript, so a phase or a count can be wrong on purpose. Nothing
   decides anything from it.
 - **Phase names and notes are the agent's words.** They are redacted like the transcript and shown to operators
@@ -3182,9 +3185,9 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update
+The setup, Home, System, Timeline, runs, Sandboxes, run, parked, fleet, host, Residents, resident and skills pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, and
+some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
@@ -3623,6 +3626,15 @@ one field at a time on its page and its pages with one button (`resident-edit`),
 (`watch-rule-set`, `watch-source-set`), the answer rules on Parked (`answer-rule-set`, never a tool), a project's limits on
 its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re-base** (`envelope-rebase`).
 
+### What a trigger's skill does
+
+**What <skill> does** (`p-trigger-steps`, under What starts it) opens the steps the trigger's skill
+[declares](workflows.md#say-what-a-skills-steps-are), before any run: each step, its id, the skill it calls, and the file and
+commit they were read from, in each of the first 5 places a job of this trigger can run in. They are read as
+[a project's Skills](#a-projects-skills) are, so a repository must be a member of a project, and the first look may say
+"Reading acme/web now": reload in a few seconds. A place whose skill declares no steps, does not read, is skipped by pi or is
+not there says that in a line. Viewers read it too.
+
 ### What a trigger's jobs get
 
 **What its jobs get** (`p-trigger-gets`, above What it runs) says what a job of this trigger would start with on each host
@@ -4040,6 +4052,48 @@ With Valkey not answering, the page still reads the project from the projects fi
 files: its counts and spend are "at least", the money held with the hosts is not known, and no form is drawn.
 `dispatch_projects` includes safe spend/share, size suggestions/calls and edit/delete refusal facts; project
 and sizing writes still require a person. See [Projects](projects.md).
+
+### A project's Skills
+
+**Skills** on a project's pages (`/projects/<id>/skills`) lists every skill pi can run there, in the order a job looks for one:
+the repositories at their default branch and the folders at their `HEAD`, the skills folders its triggers name, the overlay
+and the staged packages. Each row says:
+
+- **Steps**: how many the skill [declares](workflows.md#say-what-a-skills-steps-are), "none declared", or "unreadable, line
+  9". "skipped by pi" is a `SKILL.md` pi does not load, for frontmatter that is not valid YAML or has no description;
+  "name taken" one whose name another file in the same place has first; "no skill's name" one whose own name no automation
+  can start; "not opened" one that did not open or is larger than is read here; "too busy to read" one the machine had no
+  time for, which is read again after a minute.
+- **Calls**: the skills its steps use.
+- **Started by**: the triggers that name it, a merge grant's review that does, or the step of another skill. "nothing starts
+  it" is said only when every place a job would look first was read, and "not known" otherwise.
+- **Where it lives**: the repository or folder, or the overlay or package and the machines that hold it. "after acme/web's
+  own" says that a job there loads the repository's skill of that name and not this one.
+
+A file that needs a fix has a card of its own: the line, what to change on it, what it costs, and a link that opens that
+line on the forge. Choose a name to see that skill beside the list: its file and commit, whether a job or an agent may start
+it, what starts it, and its frontmatter with the steps marked.
+
+**How it is read.** The console holds no clone and no forge credential. An operator who opens the page asks for each repository whose last
+answer is more than 5 minutes old, and a worker that holds the credential and has the repository in its own projects file
+takes it: one shallow fetch of the default branch, of `.pi/skills` alone, with the credential a job clones with. What it
+reads is bounded: 20 repositories a page, 1024 entries under `.pi/skills`, 128 skills of one repository, 1 MiB a `SKILL.md`
+and 45 seconds for all of it. The worker logs each read as `repository_skills_read`. The answer is kept 30 minutes in
+Valkey. Every worker also says what its own overlay, its packages and the triggers' skills folders hold. A folder is read on the
+console's own machine. No job, gate or bound reads any of it: a run reads its own skill at the commit it pins.
+
+**What was not read is said**, one line each, and the skills that were read stand. Where a person has to do something the line
+has the red mark and says what, and where nothing is listed it comes first: a forge that refused the credential (renew it, or
+let it read the repository), a repository that was renamed or moved (write its new name in the projects file; its jobs still
+run), a `.pi/` too large for a job, and one no machine took within 30 seconds because the ones that could are stopped, hold no
+credential for that forge or run an earlier release. The rest mend themselves or need nothing: a repository being read, a
+forge that gave no answer (tried again after a minute), a folder this machine does not hold, a machine that has not answered
+yet.
+
+**Who reads what.** Viewers read every name and step, the file's path and the commit. The frontmatter's text and who wrote the
+commit are for operators. An agent reads which skills there are and how many steps each has, never a step's name. Only an
+operator's page has a repository read: a viewer's and an agent's show what was last read, and a viewer's says so where that is
+nothing. The page changes nothing, so a read-only console shows it whole.
 
 
 ## Zero touch

@@ -3197,7 +3197,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// fork's restore. They are labels, so a failure here costs the labels and never the run.
 		if (typeof skillStepsOf === "function") {
 			try {
-				stepFacts.value = skillStepsOf(job, prepared, { image: img.image ?? null, capabilities: img.capabilities ?? [] }) ?? null;
+				stepFacts.value = (await skillStepsOf(job, prepared, { image: img.image ?? null, capabilities: img.capabilities ?? [] })) ?? null;
 			} catch (error) {
 				log("skill_steps_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 			}

@@ -126,7 +126,7 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for
@@ -167,7 +167,7 @@ test("the words of a failed read and the sentences that are never the pill's are
   // The structural tests above are only as strict as these two lists. A phrase taken off the first, or a sentence put
   // on the second, would let a page say a read failed under a Live pill with every other test green: so each is held
   // by its exact text, and a change to either is a change to this test, which a person reads.
-  assert.deepEqual(UNREAD_WORDS.map((phrase) => phrase.source), ["could not be read", "could not read\\b", "cannot be read", "\\bnot read\\b", "\\bunreadable\\b", "read in part", "did not answer", "\\bincomplete\\b",
+  assert.deepEqual(UNREAD_WORDS.map((phrase) => phrase.source), ["could not be read", "could not read\\b", "cannot be read", "\\bnot read\\b", "\\bunreadable\\b", "read in part", "could not be opened", "did not answer", "\\bincomplete\\b",
     "\\bNot every [\\w' ]{1,40}? could be (?:read|found)\\b", "\\bNot read\\b", "\\bnot asked\\b", "answered this page's read with\\b", "failed while it read\\b"]);
   assert.deepEqual(NOT_THE_PILLS.map(([sentence]) => sentence.source), [
     "The host's capacity history could not be read\\.",
@@ -188,7 +188,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "Result unreadable|CPU budget unreadable|running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
-    "\\bsteps unreadable, line \\d+\\b",
+    "\\bunreadable, line \\d+\\b|\\b[\\w-]+: steps unreadable\\b",
   ]);
   assert.equal(NOT_THE_PILLS.length, 19);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
@@ -199,7 +199,8 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. Its list is incomplete."), false);
   // Issue #1355: the phrase with its line, and nothing looser.
   assert.equal(saysUnread("triage: steps unreadable, line 9 of .pi/skills/triage/SKILL.md at 9c1e2f4: a step has name but no id."), false);
-  for (const words of ["steps unreadable", "steps unreadable, line", "the run's steps unreadable", "triage: steps unreadable, line 9: the run's record could not be read"]) assert.equal(saysUnread(words), true, words);
+  assert.equal(saysUnread("triage unreadable, line 9 label pi:triage. triage: steps unreadable Needs a fix Line 9 of .pi/skills/triage/SKILL.md"), false);
+  for (const words of ["steps unreadable", "the file is unreadable", "steps unreadable, line", "the run's steps unreadable", "triage: steps unreadable, line 9: the run's record could not be read"]) assert.equal(saysUnread(words), true, words);
   assert.equal(saysUnread("The triggers file does not load, so its answer rules and standing answers are not shown. No live registry row for build9."), false);
 });
 

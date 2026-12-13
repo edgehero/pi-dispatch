@@ -1933,6 +1933,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-13 (#1355), what a Skills page asks for.** An operator's load of a project's Skills page, of a trigger's or
+  of an ended run's may write one thing: the names of the project's repositories whose last read is old, into
+  `skills:asks` (`INT-SKILLS-KEYS`), for a worker to read again. It is display only, the same in
+  read-only mode, bounded whoever asks (one read of a repository in 5 minutes, only of one the worker's own projects file
+  names), and needs no ticket and has no audit row, as no person's data or permission changes. A viewer's load, an agent's, the fleet
+  chat's and a live tick of a run's page write none of it, so nobody who may only look starts a read with a credential. The console still holds no forge credential.
 - **AMENDED 2026-12-10 (#1265, #1293 PR 9), the GitHub App without a change to this policy.** The console's own CSP,
   `form-action 'self'` and side-effect-free GETs are UNCHANGED, checked: GitHub's manifest form is served by the setup
   child's loopback listener, never by the console, behind a 32-byte door only the confirming person's answer carries,
@@ -2790,6 +2796,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
   `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
+- **AMENDED 2026-12-13 (#1355), a project's Skills**: each project shall have a Skills page, `/projects/<id>/skills`, a
+  tab of its pages: a live page every role reads, with every skill pi can run in the project (`p-wsk-list`: its steps,
+  declared, none or unreadable with the line; what it calls; what starts it; where it lives), each file that needs a fix
+  with its line and its fault (`p-wsk-bad`), where declared steps show (`p-wsk-where`) and one skill's file and commit
+  (`p-wsk-skill`). It shall read each skill as a job would (`DES-SKILL-STEPS`), say what was not read and why, and never say
+  that nothing starts a skill, or that there is none, of a place that was not read whole. A step's name and a skill's are
+  every role's; the frontmatter's text and the commit's author an operator's alone; an agent's copy shall hold no step's
+  name and no text. Only an operator's page shall set a read going; a viewer's with nothing read yet shall say so. Where nothing
+  is listed the reason shall come first, with what to do where no other try mends it. A trigger's page shall open its skill's steps with the file and the
+  commit, in up to 5 of the places its jobs run (`p-trigger-steps`), and the run page shall name the skill a step calls
+  under it, and a skill's possible calls, marked as a guess, where it declares no steps. Given a hostile `SKILL.md`, a
+  repository that is too large, slow, gone, redirecting or refusing, a credential that must not leave, a folder only, no
+  skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
+  `worker/test/skill-listing.test.mjs`, `worker/test/skill-asks.integration.test.mjs`,
+  `admin/test/console-skills.test.mjs`, the WorkSkills ledger (`admin/test/console-ledger.test.mjs`).
 - **AMENDED 2026-12-12 (#1356), Home**: `/` shall be Home, the WorkHome card, titled Home, its heading a greeting by the
   console's clock (UTC) and the signed-in name. Given the fixture deployment it draws, after the first run's three, nine
   panels in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
@@ -7545,8 +7566,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   standing "as of the current triggers file" caveat; closing it would need a persisted entry
   identity string, which the record's no-attacker-chosen-string posture prices deliberately high;
   (c) an **observed** edge is always labelled with its count and source (records over the window);
-  a **potential** edge is always labelled as a mention, with whether it could ever fire (the
-  target's `ai-trigger`), and the two vocabularies never mix in one line;
+  a **potential** edge is always labelled "possible" (AMENDED 2026-12-13, #1355; "mention" before), with whether it could
+  ever fire (the target's `ai-trigger`), and only out of a skill that declares no steps; a **declared** edge, from a step's
+  `uses`, is always labelled with its step, and a declared call to a skill that is not found is said on the skill; the
+  vocabularies never mix in one line;
   (d) no chain edge renders out of a forge trigger's flow or across folders (`OQ-009`);
   (e) orphan skills, `no-skill` triggers, charset-invalid flows, AI-reachable-without-trigger and
   injected-`ai-trigger` skills are visibly flagged, each by its own name;
@@ -7594,7 +7617,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   edges render;
   given a record whose `triggerIndex` exceeds the current file, then it counts as unattributed and
   attributes to no row; given a folder whose skills include one no trigger names, with no
-  `ai-trigger` and no mention, then it flags `orphan`; given a cron trigger whose flow is absent at
+  `ai-trigger`, no step that uses it and no mention, then it flags `orphan`; given a cron trigger whose flow is absent at
   HEAD in an enumerated folder **and absent from every checkable applicable tier**, then it flags
   `no-skill` with the checked tiers in the detail, and given the folder is unreachable instead,
   then it renders unverified with no dangling flag;
@@ -13583,3 +13606,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1309 part 4, closed items) | **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: NEW bullet "Closed items stop costing" with its acceptance and traces: a waiting forge job whose issue or pull request closed after it was last asked for ends `item-closed` at pickup, free and silent, and which jobs never do. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a request the semantic window joins to a live job leaves its time on it, and a job ending without starting takes none; the delivery layer UNCHANGED, checked, and a policy end still frees the window. **`REQ-WAIT-FOR` AMENDED**, its superseded acceptance: the job that goes on carries when the refused one was asked for. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `item-closed` joins the refusals that are silent by decision. `REQ-DEFERRED-START` UNCHANGED, checked: the dated gate's own read and its ends come first, which job goes on does not move, and a dated job it lets through meets this check after it. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an answer, a continuation and a decision are never asked. `REQ-ROADMAPS` UNCHANGED, checked: a run drive queued is asked whether drive may still start it first, then whether its item closed. |
 | 2026-12-13 (#1355, the steps a skill declares) | **`REQ-RUN-PROGRESS` AMENDED**, its statement and a NEW acceptance clause (i): a skill may declare its steps in its `SKILL.md`, a run whose trigger sets `run.progress` reports against them, every role reads the file's names, and the record keeps them with their source and commit; labels only, no job refused for them. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no page and no panel is added. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a step's name is the reviewed file's text and not the agent's, escaped like any other, and the note, the phase names and the transcript stay an operator's. `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no tool added, and `dispatch_runs` leaves the new field out. `REQ-PER-TRIGGER-SKILLS` UNCHANGED, checked: an injected skill's copy is read, never its source folder. |
 | 2026-12-13 (#1309 part 3, follow-ups) | **`REQ-FOLLOW-UPS` NEW**, PARTIAL: the worker's half of follow-ups on failed checks and merge conflicts, on by default as the owner decided on 9 Dec, on GitHub and Forgejo, for label triggers alone (a departure from #1309: an issue trigger's could never go), with a trigger's mode and a project's opt-out, the rules a start stands on, the claim, the four stop reasons and the two things a person may ask. **`REQ-WORK-ITEMS` AMENDED**, still PARTIAL: its record says where an item's follow-ups stand. **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a follow-up's six ends are silent by decision. `REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked: the self-identity refusal stands, since the worker's look queues a follow-up and no webhook does. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: a follow-up resumes by the same key, and cron runs still wait for cron resume. `REQ-DELEGATED-MERGE` UNCHANGED, checked: the gate judges a follow-up's run as any run of its trigger. `REQ-QUESTION-LIFECYCLE` and `REQ-APPROVAL-GATES` UNCHANGED, checked: an open one holds a follow-up, and an answer to one it asked is never asked about the pull request again. `REQ-ROADMAPS` UNCHANGED, checked: a run drive started is followed as its trigger's label run is. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: no action yet. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no page, tool or state answer carries a check's name, a signature or a label of the follow-ups' state. |
+| 2026-12-13 (#1355, a project's Skills page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet "a project's Skills": `/projects/<id>/skills`, every skill pi can run in a project with its steps, its calls, what starts it and where it lives, what needs a fix and one skill's file; a trigger's page opens its skill's steps, and the run page names what a step calls and what a skill with no steps may call. **`REQ-CONSOLE-SECURITY` AMENDED**: an operator's load of those pages may ask a worker to read the project's repositories again, the one thing it writes. **`REQ-TOPOLOGY-GRAPH` AMENDED**: declared edges from a step's `uses`, and a mention drawn as "possible" only where no steps are declared. `REQ-RUN-PROGRESS`, `REQ-PER-TRIGGER-SKILLS`, `REQ-GLOBAL-PI-OVERLAY` and `REQ-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: no run reads a step another way, no tier or order moves, and no tool is added. |

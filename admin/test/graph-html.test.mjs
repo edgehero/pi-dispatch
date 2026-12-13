@@ -227,6 +227,21 @@ test("parallel wires between one pair separate their curves and labels, and no l
   }
 });
 
+test("a declared call is a solid wire with its step, a possible one is dashed and says so, and the tooltip names a call to a skill that is not here (#1355)", () => {
+  const inputs = CANNED();
+  inputs.folderSkills["/srv/site"].skills[0].steps = [{ id: "a", name: "A" }, { id: "b", name: "B", uses: "old-import" }, { id: "c", name: "C", uses: "<nowhere>" }];
+  inputs.folderSkills["/srv/site"].skills[1].mentions = [{ name: "old-import", strong: false }];
+  const scene = buildGraphScene(buildGraphModel(inputs), { now: NOW });
+  const wires = scene.layout.wires.filter((w) => ["declared", "potential"].includes(w.kind)).map((w) => [w.kind, w.label]);
+  assert.deepEqual(wires, [["declared", "step 2"], ["potential", "possible"]]);
+  const out = pageOf(buildGraphModel(inputs));
+  const wireOf = (label) => new RegExp(`<g class="gwire"[^>]*><path [^>]*/>(?:<title>${label}</title>|<text [^>]*>${label}</text>)`).exec(out)?.[0] ?? "";
+  assert.ok(wireOf("step 2") !== "" && !wireOf("step 2").includes("stroke-dasharray"), "as solid as the wire of a trigger's own flow");
+  assert.ok(wireOf("possible").includes('stroke-dasharray="6,4"'));
+  assert.ok(Object.values(nodeTips(out)).some((tip) => tip.includes("declares 3 steps; step 2 uses old-import; step 3 uses <nowhere>, which is not found here")), "the skill no wire can reach, as text");
+  for (const words of ["declared, with its step", "possible: read from the text of a skill with no steps"]) assert.ok(out.includes(words), words);
+});
+
 test("a mention cycle marks one back edge and routes it under the rows without crossing chips", () => {
   const inputs = CANNED();
   // notify already receives a mention from build-report; mentioning back closes the cycle.
@@ -324,7 +339,7 @@ test("orphan dash, potential-vs-observed labels, the caps digits, and honesty co
   // "chained 2 times, 2d ago" and "chained 2 times, months back" are different topologies to a reader.
   assert.equal((out.match(/\(\d+×( · \d+[smhd] ago)?\)/g) ?? []).length, 1, "one observed edge, one count label; a potential wire NEVER carries a count");
   assert.match(out, /\(\d+× · \d+[smhd] ago\)/, "the canned observed edge has a lastEndedAt, so its label says how fresh it is");
-  assert.ok(out.includes(">mention</text>"), "a potential wire is labelled mention instead");
+  assert.ok(out.includes(">possible</text>"), "a potential wire is labelled possible instead");
   assert.ok(out.includes("chains: depth ≤ 1 · ≤ 2 per job · same folder only · window 30d"), "the caps line renders the model's exact digits");
   assert.ok(out.includes("2 runs unattributed"), "honesty counters render when set");
 
@@ -1186,7 +1201,8 @@ function pathPoints(d) {
 // A wire label's drawn box at the 10px font: 5.5px a column (the measured average of the digits and
 // lowercase the labels are made of), 8px of ascent and 3 of descent around the baseline, centred.
 function wireLabelBox(w) {
-  const hw = (labelColumns(w.label) * 5.5) / 2;
+  // "possible" is four narrow letters in eight: 41px in DejaVu Sans at 10px, the widest measured.
+  const hw = (w.label === "possible" ? 41 : labelColumns(w.label) * 5.5) / 2;
   return { x0: w.labelX - hw, x1: w.labelX + hw, y0: w.labelY - 8, y1: w.labelY + 3 };
 }
 const inBox = ([x, y], b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;

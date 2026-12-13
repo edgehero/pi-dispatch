@@ -418,5 +418,5 @@ No report found a gap on WorkNewTask.
 
 ### #1355: steps a skill declares
 
-- [ ] **Possible calls.** WorkFlowsMap, WorkRun: calls guessed from a skill's text, for skills that declare no steps, kept and marked as possible. Source: #1355.
+- [x] **Possible calls.** WorkFlowsMap, WorkRun: calls guessed from a skill's text, for skills that declare no steps, kept and marked as possible. Source: #1355.
 - [x] **Notes under steps.** WorkRun: pi's own notes under steps marked operators only. Source: #1355.

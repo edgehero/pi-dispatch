@@ -28,9 +28,16 @@ export async function triggerGolden({
   mergeGate = null,
   // Issue #834: the digest of the entry the page drew (`triggerGets.pageDigest`), which the grant's mode switch sends.
   pageDigest = null,
+  // Issue #1355: the projects its event's repositories are in, and what was read of their skills and of a folder's.
+  projects = null,
+  skills = null,
+  folderSkills = null,
+  hosts = null,
 } = {}) {
   const snapshot = {
     readAt: NOW,
+    ...(projects ? { projects: { projects } } : {}),
+    ...(hosts ? { hostBudgets: hosts.map((host) => ({ name: host })) } : {}),
     triggers: invalid ? { invalid: true } : { triggers: [trigger] },
     triggerTasks: { 0: "Review the repository safely." },
     triggerInstructions: { 0: "Keep changes focused." },
@@ -49,7 +56,8 @@ export async function triggerGolden({
     {
       now: () => NOW,
       // `skew`: what the fleet reader's trigger skew read answers (`readTriggerSkew`), for a page that names jobs in line.
-      fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}) },
+      fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}), ...(skills ? { skills: { read: async () => skills } } : {}) },
+      ...(folderSkills ? { folderSkills } : {}),
       // Issue #834: what the merge gate's journal read answers for a trigger that holds a grant.
       ...(mergeGate ? { mergeGate } : {}),
       triggerEditor: () => ({

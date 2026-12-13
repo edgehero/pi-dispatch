@@ -32,7 +32,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-skills": "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -206,6 +206,8 @@ test("the head and the crumbs: the page's title, its section and System above it
   // Issue #1259: Settings' pages go back to Settings, a project's pages to every project, a resident's to Automations.
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
   for (const name of ["project", "project-home", "project-runs", "project-roadmap"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
+  // Issue #1355: the Skills page is a page of the project's own, so its crumbs go back through the project.
+  assert.equal(crumbs((await draw("project-skills")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Skills</span>`);
   assert.equal(crumbs((await draw("resident")).html), `<a href="/automation">Automations</a>${sep}<span aria-current="page">triage</span>`);
   // A section's view is named by its view's label, where its title is the section's own ("Spend / Spend" otherwise).
   assert.equal(crumbs((await draw("insights-budget-split")).html), `<span>System</span>${sep}<a href="/spend">Spend</a>${sep}<span aria-current="page">Budget split</span>`);
@@ -714,7 +716,7 @@ function element(attrs = {}, extra = {}) {
 }
 
 /** Run the console script on a stub of a signed-in, non-live page holding the shell's elements. */
-function shellDom({ theme = null, clipboard = null, secure = true } = {}) {
+function shellDom({ theme = null, clipboard = null, secure = true, openView = null } = {}) {
   const root = element(theme === null ? {} : { "data-theme": theme });
   const meta = element({ name: "color-scheme", content: theme ?? SYSTEM_SCHEME });
   const toggle = element({ "data-theme-toggle": "", hidden: "" });
@@ -732,7 +734,7 @@ function shellDom({ theme = null, clipboard = null, secure = true } = {}) {
     documentElement: root,
     body: { getAttribute: (n) => (n === "data-page" ? "overview" : null) },
     getElementById: () => null,
-    querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.wf-menu": more })[s] ?? null,
+    querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.wf-menu": more, '.wf-views [aria-current="page"]': openView })[s] ?? null,
     querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : []),
     addEventListener(type, fn) {
       const previous = docListeners.get(type);
@@ -746,6 +748,18 @@ function shellDom({ theme = null, clipboard = null, secure = true } = {}) {
   new Function("document", "location", "history", "EventSource", "navigator", "isSecureContext", "setTimeout", CONSOLE_SCRIPT)(document, { hash: "", pathname: "/" }, { replaceState() {} }, undefined, navigator, secure, (fn) => timers.push(fn));
   return { root, meta, toggle, more, summary, inMenu, copy, cookies, document, docListeners, timers };
 }
+
+test("on a phone the open view of a page is brought into its row, which alone moves, and a row that fits stays where it is (#1355)", () => {
+  const at = (right) => ({ getBoundingClientRect: () => ({ right }) });
+  const open = (row, right) => {
+    const parentNode = { scrollLeft: 0, ...at(374), ...row };
+    shellDom({ openView: { ...at(right), parentNode } });
+    return parentNode.scrollLeft;
+  };
+  assert.equal(open({ scrollWidth: 520, clientWidth: 358 }, 476.4), 103, "the last of five, whole at the row's end");
+  assert.equal(open({ scrollWidth: 520, clientWidth: 358 }, 300), 0, "one that shows already");
+  assert.equal(open({ scrollWidth: 358, clientWidth: 358 }, 476), 0, "a row that does not scroll");
+});
 
 test("the script's theme button: shown, then system, light, dark, system, each written to <html>, the meta and the cookie", () => {
   const d = shellDom();

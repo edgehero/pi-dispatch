@@ -1,11 +1,11 @@
 import * as nodeFs from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { parse as parseYaml } from "yaml";
 import { parseSkillSteps, SKILL_NAME_RE } from "./flow-gate.mjs";
 import { PROGRESS_STEPS_CAPABILITY } from "./image-preflight.mjs";
 import { PACKAGE_CANARY_SUBDIR } from "./package-canary.mjs";
 import { PACKAGES_SUBDIR, readStageManifest, stagedSkillSources } from "./packages.mjs";
 import { TRIGGER_SKILLS_SUBDIR } from "./prepare.mjs";
+import { letGo, readingTime, skillFileOf } from "./skill-file.mjs";
 import { recordedStepsFile } from "./skill-steps.mjs";
 
 /**
@@ -179,40 +179,62 @@ function* skillFilesUnder(walk, dir, depth = 0, above = []) {
 	}
 }
 
+/** The skill files of one root of a tier: the one file it names, or those under the folder it names. */
+function skillFilesOf(walk, root) {
+	const single = root.endsWith(".md") && lookAt(walk.fs, walk.mount, root).kind === "file";
+	return single ? [root] : skillFilesUnder(walk, root);
+}
+
 /** One skill file's bytes. Throws `NotKnown` for one that does not open or is past the bound. */
 function bytesOf(walk, path) {
 	if (++walk.files > WALK_FILES_MAX) throw new NotKnown("too-many-files");
+	let bytes;
 	try {
 		const { kind, real } = lookAt(walk.fs, walk.mount, path);
 		if (kind !== "file" || walk.fs.statSync(real).size > SKILL_FILE_MAX_BYTES) throw new NotKnown("file");
-		return walk.fs.readFileSync(real);
+		bytes = walk.fs.readFileSync(real);
 	} catch (error) {
 		throw error instanceof NotKnown ? error : new NotKnown("file");
 	}
+	return bytes;
 }
 
 /**
- * The name pi loads a skill file under, or null for one it drops (`loadSkillFromFile`): its frontmatter's `name`, else
- * its folder's, where the frontmatter is valid YAML and has a description. Exported for the test that holds it to pi.
+ * Every skill file one tier holds (issue #1355, a project's Skills page), in the order pi meets them and each named as pi
+ * names it: the walk and the naming above, so a page and a run cannot come to two answers about one folder. `mount`, `roots`
+ * and `base` are a tier's below. `{ files, more, unknown? }`: a file is `skillFileOf`'s, `path` the parts under `base` joined
+ * by `/`; `more` counts those past `max`, which are not opened; `unknown` is why the list may not be whole, the walk's own
+ * word. Never rejects. `within` is one walk's time for several places read as one, and `look` what a list makes of each file.
  */
-export function loadedSkillName(bytes, path) {
-	const text = bytes.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-	const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1;
-	const yaml = end === -1 ? "" : text.slice(4, end);
-	let matter;
+export async function skillsIn({ mount, roots, base }, { fs = nodeFs, max = WALK_FILES_MAX, within = readingTime(), look = null } = {}) {
+	const walk = { fs, mount, files: 0 };
+	const out = { files: [], more: 0 };
 	try {
-		// `logLevel` only keeps the reader's warnings, which quote the file, off this worker's stderr.
-		matter = yaml === "" ? {} : (parseYaml(yaml, { logLevel: "error" }) ?? {});
-	} catch {
-		return null;
+		for (const root of roots) {
+			for (const path of skillFilesOf(walk, root)) {
+				if (out.files.length >= max) {
+					if (++out.more >= WALK_FILES_MAX) throw new NotKnown("too-many-files");
+					continue;
+				}
+				let bytes = null;
+				try {
+					bytes = bytesOf(walk, path);
+				} catch (error) {
+					if (!(error instanceof NotKnown) || error.why !== "file") throw error;
+				}
+				out.files.push(skillFileOf(relative(base, path).split(sep).join("/"), bytes, { at: path, within, look }));
+				await letGo();
+			}
+		}
+	} catch (error) {
+		out.unknown = error instanceof NotKnown ? error.why : "folder";
 	}
-	if (typeof matter.description !== "string" || matter.description.trim() === "") return null;
-	return typeof matter.name === "string" && matter.name !== "" ? matter.name : basename(dirname(path));
+	return out;
 }
 
 /**
- * The job's tiers in the runner's order: `{ source, mount, roots, base, commit?, package? }`, `roots` the folders or files
- * its skills come from, `mount` the folder the job gets them in and `base` the one a file's path is said from. A package that lists its skills by pattern has `roots` null.
+ * The job's tiers in the runner's order: `{ source, mount, roots, base, commit?, package?, version? }`, `roots` the folders or
+ * files its skills come from, `mount` the folder the job gets them in and `base` the one a file's path is said from. A package that lists its skills by pattern has `roots` null.
  */
 function* tiers({ job, prepared, globalPiDir, fs }) {
 	const { jobDir, sha, packageCanary = null } = prepared;
@@ -228,17 +250,33 @@ function* tiers({ job, prepared, globalPiDir, fs }) {
 		const candidate = typeof packageCanary?.tree === "string" && pkg.name === job.packageCanary?.name;
 		const root = candidate ? join(jobDir, PACKAGE_CANARY_SUBDIR, packageCanary.tree) : join(globalPiDir, PACKAGES_SUBDIR, pkg.dir);
 		const sources = stagedSkillSources(root, { readFile });
-		if (sources !== null) yield { source: "package", mount: candidate ? jobDir : globalPiDir, roots: sources === "patterns" ? null : sources, base: root, package: pkg.name };
+		if (sources !== null) yield { source: "package", mount: candidate ? jobDir : globalPiDir, roots: sources === "patterns" ? null : sources, base: root, package: pkg.name, version: pkg.version };
+	}
+}
+
+/** The tiers a host gives every job it runs, whatever the repository: its overlay and its staged packages, as `tiers` has them. */
+export function hostTiers({ globalPiDir, fs = nodeFs }) {
+	return globalPiDir ? [...tiers({ job: {}, prepared: { jobDir: globalPiDir }, globalPiDir, fs })].filter(({ source }) => source === "overlay" || source === "package") : [];
+}
+
+/** Whether a job finds a file at `path`; a path that cannot be looked at is no file here. */
+function holds({ fs, mount }, path) {
+	try {
+		return lookAt(fs, mount, path).kind === "file";
+	} catch {
+		return false;
 	}
 }
 
 /**
- * The file pi loads the flow from: `{ at, bytes }`, with `at` the facts of its tier. Or `{ broken }`, the first file in a
+ * The file pi loads the flow from: `{ at, steps }`, with `at` the facts of its tier. Or `{ broken }`, the first file in a
  * folder of the flow's name that pi does not load under it, when no tier holds the flow: the likeliest reason is the very
  * mistake in its frontmatter its author wants to hear about. Or `{ unknown }`, why the answer cannot be told from here.
+ * `steps` is `parseSkillSteps`' answer for the bytes, in the same time as the rest of the walk.
  */
-function findFlow({ job, prepared, globalPiDir, fs }) {
+async function findFlow({ job, prepared, globalPiDir, fs }) {
 	const walk = { fs, mount: null, files: 0 };
+	const within = readingTime();
 	let broken = null;
 	for (const { source, mount, roots, base, commit, package: pkg } of tiers({ job, prepared, globalPiDir, fs })) {
 		const at = { skill: job.flow, source, ...(commit ? { commit } : {}), ...(pkg ? { package: pkg } : {}) };
@@ -246,20 +284,22 @@ function findFlow({ job, prepared, globalPiDir, fs }) {
 		walk.mount = mount;
 		try {
 			for (const root of roots) {
-				const single = root.endsWith(".md") && lookAt(fs, mount, root).kind === "file";
-				for (const path of single ? [root] : skillFilesUnder(walk, root)) {
+				for (const path of skillFilesOf(walk, root)) {
 					const named = basename(path) === "SKILL.md" && basename(dirname(path)) === job.flow;
 					const where = path === join(root, job.flow, "SKILL.md") ? at : { ...at, file: recordedStepsFile(relative(base, path).split(sep).join("/")) };
-					let bytes;
+					let file;
 					try {
-						bytes = bytesOf(walk, path);
+						file = skillFileOf(path, bytesOf(walk, path), { within, look: parseSkillSteps });
 					} catch (error) {
 						// The flow's own folder, and its file does not open: that is worth its own word. Another's is not this flow's.
 						return { broken, unknown: error.why, at: where, ...(named && error.why === "file" ? { shut: true } : {}) };
 					}
-					const name = loadedSkillName(bytes, path);
-					if (name === job.flow) return { at: where, bytes };
-					if (named && broken === null) broken = { at: where, bytes };
+					// Out of time: the flow's own file, where this place has one, is what could not be read. Anything else is past a bound.
+					if (file.busy) return { unknown: "busy", at, held: roots.some((dir) => holds(walk, join(dir, job.flow, "SKILL.md"))) };
+					if (file.bytes === null) return { unknown: "frontmatter", at: where };
+					if (file.name === job.flow) return { at: where, steps: file.facts };
+					if (named && broken === null) broken = { at: where, steps: file.facts };
+					await letGo();
 				}
 			}
 		} catch (error) {
@@ -270,7 +310,7 @@ function findFlow({ job, prepared, globalPiDir, fs }) {
 }
 
 /**
- * `makeSkillSteps({ globalPiDir, log, fs })` returns `(job, prepared, { image, capabilities }) => facts | null`, asked once
+ * `makeSkillSteps({ globalPiDir, log, fs })` returns `async (job, prepared, { image, capabilities }) => facts | null`, asked once
  * per container, last before it starts (processor.mjs). `facts` is skill-steps.mjs's shape; null is a job with no flow, a
  * flow found in no tier, and a skill that declares no steps, and every such job is then exactly what it was.
  *
@@ -279,23 +319,23 @@ function findFlow({ job, prepared, globalPiDir, fs }) {
  * input for both, so a prompt can never name an id the tool does not know.
  */
 export function makeSkillSteps({ globalPiDir = null, log = () => {}, fs = nodeFs } = {}) {
-	return function skillStepsOf(job, prepared, { image = null, capabilities = [] } = {}) {
+	return async function skillStepsOf(job, prepared, { image = null, capabilities = [] } = {}) {
 		if (typeof job?.flow !== "string" || !SKILL_NAME_RE.test(job.flow) || typeof prepared?.jobDir !== "string") return null;
 		const off = job.progress === true ? {} : { why: "progress-off" };
 		const unreadable = (at, fault) => {
 			log("skill_steps_unreadable", { flow: job.flow, source: at.source, line: fault.line ?? null, fault: fault.fault });
 			return { ...at, unreadable: fault, ...off };
 		};
-		const { at, bytes, broken, unknown, shut } = findFlow({ job, prepared, globalPiDir, fs });
+		const { at, steps: parsed, broken, unknown, shut, held } = await findFlow({ job, prepared, globalPiDir, fs });
 		if (shut) return unreadable(at, { fault: "file" });
-		if (bytes === undefined) {
+		if (held) return unreadable(at, { fault: "busy" });
+		if (parsed === undefined) {
 			if (unknown !== undefined && job.progress === true) log("skill_steps_not_known", { flow: job.flow, source: at.source, reason: unknown });
 			// A skill pi does not load has no steps to report, so even a list that reads is not this run's. One that does not
 			// read is said: its line is, more often than not, why pi dropped the skill.
-			const fault = broken ? parseSkillSteps(broken.bytes).unreadable : undefined;
+			const fault = broken?.steps.unreadable;
 			return unknown === undefined && fault ? unreadable(broken.at, fault) : null;
 		}
-		const parsed = parseSkillSteps(bytes);
 		if (parsed.none) return null;
 		if (parsed.unreadable) return unreadable(at, parsed.unreadable);
 		const { steps } = parsed;

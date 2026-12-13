@@ -985,3 +985,29 @@ a.chip { text-decoration: none; }
   .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
   .wf-dlg__f > .btn:first-of-type { margin-left: 0; }
 }
+
+/* ============ a skill's declared steps (WorkSkills, WorkAutomation, #1355) ============ */
+/* Moved from the Work cards' page style, so the console can paste them: a project's skills, one skill's frontmatter with its
+   steps marked, and the steps inside a box of an automation's chain. */
+.sk-sel td { background: var(--running-tint); }
+.wt b.wf-mono { white-space: nowrap; }
+.sk-name { color: inherit; text-decoration: none; }  /* a skill's name opens it beside the list, and reads as its name */
+.sk-name:hover { text-decoration: underline; }
+.wf-next li > span, .wf-step > span { min-width: 0; overflow-wrap: anywhere; }  /* a step's or a skill's name is a repository's: 64 characters with no space wrap, and push no page aside */
+.wf-panel__top b, .wf-props dd > * { min-width: 0; overflow-wrap: anywhere; }  /* and so do the open skill's own name and what starts it */
+.wt .sk-name b { display: inline-block; width: max-content; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }  /* the longest name there can be, 64 characters, in two lines */
+.sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }
+.sk-none { color: var(--ink-faint); }
+.sk-bad { color: var(--failed-ink); font-weight: 650; }
+.sk-yaml { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-muted); }
+.sk-hl { display: block; margin: 0 -14px; padding: 0 14px; background: var(--running-tint); color: var(--ink); box-shadow: inset 3px 0 0 var(--running); }
+.ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--running); }
+.ins__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ins__h .ic { color: var(--running-ink); }
+.ins__h .link { margin-left: auto; }
+.ins__s { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
+.ins__t { display: grid; gap: 3px; min-width: 0; }
+.ins__t code { color: var(--running-ink); font-size: 11.5px; }
+.ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.ins__t small code { color: var(--ink); font-size: 11.5px; }

@@ -1791,7 +1791,7 @@ export function flowsMap(v) {
                 n.kind !== "trigger" &&
                 !sc.norm.edges.some((e) => e.to === n.id),
             )
-            .map((n) => n.label)
+            .map((n) => n.label ?? n.name)
             .join(", ") || "None",
         )}`,
     );
@@ -1902,14 +1902,18 @@ function selectedDetails(v, sc, n) {
           : "Not declared",
       ],
       [
-        "Chains",
+        "Calls and chains",
         sc.norm.edges
           .filter(
             (e) => flows.some((f) => f.id === e.from) && e.kind !== "config",
           )
           .map(
-            (e) =>
-              `${sc.norm.nodes.find((x) => x.id === e.to)?.label ?? "unknown flow"}: ${e.count ?? 0} observed (${e.kind})`,
+            (e) => {
+              const to = sc.norm.nodes.find((x) => x.id === e.to);
+              const name = to?.label ?? to?.name ?? "unknown flow";
+              // Issue #1355: a declared call says its step, and one read from the text that it is a guess.
+              return e.kind === "declared" ? `${name}: ${e.label}, declared` : e.kind === "potential" ? `${name}: possible, read from the text` : `${name}: ${e.count ?? 0} observed`;
+            },
           )
           .join(", ") || "none observed",
       ],
@@ -1966,7 +1970,7 @@ export const flowsKey = () =>
   card(
     "Key",
     note(
-      "Solid flow: found at HEAD. Dashed grey: unverified. Dashed amber: not at HEAD. Dashed red: missing. Faded: orphan or spent one-shot. Wires: config, observed, potential mention, cron re-arm. Dot: unread, injected ai-trigger or PR spend-loop risk. Ring: chainable. Strong mention and invalid flow names are distinguished in their tooltips.",
+      "Solid flow: found at HEAD. Dashed grey: unverified. Dashed amber: not at HEAD. Dashed red: missing. Faded: orphan or spent one-shot. Wires, solid: what a trigger starts, and a step's declared call, with the step. Thick: a chain the run records hold. Dashed blue: a possible call, read from the text of a skill that declares no steps. Dashed grey: a cron re-arm. Dot: unread, injected ai-trigger or PR spend-loop risk. Ring: chainable. Invalid flow names, and a call to a skill this map does not find, are in the tooltips.",
     ),
   );
 export function flowsHonesty(v) {

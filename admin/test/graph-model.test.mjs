@@ -77,7 +77,7 @@ import { buildGraphModel, triggerMatchLabel, GRAPH_EDGE_KINDS, GRAPH_FLAGS, GRAP
 test("the edge, flag and node-kind vocabularies are the LITERAL closed sets, frozen", () => {
   // Every consumer switches on these strings; a producer minting a new one without a renderer arm
   // must go red HERE, not render as nothing. Change these on purpose and say why in the commit body.
-  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "observed", "potential", "cron-rearm"]);
+  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "declared", "observed", "potential", "cron-rearm"]);
   assert.deepEqual(
     [...GRAPH_FLAGS],
     ["no-skill", "charset-invalid", "orphan", "ai-reachable-no-trigger", "injected-ai-trigger", "unread", "pr-spend-loop-risk"],
@@ -371,7 +371,7 @@ test("triggerCosts is a node FACT: the mapped typed cost rides its trigger node,
   assert.equal(withCosts.nodes.find((n) => n.id === "trigger:1").cost, null, "no map entry, no claim");
   assert.equal(buildGraphModel(CANNED()).nodes.find((n) => n.id === "trigger:0").cost, null, "no map wired at all, same null");
   // Spend is a fact, not a flag or an edge: the closed vocabularies must not have grown for it.
-  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "observed", "potential", "cron-rearm"]);
+  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "declared", "observed", "potential", "cron-rearm"]);
   assert.ok(!GRAPH_FLAGS.includes("spend"), "no spend flag exists");
 });
 
@@ -407,7 +407,7 @@ test("the one-shot facts ride the trigger node: once means ARMED, disarmed is th
   );
 
   // The #188 rule, restated as the negative claim: new truths are node facts, never new vocabulary.
-  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "observed", "potential", "cron-rearm"]);
+  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "declared", "observed", "potential", "cron-rearm"]);
   assert.ok(!GRAPH_FLAGS.includes("spent") && !GRAPH_FLAGS.includes("disarmed"), "no spent/disarmed flag exists");
   assert.ok(!GRAPH_NODE_KINDS.includes("spent"), "no spent node kind exists");
 });
@@ -613,6 +613,44 @@ test("charset-invalid short-circuits the ladder: no tier probe can launder an un
   assert.ok(!m.nodes.some((n) => n.kind === "skill-not-at-head"), "no softened node for a name that can never materialise");
 });
 
+// Issue #1355: what a skill's steps use is the author's word; a name in the text of one that declares none is a guess.
+const DECLARED = (over = {}) => {
+  const m = CANNED();
+  const [build] = m.folderSkills["/srv/site"].skills;
+  build.steps = [{ id: "read", name: "Read" }, { id: "tell", name: "Tell", uses: "old-import" }, { id: "lint", name: "Lint", uses: "house-lint" }, { id: "again", name: "Again", uses: "old-import" }, { id: "gone", name: "Gone", uses: "nowhere" }];
+  return { ...m, overlaySkills: { skills: [{ name: "house-lint" }], truncated: false, unreachable: null }, ...over };
+};
+
+test("a step's uses is a declared edge with its step, to the folder's own skill or the tier below it, and the skill's text then draws no guess (#1355)", () => {
+  const m = buildGraphModel(DECLARED());
+  const from = "skill:folder:/srv/site:build-report";
+  assert.deepEqual(m.edges.filter((e) => e.kind === "declared"), [
+    { from, to: "skill:folder:/srv/site:old-import", kind: "declared", label: "steps 2, 4" },
+    { from, to: "overlay:house-lint", kind: "declared", label: "step 3" },
+  ]);
+  assert.deepEqual(m.edges.filter((e) => e.kind === "potential"), [], "its text names notify, and it has said what it calls");
+  assert.equal(m.edges.filter((e) => e.kind === "observed").length, 1, "what the records hold is not the skill's to say");
+  const node = m.nodes.find((n) => n.id === from);
+  assert.deepEqual([node.steps, node.calls], [5, [{ name: "old-import", steps: [2, 4], found: true }, { name: "house-lint", steps: [3], found: true }, { name: "nowhere", steps: [5], found: false }]]);
+  assert.equal(m.nodes.some((n) => n.name === "nowhere"), false, "a skill no tier here holds gets no node of its own");
+  assert.equal(m.flags.some((f) => f.nodeId === "skill:folder:/srv/site:old-import" && f.flag === "orphan"), false, "a skill a step uses is reached");
+  assert.ok(buildGraphModel(CANNED()).flags.some((f) => f.nodeId === "skill:folder:/srv/site:old-import" && f.flag === "orphan"), "and without that step it is not");
+  // Steps that declare no call say so too: the skill calls nothing, whatever its text names.
+  const quiet = CANNED();
+  quiet.folderSkills["/srv/site"].skills[0].steps = [{ id: "read", name: "Read" }];
+  assert.deepEqual(buildGraphModel(quiet).edges.filter((e) => ["declared", "potential"].includes(e.kind)), []);
+  // A step names a skill by the name pi has for it, which is not its folder's where its file gives one, a nested file's too;
+  // a file pi skips is nobody's call.
+  const named = DECLARED();
+  const skills = named.folderSkills["/srv/site"].skills;
+  Object.assign(skills.find((s) => s.name === "old-import"), { loads: "importer" });
+  Object.assign(skills.find((s) => s.name === "group/sub"), { loads: "nowhere", steps: [{ id: "a", name: "A", uses: "importer" }] });
+  assert.deepEqual(buildGraphModel(named).edges.filter((e) => e.kind === "declared").map((e) => [e.from.split(":").at(-1), e.to.split(":").at(-1), e.label]), [["build-report", "house-lint", "step 3"], ["build-report", "group/sub", "step 5"], ["group/sub", "old-import", "step 1"]]);
+  assert.equal(buildGraphModel(named).nodes.find((n) => n.id === from).calls[0].found, false, "old-import is no skill's name any more");
+  // A list that does not read is no declaration (`readFolderSkills` gives none), so the guess stays.
+  assert.equal(buildGraphModel(CANNED()).edges.filter((e) => e.kind === "potential").length, 1);
+});
+
 test("potential edges stay repo-only: a mention of an overlay-resolved name draws nothing", () => {
   const inputs = CANNED();
   inputs.overlaySkills = { skills: [{ name: "global-helper" }], truncated: false, unreachable: null };
@@ -651,7 +689,7 @@ test("the portfolio flag rides a trigger node as a strict boolean fact, and no v
   assert.equal(m.nodes.find((n) => n.id === "trigger:0").portfolio, true);
   assert.equal(m.nodes.find((n) => n.id === "trigger:1").portfolio, false, "a kind that cannot carry it reads false");
   assert.equal(m.nodes.find((n) => n.id === "trigger:2").portfolio, false, "a non-boolean is no flag");
-  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "observed", "potential", "cron-rearm"]);
+  assert.deepEqual([...GRAPH_EDGE_KINDS], ["config", "declared", "observed", "potential", "cron-rearm"]);
   assert.ok(!GRAPH_FLAGS.includes("portfolio"), "no portfolio flag exists");
   assert.ok(!GRAPH_NODE_KINDS.includes("portfolio"), "no portfolio node kind exists");
   const plain = buildGraphModel(CANNED());

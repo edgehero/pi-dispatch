@@ -24,7 +24,9 @@ const foldOf = (rs, piAiPin = "fixture") => foldCosts({ records: rs, subscriptio
 const graph = () => buildGraphModel({
   triggers: TRIGGERS,
   schedulers: [{ key: "nightly", name: "local", pattern: "0 3 * * *", next: NOW + HOUR, overdueMs: 0 }],
-  folderSkills: { "/srv/work/site": { head: "abcdef123456", truncated: false, unreachable: null, skills: [{ name: "fix", aiTrigger: true, mentions: [{ name: "notify", strong: true }] }, { name: "notify", aiTrigger: true, mentions: [] }, { name: "orphan", aiTrigger: false, mentions: [] }] } },
+  folderSkills: { "/srv/work/site": { head: "abcdef123456", truncated: false, unreachable: null, skills: [{ name: "fix", aiTrigger: true, mentions: [{ name: "notify", strong: true }] }, { name: "notify", aiTrigger: true, mentions: [] }, { name: "orphan", aiTrigger: false, mentions: [] },
+    // Issue #1355: a skill that declares its steps, one of them another skill's work; its text names one more, which is then no call.
+    { name: "ship", aiTrigger: true, mentions: [{ name: "fix", strong: true }], steps: [{ id: "build", name: "Build it" }, { id: "tell", name: "Tell the team", uses: "notify" }, { id: "log", name: "Write the changelog", uses: "changelog" }] }] } },
   overlaySkills: { skills: [], truncated: false, unreachable: null }, stagedSkills: { skills: [], unenumerable: [], truncated: false },
   cronStats: { byId: { nightly: { runs: 3, lastOutcome: "completed", lastEndedAt: iso(NOW - HOUR) } } },
   runJoin: { byIndex: { 1: { runs: 1, lastOutcome: "completed", lastEndedAt: iso(NOW - HOUR) } }, unattributed: 1 },
