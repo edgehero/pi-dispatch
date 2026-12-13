@@ -46,6 +46,7 @@ STATUS = {
     "WorkSkills": (BUILT, "Built by #1355, part of #1352: a project's Skills page. Its line for a task names that task's page (#1357)."),
     "WorkHome": (BUILT, "Built by #1356, part of #1352: Home at /. The composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308."),
     "WorkBoard": (BUILT, "Built by #1357, part of #1352: Tasks as a board and a list, with one task open beside it. New task waits for #1358, a change in two repositories for #1319."),
+    "WorkCouncil": (BUILT, "Built by #1240, part of #1352: a project's council and its latest ones, with Decide now. Settled is decide mode's (#1241)."),
     "WorkRequests": (BUILT, "Built by #1357, part of #1352: Tasks' Needs you, at the address the Parked inbox had. What the council holds and settled waits for #1240."),
     "WorkTask": (BUILT, "Built by #1357 with #1239 and #1355, part of #1352: a task's page with its request in full, every way to answer and Withdraw, and the answer rule's page. The council waits for #1240."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
