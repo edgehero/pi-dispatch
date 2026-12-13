@@ -153,7 +153,7 @@ const PASSED = new Set(["success", "neutral", "skipped"]);
  * The head commit's checks: `{ state, names }`, `state` one of `passed`, `pending`, `failed`, `none` (nothing reported)
  * or `unreadable`, and `names` the checks it counted. With `required` (the contexts a ruleset names) only those count,
  * and one not reported yet is pending. Without, every check run and status reported on the commit counts, each by its
- * worst state, and a page short of every check run is unreadable. Check runs need Checks: read and statuses Commit
+ * worst state, and a page short of every check run or of every status is unreadable. Check runs need Checks: read and statuses Commit
  * statuses: read.
  */
 export async function checksStateOf({ request, repo, sha, required = null }) {
@@ -178,8 +178,11 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
  */
 export function tallyChecks(runs, statuses, required = null) {
 	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
-	// A page that does not hold every check run is not every check: the rest are unknown, never passed.
-	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [], tooMany: true };
+	const said = Array.isArray(statuses?.statuses) ? statuses.statuses : [];
+	// A page that does not hold every check run, or every commit status (issue #1431), is not every check: the rest are
+	// unknown, never passed. Forgejo's `total_count` counts the page, so its read hands none over and reads to the end itself.
+	const short = (total, got) => Number.isSafeInteger(total) && total > got.length;
+	if (short(runs?.total_count, list) || short(statuses?.total_count, said)) return { state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [], tooMany: true };
 	// The WORST state of each name: two workflows may each have a job named `test`, and a later success must not hide a
 	// failure, nor a finished run one still going.
 	const seen = new Map();
@@ -195,7 +198,7 @@ export function tallyChecks(runs, statuses, required = null) {
 		if (typeof run?.name !== "string") continue;
 		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null });
 	}
-	for (const status of Array.isArray(statuses?.statuses) ? statuses.statuses : []) {
+	for (const status of said) {
 		if (typeof status?.context !== "string") continue;
 		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null });
 	}

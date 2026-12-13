@@ -241,6 +241,17 @@ test("a read of more than 100 check runs says it was too many, and the record ke
 	assert.deepEqual([refused.state, "tooMany" in refused], ["unreadable", false], "a permission withheld is another thing");
 });
 
+test("issue #1431: more than 100 commit statuses are not read as all of them, in the look as in the gate", async () => {
+	const statuses = (total, failedAt) => Array.from({ length: total }, (_, i) => ({ context: `c${i + 1}`, state: i + 1 === failedAt ? "failure" : "success" }));
+	const read = (total, failedAt) => github.checkCountsOf({ request: async (route, params) => ({ headers: {}, data: route === RUNS ? { total_count: 0, check_runs: [] } : { total_count: total, statuses: statuses(total, failedAt).slice(0, params.per_page) } }), repo: "acme/web", sha: "a".repeat(40) });
+	const past = await read(130, 121);
+	assert.deepEqual([past.state, past.tooMany], ["unreadable", true], "the failed one is on the second page");
+	assert.equal((await read(130, 11)).state, "unreadable", "one read already does not make the rest known");
+	const whole = await read(100, 100);
+	assert.deepEqual([whole.state, whole.passed, whole.failed], ["failed", 99, 1], "100 are read as they were");
+	assert.equal((await read(50, null)).state, "passed");
+});
+
 test("issue #1309 part 3, GitHub measured with an installation token: who pushed, the branch's tip, a failed job and an author's permission", async () => {
 	const ACTIVITY = "GET /repos/{owner}/{repo}/activity";
 	const BRANCH = "GET /repos/{owner}/{repo}/branches/{branch}";

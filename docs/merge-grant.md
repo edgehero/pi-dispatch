@@ -61,7 +61,8 @@ After each completed run of the trigger, the worker checks, in this order:
    The worker reads the changes with its own git, from GitHub, never from the job.
 6. **A second agent approved it,** when the grant names `review`. See [below](#a-second-agents-review).
 7. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
-   by a later pass. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
+   by a later pass. On GitHub a head with more than 100 check runs, or more than 100 commit statuses, is left for a
+   person: not all of them are read. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
    the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
    that waits on another may not have shown up yet.
 8. **Merging is not stopped.** **Stop all merging**, on any trigger's Merge grant card (an operator or an agent token

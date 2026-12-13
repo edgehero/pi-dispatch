@@ -182,6 +182,12 @@ test("checks: required contexts only when a ruleset names them, one not reported
 	assert.equal(await state({ ...answer([ok, { name: "test", status: "queued" }], []), repo: "a/b", sha }), "pending");
 	// A page short of every check run is unreadable, never passed.
 	assert.equal(await state({ request: async (route) => ({ data: route.includes("check-runs") ? { total_count: 101, check_runs: [ok] } : { statuses: [] } }), repo: "a/b", sha }), "unreadable");
+	// Nor is a page short of every commit status (issue #1431): the failed one on the second page read as passed, which a grant in merge mode merges.
+	const statuses = (total, failedAt) => async (route, params) => ({ data: route.includes("check-runs") ? { total_count: 1, check_runs: [ok] } : { total_count: total, statuses: Array.from({ length: total }, (_, i) => ({ context: `c${i + 1}`, state: i + 1 === failedAt ? "failure" : "success" })).slice(0, params.per_page) } });
+	assert.equal(await state({ request: statuses(130, 121), repo: "a/b", sha }), "unreadable");
+	assert.equal(await state({ request: statuses(130, 121), repo: "a/b", sha, required: ["c1"] }), "unreadable", "with the branch's required checks too, as for check runs");
+	assert.equal(await state({ request: statuses(100, null), repo: "a/b", sha }), "passed", "100 are every one of them");
+	assert.equal(await state({ request: statuses(100, 100), repo: "a/b", sha }), "failed");
 });
 
 test("branch requirements come from active rulesets; a classic rule reads as unknown", async () => {

@@ -202,7 +202,7 @@ sent for is in Needs you.
 | `author-not-writer` | the issue's author may not write to the repository |
 | `author-unread` | whether they may could not be read; [on Forgejo](#where-they-act) that takes an account that administers the repository |
 | `labels-changed` | the issue's labels no longer fit the trigger's `on.all` and `on.none` |
-| `too-many-checks` | the head has more than 100 checks, which is all one read holds, so nobody knows whether one failed |
+| `too-many-checks` | the head has more than 100 check runs, or more than 100 commit statuses, which is all one read holds, so nobody knows whether one failed |
 
 `stopped`: a person has it, with one of the [four reasons](#when-a-person-takes-over), or `person` after Stop following.
 `would` and `would-stop` are what `held` and `stopped` are in shadow, `forge-not-measured` where the forge is why it is shadow.
