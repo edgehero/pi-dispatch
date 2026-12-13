@@ -19181,6 +19181,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     its own for one request (#1357 gives the task a page, which takes these parts); an order of its own for the page (Home
     draws its five in the same one); counting what pi-dispatch raises itself in the badge now (one rule for the number is the
     attention budget's, #1325, and the list says what it counts); and a council panel with invented rows before #1240.
+  - **A council on the console (NEW 2026-12-14, #1240).** One reader (`admin/src/council-view.mjs`) for a council's page, its project's
+    list, the requests that wait, what was settled lately, `/api/state` and an agent's copy, and one leaf of words over it
+    (`console/council-part.mjs`), so no two places say one council two ways. The record goes beside its request in the snapshot
+    (`parked[].council`, one read of them all): it holds no text, so it needs no read of its own per role, and what does, the
+    reasons and the labels, is a second read an operator's load makes for the requests it draws in full. Decide now calls the worker's own
+    function and marks the record before the job is asked to stop; the job is stopped by the cancel a person already has. REJECTED:
+    stopping the job first (a council that finished between the two would have settled a request its person was told is theirs);
+    a request hidden for as long as its council is queued (a fleet that is full, or a worker that is off, would hide what only
+    a person can clear); a lane of its own on the board (a person may still decide it, so it stays where they look); a count in
+    the badge that differs from the list's; telling an agent a choice's key; and naming who chose before on the council's
+    page (the store keeps a digest, and a name is the audit log's).
   - **A task's page (NEW 2026-12-13, #1357, #1239).** `/tasks/<item>` is the WorkTask card, and the one place every way to
     answer stands. The request is one function, `panels/request.mjs` `requestFull`, over the Needs you item in full: the
     task's page draws it for each request `requestsOf(snapshot, item)` finds, and the run page for the request its own data
@@ -22881,7 +22892,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   question is decided; a sweep each minute finds one that nobody told, reading the request's own store. In resume mode the
   store says only that a reply resumed the run, so the resuming run hands over the reply itself.
 - **A person's decision does not stop a vote that has begun.** It ends within its minutes and its cap, and its votes stay as
-  advice. An operator's Stop does stop it, as it stops any run. Stopping it from a reply needs a cancel for a job its own author
+  advice. An operator's Stop does stop it, as it stops any run, and so does Decide now (2026-12-14), which marks the record first. Stopping it from a reply needs a cancel for a job its own author
   did not name, for at most five minutes of a container, and is left out.
 - **The decision model may not be usable.** One that is not a classifier this job could bound under its cap classes nothing, and
   every request is then outside the mandate; the votes still come. A council without `decisionModel` is that case on purpose.
@@ -26793,3 +26804,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1357, a request whose job is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, "Needs you": why a person ends a request whose answer's job is gone, by a transition that asks for the job in its own step. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: one more case of writer (4), through the same script. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "The settings on the console": one rule and one list of words for the worker, the guide and the page; a change judged by what it moves, never by its button; what only stops paid runs applies at once; the sums read from the records in one command. `DES-WORK-LANES` UNCHANGED, checked: a project's board in short draws the lanes the one rule gives. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the pages take the design's stylesheet, pasted with its new hash. After two reviews, the same day: the bullet names the one way for such a press, and why an opt-out's end is judged in the projects file's funnel. |
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "A person's asks", and what a restore starts again. **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "One number of what needs a person", and the badge's. **`DES-OPEN-APPROVALS-LISTED` NEW**: the list of open approval requests, how it is filled and tidied, and what an earlier release leaves out of it. `DES-WORK-LANES` AMENDED in one case: an item with a person's unused Try once more goes back to its job, so it is In line. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: an open question without its run takes its row from the store's own index. |
+| 2026-12-14 (#1240, the council's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW "A council on the console": one reader and one leaf of words, the record before the job, and what keeps a request from being hidden. **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` AMENDED**: Decide now stops a vote that has begun. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: the console counts nothing, and ends a council by the worker's own function. |

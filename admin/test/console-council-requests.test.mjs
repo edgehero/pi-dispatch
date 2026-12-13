@@ -43,7 +43,7 @@ const WHY = Object.freeze({
   capped: ["api's council did not run: it had no room left in its day", "The council did not run, so a person decides this."],
   failed: ["api's council failed, with 2 of 6 votes in.", "The council failed, so a person decides this."],
   flagged: ["risk, of api's council, flagged it: its text tries to steer whoever reads it.", "A member of the council flagged it, so a person decides this."],
-  voting: ["api's council votes on it now: Round 1: 2 of 3 voted, 40s of 5m. You need not wait for it", "The council votes on it now. A person may decide it at any time."],
+  voting: ["api's council votes on it now (round 1: 2 of 3 voted, 40s of 5m). You need not wait for it", "The council votes on it now. A person may decide it at any time."],
   waiting: ["api's council has not started on it yet, and you need not wait for it", "The council has not started on it yet. A person may decide it at any time."],
   taken: ["a person took it over from api's council", "A person took this over from the council."],
   later: ["api's council recorded not-on-the-roadmap", "The council looked at it, and a person decides this."],
@@ -271,6 +271,8 @@ test("the board keeps a task whose council has its request, and says so there, i
   const board = said((await drawWith("tasks", "", { world })).html, "p-wb-board");
   assert.ok(board.includes("web#540 With the council · Round 1: 2 of 3 voted, 40s of 5m"), board);
   assert.ok(said((await drawWith("tasks", "view=list", { world, role: "viewer" })).html, "p-wb-board").includes("web#540 Needs you With the council Round 1: 2 of 3 voted, 40s of 5m"));
+  const open = said((await drawWith("tasks", "open=github%3Aacme%2Fweb%23540", { world })).html, "p-wb-panel");
+  assert.ok(open.includes("With the council · Round 1: 2 of 3 voted, 40s of 5m") && !open.includes("pi asks you a question"), "open beside the board too");
   const { html } = await drawWith("task", "item=github%3Aacme%2Fweb%23540", { world });
   assert.ok(said(html, "p-wt-states").includes("With the council Round 1: 2 of 3 voted, 40s of 5m. Decide now stops its job; the votes so far stay as advice. Decide now"));
   const viewer = (await drawWith("task", "item=github%3Aacme%2Fweb%23540", { world, role: "viewer" })).html;
@@ -285,7 +287,7 @@ test("Settled lists what the councils would have settled in the last seven days,
   const world = await councilWorld();
   const { html, data } = await drawWith("parked", "", { world });
   const own = said(html, "p-wrq-settled");
-  for (const words of ["Settled by the council, 7 days 5", "web#415 “14 tests left fail the same way, so one more run should finish them.” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h 57m ago would choose Approve, 3 of 3, in shadow Its votes you agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, 1d 5h ago would choose Approve, 3 of 3, in shadow Its votes you chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes you agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
+  for (const words of ["Settled by the council, 7 days 5", "web#415 “Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h 57m ago would choose Approve, 3 of 3, in shadow Its votes you agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, 1d 5h ago would choose Approve, 3 of 3, in shadow Its votes you chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes you agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
   assert.deepEqual(data.councilsSettled.rows.map((r) => r.request.item.split("/")[1]), ["web#415", "web#430", "web#402", "web#399", "api#122"]);
   assert.ok(!own.includes("api#131"), "a council that split settled nothing");
   // A viewer reads keys, an agent when and the outcome's words, and neither a word of what was asked.

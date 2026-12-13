@@ -32,7 +32,7 @@ const money = { question: oneClass("money", 0.94), request: oneClass("money", 0.
 /** What each row's council came to, by how a test names it. */
 export const CAME = Object.freeze({
   split: (row) => ({ record: ended(voting(councilOf(row)), { votes: CARD_VOTES, classed: PRODUCT }), text: text() }),
-  would: (row) => ({ record: ended(voting(councilOf(row)), { votes: agreed("approve", "likely"), classed: money }), text: RAISE_TEXT }),
+  would: (row) => ({ record: ended(voting(councilOf(row)), { votes: agreed("approve", "likely"), classed: money }), text: { ...RAISE_TEXT, ask: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?" } }),
   advised: (row) => ({ record: ended(voting(councilOf(row, { council: MODE("advise") })), { votes: agreed(row.approval ? "approve" : "per-account", "likely"), classed: row.approval ? money : CONVENTION }), text: row.approval ? RAISE_TEXT : text() }),
   thin: (row) => ({ record: ended(councilOf(row, { council: QUIET, knows: { decisions: 2 } }), { stop: "unasked", why: "thin-context" }), text: text({ reasons: [] }) }),
   capped: (row) => ({ record: ended(councilOf(row), { stop: "cap", why: "council-day-cap" }), text: text({ reasons: [] }) }),

@@ -150,7 +150,7 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
     if (record.taken) return `a person took it over from ${whose}`;
     if (record.person) return `it was decided while ${whose} looked at it`;
     if (record.state !== "voting") return `${whose} has not started on it yet, and you need not wait for it`;
-    return councilHas(record, now) ? `${whose} votes on it now: ${votedText(record, now)}. You need not wait for it` : `${whose} did not finish in its time, and you need not wait for it`;
+    return councilHas(record, now) ? `${whose} votes on it now (${votedText(record, now).replace(/^./, (c) => c.toLowerCase())}). You need not wait for it` : `${whose} did not finish in its time, and you need not wait for it`;
   }
   const lead = councilLead(record);
   const would = record.would;

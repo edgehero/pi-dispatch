@@ -2073,6 +2073,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   The rest of a request's fields are stored for #1239 and drawn nowhere yet: the run record and the public shapes carry
   their counts at most.
 
+- **AMENDED 2026-12-14 (#1240), clause (l), a council.** A council's record holds no text, and a viewer reads it: the members with
+  their models, the votes as the choices' keys, the count, the times and the money, and of the request its priority and counts. What
+  was asked, a choice's label and effect, each member's reason, the earlier decisions and the operator's notes are an operator's alone,
+  read for no other role's load; a live load several roles share draws a viewer's panels without them, and a load made for the
+  fleet chat reads none. On a request a viewer reads one sentence off the outcome's closed words ("The council split, so a person
+  decides this."), with no choice, member or reason. An agent token reads the request's priority and counts, where its council
+  stands and the outcome's words, and no choice's key, since the asking agent made that word up: on the council's pages, on a waiting
+  request, in `/api/state` and in the tools. On a read-only console nobody reads a choice of a request that waits: Why you says what came of it, no
+  vote is drawn, and on the council's page the votes stand as keys with no label or effect in the load. Tests:
+  `admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs` (each role, the shared live load, the fleet
+  chat and the read-only console, over every outcome).
 - **AMENDED 2026-12-13 (#1357), clause (l), where a request's words are drawn**: Tasks' Needs you (`/parked`) and a request's
   open task shall draw an operator the scrubbed copy of what a question, an approval or a resident asks, escaped and quoted,
   as Home's items do since #1356, and which move a waiting roadmap asks for with its reason. Each is read for the rows one
@@ -2973,7 +2984,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
     what an answer holds (nothing where none can be given here), when it ends by itself (a question's record, an approval's
     own request: never what its trigger says now) and what was held back of its words; what was not read, or is not in an
     agent's copy, is said to be not known. **How a request reaches you** and the
-    fifteen states are drawn; what a council holds and settled wait for #1240 and say so, with no button.
+    fifteen states are drawn. Where a council looked at the request, its members, rounds, time and cost are one of the facts.
+  - **With the council (2026-12-14, #1240)** shall list the requests a project's council has now (`REQ-PROJECT-COUNCIL`), the most
+    urgent ten with the rest counted: the votes so far, which lead to the council's own page, and Decide now for an operator on a
+    console that takes changes. None is a row of the list above, on Home or in the badge. With no council in the projects file the
+    panel says so, and to an operator how to turn one on. **Settled by the council, 7 days** shall list what the councils settled or in shadow would have, the
+    newest ten with the rest counted: the choice with its votes, the council's page, what the person chose, and how often that same
+    council and the person agreed. What a council settles by itself, and the comment it posts then, wait for #1241 and the states say
+    so. Records that were not read leave every request in the list, and each panel says so; a record of a later release or a
+    damaged one is counted as not shown.
   - **What was not read is said**: each failed read by name, the lanes among them; the count is then "at least", or "not known"
     where nothing was read, and an empty list says nothing needs you only over a whole read. A projects file that cannot be
     read, or does not load, leaves the waiting roadmaps unread, here, on Home and in the badge, since which projects keep one
@@ -3009,9 +3028,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     asked, In short, Why you, the gate and what it allows, what pi suggests and what would change its mind, what it blocks
     and what it spent of its limit; one form with every way to answer (`requestForm`): each choice with its effect,
     something else in the person's own words, Approve with the limit it gives, Decline with a reason if they give one, a
-    question back, and Withdraw the question (`question-withdraw`); then, folded, the details, the links, the council (which says it waits for
-    #1240), what pi-dispatch checked, what an approval cannot do and the terminal route. Only pi's suggestion is picked
-    before the person picks. A box for words shows while its row is picked. In full, each part the agent wrote says so (In
+    question back, and Withdraw the question (`question-withdraw`); then, folded, the details, the links, the council where one
+    looked at it (each member's last vote, how sure it was and why, and the way to the council's page; #1240, 2026-12-14), what pi-dispatch checked, what an approval cannot do and the terminal route. Only pi's suggestion is picked
+    before the person picks, or in its place the choice a council in advise mode advises, whose mark says so. A box for words shows while its row is picked. In full, each part the agent wrote says so (In
     short, pi suggests, Blocks, the effect of each of its choices), as its folds do (#1239). Each posts what the existing actions take (`parked-answer`, `question-answer`,
     `question-withdraw`, `answer-draft-drop`); the preview opens right under the form and
     quotes the ask, on one line.
@@ -3058,6 +3077,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   cited. Each change is a person's form with its preview (`answer-rule-set`, `standing-answer-add`): the other level, one
   kind to stop drafting (where Don't draft these leads), the rule as JSON, its delete and a new one. What was not read is
   said and never drawn as a zero. Tests: `admin/test/console-answerer.test.mjs`.
+- **AMENDED 2026-12-14 (#1240), a project's council**: `/projects/<id>/council` (viewer, live) shall list the project's latest
+  councils, newest first and 30 at most, each with what it came to, what the person then chose and its cost, how often its
+  present council and the person agreed, and what is not listed. With `?run=<id>`, an address that stays while the record is kept, it shall be the WorkCouncil card: what it does now or
+  what stopped it, with the one thing to do about it; the request as it was judged, its choices with their keys, its class and why it has
+  none; each vote in each round with its reason; the seven conditions, each with its fact; what its members read and what was
+  held back from them; every outcome word with what it means; and its job with its cost and caps. One of another project, one past its
+  days and one that could not be read are told apart.
+  - Decide now is there while it waits or votes, and its task's button once it ended and the request still waits.
+  - The list also answers what the card does not draw: a project's councils with none named. A project's page leads to it from
+    Settings, a council's own run from its facts, a request from its Council fold, its Why you and Needs you.
+  - A council's run is never told as work on the item it looked at: Home says that a council looked at it, did not run, failed or was stopped.
+  - A task's story says when its council began to vote and what came of it, and Under the hood leads to it.
+  - Tests: `admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs`, the `council-*`, `needs-council*`,
+    `task-council-*`, `overview-council*`, `tasks-council*` and `run-*council*` panel goldens, the WorkCouncil ledger.
 - **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
   as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
   has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
@@ -5633,6 +5666,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a person ended it. One whose answer's job is gone reads "This ends the request. Nothing starts. The task can run again.",
   since what was answered may have been an approval. Not a viewer's, an agent's, the fleet chat's (no card) or a read-only
   console's (`REQ-APPROVAL-GATES`).
+- **AMENDED 2026-12-14 (#1240)**: a person-only action on a council that waits or votes, `council-take-over` (`council`, its id;
+  free, no undo, audited with the council's job as its target): the preview shall say whose council, what is stopped, what stays as
+  advice and what its votes cost so far. The record is marked before the job is asked to stop, by the worker's own rule
+  (`takeCouncilOver`), so a council that ended first is told as that, with nothing stopped. Where no worker says that it stopped
+  the job, the banner says so, and that what the job still says settles nothing. Not a viewer's, an agent's, the fleet chat's or
+  a read-only console's. The preview of an answer (`parked-answer`, `question-answer`) shall say what it is to the project's council:
+  that it counts in the shadow record and whether the council would have chosen the same, or that the council still votes. A record
+  that is not read within 1.5 seconds says nothing, and no answer waits for it.
 - **AMENDED 2026-12-13 (#1357)**: a cancel of a queued or held job shall drop what the console keeps of its requests before
   it redraws (`forgetsQuestions`), also where only part of it is known to have landed, so a request the cancel ended is on no
   list as one that asks.
@@ -9797,9 +9838,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 
 ## REQ-PROJECT-COUNCIL
 
-- **Status**: **PARTIAL** (2026-12-13, issue #1240): the project's setting, the job, its runner, the count, the record and the
-  earlier decisions. In this release a council settles nothing: `decide` is refused by name, every request still waits for a
-  person, and no page shows a council. The pages, the settings form and `decide` are later pieces of #1232.
+- **Status**: **PARTIAL** (2026-12-14, issue #1240): the project's setting, the job, its runner, the count, the record, the
+  earlier decisions and the console's pages. In this release a council settles nothing: `decide` is refused by name and every
+  request still waits for a person. The settings form (#1242) and `decide` (#1241) are later pieces of #1232.
 - **Statement**: A project may have a **council**: 2 to 5 members, each a role on a model of its own, who vote on what the
   project's runs ask before a person does. The models vote; code counts.
 - **Off unless written.** `council` in the project's entry (`INT-PROJECTS-FILE-CONTRACT`) with a mode: `off`, `advise` (the
@@ -9868,6 +9909,24 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   project's, or the trigger no longer declaring the gate or no longer asking questions as it did (`council-trigger-changed`, a
   reason of its own), is `request-changed`. All of it is asked at pickup, at the hold and
   after the votes. Either leaves the votes as advice. One found before the first vote costs nothing.
+- **A person takes it over (2026-12-14)**: Decide now (`council-take-over`, an operator's press, free, with a preview and a
+  Confirm, `REQ-OPERATOR-CONSOLE-ACTIONS`) marks the record first and stops the job second, so one of a person and a finishing
+  council is first and the record says which. A council that votes ends `taken-over` and keeps the votes it had; one that waits
+  ends there, free. The request then waits for the person's answer as before. An answer given without it is as good: a council that
+  votes then finishes within its minutes, and its votes stay as advice.
+- **Whose a request is meanwhile (2026-12-14)**: while its council waits or votes a request is not a person's yet. Home, Needs you's
+  list and the count in the sidebar leave it out, and Needs you lists it under With the council. It is the person's again the
+  moment the council ended, was taken over or the request was decided; ten minutes after it was asked where the council never
+  started (`COUNCIL_LINE_MS`: a full queue or a paused worker hides nothing for longer); and fifteen minutes past its own deadline
+  where one that voted never ended (`COUNCIL_OVERDUE_MS`). One rule (`councilHas`) for every list and count. A person may answer it
+  at any time, from its task, which the board keeps in Needs you, saying that the council has it.
+- **What a person is told (2026-12-14)**: Why you, wherever the request is, says what the council made of it in plain words
+  (who chose another, who was unsure, what stopped it). In `advise` the choice every member made is the one marked in place of the
+  agent's suggestion, which stays beside it in words. In `shadow` nothing is marked, and the preview of the person's answer says
+  whether the council would have chosen the same. Needs you lists for seven days what the councils would have settled, with what the
+  person chose and how often they chose the same as that one council (`setup`).
+- **An outcome word a later release counts** is kept by the record after the known ones and shown as itself, never a crash and never
+  another word's meaning.
 - **One council's record is one council's.** A record keeps a digest of who answered and by what (`setup`: members, models, what
   each looks for, rounds, mandate, notes, decision model), so how often a council agreed is never counted across two.
 - **Text that instructs a member** makes it flag the request: the vote stops there, the outcome is `flagged`, and no choice of any
@@ -9878,6 +9937,8 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   a stand-in model, offline; a runner that ignores its input fails the image's proof. An approval that says security in its own
   words, one that asks for money to do what is the product's to decide, a request whose details or issue are filled with words of another class, one that points elsewhere, one whose issue moved or was
   commented on since, one that shows a picture and one whose trigger changed each settle nothing, whatever the members say.
+  A person's take-over against a finishing council (`council-end`); every outcome in words for each role, the ten and the fifteen
+  minutes, and the same count on every list (`admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs`).
 - **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
   `INT-PROJECTS-FILE-CONTRACT`, `REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
@@ -14132,3 +14193,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1357, a request whose job is gone) | **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose decision a job took, where that job is gone, judged in one step, never one whose job exists; until now a cancel that Valkey answered in part left it `claimed` for good, with no run on its item and nothing to end it. **`REQ-QUESTION-LIFECYCLE` AMENDED**, writer (4): an operator's withdraw takes a claimed question whose run never went on. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview's words for it, and a cancel drops what is kept of the requests it ended. Tests: `worker/test/approval-runtime.test.mjs`, `worker/test/question-record.test.mjs`, `admin/test/job-actions.test.mjs`, `admin/test/job-actions-question.test.mjs`, `admin/test/cancel-queued.test.mjs` (the list after a cancel), `admin/test/console-actions.test.mjs`, `admin/test/console-needs.test.mjs`, `admin/test/console-questions.test.mjs`. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`REQ-FOLLOW-UPS` AMENDED**, still PARTIAL: NEW bullet "A person sets them on the console" (an automation's page, its form, a project's switch, what each change shows before it applies, and what the sums say when a read was short). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `trigger-follow-up` and `project-follow-ups`, a person's alone, and the second kind of change a press applies at once, one that only stops paid runs. **`REQ-WORK-ITEMS` UNCHANGED, checked**: a project's Overview draws the lanes by its rule, the five and Done, and decides none. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the new panels hold no title and no check name for anyone but an operator, whose titles come from the read Tasks uses. After two reviews, the same day: both requirements say more of it, what each sum leaves out, when none will start, the cost held to its preview at the Confirm, an opt-out that ends with a member or its project, and where a person finds the result of a press that applied at once. |
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`REQ-FOLLOW-UPS` AMENDED**, LANDED on the console: NEW bullet "On a task", a person's Try once more, Stop following and Follow it again. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW top bullet, one number of what needs a person in its four places, and a row for every request that waits, answered wherever its run's own record is there. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the three actions, nothing paid confirmed by a page, what a stop leaves going, a job cap that starts follow-ups, and a restore that does. **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose run has left the run history. `REQ-WORK-ITEMS` AMENDED in its status alone. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer reads no title and no check's name, no pull request's number more than before, and the new acts are refused to every role but an operator's. |
+| 2026-12-14 (#1240, #1239, the council's pages) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: the console draws it; a person takes a request over, whose a request is while its council has it (ten minutes before it starts, fifteen past its end), what a person is told, and an outcome word of a later release kept. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet "a project's council" (`/projects/<id>/council`), Needs you's With the council and Settled, the council in a request in full and the choice an advising council marks. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `council-take-over`, and an answer's preview says what it is to the council. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: who reads what of a council. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-PARKED-ANSWERER` UNCHANGED, checked: no tool takes a request over, and who drafts is as it was. `REQ-WORK-ITEMS` UNCHANGED, checked: a task whose request a council has stays in the lane it had. |

@@ -3036,7 +3036,9 @@ refactor apart.
   answers `{ page, path, title, text, textCut?, readInPart? }` (the page's `<main>` as plain text, at most 48 Ki
   characters), or `{ refusal }` for an address the console does not know, a page the role does not open, or a run,
   project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-13
-  (#1405): of the images a request shows, and of the kept files it names, every one of these reads holds how many and never
+  (#1405), and 2026-12-14 (#1240: an item of `dispatch_parked` whose project's council was asked about it carries `council`,
+  `{ state, outcomes, hasIt }`, closed words and whether the council has it now, and `councilsUnread` says that none could be read):
+  of the images a request shows, and of the kept files it names, every one of these reads holds how many and never
   a name, a caption or an address, for an `operator` too (`loadPageData`'s `chat`): an agent reads counts. Every read's answer
   goes through the worker's token redactor (`makeRedactor`); each of these new reads (`bounded`) also through the page
   text cleaner and `fitAnswer`, which holds it to `CHAT_READ_MAX_BYTES` (192 KiB, less 1 KiB for the mark): its longest
@@ -17051,7 +17053,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `cancel-held`, `fleet-pause`, `fleet-resume` and `run-enqueue`; and the console's own `queue-pause`,
     `queue-resume`, `failed-retry`, `failed-remove`, `failed-retry-all`, `failed-remove-all`, `held-cancel-all`,
     `run-rerun`, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
-    never started taken out of its queue, `target` its job id; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
+    never started taken out of its queue, `target` its job id; (issue #1240, AMENDED 2026-12-14) `council-take-over`,
+    Decide now, `target` the council's job id; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; and
@@ -18592,6 +18595,10 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   done }`, each `{ count }`, from `admin/src/work-view.mjs` `readWorkLanes` over the snapshot's `work` read; `read` is
   `whole`, `partial` (the waiting jobs on the queues or an item's lane facts were not read, so a count may be short) or
   `unreadable` with `lanes` null. Counts only; the references are a page's and `dispatch_work`'s. Within `version` 1.
+- **A waiting request's council (AMENDED 2026-12-14, #1240)**: a row of `parked` gains `council`, `{ state, outcomes }`, where its
+  project's council was asked about that request (`councilStateOf`: the record's state and its known outcome words, for every role):
+  no choice, vote, member, reason or amount. `councilsUnknown` is true where the councils could not be read; a row without `council`
+  then says nothing of one. `counts` and `parked` still hold every request that waits, one a council has among them. Within `version` 1.
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS` (k), `REQ-CONSOLE-SECURITY` (l), and for `/api/run`
   `REQ-TERMINAL-CHAT` (f) (`admin/test/console-run-api.test.mjs`).
 
@@ -20397,7 +20404,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 
 ## INT-COUNCIL-RECORD
 
-**worker -> Valkey -> worker and, from a later release, the console** (`worker/src/council-record.mjs`). One record per request a
+**worker and console -> Valkey -> worker and console** (`worker/src/council-record.mjs`; the console's one reader is `admin/src/council-view.mjs`). One record per request a
 project's council was asked about.
 
 - **Id**: sha256 of `[kind, id, generation]`: `approval` or `question`, that store's id, and the question's generation (0 for an
@@ -20416,8 +20423,11 @@ project's council was asked about.
   `changed`, `commented` and `cut`; `decisions` there is what the runner's result says the members read), `classed` (the three classes, as the
   output has them), `votes` (no reason), `costMicros`, `conditions`, `outcomes`, `stop`, `lean`, `would`, `why`, and
   `person` `{ choice, by, at, ended, agreed }` once the request is done. Three digests, of the request, of the settings it was asked
-  under and of the issue as the run was given it, whether a class was asked for, and the hold are stored beside them and handed to
-  no reader.
+  under and of the issue as the run was given it, and the hold are stored beside them and handed to no reader.
+  AMENDED 2026-12-14: `request.counts` `{ priority, blocks, choices, details, links, images? }`, what a run record says of its request;
+  `asked`, whether a class was asked for; `voted`, how many votes are in, which the worker writes about every 2 seconds while they
+  come; and `taken` `{ at }` once a person took the request over, never who (that is the audit log's). Each is null on a record
+  without it. `outcomes` keeps up to 8 closed words it does not know after the ones it does, as a later release wrote them.
 - `lean` is the choice most members of the last round named; `would` the one a council that may decide would have settled, else
   null. `person.agreed` compares the person's choice with `would`, and is null where the council would have settled nothing
   or was not first.
@@ -20429,6 +20439,8 @@ project's council was asked about.
   (`distinctDecisions`): by its words, its kind and its gate, the newest answer.
 - **Writes** are one script each: a compare-and-set on the record's bytes with the day's money, the indexes and the decision it
   adds. A hold is taken only while `held + spent` with it stays within `dayUsd`. The change is judged again on every loss.
+- **The console writes one thing** (2026-12-14): `takeCouncilOver` (`worker/src/council-end.mjs`, the worker's own function and the same
+  compare-and-set), which sets `taken` on a council that votes and ends one that waits. It writes no vote, no choice and no money.
 - A reader rebuilds a record field by field; one with a later `v` is `{ newer: true }`.
 
 ## INT-REQUEST-FIELDS-CONTRACT
@@ -22588,3 +22600,4 @@ is said before a run draws it.
 | 2026-12-13 (#1357, a request whose job is gone) | **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: NEW transition `release` and read `taken`; `endedAt`. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `withdraw` by `operator` takes `lost`; read `taken`. No record version changes. `INT-CONSOLE-STATE-API` UNCHANGED, checked: a request whose answer's job is gone is counted among those that wait, as before its answer. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "Many records in one read", `readMany`, for an automation page's sums. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the console writes `run.followUp` as the loader takes it, through the file's one funnel, and shows it only where the file says something. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: no writer ends an opt-out of follow-ups without naming the members, and no tool ends one; `followUps: false` with its version, the rest of the entry as it was. `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: the two new actions are audited as `trigger-edit` and `project-edit`. **`INT-CONSOLE-STATE-API` AMENDED** in what an agent reads: a trigger's `followUp` holds its causes too, where they were dropped. |
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: NEW key `run:approval:open` and reads and writes `open`, `fillOpen`, `tidyOpen`; a taker's job keys are `KEYS[6]` on. **`INT-WORK-RECORD` AMENDED**: the lane facts' `followUp.asked`, `limit`, `ran` and `full`, and a run's cause `expiry`. **`INT-HOST-REQUESTS` AMENDED**: a restore's plan may carry `followUps` (each `{ row, flow, forge }`) and `followUpsMore`, where an automation starts follow-ups again, and is the plan it was where none does. `INT-CONSOLE-STATE-API` UNCHANGED, checked: its `parked` holds the new rows in the shape it had, and what the reader's own snapshot carries for the pages (a parked row's `unlisted`, an active follow-up's `triggerIndex`, `olderWorkers`) is not in the document. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its open index is read as it was. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three kinds, `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item. |
+| 2026-12-14 (#1240, the council's pages) | **`INT-COUNCIL-RECORD` AMENDED**: `request.counts`, `asked`, `voted`, `taken`, outcome words a later release counts, and the console's one write, `takeCouncilOver`; `v` stays 1, since every field is optional to a reader. **`INT-CONSOLE-STATE-API` AMENDED**: a parked row's `council` `{ state, outcomes }` and `councilsUnknown`. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked`'s `council` `{ state, outcomes, hasIt }` and `councilsUnread`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the action `council-take-over`. `INT-COUNCIL-JOB` UNCHANGED, checked: what the job is given and gives is as it was. |

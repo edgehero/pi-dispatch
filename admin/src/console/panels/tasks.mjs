@@ -818,7 +818,7 @@ export function taskPanel(view) {
     } else if (card.lane === "you") {
       const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
       const need = needOf(card, view, items, waiting.length === 0);
-      now = html`<b>${need.said ?? askWords(need.item.kind, operator) ?? RAISED_WORDS[need.item.kind][operator ? 0 : 1]}</b>${time === null ? null : ` · ${time}`}`;
+      now = need.item?.withCouncil === true ? html`<b>${TASK_WORDS.withCouncil}</b> · ${standsText(need.item.council, view.now)}` : html`<b>${need.said ?? askWords(need.item.kind, operator) ?? RAISED_WORDS[need.item.kind][operator ? 0 : 1]}</b>${time === null ? null : ` · ${time}`}`;
       // The item itself, in full, so the question, its choices and what a person does about it are where the task is open:
       // on a narrow window the panel stands over the lane its card is in.
       ask = card.asks.length > 0 ? requestsHtml(requests, view, items) : needItemHtml({ ...need.item, title: null }, { size: "full", top: false, now: view.now, viewer: !operator, solid: waiting.length === 0 });
