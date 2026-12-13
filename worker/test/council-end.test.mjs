@@ -218,6 +218,7 @@ test("the votes so far are read off a plain file of the runner's shape alone", (
 	assert.equal(votesSoFar({ dir: linked }), null, "a link is not followed");
 	const record = { ...councilRecordShape(), voted: 5 };
 	assert.equal(councilRecordOf(record).voted, null, "more than two rounds of two members is no count");
+	assert.deepEqual(councilRecordOf({ ...record, outcomes: ["unclassed", "split", "would-settle", "split", "../x", 3] }).outcomes, ["would-settle", "split", "unclassed"], "a word a later release counts is kept as itself");
 	assert.deepEqual([councilRecordOf({ ...record, voted: 4 }).voted, councilRecordOf({ ...record, taken: { at: "now", who: "x" } }).taken, councilRecordOf({ ...record, taken: { at: NOW, who: "x" } }).taken, councilRecordOf({ ...record, asked: 1 }).asked], [4, null, { at: NOW }, null]);
 });
 

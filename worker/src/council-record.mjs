@@ -111,12 +111,17 @@ export function councilRecordOf(value) {
 		votes: votes.map((v) => ({ member: v.member, round: v.round, choice: v.choice, sure: v.sure, enough: v.enough === true, flagged: v.flagged !== false, costMicros: number(v.costMicros), ms: number(v.ms) })),
 		costMicros: number(value.costMicros),
 		conditions: (Array.isArray(value.conditions) ? value.conditions : []).filter((c) => COUNCIL_CONDITIONS.includes(c?.name)).map(conditionOf),
-		outcomes: COUNCIL_OUTCOMES.filter((name) => Array.isArray(value.outcomes) && value.outcomes.includes(name)),
+		// In the count's own order, then any a later release counts: a closed word too, shown as itself by a reader with none for it.
+		outcomes: outcomesOf(value.outcomes),
 		stop: COUNCIL_STOPS.includes(value.stop) ? value.stop : null, lean: key(value.lean) ? value.lean : null, would: key(value.would) ? value.would : null, why: word(value.why),
 		person: plain(value.person) ? { choice: key(value.person.choice) ? value.person.choice : null, by: word(value.person.by), at: number(value.person.at), ended: word(value.person.ended), agreed: typeof value.person.agreed === "boolean" ? value.person.agreed : null } : null,
 	};
 }
 
+const outcomesOf = (list) => {
+	const said = [...new Set(Array.isArray(list) ? list.filter((w) => typeof w === "string" && WORD_RE.test(w)) : [])];
+	return [...COUNCIL_OUTCOMES.filter((w) => said.includes(w)), ...said.filter((w) => !COUNCIL_OUTCOMES.includes(w)).slice(0, 8)];
+};
 const classOf = (c) => ({ category: c.category, confidence: c.confidence, probabilities: Object.fromEntries(Object.entries(c.probabilities).filter(([name, p]) => WORD_RE.test(name) && typeof p === "number")) });
 const readOf = (r) => ({
 	files: (Array.isArray(r.files) ? r.files : []).filter((f) => ["AGENTS.md", "README.md"].includes(f?.name)).map((f) => ({ name: f.name, bytes: whole(f.bytes) ? f.bytes : 0, cut: f.cut === true, missing: COUNCIL_FILE_MISSING.includes(f.missing) ? f.missing : null })),
