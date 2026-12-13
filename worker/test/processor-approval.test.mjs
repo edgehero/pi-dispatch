@@ -293,3 +293,24 @@ test("accepted human text is staged in the event input without changing the reta
 	assert.equal(f.captured().trigger.comment.body, "/approve");
 	assert.ok(f.calls.some(([name, text]) => name === "comment" && text.includes("/approve")), "the existing console trail still says what was decided");
 });
+
+test("issue #1240: an approval a run parks on goes to the project's council after the park, and its decision is told before anything is spent", async () => {
+	const seen = [];
+	const councilRuntime = { afterPark: async (args) => (seen.push(["park", args]), { council: "d".repeat(64) }), decided: async (args) => (seen.push(["decided", args]), true) };
+	const f = setup({ councilRuntime, pickupProject: "api", replyReceivedAt: AT - 900, takeHeldReplies: async () => (f.calls.push(["take-held"]), { taken: "here" }), runContainer: async () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-approval", approval: { action: "deploy:staging", toolCallId: "call-2" } }) });
+	const publish = councilRuntime.afterPark;
+	councilRuntime.afterPark = async (args) => (f.calls.push(["council"]), publish(args));
+	const out = await runJob(jobOf(), f.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.deepEqual(seen[0], ["decided", { kind: "approval", id: request.requestId, at: AT - 900 }], "the decision this run carries");
+	assert.equal(seen.length, 2);
+	assert.deepEqual([seen[1][1].project, seen[1][1].baseSha, seen[1][1].request, seen[1][1].taken], ["api", null, { kind: "approval", id: "c".repeat(64) }, true], "and the new request, with the reply that was already held");
+	const order = f.calls.map(([name]) => name);
+	assert.ok(order.indexOf("council") > order.indexOf("take-held") && order.indexOf("council") < order.lastIndexOf("comment"));
+	// A run whose approval could not be published asks nobody: no request waits.
+	seen.length = 0;
+	const failed = setup({ councilRuntime, pickupProject: "api", runContainer: async () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-approval", approval: { action: "deploy:staging", toolCallId: "call-2" } }) });
+	failed.runtime.afterPark = async () => ({ error: "ECONNRESET" });
+	await runJob(jobOf(), failed.deps);
+	assert.deepEqual(seen.map(([name]) => name), ["decided"]);
+});

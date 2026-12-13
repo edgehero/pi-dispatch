@@ -522,7 +522,7 @@ export function makeRunContainer({
 		// Whether a name in run.excludeExtensionTools that no staged package or overlay extension brought stops this job (`exclude-tool-not-loaded`): only one that should have
 		// held every extension it could. A trigger withholding packages or leaving one out, a host with the overlay shut, a chained child (its
 		// parent's list, for a job that may load less) and a restricted run may each lack the tool with the name right, so there it is only said.
-		const excludeToolsStrict = excludedTools.length > 0 && job.packages !== false && excludedNames.length === 0 && allowGlobalExtensions !== false && job.parentJobId === undefined && !(job.watch || job.answerDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision);
+		const excludeToolsStrict = excludedTools.length > 0 && job.packages !== false && excludedNames.length === 0 && allowGlobalExtensions !== false && job.parentJobId === undefined && !(job.watch || job.answerDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council);
 		const loadedKnown = {
 			packages: jobPackagePaths.map((p) => (p === canaryPathOf() ? parsePackageCanary(job.packageCanary) : (stagedRows.get(p) ?? null))),
 			overlayExtensions,
@@ -584,12 +584,12 @@ export function makeRunContainer({
 			hostEnv,
 			egress, // REQ-EGRESS-ALLOWLIST: emits HTTPS_PROXY/HTTP_PROXY/NO_PROXY/NODE_USE_ENV_PROXY, or nothing
 			egressProxy,
-			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review" ? false : allowGlobalExtensions,
+			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" ? false : allowGlobalExtensions,
 			// REQ-GLOBAL-PI-OVERLAY: the per-job value comes off `job` (like maxTurns), the staged set off
 			// the closure (like allowGlobalExtensions) -- so a trigger can withhold what the operator staged.
 			packagePaths: jobPackagePaths,
 			packageCanaryPath: canaryPathOf(),
-			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review" ? [] : forwardEnv,
+			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" ? [] : forwardEnv,
 			// REQ-RESUMABLE-SESSION: the fixed container path, emitted only when this job HAS a transcript file, which
 			// since issue #643 is every prepared job (the live file), resume or not. The constant is imported rather than
 			// re-typed so the mount below and this variable name one path -- two literals is how they drift with both
@@ -762,7 +762,7 @@ export function makeRunContainer({
 			// that works on a folder in place fails closed rather than relabelling it.
 			workspaceOwned: job?.kind !== "local" && insideDir(prepared.jobDir, prepared.workspace),
 			// Issue #834: a merge review reads the pull request's head and writes only its verdict to the outbox.
-			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review"),
+			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review"),
 			// Issue #545: `-i`, so the container's stdin is the pipe the key is written to. Absent otherwise, and the argv is
 			// byte-identical to one built before the signed exit line.
 			...(exitKey !== null ? { extraFlags: ["-i"] } : {}),
@@ -1524,7 +1524,11 @@ export function makeRunContainer({
 				if (job.answerDraft && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(answerDraftDigest ?? "")) Object.defineProperty(prepared, "answerDraftDigest", { value: answerDraftDigest, configurable: true });
 				if (job.awaitInput && code === 0 && exitReason === "awaiting-input" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(questionRefDigest ?? "")) Object.defineProperty(prepared, "questionRefDigest", { value: questionRefDigest, configurable: true });
 				// Issue #1240: a council's votes, on any ending of its container that wrote a signed line, since a stopped one keeps them.
-				if (job.council && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(councilDigest ?? "")) Object.defineProperty(prepared, "councilDigest", { value: councilDigest, configurable: true });
+				if (job.council && exitKey !== null && exitAuthResult === "verified") {
+					if (/^[a-f0-9]{64}$/.test(councilDigest ?? "")) Object.defineProperty(prepared, "councilDigest", { value: councilDigest, configurable: true });
+					// Why its runner ended, the closed word alone: a cap with no room for one vote is told apart from a vote that failed.
+					Object.defineProperty(prepared, "councilReason", { value: exitReason, configurable: true });
+				}
 				// Issue #917: the question file's digest rides the result only off a verified completed line of a job armed to ask,
 				// so a line from a runner the worker did not arm, or an unsigned one, hands over nothing. The file is read by the
 				// processor once a copying venue has brought the session folder back (question-runtime.mjs readQuestionHandoff).

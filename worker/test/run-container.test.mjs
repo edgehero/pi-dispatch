@@ -272,6 +272,22 @@ test("a canary's candidate is at this layout's own /job, so that it means the sa
 	assert.equal(containerEnvOf(rec.args, rec.opts).PI_PACKAGE_CANARY, `${job}/canary/pi-lint--2.0.0--abcd1234`);
 });
 
+test("a council's digest and its runner's reason are handed over from a verified line alone, whatever the code, and to no other job (issue #1240)", { skip }, async () => {
+	const digest = "c".repeat(64);
+	const council = { ...JOB, purpose: "council", council: { id: "a".repeat(64) } };
+	const run = async (sink, { code = 0, job = council } = {}) => {
+		const prepared = { ...PREPARED };
+		await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnStdin({}, code), mintExitKey: () => MINTED, openJobLog: () => ({ write() {}, close: async () => ({ turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitAuth: "verified", councilDigest: digest, ...sink }) }) })({ job, prepared, name: "j1", signal: new AbortController().signal, exitAuth: true }).catch(() => {});
+		return [prepared.councilDigest, prepared.councilReason];
+	};
+	assert.deepEqual(await run({ exitReason: "stop" }), [digest, "stop"]);
+	assert.deepEqual(await run({ exitReason: "council-over-cap", councilDigest: undefined }, { code: 2 }), [undefined, "council-over-cap"]);
+	assert.deepEqual(await run({}, { code: 1 }), [digest, null], "a container that was stopped keeps the votes it signed for");
+	assert.deepEqual(await run({ exitAuth: "unverified", exitReason: "council-over-cap" }), [undefined, undefined], "a line nobody signed says nothing");
+	assert.deepEqual(await run({ councilDigest: "x" }), [undefined, null]);
+	assert.deepEqual(await run({}, { job: JOB }), [undefined, undefined]);
+});
+
 test("what the runner said of a canary reaches the result from a verified line, and an unverified one says nothing (issue #796)", { skip }, async () => {
 	const verified = { turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: 0, canaryLoad: "loaded", exitAuth: "verified" };
 	const run = async (sink) => await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnStdin({}, 0), mintExitKey: () => MINTED, openJobLog: () => ({ write() {}, close: async () => sink }) })({ job: JOB, prepared: PREPARED, name: "j1", signal: new AbortController().signal, exitAuth: true });

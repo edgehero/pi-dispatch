@@ -8,6 +8,7 @@ import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_OPEN_CHOICE_COMMENT, QUESTI
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, questionId } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { approvalActor } from "../src/approval-policy.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -319,7 +320,10 @@ test("resume mode: the run that resumed the asking run's transcript closes its r
 	assert.equal((await d.store.read(asked.question.id)).record.state, "open");
 	// The reply resumes the asking run's transcript: its record is claimed by that run.
 	const reply = review(d.repo, { resume: true, flow: "review", trigger: { event: "issue_comment", action: "created", deliveryId: "c-9", sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi use the staging bucket" } } });
-	await runJob(reply, d.deps({ queueJobId: "gh-resumed-1", prepareWorkspace: resumePrepare({ runId: "gh-ask-1", at: AT }), runContainer: resumeContainer({ file: null, reason: null, resumed: true }) }));
+	const told = [];
+	await runJob(reply, d.deps({ queueJobId: "gh-resumed-1", replyReceivedAt: AT + 700, councilRuntime: { decided: async (args) => told.push(args) }, prepareWorkspace: resumePrepare({ runId: "gh-ask-1", at: AT }), runContainer: resumeContainer({ file: null, reason: null, resumed: true }) }));
+	// Issue #1240: the record never says what the reply chose, so a council is handed the reply itself.
+	assert.deepEqual(told, [{ kind: "question", id: asked.question.id, at: AT + 700, reply: "@pi use the staging bucket", phrase: "@pi", who: approvalActor(reply).id }]);
 	const record = (await d.store.read(asked.question.id)).record;
 	assert.equal(record.state, "claimed");
 	assert.equal(record.answer.continuation, "gh-resumed-1");
@@ -421,4 +425,45 @@ test("issue #1165: a resume-mode park hands the answer rule the option its verif
 		assert.equal(parks.length, 1, options);
 		assert.equal(parks[0].options, options);
 	}
+});
+
+// Issue #1240: a question of either mode goes to the project's council with the run's base, and the answer draft stands back
+// where the council takes it; what the person then chose is told the moment this worker knows it.
+test("issue #1240: a question goes to the council once its park is done, in the draft job's place, and its answer is told", { skip }, async () => {
+	const ask = { key: "limits", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], question: "Fix it or leave it?" };
+	const base = "b".repeat(40);
+	for (const [mode, takes] of [["resume", true], ["resume", false], ["fresh", true]]) {
+		const d = await deployment();
+		const seen = [];
+		const councilRuntime = {
+			afterPark: async (args) => (d.calls.push(["council"]), seen.push(args), takes ? { council: "c".repeat(64) } : null),
+			decided: async (args) => (seen.push(args), true),
+		};
+		const answerDraftRuntime = { afterPark: async () => (d.calls.push(["draft"]), null) };
+		const prepareWorkspace = async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, sha: base, live: { hostDir: join(jobDir, "session") }, ...(mode === "resume" ? { session: { hostDir: join(jobDir, "session"), key: "k", resume: true, sessionId: "s" } } : {}) }; };
+		d.setExit({ reason: "awaiting-input", file: { ask, withdraw: [] } });
+		const job = review(d.repo, mode === "resume" ? { resume: true } : {});
+		const out = await runJob(job, d.deps({ councilRuntime, answerDraftRuntime, pickupProject: "api", prepareWorkspace }));
+		assert.deepEqual([out.question.mode, out.question.generation], [mode, 1]);
+		assert.equal(seen.length, 1, mode);
+		assert.deepEqual([seen[0].project, seen[0].baseSha, seen[0].request, seen[0].taken], ["api", base, { kind: "question", id: out.question.id, generation: 1 }, false]);
+		assert.deepEqual([seen[0].job.target.title, seen[0].job.target.body], ["t", "b"], "with the item as this run was given it");
+		assert.equal(d.calls.some(([name]) => name === "draft"), mode === "resume" && !takes, "a request is never both voted on and drafted for");
+		const order = d.calls.map(([name]) => name);
+		if (mode === "resume") assert.ok(order.indexOf("council") > order.indexOf("take-held"), "a reply already held is known first");
+		if (mode === "resume") continue;
+		const reply = { kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360 }, flow: "review", trigger: { event: "issue_comment", deliveryId: "c-1", sender: { id: 7 }, comment: { body: "@pi /choose skip" }, matched: { type: "comment", index: 2, phrase: "@pi" } } };
+		const answered = await runJob(reply, d.deps({ councilRuntime, queuedAt: AT + 60_000, replyReceivedAt: AT + 60_000 }));
+		assert.equal(answered.reason, "question-answered");
+		assert.deepEqual(seen[1], { kind: "question", id: out.question.id, at: AT + 60_000 });
+	}
+});
+
+test("issue #1240: a reply that answers nothing, and a run that asks nothing, tell no council anything", { skip }, async () => {
+	const d = await deployment();
+	const seen = [];
+	const councilRuntime = { afterPark: async () => (seen.push("park"), null), decided: async () => (seen.push("decided"), true) };
+	d.setExit({ reason: null, file: null });
+	assert.equal((await runJob(review(d.repo), d.deps({ councilRuntime }))).outcome, "completed");
+	assert.deepEqual(seen, []);
 });

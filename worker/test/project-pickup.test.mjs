@@ -149,6 +149,9 @@ test("an operator cancel acknowledged mid-run records the PICKUP project after a
 	assert.equal(seen.records[0].project, "shop", "the catch path carries the pickup id, never a live re-resolution");
 });
 
+/** The one line that names a job's project: a grouping's source, a council's asking run's (issue #1240), else the job's own scope. */
+const PICKUP_PROJECT = "const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(job.data, pickupProjects);";
+
 test("BY SHAPE: below the pickup gate every record goes through the one bound recorder, so no site can drop the project", () => {
 	// The rule is one closure (`recordAfterGate`), not a field each call site has to remember. A bare `recordRun({`
 	// below its definition would record without the pickup project, and start.mjs would then resolve the LIVE ref.
@@ -157,9 +160,9 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	assert.notEqual(at, -1, "the recorder is bound once, carrying the pickup project, the size resolved beside it (#596), the capacity set at admission, the earlier attempts read at pickup (#599), the limits set at admission (#888) and what a person's Start now skipped (#1336)");
 	assert.ok(at > src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"), "the size is resolved from the same limits snapshot and pickup project, before the recorder");
 	// One read of the projects ref per pickup (issue #504 part B reuses the same snapshot for the resolved folder).
-	assert.ok(at > src.indexOf("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);"), "and after the pickup resolution");
-	assert.ok(src.indexOf("const pickupProjects = projects();") < src.indexOf("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);"));
-	assert.ok(src.indexOf("!pickupProjects.some((row) => row.id === sourceProject)") < src.indexOf("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);"), "internal classification validates its source project before binding the same recorder and gates");
+	assert.ok(at > src.indexOf(PICKUP_PROJECT), "and after the pickup resolution");
+	assert.ok(src.indexOf("const pickupProjects = projects();") < src.indexOf(PICKUP_PROJECT));
+	assert.ok(src.indexOf("!pickupProjects.some((row) => row.id === sourceProject)") < src.indexOf(PICKUP_PROJECT), "internal classification validates its source project before binding the same recorder and gates");
 	// Comments stripped first (they name `recordRun` in prose), then NO `recordRun` identifier at all: that refuses a
 	// bare call, an optional call (`recordRun?.(`) and an alias (`const rec = recordRun`) alike.
 	const code = src
@@ -208,7 +211,7 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	assert.ok(at("await settledRecord(job.id,") < at("const nowMs = now();"));
 	assert.ok(at("earlierFrom(priorAttemptRecord)") < at("const nowMs = now();"));
 	assert.ok(at("const nowMs = now();") < at("const pickupProjects = projects();"));
-	assert.ok(at("const project = grouping ? sourceProject : projectOf(job.data, pickupProjects);") < at("const held = pauseHoldNow(job.data, nowMs);"));
+	assert.ok(at(PICKUP_PROJECT) < at("const held = pauseHoldNow(job.data, nowMs);"));
 	// Issue #1298: the record names the window that holds the job.
 	assert.match(body, /if \(held && held\.until > nowMs \+ 1000\) await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/);
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.

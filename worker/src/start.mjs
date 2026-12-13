@@ -37,7 +37,7 @@ import { parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./t
 import { watchDurationMs } from "./watch-contract.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mjs";
-import { makeApprovalRuntime, approvalExpiryJobId } from "./approval-runtime.mjs";
+import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
 import { makeQuestionStore } from "./question-record.mjs";
 import { continuationFields, makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
@@ -189,7 +189,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -216,6 +216,8 @@ import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs"
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
+import { makeCouncilStore } from "./council-record.mjs";
+import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -1091,6 +1093,7 @@ export async function startWorker(
 		// Issue #1263: the item read's forge seam and the fetch its hosts use, for ONE reason: a wiring test reaches the
 		// hosts it builds and sees each request carry the read's signal, with no request leaving the process.
 		makeResidentForgeReader: makeResidentForgeReaderFn = makeResidentForgeReader,
+		makeCouncilRuntime: makeCouncilRuntimeFn = makeCouncilRuntime,
 		residentForgeFetch = (url, init) => fetch(url, init),
 		// Issue #1136: each blessed venue's resident runner, a seam so a wiring test's boot sweep lists nothing and no
 		// runtime CLI is spawned for a resident.
@@ -2447,8 +2450,9 @@ export async function startWorker(
 			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
 			if (!retrying) {
 				if (projectId && noteDriveStart && isForgeKind(job?.data?.kind)) void noteDriveStart(job, projectId);
-				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next.
-				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
+				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next. Nor is
+				// a council's (issue #1240): the run that asked already ended parked, which is the event.
+				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
 				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
@@ -2604,7 +2608,7 @@ export async function startWorker(
 	// Issue #1231: an Azure repository, `project/repository`, as its tokenless clone URL.
 	const azureRepoUrl = (repo) => { const [project, repository] = String(repo).split("/"); return azureRemoteUrl(config.azure?.orgUrl, { repo, azure: { project, repository } }); };
 	// A read of one repository by this host and no job: the token, narrowed to reading that one repository where the forge has
-	// a narrower one than its jobs' own, and the tokenless clone URL of its forge (issues #834, #1231 and #1355).
+	// a narrower one than its jobs' own, and the tokenless clone URL of its forge (issues #834, #1231, #1355 and #1240).
 	const readTokenFor = async (repo, kind, what) => {
 		const auth = await ensureAuth(kind);
 		if (!auth) throw new InfraRetry(`${kind} auth is unavailable for ${what}`, { reason: "container-never-started" });
@@ -3255,7 +3259,7 @@ export async function startWorker(
 	const checkProviderCredential = (job, { modelEndpoints = null, secrets = null } = {}) => {
 		const legacy = () => {
 			try {
-				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck ? [] : config.forwardEnv, modelEndpoints });
+				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.council ? [] : config.forwardEnv, modelEndpoints });
 				return { ok: true };
 			} catch (error) {
 				// Only OUR determinate refusal. Anything else (a bug here, an fs fault the module does not model)
@@ -3823,11 +3827,13 @@ export async function startWorker(
 
 	const approvalSessionCheck = makeApprovalSessionCheck({ sessionsDir: config.sessionsDir, maxBytes: config.sessionMaxBytes, ttlDays: config.sessionsTtlDays, maxAgeDays: config.sessionMaxAgeDays, maxResumeChain: config.sessionMaxResumeChain, maxContextPct: config.sessionMaxContextPct, now });
 	const approvalStore = makeApprovalStore({ redis, now });
+	// One check of a trigger's gate declaration, for the approvals and for a council asked about one (issue #1240).
+	const checkApprovalPolicy = makeCheckApprovalPolicy({ triggersPath: onceTriggersFile, parseTriggers });
 	const approvalRuntime = makeApprovalRuntime({
 		store: approvalStore,
 		touchStore,
 		touchOutbox,
-		checkPolicy: makeCheckApprovalPolicy({ triggersPath: onceTriggersFile, parseTriggers }),
+		checkPolicy: checkApprovalPolicy,
 		now,
 		host: durableHost,
 		hostQueue,
@@ -3878,9 +3884,10 @@ export async function startWorker(
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
+	const checkQuestionPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
-		checkPolicy: makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers }),
+		checkPolicy: checkQuestionPolicy,
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -4281,6 +4288,29 @@ export async function startWorker(
 			return null;
 		},
 	});
+	// Issue #1240 (REQ-PROJECT-COUNCIL): a project's council, a stage of the run that asked. It reads the two request stores, the
+	// live settings and the item with this worker's own credentials, and queues on the shared queue: no folder of any one
+	// host is in it. Every minute a council whose job was lost is settled, and a decision nobody told it of is found: two small
+	// reads where there is none, whatever the projects say, since a council turned off may still hold its project's money.
+	const councilRuntime = makeCouncilRuntimeFn({
+		store: makeCouncilStore({ redis, now }),
+		projects: () => projects.current,
+		approvals: approvalStore,
+		questions: questionStore,
+		approvalPolicy: approvalPolicyOf(checkApprovalPolicy),
+		questionPolicy: checkQuestionPolicy,
+		standingAnswers: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [],
+		mint: (source) => readTokenFor(source.repo, source.kind, "a council"),
+		remoteUrlFor: (source) => cloneUrlFor(source.repo, source.kind),
+		readItem: (ask) => residentForgeReader.read(ask),
+		selfId: (kind) => (kind === "azure" ? forges.azure?.auth?.selfId?.id : forges[kind]?.auth?.selfId) ?? null,
+		resolveClassifier,
+		enqueue: (reference, jobId) => enqueueCouncilJob(runtimeQueue, reference, jobId),
+		jobState: async (jobId) => { const job = await runtimeQueue.getJob(jobId); return job ? job.getState() : "missing"; },
+		env, now, log,
+	});
+	const councilTicker = setInterval(() => { void councilRuntime.tick(); }, 60_000);
+	councilTicker.unref?.();
 	const residentCredentials = makeResidentCredentials({
 		residentsDir: config.residentsDir,
 		profiles: config.renewableProfiles ?? {},
@@ -4544,6 +4574,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1240: a project's council, asked by a park, resolved at pickup, counted after its container.
+			councilRuntime,
 			workflowRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
@@ -4800,6 +4832,8 @@ export async function startWorker(
 				globalPiDir: config.globalPiDir,
 				// Issue #834: a merge grant's review prepares its own folder (merge-review.mjs).
 				mergeReview,
+				// Issue #1240: a project's council prepares its own folder too (council-runtime.mjs).
+				councilRuntime,
 				// Issue #643: with PI_LIVE_TRANSCRIPTS=0 no live file is staged either, so a job without a resume transcript
 				// runs exactly as it did before the feature (its session in memory, no /session mount). Since issue #644 the
 				// progress reader needs the same file, so it is left out only when both switches are off.
@@ -5181,6 +5215,9 @@ export async function startWorker(
 			// and the wait-gate rethrow that escapes above the processor's catch.
 			if (job?.finishedOn) {
 				if (job.data?.answerDraft) void answerDraftRuntime.refused(job.data, { reason: "failed" }).catch(() => log("answer_terminal_unavailable", {}));
+				// Issue #1240: a council's job that failed above the processor. One that waited ends free; one that had begun to vote is the
+				// sweep's, which keeps its hold spent.
+				if (job.data?.council) void councilRuntime.refused(job.data, null);
 				// An exhausted retry has no future container to consume its claim. Close only this queue job's
 				// authority, never another job's, and let a new authorized run request a fresh approval.
 				if (job.data?.approvalRequestId) {

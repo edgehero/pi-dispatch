@@ -34,8 +34,12 @@ export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
 export const WORK_CAUSES = Object.freeze(["start", "answer", "comment", "follow-up", "review", "drive"]);
-/** The internal purposes that run on no one's work: a run of one is never listed on an item. */
-export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft"]);
+/**
+ * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
+ * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
+ * that decides where the item stands. Its own record holds what it cost.
+ */
+export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft", "council"]);
 
 /**
  * An item's reference, `<forge>:<repo><sep><number>`, the roadmap's spelling (`ROADMAP_REF_RE`), folded to lower case:

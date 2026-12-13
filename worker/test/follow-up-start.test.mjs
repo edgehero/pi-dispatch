@@ -6,7 +6,7 @@ import { FOLLOW_UP_PUSH_LAG_MS, makeItemAsked, makeItemBusy } from "../src/follo
 import { makeFollowUpAsks } from "../src/follow-up-asks.mjs";
 import * as githubReads from "../src/merge-gate-reads.mjs";
 import { nextLookOf, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS } from "../src/pr-look.mjs";
-import { JOB_DATA_VERSION, jobDataNewer } from "../src/job-data-version.mjs";
+import { JOB_DATA_FIELD_VERSIONS, jobDataNewer } from "../src/job-data-version.mjs";
 import { makeRecoveryEnqueuer, runIdOf } from "../src/recovery-queue.mjs";
 import { laneOf } from "../src/work-lanes.mjs";
 import { WORK_RECORD_MAX_BYTES, causeOf, emptyWorkRecord, isFollowUpStart, makeWorkRecorder, makeWorkStore, workFactsOf, workRecordKey } from "../src/work-record.mjs";
@@ -30,8 +30,8 @@ test("a red check on the job's own pull request queues one follow-up: its trigge
 	assert.deepEqual(data.trigger, { event: "issues", action: "follow-up", deliveryId: data.trigger.deliveryId, sender: {}, matched: { index: 0, type: "label", label: "pi:fix" } });
 	assert.equal(causeOf(data), "follow-up");
 	assert.equal(isFollowUpStart(data), true);
-	assert.equal(data.dataVersion, JOB_DATA_VERSION);
-	assert.deepEqual(jobDataNewer(data, { supported: JOB_DATA_VERSION - 1 }), { version: JOB_DATA_VERSION }, "a worker of the last release leaves it alone");
+	assert.equal(data.dataVersion, JOB_DATA_FIELD_VERSIONS.followUp);
+	assert.deepEqual(jobDataNewer(data, { supported: JOB_DATA_FIELD_VERSIONS.followUp - 1 }), { version: JOB_DATA_FIELD_VERSIONS.followUp }, "a worker of a release before it leaves it alone");
 	const entry = w.followUps().sent[0];
 	assert.deepEqual([entry.jobId, entry.queued, entry.try, entry.pr], [id, true, 1, 40]);
 	assert.equal(w.state(), "held in-flight");

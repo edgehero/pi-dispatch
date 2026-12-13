@@ -119,6 +119,17 @@ export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, j
 }
 
 /**
+ * A project's council (issue #1240, council-runtime.mjs): which council, and nothing else. The worker reads the record, the
+ * request and the project's settings at pickup and resolves them into a local job of its own. Its id is the council's, so a
+ * request is put to a council once, and it has one attempt: a vote that fails is advice nobody gets, never a second bill.
+ */
+export async function enqueueCouncilJob(queue, { id }, jobId) {
+	if (!/^[a-f0-9]{64}$/.test(id ?? "") || jobId !== `council-${id.slice(0, 40)}`) throw new Error("invalid council reference");
+	await queue.add("council", stampJobData({ kind: "council", council: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
  * A merge grant's review (issue #834, merge-review.mjs): a reference the worker resolves at pickup against the triggers
  * file into a local job of its own. Its id is the run's and the head's (`mergeReviewJobId`), so a head is reviewed once.
  * One attempt: a review that fails stores no verdict, and the gate leaves the pull request for a person.

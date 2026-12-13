@@ -30,6 +30,7 @@ import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { approvalActor } from "./approval-policy.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
@@ -477,6 +478,8 @@ async function runJobInner(job, deps) {
 			// The zero-touch touch the answer is (`question-answer`), on the run that asked, at the moment it was answered.
 			const at = record.answer?.at ?? Date.now();
 			await deps.recordTouch?.({ runId: record.askedRunId, cause: "question-answer", at, receivedAt: at, answerSource: job.console?.by === "panel" ? "panel" : job.console ? "console" : "forge", parkedAt: Math.min(record.askedAt, at), scopeId: touchScopeOf(job, deps.hostName ?? null), nonce: id });
+			// Issue #1240: the project's council, if the question was put to one, learns what the person chose. Never throws.
+			await deps.councilRuntime?.decided({ kind: "question", id: record.id, at: deps.replyReceivedAt ?? null });
 			// A console answer leaves its trail on the forge, as a resume-mode one does (once per job, `claimConsoleTrail`).
 			const by = job.console !== undefined ? consoleAnswerBy(job.console) : null;
 			if (by !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, answerTrailComment(by, job.trigger?.comment?.body));
@@ -506,6 +509,8 @@ async function runJobInner(job, deps) {
 		}
 		if (approval.decision) {
 			job.approvalDecision = approval.decision;
+			// Issue #1240: the project's council, if the approval was put to one, learns what the person chose. Never throws.
+			await deps.councilRuntime?.decided({ kind: "approval", id: approval.decision.requestId, at: deps.replyReceivedAt ?? null });
 			// A phrase-prefixed /approve is a decision, not a new flow override. Continue the requesting flow.
 			if (typeof approval.request?.resumeJob?.flow === "string") job.flow = approval.request.resumeJob.flow;
 			if (deps.approvalSessionCheck) {
@@ -2683,7 +2688,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Refused here, after prepare and before the token-cap read and every reserve: free, determinate, never retried. A
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
-		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.dispatcherDecision && job.purpose !== "merge-review" && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
+		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.council && !job.dispatcherDecision && job.purpose !== "merge-review" && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
 			const resolvedProject = folderProject(prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
 				await comment(job, REFUSAL_COMMENTS["local-folder-project-changed"]);
@@ -2702,6 +2707,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// reason; collect gives it back whole when no container ran.
 		if (job.workflowStep) {
 			const held = deps.workflowRuntime ? await deps.workflowRuntime.hold(job) : { result: { outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false } };
+			if (held?.result) return { ...held.result, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
+
+		// Issue #1240: a council's whole cap on its project's day, at the same place and for the same reason; collect gives it back
+		// whole when no container ran.
+		if (job.council) {
+			const held = deps.councilRuntime ? await deps.councilRuntime.hold(job) : { result: { outcome: "policy", reason: "council-unavailable" } };
 			if (held?.result) return { ...held.result, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 
@@ -2929,7 +2941,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// answer draft or a watch decision, which decide one thing each. A read that fails arms nothing: the job runs.
 		let roadmapEditProject = null;
 		const ownRoadmapPrefix = ownPrefixOf(job);
-		if (typeof pickupProject === "string" && ownRoadmapPrefix !== null && !job.answerDraft && job.purpose !== "merge-review" && !job.watch && typeof prepared?.jobDir === "string") {
+		if (typeof pickupProject === "string" && ownRoadmapPrefix !== null && !job.answerDraft && job.purpose !== "merge-review" && !job.council && !job.watch && typeof prepared?.jobDir === "string") {
 			try {
 				const lanes = await roadmapEditOf({ project: pickupProject, own: ownRoadmapPrefix });
 				if (lanes) {
@@ -3231,7 +3243,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Nothing else here can: an unrelated run on the item resumes no such transcript.
 		if (session?.resumed === true && answeredPark && deps.questionRuntime && sourceRunId) {
 			try {
-				await deps.questionRuntime.resumed({ job, askedRunId: answeredPark.runId, runId: sourceRunId });
+				const resumed = await deps.questionRuntime.resumed({ job, askedRunId: answeredPark.runId, runId: sourceRunId });
+				// Issue #1240: the record says only that a reply resumed the run, so a council is told what the reply chose here.
+				for (const id of resumed?.closed ?? []) await deps.councilRuntime?.decided({ kind: "question", id, at: deps.replyReceivedAt ?? null, reply: job.trigger?.comment?.body ?? null, phrase: job.trigger?.matched?.phrase ?? null, who: approvalActor(job)?.id ?? null });
 			} catch {
 				log("question_resume_close_unavailable", {});
 			}
@@ -3523,11 +3537,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #834: a merge review writes only its verdict; a request it left in the outbox queues nothing.
 				// Issue #1409: and the thinking level the parent RAN with, which the pickup may have read from its live trigger: the collector
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
-				const chain = job.answerDraft || job.purpose === "merge-review" ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
-				const plan = job.answerDraft || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
+				const plan = job.answerDraft || job.council || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
 				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
 				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
 				// Issue #1254, edits by jobs: the moves this job asked, on this branch alone, for the reason the roadmap update is (a retried
@@ -3660,7 +3674,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				else if (askMode === "resume" || job.parkedReply === true) await parkedLabel(job, false);
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
 				const taken = parked ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
-				if (parked && !approvalParked && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
+				// Issue #1240 (`REQ-PROJECT-COUNCIL`): the request this run waits on, an approval or a question of either mode, goes to its
+				// project's council, if it has one and the request names its choices. A stage of this run, which its gate admitted: nothing
+				// but a park starts one, and it never throws. The request waits for its person whatever comes of it.
+				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
+				const council = asked && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				// The council takes the draft job's place: one request is never both voted on and drafted for.
+				if (council === null && parked && !approvalParked && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
@@ -3894,6 +3914,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #789: a workflow step settles its hold and decides its workflow's next phase, whatever the container did.
 		if (prepared && job.workflowStep) await deps.workflowRuntime?.collect({ job, prepared, completed: watchCompleted, usage: watchUsage, containerRan: containerRan || (containerAsked && !provedNotStarted), exitFields: stepWaitDigest ? { waitDigest: stepWaitDigest } : null }).catch(() => {});
 		if (prepared && job.answerDraft) await deps.answerDraftRuntime?.collect({ job, prepared, completed: watchCompleted, result: answerUsage }).catch(() => {});
+		// Issue #1240: a council's votes are counted and its day's hold settled, whatever the container did.
+		if (prepared && job.council) await deps.councilRuntime?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), usage: watchUsage }).catch(() => log("council_collect_unavailable", {}));
 		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.
 		if (prepared && job.purpose === "merge-review" && prepared.outboxDir) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.

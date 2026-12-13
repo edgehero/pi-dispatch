@@ -67,7 +67,7 @@ test("#1226's read: a decision's and a workflow step's collect give a hold back 
 	const processor = readFileSync(new URL("../src/processor.mjs", import.meta.url), "utf8");
 	assert.match(processor, /containerAsked = true;\n\t\tconst \{ canaryLoad: canaryLoadOfRun/, "set before the container is asked for");
 	assert.match(processor, /provedNotStarted = isNeverStartedRetry\(e\) \|\| \(e\?\.piDispatchConfig === true && !containerRan\);/);
-	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 2, "both collects");
+	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 3, "all three collects, a council's with them (issue #1240)");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	// Issue #1397: the bound providers ride along (a Google AI Ultra plan asks its own capability); an unreadable binding
 	// still reads as bound, naming every subscription provider of the entry's models.

@@ -111,10 +111,11 @@ test("a trigger's run.followUp needs no job data version: it is the file's word,
 	assert.equal(triggerJobDataVersion({ flow: "fix", followUp: {}, thinkingLevel: "high" }), 20);
 	assert.equal(triggerJobDataVersion(undefined), 1);
 	assert.equal(jobDataVersionFor({ followUp: {} }), 21);
+	assert.equal(jobDataVersionFor({ kind: "council", council: { id: "a".repeat(64) } }), 22);
 });
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 21, "a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 22, "a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");

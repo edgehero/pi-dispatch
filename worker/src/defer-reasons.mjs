@@ -165,7 +165,7 @@ export const DEFER_CPU_CENTI_MAX = 102_400;
  * pause windows file, a question record, a run's checkpoint or a model binding kept with it, the previous attempt's run
  * record, the random model policy, and a local event's generation authority.
  */
-export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event"]);
+export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council"]);
 
 /** The highest store version a record names: far past any store's today. */
 export const DEFER_STORE_VERSION_MAX = 10_000;

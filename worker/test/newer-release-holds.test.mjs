@@ -311,7 +311,7 @@ test("every store a newer-release gate names has its kind in NEWER_KINDS_BY_WHAT
 		for (const m of text.matchAll(/newerModelState = "([^"]+)"/g)) said.add(m[1]);
 		for (const m of text.matchAll(/return \{ newer: "([^"]+)" \}/g)) said.add(m[1]);
 	}
-	for (const file of ["answerer-runtime", "dispatcher-runtime", "dispatcher-workflow-runtime", "model-pool-check-runtime", "question-group-runtime", "watch-runtime", "merge-review"]) {
+	for (const file of ["answerer-runtime", "dispatcher-runtime", "dispatcher-workflow-runtime", "model-pool-check-runtime", "question-group-runtime", "watch-runtime", "merge-review", "council-runtime"]) {
 		const text = readFileSync(new URL(`../src/${file}.mjs`, import.meta.url), "utf8");
 		for (const m of text.matchAll(/return \{ newer: "([^"]+)" \}/g)) said.add(m[1]);
 	}

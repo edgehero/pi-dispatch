@@ -1484,7 +1484,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		jobId: job.id,
 		// Internal references can refuse before they resolve to a local execution envelope. Keep the public
 		// forge/local vocabulary intact; purpose below identifies this analysis without inventing a forge kind.
-		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" ? null : kind ?? null,
+		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" || kind === "council" ? null : kind ?? null,
 		target: targetFor(kind, data),
 		flow: data.flow ?? null,
 		startedAt: startedAt ?? null,
@@ -1766,6 +1766,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...((data.purpose === "dispatcher-decision" || kind === "dispatcher-decision") && /^[a-z][a-z0-9-]{0,47}$/.test(data.dispatcherDecision?.dispatcherId ?? "") ? { purpose: "dispatcher-decision", dispatcherDecision: { dispatcherId: data.dispatcherDecision.dispatcherId } } : {}),
 		// Issue #834: a merge grant's review; its target names the pull request, and it is out of workload rates.
 		...(data.purpose === "merge-review" || kind === "merge-review" ? { purpose: "merge-review" } : {}),
+		// Issue #1240: a project's council, by its record's id alone (a digest), and out of workload rates. The votes, the count and
+		// what came of them are that record's (INT-COUNCIL-RECORD), never this one's.
+		...((data.purpose === "council" || kind === "council") && /^[a-f0-9]{64}$/.test(data.council?.id ?? "") ? { purpose: "council", council: { id: data.council.id } } : {}),
 		...(data.purpose === "answer-draft" && ANSWER_RUN_RE.test(data.answerDraft?.runId ?? "") && ANSWER_ID_RE.test(data.answerDraft?.ruleId ?? "") ? { purpose: "answer-draft", answerDraft: { sourceRunId: data.answerDraft.runId, ruleId: data.answerDraft.ruleId } } : {}),
 		...(touchTracking ? { touchTrackingVersion: 1, touchScopeId: touchScopeOf(data, host) } : {}),
 		...(Array.isArray(source.touches) ? { touches: source.touches.slice(0, 16).map(cleanTouch).filter(Boolean) } : {}),
@@ -2084,6 +2087,8 @@ export function targetFor(kind, data) {
 	if (kind === "watch") return typeof data.watch?.ruleId === "string" && WATCH_ID_RE.test(data.watch.ruleId) ? `watch:${data.watch.ruleId}` : null;
 	// Issue #834: a merge review has no folder; its target is the pull request it reviewed.
 	if ((kind === "merge-review" || kind === "local" && data.purpose === "merge-review") && typeof data.mergeReview?.subject?.repo === "string" && Number.isSafeInteger(data.mergeReview.pullRequest)) return `${data.mergeReview.subject.repo}#${data.mergeReview.pullRequest}`;
+	// Issue #1240: the item a council's request is on, the resolved job's own; a reference alone names none.
+	if (kind === "council" || kind === "local" && data.purpose === "council") return typeof data.council?.item === "string" ? data.council.item : null;
 	if (kind === "local") return `local:${basename(data.folder ?? "")}`;
 	// Issue #834: a cron run on a repository has no issue or pull request, so its target is the repository alone.
 	if (isForgeKind(kind) && data.cron === true) return typeof data.repo === "string" ? data.repo : null;
