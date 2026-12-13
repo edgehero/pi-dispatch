@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { MERGE_GATE_KEPT_MS } from "../src/merge-gate-store.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, makeWorkRecorder, makeWorkStore, mergeWorkRun, workItemOf, workRecordKey, workRecordOf, workRunOf } from "../src/work-record.mjs";
+import { WORK_CAUSES, WORK_RUNS_KEPT, attemptKeyOf, causeOf, workDueKey, workDueMember, workFactsKey, emptyWorkRecord, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, mergeWorkRun, WORK_TITLE_MAX, workAliasKey, workItemOf, workRecordKey, workRecordOf, workRunOf, workTitleKey, workTitleOf } from "../src/work-record.mjs";
+import { publishRedactor } from "../src/doctor-results.mjs";
 
 const AT = Date.parse("2026-12-12T10:00:00.000Z");
 const ISSUE = { type: "issue", number: 12 };
@@ -145,6 +146,44 @@ test("issue #1309: the recorder never throws and logs a code, never a value", as
 	assert.ok(!JSON.stringify(lines).includes("secret"));
 });
 
+test("issue #1357: a title is kept as one line with its secrets, its control and its invisible characters out, cut to 200 characters", () => {
+	const c = (n) => String.fromCodePoint(n);
+	assert.equal(workTitleOf("Date format for exports"), "Date format for exports");
+	assert.equal(workTitleOf(`  two${c(0)}lines${c(10)}and a\ttab${c(0x2028)}end `), "two lines and a tab end");
+	assert.equal(workTitleOf(`${c(27)}[31mred${c(27)}[0m`), "[31mred [0m", "no escape reaches a terminal");
+	assert.equal(workTitleOf(`safe${c(0x202e)}gnp.exe`), "safegnp.exe", "nothing turns the text round");
+	// Markup stays text: escaping is the page's, and a title that lost its angle brackets would be another title.
+	assert.equal(workTitleOf("<img src=x onerror=alert(1)> & \"quotes\""), "<img src=x onerror=alert(1)> & \"quotes\"");
+	// Secrets: the token shapes, a split one joined first, and this host's own values.
+	const token = `ghp_${"a".repeat(36)}`;
+	assert.equal(workTitleOf(`Rotate ${token} now`), "Rotate [redacted] now");
+	assert.equal(workTitleOf(`Rotate ghp_${c(0x200b)}${"a".repeat(36)} now`), "Rotate [redacted] now");
+	assert.equal(workTitleOf("the key is hunter2hunter2", publishRedactor(["hunter2hunter2"])), "the key is [redacted]");
+	assert.equal(workTitleOf(`hf_${"b".repeat(24)} leaked`, publishRedactor([])), "[redacted] leaked");
+	// Cut last, by characters and not by halves of one, and never through a value.
+	const long = workTitleOf("\u{1F600}".repeat(400));
+	assert.equal([...long].length, WORK_TITLE_MAX);
+	assert.ok(long.endsWith("\u2026"));
+	assert.ok(!/ghp_/.test(workTitleOf(`${"x ".repeat(95)}${token}`)), "a token across the cut is taken whole first");
+	for (const none of ["", "   ", c(10), c(0x200b), null, undefined, 7, {}]) assert.equal(workTitleOf(none), null);
+});
+
+test("issue #1357: a run's start notes the title of the item it is on, and logs a code, never an item or a word of it", async () => {
+	const noted = [];
+	const note = makeWorkTitleNote({ store: { noteTitle: async (item, title, { asOf }) => (noted.push([item, title, asOf]), "ok") } });
+	await note(forgeJob({ target: { ...ISSUE, title: "Date format" } }).data, 1_000);
+	await note(forgeJob({ target: { type: "pull_request", number: 40, title: "A pull request's" } }).data);
+	// A dated request's item was read again at its date, which is when its title was so.
+	await note(forgeJob({ target: { ...ISSUE, title: "Date format, read again" }, deferredStart: { at: 5_000, read: 5_000 } }).data, 1_000);
+	for (const data of [null, "x", forgeJob().data, forgeJob({ cron: true, target: { ...ISSUE, title: "t" } }).data, forgeJob({ purpose: "answer-draft", target: { ...ISSUE, title: "t" } }).data, { kind: "local", folder: "/srv/site", target: { ...ISSUE, title: "t" } }]) await note(data);
+	assert.deepEqual(noted, [["github:acme/web#12", "Date format", 1_000], ["github:acme/web#40", "A pull request's", null], ["github:acme/web#12", "Date format, read again", 5_000]]);
+	const lines = [];
+	const log = (event, fields) => lines.push([event, fields]);
+	await makeWorkTitleNote({ store: { noteTitle: async () => ({ error: "ECONNRESET" }) }, log })(forgeJob({ target: { ...ISSUE, title: "Secret plan" } }).data);
+	await makeWorkTitleNote({ store: { noteTitle: async () => { throw new Error("Secret plan"); } }, log })(forgeJob({ target: { ...ISSUE, title: "Secret plan" } }).data);
+	assert.deepEqual(lines, [["work_title_skipped", { reason: "valkey-ECONNRESET" }], ["work_title_skipped", { reason: "error" }]]);
+});
+
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("work-record tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the compare-and-set needs real Valkey";
@@ -240,4 +279,36 @@ test("issue #1309 part 2: an item's lane facts are written with its record, in t
   assert.ok(ttl > WORK_KEPT_MS - 60_000 && ttl <= WORK_KEPT_MS, String(ttl));
   assert.equal(await store.update("github:acme/facts#12", (c) => ({ ...c, review: "approved" })), "ok");
   assert.equal(JSON.parse(await redis.get(workFactsKey("github:acme/facts#12", PREFIX))).review, "approved", "every write moves them together");
+});
+
+test("issue #1357: an item's title has a key of its own, kept 35 days, in neither its record nor its lane facts", { skip }, async () => {
+	const { store, clock } = await setup();
+	const item = "github:acme/titles#12";
+	assert.equal(await store.noteTitle(item, "Date format for <b>exports</b>"), "ok");
+	assert.equal(await redis.get(workTitleKey(item, PREFIX)), "Date format for <b>exports</b>");
+	const ttl = await redis.pttl(workTitleKey(item, PREFIX));
+	assert.ok(ttl > WORK_KEPT_MS - 60_000 && ttl <= WORK_KEPT_MS, String(ttl));
+	assert.equal(await store.noteRun(workRunOf({ job: forgeJob({ repo: "acme/titles", target: { ...ISSUE, title: "Date format for <b>exports</b>" } }), record: runRecord(), final: true, runId: "gh-t-1" })), "ok");
+	for (const key of [workRecordKey(item, PREFIX), workFactsKey(item, PREFIX)]) assert.ok(!(await redis.get(key)).includes("Date format"), key);
+	// A job queued before the title kept was last known true brings the older one, and changes nothing; a later one does.
+	assert.equal(await store.noteTitle(item, "The title it had", { asOf: clock.now() - 60_000 }), "older");
+	assert.equal(await redis.get(workTitleKey(item, PREFIX)), "Date format for <b>exports</b>");
+	assert.equal(await store.noteTitle("github:acme/titles#15", "None kept yet", { asOf: clock.now() - 60_000 }), "ok");
+	await redis.pexpire(workTitleKey("github:acme/titles#15", PREFIX), WORK_KEPT_MS - 120_000);
+	assert.equal(await store.noteTitle("github:acme/titles#15", "Edited since", { asOf: clock.now() - 60_000 }), "ok");
+	// What anything with the Valkey's URL wrote is cleaned as it is read, and an item with none is left out.
+	await redis.set(workTitleKey("github:acme/titles#13", PREFIX), `a${String.fromCharCode(7)}b ghp_${"c".repeat(36)}`);
+	assert.deepEqual(await store.titlesOf([item, "github:acme/titles#13", "github:acme/titles#14", "nonsense", null]), { titles: { [item]: "Date format for <b>exports</b>", "github:acme/titles#13": "a b [redacted]" } });
+	assert.deepEqual(await store.titlesOf([]), { titles: {} });
+	// A look that found the item unchanged keeps the title; one with none kept says so.
+	await redis.pexpire(workTitleKey(item, PREFIX), 1_000);
+	assert.equal(await store.keepTitle(item), "ok");
+	assert.ok((await redis.pttl(workTitleKey(item, PREFIX))) > WORK_KEPT_MS - 60_000);
+	assert.equal(await store.keepTitle("github:acme/titles#14"), "none");
+	// A pull request joined to its issue names the task by the issue, so it keeps no title of its own.
+	await redis.set(workAliasKey("github:acme/titles#40", PREFIX), item);
+	assert.equal(await store.noteTitle("github:acme/titles#40", "pi: fix #12"), "unchanged");
+	assert.equal(await redis.exists(workTitleKey("github:acme/titles#40", PREFIX)), 0);
+	assert.equal(await store.noteTitle(item, " "), "unchanged");
+	assert.equal(await store.noteTitle("nonsense", "x").then((r) => r.error), "item-invalid");
 });

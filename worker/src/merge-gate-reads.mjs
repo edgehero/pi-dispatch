@@ -342,7 +342,7 @@ export async function findWorkPullRequest({ request, repo, branch }) {
 
 /**
  * One pull request as the look keeps it: `{ etag, number, state, draft, head, branch, base, authorId, headRepo, mergeable,
- * closedAt }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * closedAt, title }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
  * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
  * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
  * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
@@ -362,7 +362,7 @@ export async function lookPullRequestOf({ request, repo, number, etag = null }) 
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true || pr.merged_at ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === false || pr.mergeable_state === "dirty" ? "conflict" : pr.mergeable === true ? "clean" : "unknown";
-	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
+	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null };
 }
 
 /**
@@ -456,7 +456,10 @@ export async function pushedByOf({ request, repo, branch, head }) {
 	return last?.ref === `refs/heads/${branch}` && last.after === head && Number.isSafeInteger(last.actor?.id) ? last.actor.id : null;
 }
 
-/** An issue's open or closed state: `{ etag, state, closedAt }`, `{ notModified: true }`, or null. */
+/**
+ * An issue's open or closed state: `{ etag, state, closedAt, title }`, `{ notModified: true }`, or null. The title is in
+ * the same answer (issue #1357); it goes to the item's title key alone, never to its record.
+ */
 export async function itemStateOf({ request, repo, number, etag = null }) {
 	const [owner, name] = split(repo);
 	let res;
@@ -468,5 +471,5 @@ export async function itemStateOf({ request, repo, number, etag = null }) {
 		throw error;
 	}
 	const state = res?.data?.state === "closed" ? "closed" : res?.data?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null };
+	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null, title: typeof res.data.title === "string" ? res.data.title : null };
 }

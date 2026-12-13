@@ -85,6 +85,15 @@ test("a cron job at its first pickup is admitted by the worker, then started on 
 	]);
 });
 
+test("issue #1357: a run that starts hands its data to the title note once, and never waits for it", { skip }, async () => {
+	const feed = recorder();
+	const noted = [];
+	const job = cronJob();
+	job.timestamp = 1_700_000_000_000;
+	await harness({ feed, extraDeps: { noteWorkTitle: (data, at) => { noted.push([feed.lines.at(-1)?.[0], data, at]); return new Promise(() => {}); } } })(job, "tok", new AbortController().signal);
+	assert.deepEqual(noted, [["started", job.data, 1_700_000_000_000]], "with when the job was queued, which is when its title was read");
+});
+
 test("attempt 1, a later pickup and a recovery are not admitted again, and each start names its venue and attempt", { skip }, async () => {
 	const feed = recorder();
 	await harness({ feed })(cronJob({ attemptsMade: 1, attemptsStarted: 2 }), "tok", new AbortController().signal);

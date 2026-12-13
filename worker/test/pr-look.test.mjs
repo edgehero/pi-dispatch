@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { checksSignature } from "../src/follow-up.mjs";
 import * as github from "../src/merge-gate-reads.mjs";
 import { WORK_CHECK_NAMES_KEPT, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS, WORK_LOOK_STOP_MS, WORK_LOOK_UNREADABLE_MS, applyLookFacts, limitedWorkReads, lookAt, makeWorkLook, nextLookOf, parseWorkItem } from "../src/pr-look.mjs";
-import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey } from "../src/work-record.mjs";
+import { WORK_DUE_MAX, WORK_DUE_PROJECT_MAX, emptyWorkRecord, makeWorkGateNote, makeWorkStore, parseWorkDueMember, workDueKey, workDueMember, workRecordKey, workTitleKey } from "../src/work-record.mjs";
 
 const LAB = JSON.parse(readFileSync(new URL("./fixtures/work-lab/github.json", import.meta.url), "utf8"));
 const call = (label) => {
@@ -407,11 +407,61 @@ test("issue #1309: the loop looks at a due item, writes what it read and when to
 	assert.equal(record.runs.length, 1, "the runs are the run hook's; a look leaves them");
 	const next = Number(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null)));
 	assert.equal(next, at + WORK_LOOK_BUSY_MS, "a check still pending: again in 5 minutes");
+	assert.equal(await redis.exists(workTitleKey(item, prefix)), 0, "the lab's answers hold no title");
 	// A record that expired is no longer followed.
 	await redis.del(workRecordKey(item, prefix));
 	clock.set(next + 1);
 	await look.tick();
 	assert.equal(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null)), null);
+});
+
+/** The lab's answers with a title put in (the recorded ones have theirs taken out), and which routes answered in full. */
+function titled(forge, titles) {
+	const full = [];
+	const inner = forge.reads;
+	return { full, forge: { ...forge, reads: async (repo) => { const { request } = await inner(repo); return { request: async (route, params) => { const res = await request(route, params); full.push(route); return titles[route] === undefined ? res : { ...res, data: { ...res.data, title: titles[route] } }; } }; } } };
+}
+
+test("issue #1357: a look writes the item's title to its own key, keeps it over an unchanged answer, and reads in full one it lost", { skip }, async () => {
+	const { store, clock, prefix } = await setup();
+	const item = "github:edgehero/work-look-lab#1";
+	const at = clock.now();
+	await redis.set(workRecordKey(item, prefix), JSON.stringify({ ...emptyWorkRecord(item, at), gen: 1, type: "issue", runs: [{ runId: "r-1", endedAt: at - 10, settledMicros: 5, attempts: ["1"], final: true }], spentMicros: 5 }));
+	await store.schedule(item, "github", at, null);
+	const { forge: lab } = forgeOf({ [PULLS]: "find by head, state all", [PULL]: "pr1 in conflict, settled", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "pr5 comment review", [ISSUE]: "issue read of a pull request, with closed_at" });
+	const { forge, full } = titled(lab, { [ISSUE]: "Retry <script>exports</script>", [PULL]: "pi: the pull request's own title" });
+	const lines = [];
+	const look = makeWorkLook({ store, forges: { github: forge }, now: clock.now, log: (event, fields) => lines.push([event, fields]) });
+	const key = workTitleKey(item, prefix);
+	const again = async () => {
+		clock.set(Number(await redis.zscore(workDueKey("github", prefix), workDueMember(item, null))) + 1);
+		full.length = 0;
+		await look.tick();
+	};
+	await look.tick();
+	assert.equal(await redis.get(key), "Retry <script>exports</script>", "the issue's, never its pull request's");
+	assert.ok(!(await redis.get(workRecordKey(item, prefix))).includes("exports"), "the record holds no title");
+	await redis.pexpire(key, 5_000);
+	await again();
+	assert.ok(!full.includes(ISSUE), "the second look met a 304");
+	assert.ok((await redis.pttl(key)) > 60_000, "and kept the title with the record it wrote");
+	await redis.del(key);
+	await again();
+	assert.equal(await redis.exists(key), 0);
+	await again();
+	assert.ok(full.includes(ISSUE), "an item with no title kept is read in full the look after");
+	assert.equal(await redis.get(key), "Retry <script>exports</script>");
+	assert.ok(!JSON.stringify(lines).includes("exports"), "no log line holds a title");
+});
+
+test("issue #1357: a look at work that began on a pull request reads that pull request's title; a forge not measured reads none", async () => {
+	const { forge: lab } = forgeOf({ [PULL]: "pr1 first read after open", [RUNS]: "pr5 check runs", [STATUS]: "pr5 statuses", [REVIEWS]: "reviews, none" });
+	const { forge } = titled(lab, { [PULL]: "Sort exports by date" });
+	const record = { ...emptyWorkRecord("github:edgehero/work-look-lab#1", 0), type: "pull_request", runs: [{ runId: "r", endedAt: 1 }] };
+	assert.equal((await lookAt({ record, forge, at: 1000 })).title, "Sort exports by date");
+	const sha = "a".repeat(40);
+	const limited = limitedWorkReads({ defaultBranchOf: async () => "main", findJobPullRequest: async () => null, checksStateOf: async () => ({ state: "none", names: [] }), pullRequestStateOf: async () => ({ head: sha, merged: false, closed: false, title: "never read" }) });
+	assert.equal((await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => ({}) }), read: limited, selfId: () => 1 }, at: 1000 })).title, null);
 });
 
 test("issue #1309: a pull request joined to its issue folds its own record's runs in, and its later runs go to the issue", { skip }, async () => {
@@ -423,8 +473,10 @@ test("issue #1309: a pull request joined to its issue folds its own record's run
 	await redis.set(workRecordKey(issue, prefix), JSON.stringify({ ...emptyWorkRecord(issue, at), gen: 1, type: "issue", runs: [run("a", 10)], spentMicros: 10 }));
 	await redis.set(workRecordKey(pr, prefix), JSON.stringify({ ...emptyWorkRecord(pr, at), gen: 1, type: "pull_request", runs: [run("a", 10), run("b", 20)], spentMicros: 30 }));
 	await store.schedule(pr, "github", at, null);
+	assert.equal(await store.noteTitle(pr, "pi: the change"), "ok");
 	assert.equal(await store.joinPullRequest(pr, issue), "ok");
 	assert.equal(await store.foldPullRequest(pr, issue, "github"), "ok");
+	assert.equal(await redis.exists(workTitleKey(pr, prefix)), 0, "nor is its title: the task is named by its issue (issue #1357)");
 	const { record } = await store.read(issue);
 	assert.deepEqual(record.runs.map((r) => r.runId).sort(), ["a", "b"], "a run on both is listed once");
 	assert.equal(record.spentMicros, 30);

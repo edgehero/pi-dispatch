@@ -302,7 +302,7 @@ export async function lookPullRequestOf({ request, repo, number }) {
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === true ? "clean" : pr.draft === true || pr.mergeable !== false ? "unknown" : "refused";
-	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at) };
+	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null };
 }
 
 /**
@@ -376,7 +376,7 @@ export async function itemStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const state = issue?.state === "closed" ? "closed" : issue?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null };
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, title: typeof issue.title === "string" ? issue.title : null };
 }
 
 /** How many pages of the repository's activity are read for the last push to one branch; past them it is not known. */
