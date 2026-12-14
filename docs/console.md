@@ -1715,14 +1715,16 @@ and offers no choice.
 
 **With the council** lists the requests a project's [council](council.md) has now: each with its votes so far ("2 of 3 voted, 40s of
 5m"), a link to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
-the votes so far stay as advice. These are not in the list above, not on Home and not in the count in the sidebar, since they are
+the votes so far stay as advice. The press waits up to 10 seconds for a worker to stop it and says so; the banner after it names who
+has the request now and opens it. These are not in the list above, not on Home and not in the count in the sidebar, since they are
 not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
 past its own end: after that the request is yours again, whatever the council does. On the board the task keeps its place in
 the Needs you lane and says *With the council*.
 
 **Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
-way to the votes, and what you then chose. "You agreed: web 6 of 10" counts the same council's requests: after a change of its members,
-mandate or notes it starts again. A council that settles a request by itself waits for #1241.
+way to the votes, and what a person then chose. "A person agreed: web 6 of 10" counts the same council's requests: after a change of its members,
+mandate or notes it starts again. Past ten rows a line leads to each project's own. While the projects file does not load, what was
+settled is not known. A council that settles a request by itself waits for #1241.
 
 Where a council's records could not be read, every request is in the first list and a line says so.
 
@@ -1750,7 +1752,8 @@ answer, and a box for your own words shows once you pick its row:
 
 **Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
 it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
-advises in place of pi's, whose own suggestion stays beside it. One in shadow marks nothing.
+advises in place of pi's, whose own suggestion stays beside it, on the board too: "The council advises Per account, 3 of 3". One in
+shadow marks nothing. A request a member flagged says **Flagged by the council**, and nothing of it is picked.
 
 Nothing is picked before you are where neither suggests anything. The button opens the
 [preview](#answering-a-parked-run), right under the form: it quotes what pi asked, and only its Confirm sends.
@@ -4459,10 +4462,10 @@ council came to, what a person then chose and what it cost. Choose one to read i
 (`/projects/<id>/council?run=<the council's id>`) stays the same for as long as its record is kept, 35 days.
 
 - **What it does now**, or what stopped it, with the one thing to do about it: it waits or votes, a member flagged the request,
-  there was too little to go on, a cap had no room, it failed, or a person was first.
+  there was too little to go on, a cap had no room, it failed, its worker never ended it, or a person was first.
 - **The request it judged**: what pi asked, quoted as it was judged, its choices with their keys and what each does, its
   priority, how much it holds, and what the decision model took it for, or why it has no class.
-- **Votes**: each member's choice in each round, how sure it was, whether it had enough to go on and what its votes cost. Why
+- **Votes**: each member's choice in each round, how sure it was and whether it had enough to go on, and what its votes cost. Why
   it chose that is folded under the table.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
@@ -4473,7 +4476,9 @@ council came to, what a person then chose and what it cost. Choose one to read i
 the audit log under your name. One that votes is stopped, and the votes it had stay beside the request as advice; one that has
 not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
 first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
-while a council votes wins the same way.
+while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's solid button.
+
+The council's own run, on Runs, leads to its votes. It changed no file, so there is nothing to open, to try, to run again or to fork.
 
 **Who reads what.** Viewers read the members, their votes as the choices' keys, the count, the job and its cost, and of the
 request its priority and how much it holds. The request's words, the reasons, the earlier choices and the notes are for

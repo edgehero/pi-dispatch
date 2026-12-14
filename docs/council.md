@@ -176,23 +176,28 @@ beside it, and it counts as `taken-over`. A council that has not started yet is 
 within its minutes and its cap.
 
 **Decide now**, in the console, gives you the request before you answer it, and stops the council's job. The votes it had stay
-as advice. It is free, asks you to confirm, and is in the audit log under your name.
+as advice. It is free, asks you to confirm, and is in the audit log under your name. It can take up to 10 seconds, while a worker
+stops the job; the banner after it leads to the request. What the votes did not use of the council's cap goes back to the day, but
+not where its worker is gone: then the whole cap stays spent, and the preview says so.
 
 ## Where you see it
 
-- **On the request**, wherever it waits: *Why you* says what the council made of it, such as "api's council split: 2 for Per API
-  key; maintainer chose Per account, unsure". On its task, *Council* holds each member's vote, how sure it was and why.
+- **On the request**, wherever it waits: *Why you* says what the council made of it, such as "api's council split: 2 of 3 chose Per
+  API key; the maintainer chose Per account, unsure". On its task, *Council* holds each member's vote, how sure it was and why.
 - **In advise mode** the council's choice is the one marked, and the one picked as the page opens. Nothing is sent before you confirm.
+- **A flagged request** says *Flagged by the council* wherever you meet it, and no choice of it is marked or picked for you: the
+  words that ask are what a member flagged, and what pi suggests is of those words.
 - **In shadow mode** nothing is marked: *Why you* says what it would have chosen, and the choice is yours.
 - **On [Needs you](console.md#needs-you)**: what a council has now, with **Decide now**, and what it settled, or would have, in the last
-  7 days, with how often you chose the same.
+  7 days, with how often a person chose the same, whoever that was.
 - **On its own page**, `/projects/<id>/council`: the project's latest councils, and one of them whole
   ([A project's council](console.md#a-projects-council)).
 
 **A request a council has now is not yet yours.** Home and the count in the sidebar leave it out. It comes to you as soon as the
 council ends. A council that cannot start, because every machine is full, keeps a request from you for 10 minutes at most: after
 that it is yours, and only while the council votes after all it is with the council again. One whose worker died keeps it until 15
-minutes past its own end.
+minutes past its own end, and says from then on that it did not finish in its time. These times are Valkey's, so a machine whose clock
+is wrong keeps no request longer. A request is yours at once where its record cannot be read, or says no end.
 
 Viewers read what it came to and the votes as the choices' keys. Reasons, and choices in words, are for operators.
 
