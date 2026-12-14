@@ -111,7 +111,9 @@ cannot be read, starts nothing.
 - Nobody else pushed. The branch is where the last run left it, and the forge says the worker's account pushed that commit.
 - It still fails in the same way, or still meets the same commit it does not merge into.
 - The issue's author may write to the repository. Who put the label on does not count: an issue by someone who may not
-  write gets no follow-up, even where a maintainer labelled it, and neither does one that pi-dispatch's own App opened.
+  write gets no follow-up, even where a maintainer labelled it, and neither does one that pi-dispatch's own account opened,
+  with one exception: an issue that a signed-in operator made through [New task](work.md#a-task-made-in-the-console), as its
+  work record says (`openedFor`) and the forge's author confirms. One with options of its own gets none.
 - The issue still fits the trigger's rule: every `on.all` label is on it and no `on.none` one. The label that started the
   run may be gone.
 - No question or approval waits on the issue or the pull request. Such a one holds the follow-up until it is answered.

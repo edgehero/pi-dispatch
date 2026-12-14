@@ -180,12 +180,12 @@ Under the lanes, for an operator on a console that takes changes:
 - **Make a new item** (folded): a title (one line, up to 256 characters), an optional description (up to 8 KiB), the
   repository where the project has several, the lane and where in it. **Preview** shows exactly what is written and
   where; on **Confirm** the host that keeps the roadmap opens the issue with pi-dispatch's own identity on the forge
-  (on GitHub, with the GitHub App a token minted with Issues write for that repository, with a PAT or the gh CLI that token as it is; the jobs' token on GitLab and Forgejo),
+  (on GitHub, with the GitHub App a token minted with Issues write for that repository, with a PAT or the gh CLI that token as it is; the jobs' token on the other forges),
   recorded as yours, then places it as your move. Its line says **being made**, then the new issue's reference with
   its **Undo**, which takes it off the lanes: the issue stays open on the forge, since nothing is deleted there. An
   answer from the forge that does not say whether the issue was made (a timeout) is said as "not known whether it was
-  made", and it is never asked again: look on the forge. Not on Azure DevOps, which has no lab yet: make the work item
-  there and add it by its address.
+  made", and it is never asked again: look on the forge. Azure DevOps is not tested yet: the work item is made from its
+  documented API, and the preview says so.
 
 What you add or make is your move: in Now it counts for drive, and it is in the roadmap's log and audit file as yours.
 Your title and description are kept only until the host has made the issue (or the ask expired), and the page never

@@ -663,6 +663,27 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: New task in the console (#1358)
+
+An operator can add a task in the console: it opens an issue and starts one of your automations on it
+([New task](console.md#new-task), [how it is made once](work.md#a-task-made-in-the-console)). **Release the worker and the
+console together.** The job image and the receiver have no change. Nothing is refused and nothing needs moving.
+
+On GitHub the App needs Issues write, which it has where it comments. The worker's account opens the issue, as it does for
+a roadmap's new item.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `tasks:new`, one ask each: the person's words until a worker opened the issue, then its outcome, a day. NEW `tasks:new:same:<hash>`, 30 minutes, which keeps the same words from being asked for twice. The work records (`work:i:<item>`) gain `openedFor` on an issue made this way. Deleting the record of an issue whose run is still in line ends that run `task-not-started`. Any of them may be deleted while nothing is asked for. |
+| Job data | Such a job carries `startedBy: "new-task"` and `newTask` and is version 23, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Run records | NEW `startedBy` and `newTask` (the project, who confirmed it, which options were the person's) on such a run, and two reasons, `task-already-started` and `task-not-started`. Every other record is what it was. A console of an earlier release shows the reason's word without an explanation. |
+| Merge grants | No grant in any mode judges a task with an option of its own, nor a later run on its issue, which is left with the new reason `task-options`. Every other decision is what it was. |
+| Follow-ups | The author check accepts an issue made this way, and no other that pi-dispatch's account opened. |
+| Azure DevOps | Make a new item on a roadmap, refused there before, is offered too now. It is made from the documented API and not tested yet ([roadmaps](roadmaps.md)). |
+| Audit log | NEW kind `task-create`. |
+| Mixed versions | Safe in every order. With no upgraded worker an ask ends after 5 minutes with nothing made. An upgraded worker beside a console of an earlier release has no ask to take. |
+| Rolling back | Let the queued ones end first: an earlier worker leaves them waiting as `newer-release`. An ask nobody took is nothing. The issues stay, and an earlier worker sends them no follow-ups. |
+
 ### Unreleased: the Tasks board and Needs you (#1357)
 
 The console's Tasks opens a board of every task pi works on ([Tasks](console.md#tasks)). The Parked inbox is now its

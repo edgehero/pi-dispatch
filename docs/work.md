@@ -23,9 +23,10 @@ a repository's path without case, so `Acme/Web` and `acme/web` are one item.
 | `itemState`, `closedAt` | Whether the issue is open or closed, and when it closed |
 | `look` | `capped` when the item is past the looks' bounds, `stopped` when the looks ended (below) |
 | `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab and Azure DevOps for now) |
+| `openedFor` | On an issue made through [New task](#a-task-made-in-the-console) alone: who confirmed it, when, the forge account that opened it, the labels that start its automation and the run it was started with. Only the worker that opened the issue writes it |
 | `since`, `updatedAt`, `lookedAt` | When the record began, its last write and the last look |
 
-A run's cause is one of `start` (the trigger that started the work), `answer` (a question or approval answered, or a
+A run's cause is one of `start` (the trigger that started the work, or a person's Create task), `answer` (a question or approval answered, or a
 reply to a parked run), `expiry` (an approval that its deadline declined, which nobody answered), `comment`, `review` (a merge review of the pull request), `drive` (the roadmap's drive) and
 `follow-up` (the worker sent the work back to its own red pull request). It is read from the job itself, never from what anyone wrote.
 
@@ -155,6 +156,76 @@ item (a local or a scheduled one) is on no lane.
 
 **What is on no lane.** An item past the looks' bounds, and one whose looks stopped (nothing moved on it for 7 days)
 and that nothing waits, runs or asks on: also one whose pull request is red. Each comes back with its next run.
+
+## A task made in the console
+
+**New task** in the console ([how it looks](console.md#new-task)) opens an issue and starts one of your automations on it
+(issue #1358). It needs a project in `projects.json` with a repository on a forge, and to start anything a label trigger
+for that repository. A roadmap is not needed.
+
+The console reaches no forge. On **Confirm** it keeps what you asked for in Valkey for 5 minutes, and a worker that holds the
+project and the forge's credential takes it. When no worker takes it in time, nothing is made and the page says so. The
+worker then, in this order:
+
+1. opens the issue with pi-dispatch's own account, with your title, your text and your Done when lines, as you wrote them
+   (a character nobody sees in one is refused with its name, since pi would read more than you did);
+2. writes on the issue's work record who it was opened for (`openedFor`);
+3. puts the automation's job in line, as its label would;
+4. puts the automation's label on the issue.
+
+The job is the automation's own: its skill, model, limits, project, locks, pause windows and budgets apply as they do to a
+labelled issue, and it is read again when it is picked up. What you changed for this one task (model, turns at most, skill,
+image) changes nothing in the triggers file. Such a run is not the one the file describes, so it leaves its pull request to
+you: pi merges nothing itself, no [merge grant](merge-grant.md) covers it or a later run on the same issue, and it gets no
+[follow-ups](follow-ups.md). Running it again from its run page runs the automation as it is then, without your changes.
+A later start of the automation itself on the same issue is its own run: where it has `run.mayMerge`, that one may merge.
+With nothing changed, who merges is what the automation says: the page and the preview name it.
+
+**Only open the issue**, or Create task with **Let pi start right away** off, stops after the first step: no label, no job.
+
+New task does not offer an automation that starts several runs at once (`replicas`), that runs a command of pi's, that
+starts on a date, or whose label another automation above it in the file takes first. The page names each with why.
+
+### One press, one run
+
+- **The forge is asked once.** When its answer is lost, or the worker stops while it waits, the page says that it is not
+  known whether the issue was made, and nothing asks again by itself. Look on the forge first. A refusal of the forge says
+  its HTTP status and that nothing was made.
+- **The job is added under an id that follows from what you confirmed**, so adding it twice adds one. When the worker stops
+  between the issue and the job, another one finishes it, within 10 minutes. After that the page says that the issue is
+  there and its run was not started: put the label on to start it. Any worker says so, also one that does not hold the
+  project or the credential.
+- **The issue's work record decides whether the run starts.** Before a worker says that the run was not started, it takes the run
+  off that record, and no worker that comes back late puts it there again. The task's job asks the record when it is picked
+  up. One whose run was given up ends [`task-not-started`](reasons.md#task-not-started), before any credential, and costs
+  nothing; one that began first is never called not started. A record that cannot be read holds the job back instead.
+- **The label you put on then always counts,** and starts the automation as it is at that moment. Where the given-up job still
+  waits in line, your label may join it, as any second request for the same work does. That job never starts, since it was
+  made before the automation changed and holds the choices you gave up with it; when its turn comes the worker puts a job of
+  your label's own in line in its place, unless the issue closed after you put it on.
+- **The label goes on last and starts nothing.** A receiver that signs in as the same account drops pi-dispatch's own events.
+  One that signs in as another account sees the label, finds the run already there, and adds none; an event that comes later
+  still ends [`task-already-started`](reasons.md#task-already-started), and costs nothing.
+- **A person who puts the label on first** keeps their run: the task then has that one, and the page says so.
+- **The same words for the same repository are one task for 30 minutes**, whoever confirms them: a second tab and a second
+  press find the first one, and the page links it. How a run is started makes no difference: the same words with other
+  options, or with only the issue opened, are the same task.
+- **Every age is read from Valkey's clock**, never a worker's or the console's own, so a host whose clock is off ends nothing
+  early.
+
+### Who may
+
+A signed-in operator, after a preview, on a console that takes changes. No viewer, no agent token, no tool of the fleet chat
+and no kept page can make a task this way ([why](../specs/constitution.md)). Each confirm is in the
+[audit log](console.md#the-audit-log) as `task-create`, with the repository and never your words.
+
+**On Azure DevOps** the work item is a `Task`, made and tagged from the documented API, which nothing here has tried on a
+real organisation yet (#1253). The preview says so. An answer that does not name the work item starts nothing. A title
+holds 255 characters there. A label the project does not have yet is made as a new tag, which needs the project's **Create
+tag definition** permission (Contributors have it unless someone took it away); without it the run is in line all the same
+and the page says that the label was not taken. An event of Azure DevOps names an account by its address alone, so the
+worker keeps a digest of its own account's address beside the work item, never the address, and tells its own label from
+someone else's by that.
 
 ## Closed items stop costing
 

@@ -854,8 +854,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   refusal" below, and a label job's requester waited for a job that would never come. A reason the catalog cannot
   explain posts `REFUSED_UNEXPLAINED_COMMENT`, never nothing. Silent by decision, each with its why in
   `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`: `not-parked`, `recovery-superseded`, the two answer-draft provenance
-  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed, and the six ends of a
-  follow-up, which nobody asked for on the item. Answer drafts, watches, question groupings and local jobs are outside it
+  refusals and `duplicate-request`, and since 2026-12-13 (#1309) `item-closed`, whose item is closed, the six ends of a
+  follow-up, which nobody asked for on the item, and (#1358) `task-already-started`, whose task has its run, and `task-not-started`, whose page said that none was started. Answer drafts, watches, question groupings and local jobs are outside it
   (`REQ-LOCAL-JOB-VISIBILITY` UNCHANGED, checked). The sentence is the catalog's word for word, so the trigger label is
   not mentioned and is not removed.
 
@@ -1950,8 +1950,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   names), and needs no ticket and has no audit row, as no person's data or permission changes. A viewer's load, an agent's, the fleet
   chat's and a live tick of a run's page write none of it, so nobody who may only look starts a read with a credential. The console still holds no forge credential.
 - **AMENDED 2026-12-13 (#1357), titles are an operator's alone.** The title of an issue or a pull request is text a
-  stranger may have written, so it shall reach one place: the Tasks page of a signed-in operator, where `html` escapes it
-  as every value, and that task's own page. Who opened the item, a login read with it from the one key, follows the same
+  stranger may have written, so it shall reach one place: the Tasks page of a signed-in operator (and the same board behind New
+  task, AMENDED 2026-12-13, #1358, an operator's page alone), where `html` escapes it as every value, and that task's own page. Who opened the item, a login read with it from the one key, follows the same
   rule. Neither shall reach a viewer's page, a load made for an agent token, a load made for the fleet chat (which reads a page as
   its operator and hands its text to a model), `/api/state`, `dispatch_work` or any other model-callable tool, a live
   load that only viewers watch, or a log line. The page load reads titles only for such an operator, and a live load
@@ -2829,7 +2829,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   their new words, each item opening its section's page and lighting where the page stands (`aria-current`), an item
   whose page the role may not open left out. Tasks shall open the board (`/tasks`, AMENDED 2026-12-13, #1357; until then the
   Parked inbox), its badge the questions, the approvals and, since #1357, the roadmaps that wait for a person, none where one of
-  them could not be read; New task shall not be drawn until #1358 builds what it opens. The sidebar's foot shall hold Ask
+  them could not be read; New task shall stand over Work for an operator on a console that takes changes
+  (AMENDED 2026-12-13, #1358, `REQ-NEW-TASK`). The sidebar's foot shall hold Ask
   pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
   "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
   hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
@@ -2905,8 +2906,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   console's clock (UTC) and the signed-in name. Given the fixture deployment it draws, after the first run's three, nine
   panels in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
   a line and up to three references, and one line of health: the machines' problems Needs you counts, the hosts' busy
-  slots and today's spend against its cap), What should pi do next (`p-wh-new`, the tile of #1358, an operator's on a
-  console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
+  slots and today's spend against its cap), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
+  to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
   (`p-wh-suggest`, the tile of #1314, #1268 and #1313, an operator's), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
@@ -2956,8 +2957,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (`REQ-CONSOLE-SECURITY`, `REQ-RUN-PROGRESS`). On a read-only console nobody has a control.
   - **What was not read is said**: lanes read in part say a lane may hold more, above the board; lanes not read say so,
     never an empty board; both hold the pill at Not live. No task in flight and no task under a filter are said apart.
-  - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) and a change in two
-    repositories as one card (#1319) are not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
+  - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) is in the page's
+    head and at the foot of In line, an operator's. A change in two repositories as one card (#1319) is not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
     WorkBoard ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-client-states.test.mjs` (the swap and the
     slot), `.github/scripts/console-tasks-browser.mjs` (both in a real browser).
@@ -5181,7 +5182,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   nothing but stop paid runs, and only for a press that asked so (`data-at-once`). Every check, the ticket, the audit row and the
   Undo are as for any action. The script has one way for every such press: nothing opens or scrolls on its way. AMENDED 2026-12-14:
   the page read again after ANY confirmed change, a person's Confirm or such a press, has its done banner in view, at any width, with
-  the focus on its title, in one place of the script (`reloadDone`) and asked for by no page. Where another form of the page holds a
+  the focus on its title, in one place of the script (`reloadDone`) and asked for by no page; a change whose own page is another
+  (#1358: a new task's) is followed there and read the same way. Where another form of the page holds a
   change not applied, which the reload would drop, the press shows its preview, says so and waits for a Confirm. A refusal, no
   change, more than a stop, or a confirm that failed or got no answer opens the slot as for any action, and Preview again there
   waits for a Confirm. An opt-out that ends another way, a `project-edit` after which an opted-out project's member is in no project
@@ -5208,6 +5210,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   answer and goes on with it." and offers none (`answerFlashNow`). An answer to a resident's question starts no run and has
   none. The sentence "No undo: The answer is queued, and the worker posts it once the job passes its checks." is gone. Tests:
   `admin/test/console-actions.test.mjs`, `admin/test/console-task-page.test.mjs`, `admin/test/approval.test.mjs`.
+- **AMENDED 2026-12-13 (#1358), Create task.** One more person-only action (no tool, no agent token, no fleet chat card, no
+  kept page, `PAGE_UNASKABLE`): `task-create` (fields `project`, `repository`, `automation`, `digest`, `title`, `body`,
+  `doneWhen`, `start`, `only`, `flow`, `model`, `maxTurns`, `image`), PAID, its preview the issue as it will be written, the run
+  and its reserve, the confirm "Create task for up to $X"; opening the issue alone is free and says so. The confirm keeps an ask
+  and answers with its id; what became of it is the page's, since the console reaches no forge (`REQ-NEW-TASK`). It has no Undo.
+  A re-run of a task's run takes its automation's flow, never the skill the person chose for that one task.
 - **AMENDED 2026-12-11 (#1356), the bar says the audit name.** Every preview bar shall end its list with the name the
   audit log will give the write, and say that the row carries the name of whoever confirms (the WorkConfirm card:
   "Audited as failed-retry, with your name."; an action over many jobs "Audited as failed-retry-all, one row a job, with
@@ -8110,7 +8118,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
 - **Conditions**, recorded each with what it found, the first that fails named: the grant; a label or issue run's issue
-  written by someone with write access; a clean finish by the runner's own report, from its loader stage on; one open,
+  written by someone with write access; a clean finish by the runner's own report, from its loader stage on; a task no person gave
+  an option of their own (AMENDED 2026-12-13, #1358: that run is never judged, a later one on its issue is left
+  `task-options`, and neither has a review bought for it); one open,
   non-draft pull request with the run's branch as its head, opened by this worker's identity, on the default branch,
   its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
   off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
@@ -8263,7 +8273,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     never share a branch by it, and the first one's cost is on the record before the limit is judged. A conflict is said
     all the same: on the record, and in one comment on the pull request a conflict, in mode on only.
   - **The issue's author may still write** to the repository, the merge gate's own check. Who labelled the issue does not
-    count, and an issue pi-dispatch's own App opened gets none.
+    count, and an issue pi-dispatch's own account opened gets none, but for one a signed-in operator made through New task
+    (AMENDED 2026-12-13, #1358, `REQ-NEW-TASK`).
   - **The trigger's label rule still holds** for the issue: every `on.all` label on it, no `on.none` one.
   - **`maxItemUsd`**: the item's settled spend and the follow-up's own cap together stay within it, the cap being the larger of
     the trigger's now and the one a queued job carries.
@@ -8340,6 +8351,76 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-WORK-ITEMS`, `REQ-RESUMABLE-SESSION`,
   `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`,
   `CONST-MERGE-NEVER-AUTOMATIC`
+
+## REQ-NEW-TASK
+
+- **Status**: **PARTIAL** (2026-12-13, issue #1358, its first part): a task written by hand, on GitHub, GitLab, Forgejo and Azure
+  DevOps. Azure DevOps is built from its documented API and has met no real organisation (#1253). pi's draft of a task, and a
+  project with no forge, are its next two parts; a goal as several tasks is #1310.
+- **Statement**: A signed-in operator shall be able to add a task in the console, which opens an issue in a project's repository
+  and starts one of that repository's automations on it, once, with no label put on by hand.
+- **Scope**: A repository of a project in projects.json and a label trigger of the reviewed triggers file for its forge. No
+  roadmap is needed. Not a trigger that runs a command (it takes no task's words), starts several runs (`run.replicas`),
+  starts on a date, or whose label another trigger takes first: the page names each with why.
+- **What a person gives**: a title (one line, 256 characters, 255 on Azure DevOps), the text, Done when (20 lines at most, written under the text as
+  a list), the project, its repository, the automation, and for this one task a skill, a model with a known price, the turns
+  at most and an image by a pinned name. Each option left empty is the automation's own. All of it can be changed until the
+  confirm, and the words are the person's: `@` and a closing word in them stay as they wrote them, and the preview shows the
+  text whole.
+- **Create task** previews the title, the text, the account that opens the issue, the run and what it holds, and on Confirm keeps an
+  ask, audited first as `task-create` (the repository, never the words). A worker that holds the project and the forge's
+  credential takes the ask within 5 minutes, opens the issue, notes on the item's record who it was opened for, puts the
+  automation's job in line and puts its label on, in that order. **Only open the issue**, and Create task with Let pi start
+  right away off, stop after the note: no label and no job.
+- **The job is the automation's label job on that issue**, on the queue that job would go on, with `startedBy: "new-task"`. With a choice
+  of the person's own it carries no merge permission, no merge grant judges it or a later run on its issue (`task-options`,
+  `DES-DELEGATED-MERGE`), no merge review is bought for it and its pull request gets no follow-ups. A re-run of it runs as the
+  automation is then, without the choices.
+- **Who merges is said as it is.** The form, the preview and the result each say what the automation allows: merging stays a person's, or
+  the run may merge (`run.mayMerge`), or a grant in merge mode may; and a choice of the person's own takes that away, on the
+  form as it is typed.
+- **Exactly once, and what is not known is said**:
+  - The forge is asked once. A refusal ends the ask refused, with its HTTP status; an answer that says neither, or a worker that
+    stops while it waits, ends it as not known, and nothing asks again by itself.
+  - The job's id is made from the ask, and the queue it goes on is kept on the ask before it is added, so adding it again adds
+    nothing. A worker that stops after the issue and before the job leaves it to another, for 10 minutes; past that the page says
+    the issue is there and its run was not started, which any worker may end it with.
+  - What was said to be not started does not start by itself: the job is taken off the item's record before that is said, no worker
+    that comes back late names it again or adds it, and a task's own job is refused at its pickup, free and before any
+    credential, unless that record names it (`task-not-started`). A label that joined it meanwhile gets a job of its own, with the
+    automation as it is then. A run whose job was seen in line is never said to be not started. A record that is not read is retried.
+  - A label event for the same issue and automation joins the run that is there, whoever's it is; pi-dispatch's own that comes
+    after it ends `task-already-started`, free, with nothing posted.
+  - The same words for the same repository are one task for 30 minutes, whoever confirms them and however it is started; the page
+    links the first.
+  - Every age of an ask is judged by Valkey's clock, and an ask whose time is over is ended by a host that could have taken it, or by
+    the console, never by a host that could not.
+- **Held to what was previewed**: an automation edited or removed between the page, the preview and the taking starts nothing, and no
+  other is taken in its place; a repository taken out of the project makes nothing.
+- **Follow-ups**: the issue's author is pi-dispatch's account, so `REQ-FOLLOW-UPS`' author check takes the operator's confirm for
+  it, only where the item's record says the console opened it (`openedFor`) and the forge names the same account as its author.
+- **Who**: a signed-in operator on a console that takes changes (`CONST-TRIGGER-AUTHOR-GATE`, AN OPERATOR START). No viewer, no agent
+  token, no model-callable tool, no fleet chat card, no kept page, refused at the route and not only undrawn.
+- **The page** (`/tasks/new`, the WorkNewTask card) is a dialog over the Tasks board, opened from the sidebar, the N key, the board, a
+  phone's New tab and Home's composer. It follows its ask until it ends. What a person writes is kept in that browser tab, for that
+  person, until the issue is there, they cancel or they sign out; it is in no address and no log. A project with no forge and the
+  goal tab say what they wait for.
+- **Rationale**: Nothing in the console could add a task: a person went to the forge, wrote an issue and put the right label on
+  it, and the roadmap's Make a new item needs a roadmap and starts nothing (#1358).
+- **Acceptance**: Given a confirm pressed twice, the same words from two tabs, the forge's answer lost, Valkey's answer lost after the
+  forge made it, the queue's answer lost whether or not the job landed, a worker that stops between the issue and the job, and a
+  label event that comes before or after the job, each at most one issue and one job (`worker/test/new-task.integration.test.mjs`).
+  Given an add that answers after the page said that nothing was started, or a host that wakes after it while it tries again, no
+  second run; given a queue that does not answer while a run is given up, never "in line" for a run that is refused; given a label
+  that joins the given-up job, one run, with the cap and the model of the automation as it is now. Given a grant in merge mode and an option
+  of the task's own, nothing is merged and no review is bought, on GitHub's shapes and Forgejo's
+  (`worker/test/new-task-merge.test.mjs`).
+  Given a forge that refuses, no job, and the page says nothing was made. Given an automation edited between the preview and the
+  taking, nothing is made. Given a viewer, an agent token, a kept page and a read-only console, 403 and no ask. Given an issue
+  our account opened without the record's note, or whose author is another, no follow-up
+  (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
+- **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -13542,7 +13623,8 @@ since every value in it is the console's and the person's.
   on the roadmap folds the last read's open items that no lane holds, each with Add to Now, Next and Later, applied at
   once as a drop. Make a new item folds a form, `roadmap-make` (policy `confirm`): a repository (a member; needed where
   the project has several), a title of 1 to 256 characters on one line, an optional description of at most 8 KiB, a
-  lane and a place; its preview says exactly what is written and where, and it is refused on Azure DevOps (no lab yet),
+  lane and a place; its preview says exactly what is written and where, and on Azure DevOps that the call is not tested yet (AMENDED
+  2026-12-13, #1358; refused there until then); it is refused
   where no host keeps the roadmap, and for a repository that is not a member. The host takes each ask on its roadmap
   tick, claimed in one compare and set so no two hosts or ticks act on one; for a make it writes its audit row, opens
   the issue once with its own forge identity, and records the new reference (in the ask and the audit file) before it
@@ -14280,3 +14362,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1242, the council's settings) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: every setting on the project's page with one preview and an Undo, one validator and one judgement of what narrows for every door, the preview's cost, `run.council` for one trigger, `roadmap` in the mandate and the roadmap's requests, the shadow record against its bar. **`REQ-FLEET-CHAT` AMENDED**: narrowing a council at once with an Undo that opens its own line's change and no other, more to decide and the decision notes as cards. **`REQ-ROADMAPS` AMENDED**: its requests may go to the council first. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no answer rule is asked of a roadmap's request. CORRECTED before it merged (2026-12-14): a lower cap on one council asks; words nobody sees are refused; a narrowing that does more than narrow asks. Tests: `admin/test/console-actions.test.mjs`, `worker/test/council-count.test.mjs`, `worker/test/council-change.test.mjs`, `worker/test/council-cost.test.mjs`, `worker/test/council-roadmap.test.mjs`, `worker/test/council-switch.test.mjs`, `image/runner/test/council-cost.test.mjs`, `admin/test/council-plans.test.mjs`, `admin/test/council-settings-page.test.mjs`, `admin/test/chat-service.test.mjs`. |
 | 2026-12-14 (#1448, what Follow it again says stands now) | **`REQ-FOLLOW-UPS` CORRECTED**: its first sentence called unread checks, and a merge the forge was still working out, nothing wrong; it called a pull request whose opener was not read nobody's, and a conflict whose commit was not read nothing wrong; it did not see a follow-up that went on as a recovery; it promised a look where the bounds leave room for none; and it said that only a person's run lifts a stop, where the roadmap's drive does too. It says what was not read, and the banner says where no look comes. |
 | 2026-12-14 (#1242, a flag whose council could not be read) | **`REQ-PROJECT-COUNCIL` CORRECTED**: on the Roadmap tab a request gave the flow's reason again where the councils could not be read, though the snapshot counted a flag. No request gives it then, and a line says that one was flagged. |
+| 2026-12-13 (#1358, New task) | **`REQ-NEW-TASK` NEW**, PARTIAL: a task a signed-in operator writes in the console, opened as an issue by a worker and started once. **`REQ-FOLLOW-UPS` AMENDED**: the author check takes an issue made that way, and no other of our own account's. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `task-create`, a person's alone; and its own page shows what was done as any other does. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: New task in the sidebar, on the board and in Home's composer, where each said it waited for #1358. **`REQ-ROADMAPS` AMENDED**: Make a new item is offered on Azure DevOps too, from its documented API, saying that it is not tested yet (#1253). **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `task-already-started` and `task-not-started` post nothing. **`REQ-DELEGATED-MERGE` AMENDED**: no grant covers a task with an option of its own, nor a later run on its issue. Docs: `docs/work.md`, `docs/console.md`, `docs/follow-ups.md`, `docs/roadmaps.md`, `docs/merge-grant.md`, `docs/reasons.md`, `docs/backup.md`, `docs/upgrading.md`. |
