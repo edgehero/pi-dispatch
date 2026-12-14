@@ -345,7 +345,7 @@ export async function parkedForChat(_input, d, who) {
     more: count(s.parkedQuestionsMore) ?? 0,
     ...(s.councilsUnreachable ? { councilsUnread: true } : {}),
     items,
-    roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
+    roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, ...(count(r.flagged) > 0 ? { flagged: count(r.flagged) } : {}), page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),
     page: "/parked",
   };

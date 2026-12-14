@@ -9933,6 +9933,8 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   (who chose another, who was unsure, what stopped it). In `advise` the choice every member made is the one marked in place of the
   agent's suggestion, which stays beside it in words, and a lane's card, which has no Why you, says both. A request a member flagged
   says so in words on every size and marks no choice, the agent's own neither: what it suggests is of the words that were flagged.
+  So does a roadmap with a flagged request, on its tab and on Needs you (#1242): the flow's reason is left out of both, and the tab's two
+  answers weigh the same.
   On a tie the two sides are counted alike. In `shadow` nothing is marked, and the preview of the person's answer says
   whether the council would have chosen the same. Needs you lists for seven days what the councils would have settled, with what the
   person chose and how often they chose the same as that one council (`setup`). No record says who chose, so no page says it was

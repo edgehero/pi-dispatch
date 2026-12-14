@@ -54,7 +54,7 @@ import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { councilHas } from "../../council-view.mjs";
-import { councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
+import { FLAGGED_VIEWER_TEXT, councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
@@ -894,14 +894,18 @@ export function needsItemsOf(need, view, projects) {
     const more = (r.requests ?? 0) + (r.proposal === true ? 1 : 0) + (r.goals === true ? 1 : 0) - 1;
     const page = `${hrefOf("project-roadmap", { id: r.project })}#p-roadmap-waiting`;
     const at = typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) ? Date.parse(r.at) : null;
-    const why = ask !== null && typeof first.why === "string" ? first.why.replace(/\.$/, "") : null;
+    // Issue #1242: where a member of the project's council flagged one of its requests, the flow's reason is what may have been
+    // flagged, so it is said nowhere here and nothing is recommended by it: the council's own page quotes it as what it judged.
+    const flagged = Number.isSafeInteger(r.flagged) && r.flagged > 0;
+    const why = !flagged && ask !== null && typeof first.why === "string" ? first.why.replace(/\.$/, "") : null;
+    const flaggedWhy = `a member of ${r.project}'s council flagged ${more === 0 ? "it" : r.flagged === 1 ? "one of these changes" : `${count(r.flagged)} of these changes`}: ${r.flagged === 1 ? "its" : "their"} text tries to steer whoever reads it`;
     const acts = ui.btn({ href: page, kind: ["sm"], icon: act ? "flag" : "chev-r", label: act ? "Decide" : "Open its roadmap" });
     items.push({
-      kind: "roadmap", project: r.project, at, ref: `${r.project}'s roadmap`, refHref: page, rowHref: page,
+      kind: "roadmap", flagged, project: r.project, at, ref: `${r.project}'s roadmap`, refHref: page, rowHref: page,
       title: `${more > 0 ? `${count(more + 1)} changes wait` : `One ${first?.ref ? "move" : "change"} waits`} for ${operator ? "you" : "a person"}`,
       lead: ask !== null ? `${r.project}'s roadmap asks to ${ask}${more > 0 ? `, and ${plural(more, "more change")}` : ""}.` : `${r.project}'s roadmap waits with ${andList(parts)}.`,
       say: ask !== null ? `${capFirst(ask)}${why === null ? "" : `: ${why}`}` : `It waits with ${andList(parts)}`, saysMore: ask !== null && more > 0 ? `and ${plural(more, "more change")} on this roadmap` : null,
-      why: NEED_WHY.roadmap, todo: act ? html`<b>Decide</b> on its roadmap: do it, or keep things as they are${why === null ? null : `. ${why}, says the roadmap's flow`}` : "a person decides it on its roadmap",
+      why: !flagged ? NEED_WHY.roadmap : operator ? flaggedWhy : FLAGGED_VIEWER_TEXT.replace(/\.$/, ""), todo: act ? html`<b>Decide</b> on its roadmap: do it, or keep things as they are${why === null ? null : `. ${why}, says the roadmap's flow`}` : "a person decides it on its roadmap",
       acts, after: act ? "Decide opens it on the roadmap. Moving an item starts no run." : null,
     });
   }

@@ -1751,12 +1751,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!deps.roadmap) return;
     if (reads.includes("roadmap")) {
       data.roadmap = await askedOr(() => deps.roadmap.read(q.id), { unreadable: "timeout" });
-      // Issue #1242: what the project's council made of each request that waits here, in their order: the second one's word where it
-      // had two. A record holds no words of the request.
-      const rows = (Array.isArray(data.roadmap?.proposal?.requests) ? data.roadmap.proposal.requests : []).map(roadmapAskOf).map((ask) => (ask === null ? [] : [1, 0].map((generation) => ({ roadmap: { requestId: roadmapRequestId(q.id, ask), generation } }))));
-      if (rows.some((two) => two.length > 0) && typeof deps.fleet?.councils?.ofRows === "function") {
-        const got = await askedOr(() => deps.fleet.councils.ofRows(rows.flat()).catch(() => null), null);
-        data.roadmapCouncils = got === null ? { unreachable: true } : { rows: rows.map((two) => two.map((row) => got.get(councilIdOfRow(row))).find((record) => record !== undefined) ?? null) };
+      // Issue #1242: what the project's council made of each request that waits here, in their order. A record holds no words of it.
+      const ids = (Array.isArray(data.roadmap?.proposal?.requests) ? data.roadmap.proposal.requests : []).map(roadmapAskOf).map((ask) => (ask === null ? null : roadmapRequestId(q.id, ask)));
+      if (ids.some((id) => id !== null) && typeof deps.fleet?.councils?.ofRoadmap === "function") {
+        const got = await askedOr(() => deps.fleet.councils.ofRoadmap(ids.filter((id) => id !== null)).catch(() => null), null);
+        data.roadmapCouncils = got === null ? { unreachable: true } : { rows: ids.map((id) => got.get(id) ?? null) };
       }
     }
     if (reads.includes("roadmapNow")) {

@@ -85,6 +85,22 @@
       "reason": "issue #1242: its two choices are said by this page's own buttons; a viewer reads what came of it and no choice"
     },
     {
+      "el": "A request a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason and recommends neither answer",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-waiting",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "panels/roadmap-flagged.operator"
+      ],
+      "shows": [
+        "Flagged by the council",
+        "its text tries to steer whoever reads it",
+        "could not be read: a newer release wrote its record"
+      ],
+      "reason": "issue #1242: a viewer has the mark and the outcome in one sentence"
+    },
+    {
       "el": "Each item's title from the issue",
       "kind": "readme",
       "status": "illustrative",

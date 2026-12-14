@@ -21,7 +21,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
-import { DECIDE_NOW_TEXT, ENDED, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
+import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -150,7 +150,7 @@ function saysOf(it, view) {
   if (!request) {
     // The kinds a task in a lane is raised for say what they are in their own sentence, as the card's setup problem does.
     const named = ["setup", "checks-failed", "conflict", "merge-left", "follow-ups-stopped"].includes(it.kind) ? null : word;
-    return { says: it.say, notes: [named, it.saysMore ?? null] };
+    return { says: it.say, notes: [named, it.flagged !== true ? null : operatorOf(view) ? NEED_FLAGGED : FLAGGED_VIEWER_TEXT, it.saysMore ?? null] };
   }
   const draft = it.request ? draftLine(view, it.request) : null;
   const state = questionStateText(it.request);
@@ -499,7 +499,7 @@ export const NEED_STATES = Object.freeze([
   [null, "With the council", "Votes so far and Decide now."],
   ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
-  ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked."],
+  ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked. A roadmap with such a change says so too, without the flow's reason.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked, and so does a roadmap with such a change."],
   [null, "Too little context", "Fewer than 5 earlier decisions, or no notes."],
   [null, "The council did not run", "Its daily cap was spent, so it came straight to you.", "Its daily cap was spent, so it came straight to a person."],
   ["fix", "Parts held back", "A link the redactor changed is left out, and a secret in its words is replaced."],

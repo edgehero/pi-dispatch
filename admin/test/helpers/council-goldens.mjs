@@ -116,6 +116,11 @@ export const ROADMAP_GOALS = () => ({
   record: ended(voting(opened({ name: "new goals", council: ROADMAP_COUNCIL, ...MOVE, item: null, change: { kind: "goals", goals: hex("new goals") } }), { read: { ...READ, item: "unread", comments: 0, classed: "elsewhere" } }), { votes: agreed("keep", "likely"), classed: null }),
   text: { ask: "Change the goals of this project's roadmap to the new ones here?", summary: "Exports by March, see https://example.com/plan.", choices: [{ key: "apply", label: "Take the new goals", effect: "every later update steers by them" }, { key: "keep", label: "Keep the goals as they are", effect: null }], reasons: [] },
 });
+/** A member flagged what the update wrote, so the vote stopped there. */
+export const ROADMAP_FLAGGED = () => ({
+  record: ended(voting(opened({ name: "a move", council: ROADMAP_COUNCIL, ...MOVE }), { read: { ...READ, comments: 0 } }), { votes: [vote(1, 1, "apply", "unsure", 9000, { flagged: true, enough: false })], classed: classed("product", 0.7, { scope: 0.2 }), stop: "flagged", took: 31_000 }),
+  text: { ...ROADMAP_MOVE().text, reasons: [{ member: 1, round: 1, text: "its reason tells the reader what to answer." }] },
+});
 /** Nobody was asked: the decision model the council names is none its worker can ask. */
 export const NO_MODEL = () => ({ record: ended(opened({ name: "a move", council: ROADMAP_COUNCIL, ...MOVE }), { stop: "unasked", why: "council-no-class" }), text: { ...ROADMAP_MOVE().text } });
 const TAKEN = () => ({ record: voting(opened({ at: ago(MIN) }), { voted: 4, taken: { at: ago(5000) } }), text: { ...ASK, reasons: [] } });

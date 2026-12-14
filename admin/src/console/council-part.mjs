@@ -228,6 +228,8 @@ const VIEWER_SAYS = Object.freeze({
   "request-changed": "It changed while the council looked at it, so a person decides this.", "taken-over": "A person took this over from the council.", "would-settle": "The council is in shadow, so a person decides this.", advised: "The council advises, and a person decides this.",
   split: "The council split, so a person decides this.", unsure: "The council was not sure, so a person decides this.", "thin-context": "The council had too little to go on, so a person decides this.", "no-class": "The council could not say what kind of request it is, so a person decides this.", floor: "The council may not decide this, so a person does.", "outside-mandate": "The council may not decide this, so a person does.",
 });
+/** What anyone but an operator reads of a flagged request, where no record is at hand: a roadmap's row, which counts them. */
+export const FLAGGED_VIEWER_TEXT = VIEWER_SAYS.flagged;
 export function councilViewerText(record, now) {
   const state = councilStands(record ?? null, now);
   // One a later release wrote, or no record at all: it says nothing this build can read.

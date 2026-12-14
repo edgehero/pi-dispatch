@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { ROADMAP_GOALS, ROADMAP_MOVE } from "./council-goldens.mjs";
+import { ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE } from "./council-goldens.mjs";
 
 // Issue #1254: the Roadmap tab in the states no seeded deployment holds at once: a roadmap its trigger keeps (with Update
 // now), an advise proposal to apply whole, a Valkey that did not answer, and a console that takes no changes. Each is a
@@ -87,6 +87,8 @@ const asking = () => kept({ proposal: { at: "2026-10-08T14:00:00.000Z", jobId: "
   { kind: "goals", text: "Stable exports first, then the billing launch." },
 ] } });
 const LOOKED = Object.freeze({ rows: [{ ...ROADMAP_MOVE().record, project: "web" }, null, { ...ROADMAP_GOALS().record, project: "web" }] });
+/** A member flagged the first and the goals, and nobody can read what was made of the second. */
+const FLAGGED = Object.freeze({ rows: [{ ...ROADMAP_FLAGGED().record, project: "web" }, { damaged: true, id: "d".repeat(64) }, { ...ROADMAP_FLAGGED().record, project: "web" }] });
 
 export const ROADMAP_DRAW = Object.freeze({
   // Issue #1294: the Add box, Not on the roadmap, Make a new item, and what was asked of the host, as it stands.
@@ -102,6 +104,9 @@ export const ROADMAP_DRAW = Object.freeze({
   // Issue #1242: what the project's council made of each request that waits, one no council looked at, and new goals.
   "roadmap-council.operator": () => draw({ roadmap: asking(), councils: LOOKED }),
   "roadmap-council.viewer": () => draw({ roadmap: asking(), councils: LOOKED, role: "viewer" }),
+  // One a member flagged says so and recommends nothing, and one whose record nobody can read says that.
+  "roadmap-flagged.operator": () => draw({ roadmap: asking(), councils: FLAGGED }),
+  "roadmap-flagged.viewer": () => draw({ roadmap: asking(), councils: FLAGGED, role: "viewer" }),
   // Advise mode: the last update waits whole, with the goals it proposes.
   "roadmap-advise-proposal.operator": () => draw({ mode: "advise", roadmap: kept({ proposal: { basis: ID, roadmap: { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(15)], next: [R(12), R(9)] } }, goalsProposal: "Stable exports first, then the billing launch.", changes: [{ ref: R(15), from: "next", to: "now", kind: "into-now", outcome: "proposed" }, { ref: R(12), from: "now", to: "next", kind: "out-of-now", outcome: "proposed" }], at: "2026-10-08T14:00:00.000Z", jobId: "manual:roadmap-web:1759932000000" } }) }),
   // Drive mode, in shadow: what it would start, and how its choices compared with the starts people made.

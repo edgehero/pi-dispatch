@@ -222,11 +222,14 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 			const left = await Promise.all(wanted.map((id) => redis.pttl(recordKey(id))));
 			return new Map(wanted.map((id, i) => [id, COUNCIL_KEPT_MS - left[i]]).filter(([, age], i) => whole(left[i]) && left[i] > 0 && age >= 0));
 		},
-		/** The councils of `ids` in one read, id to record: one that is not there is left out, one of a later release is `{ newer, id }`. */
-		async readMany(ids) {
+		/**
+		 * The councils of `ids` in one read, id to record: one that is not there is left out, one of a later release is `{ newer, id }`. A damaged one
+		 * is left out too, or `{ damaged, id }` for a reader that asks (`damaged`) since it would say of a missing one that nobody looked.
+		 */
+		async readMany(ids, { damaged = false } = {}) {
 			const wanted = [...new Set(ids)].filter((id) => ID_RE.test(id ?? ""));
 			const raws = wanted.length === 0 ? [] : await redis.mget(...wanted.map(recordKey));
-			return new Map(wanted.map((id, i) => [id, councilRecordOf(parse(raws[i]))]).filter(([, record]) => record !== null));
+			return new Map(wanted.map((id, i) => [id, councilRecordOf(parse(raws[i])) ?? (damaged && typeof raws[i] === "string" ? { damaged: true, id } : null)]).filter(([, record]) => record !== null));
 		},
 		/** The record as it is stored, with the fields the runtime alone reads (digests, the hold, what the project knew), or null. */
 		async stored(id) {

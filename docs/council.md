@@ -265,7 +265,8 @@ not where its worker is gone: then the whole cap stays spent, and the preview sa
   API key; the maintainer chose Per account, unsure". On its task, *Council* holds each member's vote, how sure it was and why.
 - **In advise mode** the council's choice is the one marked, and the one picked as the page opens. Nothing is sent before you confirm.
 - **A flagged request** says *Flagged by the council* wherever you meet it, and no choice of it is marked or picked for you: the
-  words that ask are what a member flagged, and what pi suggests is of those words.
+  words that ask are what a member flagged, and what pi suggests is of those words. A roadmap's request says it on the Roadmap tab, and
+  its roadmap on Needs you, without the flow's reason: its council's own page has it.
 - **In shadow mode** nothing is marked: *Why you* says what it would have chosen, and the choice is yours.
 - **On [Needs you](console.md#needs-you)**: what a council has now, with **Decide now**, and what it settled, or would have, in the last
   7 days, with how often a person chose the same, whoever that was.

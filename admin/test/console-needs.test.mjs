@@ -6,16 +6,17 @@ import { PAGES, renderPage } from "../src/console/pages.mjs";
 import { LIVE_DEFAULTS } from "../src/console/live.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
-import { askHref } from "../src/console/panels/overview.mjs";
+import { askHref, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
 import { NEEDS_ROWS, NEEDS_WORDS, NEED_STATES, needsChecked, needsHow, needsList, needsPageOf, needsReads, needsStates } from "../src/console/panels/needs.mjs";
 import { parkedCheckRows } from "../src/console/panels/parked.mjs";
 import { tasksBoard, taskPanel } from "../src/console/panels/tasks.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { answerLimitsOf } from "../src/read-model.mjs";
 import { makeRoadmapService, ROADMAP_NOW_KEEP_MS } from "../src/roadmap-view.mjs";
-import { NEEDS_NOW, MANY_ASKED, drawNeeds, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
+import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
+import { FLAGGED_WORDS, NEEDS_NOW, MANY_ASKED, drawNeeds, flaggedRoadmaps, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { CHECKS, MOVED, TASK_IMAGES, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
-import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
+import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE, needItemHtml } from "../src/console/needs-you.mjs";
 import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -281,6 +282,32 @@ test("a waiting roadmap is a row for every role, its words an operator's, and it
   assert.deepEqual(badge(none), { count: all - 1, atLeast: false }, "a deployment that keeps no roadmap counts as it did");
 });
 
+test("a roadmap with a change a member of its council flagged says so in the list, on Home and to every role, and the flow's reason is nowhere: not the row's, not the item's", async () => {
+  const s = await flaggedRoadmaps();
+  const WHY = "without looking";
+  const of = (page, id) => rowsOf(page).find((r) => r.includes(`/projects/${id}/roadmap#p-roadmap-waiting`));
+  const MARK = '<span class="mk mk--fix" aria-hidden="true">';
+  const list = await drawNeeds({ snapshot: s, roadmap: FLAGGED_WORDS });
+  for (const id of ["api", "web"]) assert.ok(of(list, id).includes(MARK) && text(of(list, id)).includes("Flagged by the council"), text(of(list, id)));
+  assert.match(text(of(list, "api")), /Move api#170 into Now/, "what it asks is the roadmap's own fact, and stands");
+  assert.ok(!list.includes(WHY));
+  const viewer = await drawNeeds({ snapshot: s, roadmap: FLAGGED_WORDS, role: "viewer" });
+  assert.ok(of(viewer, "api").includes(MARK) && text(of(viewer, "api")).includes("A member of the council flagged it, so a person decides this.") && !viewer.includes(">Flagged by the council<"));
+  // The item as Home draws it, in full words.
+  const { data } = await needsData({ snapshot: s, roadmap: FLAGGED_WORDS });
+  const view = (role) => ({ page: "overview", role, readOnly: false, now: NEEDS_NOW, env: {}, data: role === "operator" ? data : { ...data, roadmapWaiting: { rows: s.roadmapsWaiting.rows } } });
+  const items = (role) => needsItemsOf(needsOf(s, { now: NEEDS_NOW }), view(role), projectsByJob(s)).filter((i) => i.kind === "roadmap").map((i) => text(String(needItemHtml(i, { now: NEEDS_NOW, viewer: role !== "operator" }))));
+  const [api, web] = ["api", "web"].map((id) => items("operator").find((t) => t.includes(`${id}'s roadmap`)));
+  assert.ok(api.includes("Flagged by the council") && api.includes("Why you a member of api's council flagged it: its text tries to steer whoever reads it"), api);
+  assert.ok(web.includes("Why you a member of web's council flagged 2 of these changes: their text tries to steer whoever reads it"), web);
+  for (const t of [...items("operator"), ...items("viewer")]) assert.ok(!t.includes(WHY) && !t.includes("says the roadmap's flow"), t);
+  for (const t of items("viewer")) assert.ok(t.includes("A member of the council flagged it, so a person decides this"), t);
+  // One that nobody flagged is as it was.
+  const plain = { ...s, roadmapsWaiting: { rows: s.roadmapsWaiting.rows.map(({ flagged, ...row }) => row) } };
+  const before = of(await drawNeeds({ snapshot: plain, roadmap: FLAGGED_WORDS }), "api");
+  assert.ok(before.includes(WHY) && !before.includes(MARK) && !before.includes("Flagged"));
+});
+
 test("which roadmaps wait is kept ten seconds for the badge of every page, per set of projects, dropped by a person's decision, and a read that failed is never kept", async () => {
   let at = 1_000_000, reads = 0, fail = false;
   let proposal = { requests: [{ kind: "into-now", ref: "github:acme/web#20", from: "next", to: "now", why: "PRIVATE WORDS" }], at: "2026-12-09T09:00:00Z" };
@@ -293,7 +320,7 @@ test("which roadmaps wait is kept ten seconds for the badge of every page, per s
   }) });
   const service = makeRoadmapService({ redis, logsDir: tempDir("pd-1357-roadmaps-"), now: () => at });
   const first = await service.waitingNow(["web"]);
-  assert.deepEqual(first, { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: "2026-12-09T09:00:00Z" }] }, "counts and a time, never a word");
+  assert.deepEqual(first, { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: "2026-12-09T09:00:00Z", asks: [roadmapRequestId("web", roadmapAskOf(proposal.requests[0]))] }] }, "counts, a time and a digest of each request, never a word");
   const once = reads;
   await service.waitingNow(["web"]);
   assert.equal(reads, once, "kept");

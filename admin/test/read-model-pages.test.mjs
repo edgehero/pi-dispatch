@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
+import { councilIdOfRow } from "../src/council-view.mjs";
+import { ROADMAP_FLAGGED } from "./helpers/council-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { answeredWith, consumersPublished, discoveryRedis, emptyRedis, noAnswer, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { fleetBar } from "../src/console/panels/fleet.mjs";
@@ -1338,6 +1341,31 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   assert.deepEqual((await readerOf().snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" }, "a path that cannot be read");
   nodeFs.rmSync(projectsFile, { recursive: true });
   assert.equal(Object.hasOwn(await readerOf().snapshot(), "roadmapsWaiting"), false, "a deployment with no projects file keeps no roadmap");
+});
+
+test("createFleetReader: how many of a roadmap's requests a member of its council flagged is counted with what waits, off each one's last council, and a read that failed is said and hides no roadmap (issue #1242)", async () => {
+  const logsDir = tempDir("pd-1242-roadmap-flags-");
+  const projectsFile = join(logsDir, "projects.json");
+  writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: ["web", "api"].map((id) => ({ id, name: id, members: [`github:acme/${id}`], roadmap: { mode: "keep" } })) }));
+  const requests = [20, 21, 22].map((n) => ({ kind: "into-now", ref: `github:acme/web#${n}`, from: "next", to: "now", why: "PRIVATE words" }));
+  const { record } = ROADMAP_FLAGGED();
+  const council = (r, generation, outcomes) => { const id = roadmapRequestId("web", roadmapAskOf(r)); const own = councilIdOfRow({ roadmap: { requestId: id, generation } }); return [`council:r:${own}`, JSON.stringify({ ...record, id: own, project: "web", outcomes, request: { ...record.request, id, generation, item: r.ref } })]; };
+  const stored = {
+    ...Object.fromEntries(["web", "api"].map((id) => [`roadmap:${id}:proposal`, JSON.stringify({ basis: "0".repeat(16), at: "2026-10-05T11:00:00.000Z", requests: id === "web" ? requests : requests.map((r) => ({ ...r, ref: r.ref.replace("web", "api") })), changes: [], roadmap: null })])),
+    // The first is flagged, the second was and its last council split, and no council looked at the third nor at the other roadmap.
+    ...Object.fromEntries([council(requests[0], 0, ["flagged"]), council(requests[1], 0, ["flagged"]), council(requests[1], 1, ["split"])]),
+  };
+  let down = false;
+  const redis = { ...emptyRedis(), async mget(...keys) { const list = keys.flat(); if (down && list.some((k) => k.startsWith("council:"))) throw new Error("Command timed out"); return list.map((k) => stored[k] ?? null); }, async get(key) { return stored[key] ?? null; } };
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, now: () => AT });
+  const row = { requests: 3, proposal: false, goals: false, at: "2026-10-05T11:00:00.000Z" };
+  const snap = await readerOf().snapshot();
+  assert.deepEqual(snap.roadmapsWaiting, { rows: [{ project: "web", ...row, flagged: 1 }, { project: "api", ...row }] });
+  assert.equal(Object.hasOwn(snap, "councilsUnreachable"), false);
+  assert.ok(!JSON.stringify(snap).includes("PRIVATE"));
+  down = true;
+  const lost = await readerOf().snapshot();
+  assert.deepEqual([lost.roadmapsWaiting, lost.councilsUnreachable], [{ rows: [{ project: "web", ...row }, { project: "api", ...row }] }, true]);
 });
 
 test("createFleetReader: a waiting request carries its council's record, read once for them all, and a read that failed is said and never reads as no council (issue #1240)", async () => {

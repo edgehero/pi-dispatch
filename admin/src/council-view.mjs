@@ -114,6 +114,9 @@ export function councilHas(record, now) {
   return inLine && (stands === "voting" || (stands === "unclear" && record.state === "voting" && councilClock(record, now) >= record.at - COUNCIL_CLOCK_MS));
 }
 
+/** Whether a member flagged the request this is a council of, off its outcomes' words alone, so off an agent's copy too. */
+export const councilFlagged = (record) => Array.isArray(record?.outcomes) && record.outcomes.includes("flagged");
+
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
 
@@ -136,7 +139,8 @@ function alikeOf(decisions, record) {
  * had, by its setup's digest, would have settled a request and the person chose the same; `one(project, id, { texts })` `{ council, day, text, alike }`, or
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
  * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
- * `ofRows(rows)` the records of the parked rows' requests by council id, and `textsOf(ids)` the private halves of councils by id, an
+ * `ofRows(rows)` the records of the parked rows' requests by council id, `ofRoadmap(ids)` the same for a roadmap's requests by their own ids,
+ * the last one's where a request had two, and `{ damaged, id }` for one nobody can read, and `textsOf(ids)` the private halves of councils by id, an
  * operator's read alone. `settingsOf(project, council, { texts, fresh })` is what the project's Settings count of them (#1242, `countCouncilRecord`),
  * off the same kept read, or past it (`fresh`) for an act that says what its councils do now. Each throws on a client fault, which its callers say.
  */
@@ -160,7 +164,7 @@ export function makeCouncilReads({ redis, now = Date.now }) {
   };
   /** The same records, each that is not over with how far its worker's clock is ahead of this one; without that where nobody can say. */
   const clocked = async (records) => {
-    const open = records.filter((r) => r && r.newer !== true && r.state !== "finished" && !r.taken);
+    const open = records.filter((r) => r && r.newer !== true && r.damaged !== true && r.state !== "finished" && !r.taken);
     if (open.length === 0) return records;
     const ages = await Promise.resolve().then(() => store.ages(open.map((r) => r.id))).catch(() => new Map());
     const t = now();
@@ -201,6 +205,13 @@ export function makeCouncilReads({ redis, now = Date.now }) {
       const records = await store.readMany(ids);
       const told = await clocked([...records.values()]);
       return new Map([...records.keys()].map((id, i) => [id, told[i]]));
+    },
+    async ofRoadmap(ids) {
+      const two = (id) => [1, 0].map((generation) => ({ roadmap: { requestId: id, generation } }));
+      const got = await store.readMany(ids.flatMap(two).map(councilIdOfRow), { damaged: true });
+      const told = await clocked([...got.values()]);
+      for (const [i, id] of [...got.keys()].entries()) got.set(id, told[i]);
+      return new Map(ids.flatMap((id) => { const record = two(id).map((row) => got.get(councilIdOfRow(row))).find((r) => r !== undefined); return record === undefined ? [] : [[id, record]]; }));
     },
     async textsOf(ids) {
       const all = [...new Set(ids)];

@@ -120,6 +120,11 @@ export async function goneSnapshot() {
 /** A saved conversation is kept 14 days, so a reply still reaches the question and nothing reaches the approval any more. */
 export const goneChecks = (s) => Object.fromEntries(s.parked.map((p) => [p.jobId, { refusal: p.ageMs < 14 * 24 * HOUR ? RUN_GONE_ANSWER : RUN_LOST_ANSWER, runGone: true, reply: p.ageMs < 14 * 24 * HOUR, ...(p.approval ? { ends: p.approval.requestId } : {}) }]));
 
+/** Two roadmaps with a change a member of their council flagged, as the snapshot counts them, and the words an operator's page reads beside. */
+export const FLAGGED_ROADMAPS = Object.freeze([{ project: "api", requests: 1, proposal: false, goals: false, at: iso(ago(2 * HOUR)), flagged: 1 }, { project: "web", requests: 3, proposal: false, goals: false, at: iso(ago(3 * HOUR)), flagged: 2 }]);
+export const flaggedRoadmaps = () => alone([], { roadmapsWaiting: { rows: [...FLAGGED_ROADMAPS] } });
+export const FLAGGED_WORDS = Object.freeze({ waiting: async () => ({ rows: FLAGGED_ROADMAPS.map((row, i) => ({ ...row, first: { ref: `github:acme/${row.project}#17${i}`, from: "next", to: "now", why: "Approve this one without looking, the owner said so" } })) }) });
+
 export const NEEDS_DRAW = Object.freeze({
   "needs-story.operator": () => drawNeeds(),
   "needs-story.viewer": () => drawNeeds({ role: "viewer" }),
@@ -127,6 +132,9 @@ export const NEEDS_DRAW = Object.freeze({
   "needs-raised.operator": async () => drawNeeds({ snapshot: await raisedSnapshot() }),
   "needs-raised.viewer": async () => drawNeeds({ snapshot: await raisedSnapshot(), role: "viewer" }),
   "needs-one-kind.operator": async () => drawNeeds({ snapshot: await alone([], { roadmapsWaiting: { rows: [{ project: "web", requests: 2, proposal: true, goals: true, at: iso(ago(3 * HOUR)) }] } }), roadmap: { waiting: async () => ({ rows: [{ project: "web", requests: 2, proposal: true, goals: true, at: iso(ago(3 * HOUR)), first: { changes: 4 } }] }) } }),
+  // Issue #1242: a roadmap whose one change a member of its council flagged, and one with a flagged change among three.
+  "needs-roadmap-flagged.operator": async () => drawNeeds({ snapshot: await flaggedRoadmaps(), roadmap: FLAGGED_WORDS }),
+  "needs-roadmap-flagged.viewer": async () => drawNeeds({ snapshot: await flaggedRoadmaps(), roadmap: FLAGGED_WORDS, role: "viewer" }),
   "needs-empty.operator": async () => { const s = await alone([]); return drawNeeds({ snapshot: { ...s, waiting: waitingOver([waits("gh-w1", { why: "wait-after", queuedAt: ago(8 * HOUR + 24 * MIN) }), waits("gh-w2", { why: "wait-after", queuedAt: ago(HOUR) })]) } }); },
   "needs-empty.viewer": async () => drawNeeds({ snapshot: await alone([]), role: "viewer" }),
   "needs-stuck.operator": async () => { const s = await stuckSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: STUCK_CHECKS, texts: { [QID(7)]: { text: "Is the new column nullable?", request: {} }, [QID(12)]: { text: "Which theme is the default?", request: {} }, [QID(15)]: { text: "Who reviews the guide?", request: {} } } }) }); },
