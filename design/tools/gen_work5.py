@@ -18,9 +18,10 @@ from gen_work4 import *
 
 # WorkRequests, built by #1357: what the console does not draw yet, and where it says a thing another way than the card.
 REQUESTS_BUILT = ("**Built (#1357)**, at `/parked`, the address the Parked inbox had. With the council and what it settled in shadow came with #1240. Not yet in the console: "
-                  "a council that settles a request by itself and the comment it posts then (#1241), and Write decision notes (#1242). Where the console differs: every wait is a "
+                  "a council that settles a request by itself and the comment it posts then (#1241). Where the console differs: every wait is a "
                   "row, so there is no fold for two more; a request's own words are quoted; a question takes its answer on its task, which its reference and Answer open, and "
-                  "an always-on automation's on its page; 20 rows show at a time, with More urgent and Less urgent; a press's preview opens above the rows with the row that asked ringed.")
+                  "an always-on automation's on its page; 20 rows show at a time, with More urgent and Less urgent; a press's preview opens above the rows with the row that asked ringed; "
+                  "Write decision notes is on the council's own page and in its project's Settings, since a state here is no one project's.")
 P5 = "**Planned (#1352).** Not built. A page the old layout or the built console has, drawn whole in the one layout after the gap audit of 9 Dec: the owner decided that no feature is removed."
 
 TASKS_VIEWS = ["Board", "Needs you"]
