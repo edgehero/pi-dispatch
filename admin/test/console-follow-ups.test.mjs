@@ -12,7 +12,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
-import { AT_ONCE_WAITS, doneBannerHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { AT_ONCE_WAITS, bulkResultsHtml, doneBannerHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -597,7 +597,7 @@ test("a press that applies at once opens and scrolls nothing on its way, and the
   await w.fetch.open(`${AT_ONCE_URL}/confirm`).answer(200, { ok: true });
   w.submit(form);
   assert.deepEqual([slotOf(w).hidden, w.document.scrolls.length, w.location.reloads, confirmsOf(w).length, w.fetch.calls.filter((c) => c.url.endsWith("/preview")).length], [true, 0, 1, 1, 1]);
-  assert.deepEqual([w.history.state, w.history.scrollRestoration], [{ atOnce: true }, "manual"], "told to the page that comes, with nothing in its address");
+  assert.deepEqual([w.history.state, w.history.scrollRestoration], [{ done: 0 }, "manual"], "told to the page that comes, with nothing in its address");
   const done = { summary: "Put trigger 1's follow-ups in shadow", by: "ops", auditSeq: 7, undo: "turn them on again", inverse: { action: "trigger-follow-up", body: { index: 0, mode: "on" } } };
   const page = String(await followPage({ flash: done }));
   const next = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0", state: { ...w.history.state, runTimeline: 3 } });
@@ -618,15 +618,39 @@ test("a press that applies at once opens and scrolls nothing on its way, and the
   next.windowEvent("pagehide");
   assert.equal(next.history.scrollRestoration, "auto");
   // Left by another such press, whose page lands too, the browser is not told to restore.
-  const twice = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0", state: { atOnce: true } });
+  const twice = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0", state: { done: 0 }, scrollY: 412.6 });
   twice.submit(twice.document.querySelectorAll('form[data-action="trigger-follow-up"]').find((f) => f.querySelector('input[type=hidden][name="mode"][value="off"]')));
   await twice.fetch.open(`${AT_ONCE_URL}/preview`).answer(200, { ticket: "tk-3", html: atOnceBar(), atOnce: true });
   await twice.fetch.open(`${AT_ONCE_URL}/confirm`).answer(200, { ok: true });
   twice.windowEvent("pagehide");
-  assert.deepEqual([twice.history.state, twice.history.scrollRestoration], [{ atOnce: true }, "manual"]);
-  // Any other write's page is read again where the reader was, as before.
+  assert.deepEqual([twice.history.state, twice.history.scrollRestoration], [{ done: 413 }, "manual"]);
+  // A page a person reads again themselves is where they had it, as the browser puts it.
   const other = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/triggers/0" });
   assert.deepEqual([other.document.activeElement === other.document.body, other.document.scrolls.length], [true, 0]);
+  // And one that draws no banner after a change is put back where they pressed, since the browser was told to leave it alone.
+  const none = runConsoleScript(CONSOLE_SCRIPT, String(await followPage()), { url: "/automation/triggers/0", state: { done: 413 } });
+  assert.deepEqual([none.document.activeElement === none.document.body, none.document.scrolls, none.history.state], [true, [{ to: 413 }], {}]);
+});
+
+test("a change a person confirmed lands the same way, whatever the page and whatever it cost; one of which only some was made, from its Reload", async () => {
+  for (const [state, action, url] of [["task-follow-stopped.operator", "follow-up-again", "/tasks/github%3Aacme%2Fweb%23704"], ["trigger-follow-up-shadow.operator", "trigger-follow-up", "/automation/triggers/0"], ["fleet-running.operator", "retry-failed", "/fleet"]]) {
+    const page = fs.readFileSync(new URL(`./fixtures/console/panels/${state}.html`, import.meta.url), "utf8");
+    const w = runConsoleScript(CONSOLE_SCRIPT, page, { url, scrollY: 900 });
+    w.submit(w.document.querySelectorAll(`form[data-action="${action}"]`).find((f) => !f.hasAttribute("data-at-once")));
+    await w.fetch.open(`/api/act/${action}/preview`).answer(200, { ticket: "tk-9", html: atOnceBar({ paid: true }) });
+    slotOf(w).querySelector("[data-confirm]").click();
+    await w.fetch.open(`/api/act/${action}/confirm`).answer(200, { ok: true });
+    assert.deepEqual([w.location.reloads, w.history.state, w.history.scrollRestoration], [1, { done: 900 }, "manual"], state);
+  }
+  const bulk = runConsoleScript(CONSOLE_SCRIPT, fs.readFileSync(new URL("./fixtures/console/panels/fleet-running.operator.html", import.meta.url), "utf8"), { url: "/fleet", scrollY: 700 });
+  bulk.submit(bulk.document.querySelectorAll('form[data-action="retry-all-failed"]')[0]);
+  await bulk.fetch.open("/api/act/retry-all-failed/preview").answer(200, { ticket: "tk-b", html: atOnceBar({ paid: true }) });
+  slotOf(bulk).querySelector("[data-confirm]").click();
+  const results = [{ jobId: "gh-1", ok: true }, { jobId: "gh-2", ok: false, reason: "it is no longer failed" }];
+  await bulk.fetch.open("/api/act/retry-all-failed/confirm").answer(200, { ok: true, results, html: String(bulkResultsHtml({ kind: "failed-retry-all", results, count: 2, done: 1, auditSeq: 41 })) });
+  assert.deepEqual([bulk.location.reloads, bulk.history.state], [0, null], "what was not made is read first");
+  slotOf(bulk).querySelector("[data-reload]").click();
+  assert.deepEqual([bulk.location.reloads, bulk.history.state], [1, { done: 700 }]);
 });
 
 test("where another form holds a change not applied, such a press shows its preview, says why and waits; a Confirm goes on, and Cancel keeps what was typed", async () => {

@@ -9285,8 +9285,9 @@ decision model is still refused under a cap as `unboundable`.
   records of the items the trigger's runs worked on, in one command over at most 200 of them. REJECTED: a counter the worker
   keeps, which could not say what turned green later, and a scan of the records' keys. A project's switch changes its one field and carries the
   rest of the entry whole rather than naming each part, since a part a later release adds (a council, #1240) would otherwise go with a press.
-  **One way for a press that applies at once**: the script confirms the press's own preview and reads the page again, and the history
-  entry's own state, which a reload keeps and no address shows, tells the page that comes to bring its done banner into view and focus it.
+  **One way for a press that applies at once**: the script confirms the press's own preview and reads the page again. **And one way a
+  page is read again after any change (2026-12-14)**: the history entry's own state, which a reload keeps and no address shows, tells
+  the page that comes to bring its done banner into view and focus it. A page whose banner went elsewhere is put back where it was.
   The browser would put the old scroll back, over the banner, so the page that leaves asks it not to (`scrollRestoration`), until the next
   page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage`, which the console keeps
   for a gateway's proof alone; and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a

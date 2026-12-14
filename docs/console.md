@@ -2885,8 +2885,8 @@ an issue on the forge, so it previews and confirms as every action does.
 So do the presses that only stop [follow-ups](follow-ups.md) (#1309): **Put in shadow** and **Turn off** on an automation's
 page, a project's switch turned off in its Settings, and **Stop following** on a task. They apply at once with an Undo, because
 all they do is stop new paid runs; the server says which change is one, never the page, and a paid one never is. What they leave
-going, a follow-up that runs now, is in the banner. The page is read again after one, with the banner that says what was
-done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
+going, a follow-up that runs now, is in the banner. After one, as after every change you confirm, the page is read again with the
+banner that says what was done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
 press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
 preview with what it may cost.
 

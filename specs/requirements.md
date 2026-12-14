@@ -5139,8 +5139,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Put in shadow, Turn off and the project's switch turned off are the second kind of change whose preview the page confirms
   itself, after a roadmap's moves: only where the server's answer carries `atOnce: true`, which it does for a change that does
   nothing but stop paid runs, and only for a press that asked so (`data-at-once`). Every check, the ticket, the audit row and the
-  Undo are as for any action. The script has one way for every such press: nothing opens or scrolls on its way, and the page read
-  again after it has its done banner in view, at any width, with the focus on its title. Where another form of the page holds a
+  Undo are as for any action. The script has one way for every such press: nothing opens or scrolls on its way. AMENDED 2026-12-14:
+  the page read again after ANY confirmed change, a person's Confirm or such a press, has its done banner in view, at any width, with
+  the focus on its title, in one place of the script (`reloadDone`) and asked for by no page. Where another form of the page holds a
   change not applied, which the reload would drop, the press shows its preview, says so and waits for a Confirm. A refusal, no
   change, more than a stop, or a confirm that failed or got no answer opens the slot as for any action, and Preview again there
   waits for a Confirm. An opt-out that ends another way, a `project-edit` after which an opted-out project's member is in no project
