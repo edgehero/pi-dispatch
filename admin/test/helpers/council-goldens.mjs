@@ -163,6 +163,8 @@ const CARD_STATES = Object.freeze({
   "council-voting.viewer": () => drawCouncil({ councils: [VOTING({ voted: 4 })], role: "viewer" }),
   "council-voting-readonly.operator": () => drawCouncil({ councils: [VOTING()], readOnly: true }),
   "council-waiting.operator": () => drawCouncil({ councils: [WAITING()] }),
+  // Its worker is gone: past its own end by more than a list waits for it.
+  "council-overdue.operator": () => drawCouncil({ councils: [VOTING({ at: ago(40 * MIN), startedAt: ago(39 * MIN), deadlineAt: ago(34 * MIN) })] }),
   "council-taken.operator": () => drawCouncil({ councils: [TAKEN()] }),
   // What stopped it, each with the one thing to do about it.
   "council-flagged.operator": () => drawCouncil({ councils: [FLAGGED()] }),
