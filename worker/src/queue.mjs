@@ -22,6 +22,7 @@ import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
 import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
+import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 
 // The close words in every forge's spelling, derived from the one table (never re-typed here): a
 // matched PR action in this set marks a close job for the semantic-key discriminant below.
@@ -138,6 +139,17 @@ export async function enqueueCouncilJob(queue, { id }, jobId) {
  */
 export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
 	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
+ * A draft of a task (issue #1358, task-draft-runtime.mjs): a reference to one kept draft, which the worker resolves at pickup.
+ * Its id is the draft's, so one confirm queues one job, and it has one attempt: a draft is never bought twice.
+ */
+export async function enqueueTaskDraftJob(queue, { id }) {
+	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
+	const jobId = taskDraftJobId(id);
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
 	return jobId;
 }
 

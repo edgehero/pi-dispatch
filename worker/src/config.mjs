@@ -25,6 +25,7 @@ import { hostBudgetSettings } from "./host-budget.mjs";
 import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { modelIdProblem, modelListProblem, providerIdProblem } from "./model-ref.mjs";
+import { taskDraftCap } from "./task-draft-cap.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 export { WORKER_NAME_RE };
@@ -604,6 +605,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Issue #834: the deployment's switch for the merge gate, on unless PI_MERGE_GATE=off. Off, no gate is queued and a
 		// queued one records `stop-switch`. Any other value refuses the start: a typo must not leave the gate on unseen.
 		mergeGate: mergeGateSwitch(env.PI_MERGE_GATE),
+		// Issue #1358: what one draft of a task may spend, in micros; 0 turns drafts off (task-draft-cap.mjs).
+		taskDraftCapMicros: taskDraftCap(env),
 		jobsDir: jobsDirPath(env),
 		// Issue #1136: the residents' host folders (`PI_RESIDENTS_DIR`), one 0700 folder per resident holding its heartbeat,
 		// its feed copy and a writer's credential drop; and the largest size an entry may ask for. Refused at boot naming the

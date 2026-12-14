@@ -37,6 +37,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { HOST_LIMITS } from "./setup-contract.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { apiKeyVariable, needsHostAuthentication } from "./provider-key.mjs";
+import { TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
 
 export const ENV_CLASSES = Object.freeze(["remote", "local", "never"]);
 export const ENV_COMPONENTS = Object.freeze(["worker", "receiver", "console", "gateway", "cli"]);
@@ -149,6 +150,7 @@ const ENTRIES = {
 	PI_DAILY_COST_USD: key(W, "The most dollars jobs may spend in a day.", { parse: on((env) => usdSetting(env, "PI_DAILY_COST_USD")), exact: true, widens: raised(capRaised, (v) => Number(v), { unbounded: true }) }),
 	PI_WEEKLY_COST_USD: key(W, "The most dollars jobs may spend in a week.", { parse: on((env) => usdSetting(env, "PI_WEEKLY_COST_USD")), exact: true, widens: raised(capRaised, (v) => Number(v), { unbounded: true }) }),
 	PI_MONTHLY_COST_USD: key(W, "The most dollars jobs may spend in a month.", { parse: on((env) => usdSetting(env, "PI_MONTHLY_COST_USD")), exact: true, widens: raised(capRaised, (v) => Number(v), { unbounded: true }) }),
+	PI_TASK_DRAFT_COST_USD: key([...W, "console"], "The most dollars one draft of a task may spend, at most 1.00; 0 turns drafts off.", { parse: on(taskDraftCap), exact: true, widens: raised(capRaised, (v, k) => taskDraftCap({ [k]: v }), { fallback: TASK_DRAFT_CAP_MICROS }), restart: W }),
 	PI_CONCURRENCY: key(W, "How many jobs this host runs at once.", { parse: on((env) => positiveInt(env, "PI_CONCURRENCY", 3)), exact: true, widens: raised("more jobs run at once, so more is spent at once", (v, k) => positiveInt({ [k]: v }, k, 3), { fallback: 3 }) }),
 	VALKEY_URL: key([...WR, "console", "gateway", "cli"], "Where the queue is.", never("the way to the queue itself, which every request travels through; changed from a browser it could cut the host off")),
 	VALKEY_PASSWORD: key([...WR, "console", "cli"], "The queue's password, sent by every client.", { ...SECRET, ...never("the key to the queue itself, the trust boundary every request crosses") }),

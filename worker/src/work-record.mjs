@@ -40,7 +40,7 @@ export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment"
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
  * that decides where the item stands. Its own record holds what it cost.
  */
-export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft", "council"]);
+export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft", "council", "task-draft"]);
 
 /**
  * An item's reference, `<forge>:<repo><sep><number>`, the roadmap's spelling (`ROADMAP_REF_RE`), folded to lower case:

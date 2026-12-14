@@ -271,7 +271,7 @@ const takesNoRoles = (data) => Boolean(data.watch || data.answerDraft || data.wo
 export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null, limited = null } = {}) {
 	const base = effectiveJobOf(data, settings, allowedModels, log);
 	try {
-		const roles = takesNoRoles(data) ? {} : await readRoles();
+		const roles = takesNoRoles(data) || data.taskDraft ? {} : await readRoles();
 		const aliases = roleMapFor(roles, project);
 		if (base.modelSelection !== undefined) return { pass: true, job: { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
 		// Issue #1193: a scope with a role of candidates is resolved against what this host holds, before the map is taken.

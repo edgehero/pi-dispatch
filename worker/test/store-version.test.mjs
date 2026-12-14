@@ -115,7 +115,7 @@ test("a trigger's run.followUp needs no job data version: it is the file's word,
 });
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 23, "a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 24, "a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");
@@ -129,6 +129,7 @@ test("the job data tables hold the rule", () => {
 	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy"]);
 	assert.deepEqual([JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), JOB_DATA_VALUE_VERSIONS.startedBy("roadmap-drive")], [23, 1], "issue #1358: a person's start, beside drive's, which the field table stamps");
 	assert.equal(gateStep, 17, "issue #834: a merge gate step");
+	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("task-draft"), 24, "issue #1358: a draft of a task");
 	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("github"), 1, "every other kind keeps its stamp");
 	assert.equal(weightedPool, 13);
 	assert.equal(JOB_DATA_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"] }), 1);

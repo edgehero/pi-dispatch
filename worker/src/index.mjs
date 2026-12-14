@@ -61,6 +61,7 @@ import { semanticItemOf } from "./forges.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 import { isMergeReview } from "./merge-review.mjs";
 import { isCouncil } from "./council-runtime.mjs";
+import { draftRepository, isTaskDraft } from "./task-draft-ref.mjs";
 import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { requestedFiles } from "./request-images.mjs";
@@ -422,8 +423,10 @@ function modelWaitOf(effective, blocker, freeAt = null, chosen = null) {
 }
 
 function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now }) {
-	return async (job, boundary) => {
-		const project = projectOf(job.data, projects());
+	// `named` is the project a reference's own record names (issue #1358), where the job itself can be matched with none.
+	return async (job, boundary, named = null) => {
+		const rows = projects();
+		const project = named !== null && rows?.some((row) => row.id === named) ? named : projectOf(job.data, rows);
 		const result = { ...boundary, budgetReserved: false };
 		await settleSteerBeforePickup({ job, result });
 		await recordRun({ job, result, project, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
@@ -813,9 +816,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			await recordRun({ job, result, startedAt: new Date(nowMs).toISOString(), endedAt: new Date(nowMs).toISOString(), project: null });
 			return result;
 		}
+		// Issue #1358: a draft of a task runs on no folder either. It is judged as a job on the repository it reads: its project, the
+		// pause windows, and what the repository's and the project's rows still have. No slot of either holds it: a person waits.
+		const judged = draftRepository(job.data) ?? job.data;
 		// Issue #1240: a council runs on no folder, and its project is the asking run's: the project's caps, its share and its
 		// slots hold a council as they hold that run, and the record is the project's. Read off the runtime's own resolve.
-		const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(job.data, pickupProjects);
+		const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(judged, pickupProjects);
 		// BullMQ marks this pickup active before entering here. The canary takes its exclusive
 		// lease before proving all active lists empty, so either side of that race sees the other.
 		if (await deps?.canaryBusy?.()) await deferTo(job, token, nowMs + SCOPE_BUSY_RECHECK_MS, "canary", { project });
@@ -827,7 +833,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
 			await deferTo(job, token, nowMs + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf("the pause windows file") });
 		}
-		const held = pauseHoldNow(job.data, nowMs);
+		const held = pauseHoldNow(judged, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
 		if (held && held.until > nowMs + 1000) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
 
@@ -1637,7 +1643,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// its own folder slot does not: a folder path carries no identity across hosts, but a project id does (every
 		// host carries the same projects.json, INT-PROJECTS-FILE-CONTRACT). A deferral, never a refusal, like the repo's.
 		const projectRow = projectRowFor(limits, project);
-		if (projectRow && Number.isSafeInteger(projectRow.concurrent)) {
+		if (projectRow && Number.isSafeInteger(projectRow.concurrent) && !isTaskDraft(job.data)) {
 			if (!inFlight.tryAcquire(projectRow.scope, projectRow.concurrent)) {
 				await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project" }, on: busyKey("slot", projectRow.scope), record: { scope: hash16(projectRow.scope), limit: projectRow.concurrent } });
 			}
@@ -2448,13 +2454,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// also brings the state in line (the neutral seed, expiry, a re-base) and says when this host's envelope is not
 			// the applied split's, which the processor refuses as `envelope-mismatch` before anything is spent. A Valkey
 			// fault throws here, inside the try, and is retried like any reserve fault: nothing has started.
-			const operatorDollars = { dollarCaps: dollarWindowCaps(settings), scopedDollars: dollarCapsFor(job.data, limits), projectDollars: projectDollarCapsFor(limits, project) };
+			const operatorDollars = { dollarCaps: dollarWindowCaps(settings), scopedDollars: dollarCapsFor(judged, limits), projectDollars: projectDollarCapsFor(limits, project) };
 			let dollarInputs = { ...operatorDollars };
 			const governing = allocation?.current?.() ?? null;
 			try {
 				if (governing?.envelope) {
 					const { state, mismatch } = await allocation.reconcile({ envelope: governing.envelope, digest: governing.digest, now: new Date(nowMs) });
-					dollarInputs = mismatch ? { ...operatorDollars, envelopeMismatch: true } : governedDollars({ envelope: governing.envelope, state, member: project === null ? null : { id: project, member: memberScopeOf(job.data) }, operator: operatorDollars });
+					dollarInputs = mismatch ? { ...operatorDollars, envelopeMismatch: true } : governedDollars({ envelope: governing.envelope, state, member: project === null ? null : { id: project, member: memberScopeOf(judged) }, operator: operatorDollars });
 				} else if (typeof allocation?.fleetGoverned === "function" && (await allocation.fleetGoverned())) {
 					// A host with no envelope in a fleet with an applied split: ungoverned, so refused like a differing envelope.
 					dollarInputs = { ...operatorDollars, envelopeMismatch: "no-envelope" };
@@ -2507,7 +2513,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// row's, then its project row's, from the SAME limits snapshot and the SAME pickup project the gate above
 				// read -- one read per pickup, so gate, ledger and record agree for this attempt. Empty when no row carries
 				// a job-count window for this job.
-				scopedLedgers: scopedLedgers(job.data, limits, project),
+				scopedLedgers: scopedLedgers(judged, limits, project),
 				// Issue #501: the deployment's dollar windows in micro-dollars, resolved this job-start under overlay > env
 				// like the caps above, or null when none is set (then nothing is reserved and no dollar key is written).
 				dollarCaps: dollarInputs.dollarCaps,
@@ -3261,6 +3267,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (resolved.result) return recordBeforePickup(job, resolved.result);
 			job.data = resolved.data;
 		}
+		// Issue #1358: a draft of a task, a reference to a person's kept words, resolved into a local job of its own
+		// (task-draft-runtime.mjs). One that was bought, stopped or is over buys nothing.
+		if (isTaskDraft(job.data)) {
+			if (!deps.taskDrafts) return recordBeforePickup(job, { outcome: "policy", reason: "task-draft-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			const resolved = await deps.taskDrafts.resolve(job.data);
+			if (typeof resolved.newer === "string") {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
+			}
+			if (resolved.result) return recordBeforePickup(job, resolved.result, resolved.project ?? null);
+			job.data = resolved.data;
+		}
 		// Issue #789: a workflow dispatcher's step, a reference to one workflow at one step, resolved against the file and the
 		// workflow as they stand now: every gate again, the step's hold taken in the processor before any reserve.
 		if (isWorkflowStep(job.data)) {
@@ -3329,6 +3347,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
+			// Issue #1358: a draft that did not complete says why on its record, with what it cost where that is known.
+			if (isTaskDraft(job.data) && result?.outcome !== "completed") await deps.taskDrafts?.refused(job.data, result).catch(() => {});
 			return result;
 		}
 		// The pickup's TICKET: the ledger entry this pickup takes carries it, and only this pickup's release or
@@ -3344,6 +3364,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			if (isCouncil(job.data) && result?.outcome !== "completed") await deps.councilRuntime?.refused(job.data, result);
+			// Issue #1358: a draft that did not complete says why on its record, with what it cost where that is known.
+			if (isTaskDraft(job.data) && result?.outcome !== "completed") await deps.taskDrafts?.refused(job.data, result).catch(() => {});
 			hostBudget.forget(job.id);
 			return result;
 		} catch (error) {
@@ -3400,6 +3422,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deferred && isMergeReview(job.data)) await deps.mergeReview?.refused(job.data, null).catch(() => {});
 			// Issue #1240: a council has one attempt too. One whose container ran was ended by its own collect already.
 			if (!deferred && isCouncil(job.data)) await deps.councilRuntime?.refused(job.data, null);
+			if (!deferred && isTaskDraft(job.data)) await deps.taskDrafts?.refused(job.data, error).catch(() => {});
 			throw error;
 		} finally {
 			if (!deferred) for (const gate of WAIT_EPISODE_GATES) forgetWait(waitKey(gate, job));

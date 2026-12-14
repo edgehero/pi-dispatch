@@ -9114,3 +9114,39 @@ test("issue #1358: a booted worker takes a new task for a repository of its own 
 		server.close();
 	}
 });
+
+test("issue #1358: a booted worker resolves pi's draft of a task by its own cap, projects and triggers, and prepares it by reading the repository, once its record lets it", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { makeTaskDrafts, draftSameKey, draftDayKey } = await import("../src/task-draft.mjs");
+	const dir = tempDir("pi-task-draft-");
+	const [triggers, projects] = [join(dir, "triggers.json"), join(dir, "projects.json")];
+	writeFileSync(triggers, JSON.stringify({ triggers: [{ on: { type: "label", any: ["go"] }, run: { kind: "forgejo", flow: "fix" } }] }));
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["forgejo:acme/web"] }] }));
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok";
+	try {
+		await runStart({
+			env: { PI_TRIGGERS_FILE: triggers, PI_PROJECTS_FILE: projects, PI_JOBS_DIR: join(dir, "jobs"), PI_TASK_DRAFT_COST_USD: "0.02", FORGEJO_URL: "http://127.0.0.1:1", FORGEJO_TOKEN: "fj-tok", FORGEJO_WEBHOOK_SECRET: "y" },
+			whileRunning: async ({ deps, captured }) => {
+				const { redis } = captured;
+				const drafts = makeTaskDrafts({ redis });
+				const { draft } = await drafts.add({ project: "web", member: "forgejo:acme/web", by: "ops", provider: "anthropic", model: "claude-haiku-4-5", capMicros: 50_000, words: `words of ${process.pid}` });
+				try {
+					const { data } = await deps.taskDrafts.resolve({ kind: "task-draft", taskDraft: { id: draft.id } });
+					assert.deepEqual([data.kind, data.purpose, data.maxCostUsd, data.model, data.taskDraft.input.automations.map((a) => a.flow)], ["local", "task-draft", "0.02", "claude-haiku-4-5", ["fix"]]);
+					// Nothing answers at that address, so the fetch fails: the preparer asked this runtime, with a token of its own.
+					const prepared = await deps.prepareWorkspace({ id: `task-draft-${draft.id}`, ...data, taskDraft: data.taskDraft }, null, {});
+					assert.deepEqual([prepared.outcome, prepared.reason], ["policy", "task-draft-repository-unread"]);
+					await deps.taskDrafts.refused(data, prepared);
+					const ended = await drafts.read(draft.id);
+					assert.deepEqual([ended.state, ended.why, ended.costMicros], ["failed", "repository", 0]);
+				} finally {
+					await redis.hdel("tasks:drafts", draft.id);
+					await redis.del(draftSameKey(draft.same), draftDayKey(Date.parse(draft.at)));
+				}
+			},
+		});
+	} finally {
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+	}
+});

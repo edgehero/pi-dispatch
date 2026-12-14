@@ -266,6 +266,8 @@ const KEY_FAMILIES = new Map([
 	// Issue #1309: each item's work record and a pull request's join to its issue.
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.
+	// Issue #1358: a person's new tasks, and pi's drafts of one.
+	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],
 	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],

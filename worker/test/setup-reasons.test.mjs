@@ -15,8 +15,8 @@ const LEFT_OUT = [
 	["a saved choice or a reading of the moment, made again by the next run", /^(?:model-selection-(?:state-unavailable|continuation-unavailable)|auth-snapshot-too-short|subscription-stale-binding|subscription-observation-required)$/],
 	["a run carried on after its worker was lost", /^recovery-.+$/],
 	["a follow-up that stopped or had nothing left: its pull request's own state says whose it is (`followUp`)", /^follow-up-(?:cap|repeat|item-spend|head-taken|off|stale)$/],
-	["no run on an issue or a pull request: pi-dispatch's own jobs", /^(?:watch|decide|question-group|dispatcher|workflow|merge-review|model-pool-check|package-canary|answer-draft|portfolio|roadmap|council)-.+$/],
-	["no run on an issue or a pull request: an image too old for one of those jobs", /^job-image-(?:merge-review|question-grouping|dispatcher-workflow|model-pool-check|package-canary|answer-draft|watch|council)-unsupported$/],
+	["no run on an issue or a pull request: pi-dispatch's own jobs", /^(?:watch|decide|question-group|dispatcher|workflow|merge-review|model-pool-check|package-canary|answer-draft|task-draft|portfolio|roadmap|council)-.+$/],
+	["no run on an issue or a pull request: an image too old for one of those jobs", /^job-image-(?:merge-review|question-grouping|dispatcher-workflow|model-pool-check|package-canary|answer-draft|task-draft|watch|council)-unsupported$/],
 	["no run on an issue or a pull request: a folder on the host", /^(?:local-.+|resident-folder|venue-local-folders-unsupported)$/],
 ];
 

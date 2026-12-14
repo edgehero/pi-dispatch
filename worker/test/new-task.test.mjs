@@ -120,7 +120,7 @@ test("the job is the automation's label job, and what a person chose for one tas
 	assert.deepEqual([data.flow, data.provider, data.model, data.maxTurns, data.image, data.maxCostUsd], ["other-skill", "openai", "gpt-y", 9, "pi-job:5.6.1", "2.00"], "the cap stays the automation's");
 	assert.deepEqual(data.newTask, { project: "web", by: "ops", options: ["flow", "model", "maxTurns", "image"], flow: "fix" });
 	assert.equal(opts.deduplication.id, "acme/web#5:fix", "the window its label's own event would take");
-	assert.deepEqual([data.dataVersion, jobDataNewer(data, { supported: JOB_DATA_VERSION - 1 })], [JOB_DATA_VERSION, { version: JOB_DATA_VERSION }]);
+	assert.deepEqual([data.dataVersion, jobDataNewer(data, { supported: 22 }), jobDataNewer(data, { supported: JOB_DATA_VERSION })], [23, { version: 23 }, null]);
 	assert.equal(causeOf(data), "start");
 	const entries = parsed(triggers);
 	assert.equal(isForgeTriggerOf(entries, entries[0], data), true, "every check that goes back to the file finds its trigger");

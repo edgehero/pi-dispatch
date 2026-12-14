@@ -81,6 +81,8 @@
     "./skill-asks": "./src/skill-asks.mjs",
     "./new-task": "./src/new-task.mjs",
     "./new-task-job": "./src/new-task-job.mjs",
+    "./task-draft": "./src/task-draft.mjs",
+    "./task-draft-cost": "./src/task-draft-cost.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",
     "./endpoint-status": "./src/endpoint-status.mjs",
     "./model-endpoints": "./src/model-endpoints.mjs",
