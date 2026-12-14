@@ -499,7 +499,7 @@ export const NEED_STATES = Object.freeze([
   [null, "With the council", "Votes so far and Decide now."],
   ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
-  ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. It comes to you marked.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked."],
+  ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked."],
   [null, "Too little context", "Fewer than 5 earlier decisions, or no notes."],
   [null, "The council did not run", "Its daily cap was spent, so it came straight to you.", "Its daily cap was spent, so it came straight to a person."],
   ["fix", "Parts held back", "A link the redactor changed is left out, and a secret in its words is replaced."],

@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { after, test } from "node:test";
 import { COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, agentCouncil, councilHas, councilIdOfRow, councilKindWord, councilStands, makeCouncilReads } from "../src/council-view.mjs";
-import { chosenHtml, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
+import { chosenHtml, councilCameText, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
@@ -109,6 +109,12 @@ test("one whose worker is gone, or whose request a person took, votes nowhere: n
   assert.equal(standsText({ ...WAITING().record, at: NOW - COUNCIL_LINE_MS }, NOW), "It waits for its turn", "late for its turn, and still in line");
   // What a later release wrote says nothing here: never that it has not started.
   assert.equal(councilViewerText({ newer: true, id: null }, NOW), null);
+});
+
+test("on a task's story an operator reads that it came to them with what its council made of it, and where nobody decides it any more, no more than that", () => {
+  const said = (over) => councilCameText({ ...CARD().record, ...over }, NOW);
+  for (const [word, words] of [["split", "The council split; it came to you"], ["advised", "The council advises; it came to you"], ["floor", "The council may not decide this; it came to you"], ["cap-reached", "The council did not run; it came to you"], ["taken-over", "A person took this over from the council"]]) assert.equal(said({ outcomes: [word] }), words);
+  assert.equal(councilCameText({ newer: true, id: null }, NOW), "The council ended");
 });
 
 test("its own page with its worker gone: the request is the person's, the one solid button answers it, and the table says who never voted", async () => {

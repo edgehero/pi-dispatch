@@ -168,8 +168,8 @@ export function chosenHtml(record, labelOf = null) {
 /** `3 of 3`: how many members' last vote is for `key`. */
 const ofAll = (record, key) => `${count(lastVotes(record).filter((v) => v.choice === key).length)} of ${count(record.members.length)}`;
 
-/** What a council that advises would choose, to stand beside what pi suggests: `Per account, 3 of 3`, the choice in bold; null where it advises nothing. */
-export const councilAdvice = (record, labelOf) => (record?.outcomes?.includes("advised") && typeof record.would === "string" && Array.isArray(record.members) ? html`<b>${keyWords(record.would, labelOf)}</b>, ${ofAll(record, record.would)}` : null);
+/** What a council that advises chose, to stand beside what pi suggests: `Per account, 3 of 3`, the choice in bold. */
+export const councilAdvice = (record, labelOf) => html`<b>${keyWords(record.would, labelOf)}</b>, ${ofAll(record, record.would)}`;
 
 /** Which of a record's outcomes says most of why a person decides: the first of these it holds, else whatever it does. */
 const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "floor", "outside-mandate"]);

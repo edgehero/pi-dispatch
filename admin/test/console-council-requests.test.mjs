@@ -229,6 +229,9 @@ test("a flagged request marks no choice as the one to take: on its task none is 
     const forms = [...panel((await drawWith(page, "", { world })).html, id).matchAll(/name="jobId" value="gh-2f6a">.*?<button class="([^"]+)"/g)].map((m) => m[1]);
     assert.ok(forms.length > 0 && forms.every((c) => !c.includes("btn--answer")), `${page}: ${forms.join()}`);
   }
+  // A viewer's row says it in its one sentence, and not twice.
+  const viewer = said((await drawWith("overview", "", { world, role: "viewer" })).html, "p-wh-you");
+  assert.ok(viewer.includes("A member of the council flagged it, so a person decides this.") && !viewer.includes("Flagged by the council"), viewer);
   const split = panel((await drawWith("task", TASK.query, { world: await councilWorld() })).html, TASK.panel);
   assert.ok(split.includes(" checked") && split.includes("ny__opt--rec"), "one nobody flagged is as it was");
 });
@@ -350,6 +353,15 @@ test("Settled lists what the councils would have settled in the last seven days,
     const got = JSON.stringify((await drawWith("parked", "", { world, ...opts })).data.councilsSettled);
     assert.deepEqual([got.includes("Raise the limit to $2.00?"), got.includes(`"label":"Per API key"`)], [words, choices], JSON.stringify(opts));
   }
+});
+
+test("the rest of Settled leads to each project's own councils, the most first, and one a person took over says that", async () => {
+  const of = (project, n, over = {}) => Array.from({ length: n }, (_, i) => { const got = settled({ name: `${project}${i}`, item: `${project}#${600 + i}`, project, hours: 10 + i + (project === "api" ? 0.5 : 0) }); return { ...got, record: { ...got.record, ...over } }; });
+  const own = panel((await drawWith("parked", "", { world: await councilWorld({ came: {}, more: [...of("web", 9), ...of("api", 8)] }) })).html, "p-wrq-settled");
+  assert.ok(text(own).includes("7 more in these 7 days, on their projects' pages: web's council (4), api's council (3)."), text(own).slice(-400));
+  assert.ok(own.indexOf('href="/projects/web/council"') < own.indexOf('href="/projects/api/council"') && own.includes('href="/projects/api/council"'));
+  const taken = said((await drawWith("parked", "", { world: await councilWorld({ came: {}, more: of("web", 1, { person: null, taken: { at: NOW - MIN } }) }) })).html, "p-wrq-settled");
+  assert.ok(taken.includes("a person took it over"), taken);
 });
 
 test("what a later release's council settled by itself is listed as that, with its choice as the record has it", async () => {
