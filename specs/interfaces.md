@@ -9040,7 +9040,7 @@ for, with its words, until a day after. `worker/src/task-draft.mjs`, written by 
   `TASK_DRAFTS_DAY` (50) a day; a press that keeps nothing is not counted.
 - **A draft**, version 1: `{ v, id, at, by, state, project, member, same, provider, model, capMicros, words, host?, startedAt?, endedAt?, title?,
   body?, doneWhen?, automation?, heldBack?, why?, reason?, costMicros? }`. `by` the operator's token name; `member` as projects.json spells it; `provider` and
-  `model` what the person was told and the only model it runs on; `capMicros` the cap they confirmed; `words` at most 8 KiB. With `drafted` alone: `title`,
+  `model` what the person was told and the only model it runs on; `capMicros` the cap they confirmed; `words` at most 8 KiB, with no character nobody sees in them at the press. With `drafted` alone: `title`,
   `body` (4096 bytes, 200 lines), `doneWhen` (10 lines of 300 characters), `automation` `{ index, digest }`, absent for none, and `heldBack` `true` where the runner kept something that looked like a key from the model, never what or where. Every reader rebuilds it
   (`taskDraftOf`): one out of its shape, or of a newer `v`, is acted on by nobody.
 - **States**: `pending`; `running` (`startedAt`, `host`: begun, its cap about to be reserved); and the ends `drafted`, `failed` (`why`, one of `TASK_DRAFT_WHY`, with the
@@ -9070,7 +9070,8 @@ for, with its words, until a day after. `worker/src/task-draft.mjs`, written by 
   (`worker/src/task-draft-cost.mjs`, held equal over the catalog; a model on an api the guard does not price, as Radius', needs more than any cap).
 - **From the runner**: `/outbox/task-draft.json` `{"version":1,"title","body","doneWhen","automation","heldBack"?}` (`heldBack` `true` or absent), written once by the runner with an exclusive create (`wx`), its SHA-256 in the signed
   exit line's `answerDraftDigest` (`INT-RUNNER-EXIT-CODE-PROTOCOL`). A file with another digest, or read otherwise than `draftOf` reads it, is no draft. What nobody sees in its words is taken out as it is
-  read, all that New task would refuse from a person (`unseen.mjs`, #1242), so no bought draft is lost over one character.
+  read, all that New task would refuse from a person (`withoutHidden`, #1242) and nothing that is drawn (a joiner inside a word, an emoji of several parts, a flag), so
+  no bought draft is lost over one character and none says something else than pi wrote.
 - **What the console answers of it**: New task's page at `?draft=<id>`, for an operator, and the preview of the press. Not `/api/state`, no tool, no log.
 - **`PI_TASK_DRAFT_COST_USD`** (worker and console): decimal dollars, at most 1.00; unset 0.05; 0 no drafts. One that does not read refuses the worker's start, and the console offers none.
 
@@ -22760,3 +22761,4 @@ is said before a run draws it.
 | 2026-12-13 (#1358, pi's draft of a task) | **`INT-TASK-DRAFTS` NEW**: `tasks:drafts`, its same words' and day's keys, a draft's fields, states and times, its job, what the runner gets and hands back, and `PI_TASK_DRAFT_COST_USD`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose: "task-draft"` and four reasons, no version moved. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: job data version 24 (the file itself is unchanged). **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `answerDraftDigest` names a task draft's file too, and exit 2 gains `task-draft-invalid`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kinds `task-draft` and `task-draft-stop`. `INT-CONSOLE-STATE-API` UNCHANGED, checked. |
 | 2026-12-14 (#1358, a draft inside its cap) | **`INT-TASK-DRAFTS` CORRECTED**: what the runner is given (`repo`, `words` and each automation's `flow`, with an empty prompt), its calls and the form of their answers, what they may cost, 200 lines of text, the exclusive create it has now, and `costMicros` 0 for one that never began. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED in shape, checked**: a draft's record names its project. |
 | 2026-12-14 (#1358, no committed key to a draft's provider) | **`INT-TASK-DRAFTS` AMENDED**: what no call is sent, `heldBack` on the runner's file and on the record, no version moved (neither was released), and the console's number for an api the guard does not price. |
+| 2026-12-14 (#1358, all a draft is sent is shown) | **`INT-TASK-DRAFTS` AMENDED**: no character nobody sees in the words a press buys a draft with, and none that is drawn taken out of a draft. Its shape and its version are what they were, and a draft that was kept is read as it is. |

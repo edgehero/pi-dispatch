@@ -205,7 +205,8 @@ gets, the file list and the README too, what has the shape of a key or a token i
 something was kept from pi, not what. A key in a shape nobody knows, in an ordinary file, is not found: take it out of the repository.
 
 **Where your words go.** To the deployment's model, which the page and the preview name before you press. Words that hold a key
-of this deployment, or something shaped like a token, are refused and sent nowhere.
+of this deployment, or something shaped like a token, are refused and sent nowhere. So are words with a character nobody sees, which the refusal names: the
+preview shows you all that is sent.
 
 **What it costs.** The whole cap is held in your [dollar windows](costs.md) before the first call and given back down to what it
 used. `PI_TASK_DRAFT_COST_USD` changes the cap, up to $1.00, and 0 turns drafts off. Set it for the worker and the console: the

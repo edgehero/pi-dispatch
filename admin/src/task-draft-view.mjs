@@ -101,7 +101,7 @@ export function planTaskDraft(body, { projects, termsNow, env = {} }) {
   const said = draftWordsOf(words);
   if (said.refusal) refuse(`${said.refusal}. Nothing was asked`);
   // Before they leave this machine for a provider: a key of this deployment's, or anything shaped like a token.
-  // Read without the characters nobody sees, as the worker reads them once more: one in the middle of a key hides nothing.
+  // A character nobody sees in the middle of a key hides nothing: it was refused above, and the worker reads the kept words without one.
   if (redactAsRead(said.words, publishRedactor(secretValuesIn(env))) !== said.words) refuse("your words hold what looks like a key or a token, and they would go to a model: take it out, or write the task yourself. Nothing was asked");
   return { fields: { project, member: repository, provider: terms.provider, model: terms.model, capMicros: terms.capMicros, words: said.words }, again: again ?? null, place };
 }

@@ -22,11 +22,11 @@ import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { valkeyClock } from "./new-task.mjs";
 import { isProjectId } from "./project-id.mjs";
-import { makeFieldsOf } from "./roadmap-asks.mjs";
+import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { TASK_DRAFT_CAP_MAX_MICROS } from "./task-draft-cap.mjs";
 import { isTaskDraftId } from "./task-draft-ref.mjs";
-import { withoutUnseen } from "./unseen.mjs";
+import { withoutHidden, withoutUnseen } from "./unseen.mjs";
 
 export { TASK_DRAFT_CAP_MAX_MICROS, TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
 export { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
@@ -90,12 +90,18 @@ const timeOf = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
 const bytes = (text) => Buffer.byteLength(text, "utf8");
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
-/** A person's words for a draft, `{ words }` or `{ refusal }`: text, some of it, and not more than an issue's. */
-export function draftWordsOf(raw) {
+/**
+ * A person's words for a draft, `{ words }` or `{ refusal }`: text, some of it, and not more than an issue's. All of it goes to the model, so
+ * a character nobody sees is refused at the press, as New task refuses it (issue #1242): the preview shows the words, and a sentence in
+ * tag characters would be bought with them and stand on nobody's screen. `stored`: words that were taken before are read as they are.
+ */
+export function draftWordsOf(raw, { stored = false } = {}) {
 	const text = typeof raw === "string" ? raw.replace(/\r\n?/g, "\n").trim() : "";
 	if (withoutUnseen(text).trim() === "") return { refusal: "write what should happen first: pi drafts from your words" };
 	if (bytes(text) > TASK_DRAFT_WORDS_BYTES) return { refusal: `your words must be at most 8 KiB (${TASK_DRAFT_WORDS_BYTES} bytes); they are ${bytes(text)}` };
 	if (/\p{Cc}/u.test(text.replace(/[\n\t]/g, ""))) return { refusal: "your words hold a control character; they may hold line breaks and tabs" };
+	const unseen = stored ? null : unseenIn("what you wrote", text);
+	if (unseen !== null) return { refusal: unseen };
 	return { words: text };
 }
 
@@ -105,18 +111,19 @@ export const draftDigest = ({ member, words }) => sha256(JSON.stringify([String(
 // ---- what a model wrote --------------------------------------------------------------------------------------------------
 
 /**
- * `text` without what nobody sees: what draws nothing, what is drawn as a blank or as another line's end (a space in its place), and the
- * private characters an icon font stands on. New task refuses each of these from a person (`makeFieldsOf`, issue #1242), so a draft that kept
- * one would be bought and thrown away, or stand in the form where nobody could find what is refused.
+ * `text` without what nobody sees (`withoutHidden`), a space where one was drawn as a blank or as another line's end. New task refuses each
+ * of these from a person (`makeFieldsOf`, issue #1242), so a draft that kept one would be bought and thrown away, or stand in the form where
+ * nobody could find what is refused. What is drawn stays as it was written: the joiner inside a Persian word, an emoji of several parts and
+ * a flag. A control character stays too, since it is no draft (below).
  */
-const seenOf = (text) => withoutUnseen(text).replace(/[\p{Zl}\p{Zp}\u2800]/gu, " ").replace(/[\p{Co}\p{Cs}]/gu, "");
+const seenOf = (text) => text.replace(/[\p{Zl}\p{Zp}\u2800]/gu, " ").split(/(\p{Cc})/u).map((part, i) => (i % 2 === 1 ? part : withoutHidden(part))).join("");
 
 /**
  * A draft a runner handed back, read strictly: `{ title, body, doneWhen, automation }` or null, with `heldBack` true where the
  * runner kept something of the repository from the model that looked like a key. `keys` the automations the
  * worker offered it, by the key it gave each; `automation` is one of them or null for none. One thing out of place is no draft:
  * nothing is cut to fit, since a text cut in the middle says something else. Only what nobody sees is taken out (`seenOf`: a
- * zero width space, a direction mark, a variation selector, a tag character, an icon font's own), so what the person reads in the form is all there is.
+ * zero width space, a direction mark, a tag character, an icon font's own), so what the person reads in the form is all there is.
  */
 export function draftOf(value, { member, keys = [] } = {}) {
 	if (!isObject(value)) return null;
@@ -186,7 +193,7 @@ export function taskDraftOf(text) {
 	if (!isProjectId(a.project) || memberRepo(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
 	if (modelIdProblem(a.model) || providerIdProblem(a.provider)) return null;
 	if (!Number.isSafeInteger(a.capMicros) || a.capMicros <= 0 || a.capMicros > TASK_DRAFT_CAP_MAX_MICROS) return null;
-	const said = draftWordsOf(a.words);
+	const said = draftWordsOf(a.words, { stored: true });
 	if (said.refusal || (a.state === "running" && !timeOf(a.startedAt))) return null;
 	let draft = {};
 	if (a.state === "drafted") {
