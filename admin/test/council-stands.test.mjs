@@ -198,6 +198,27 @@ test("a request is named by what it is: a roadmap's is no question, and one nobo
   assert.equal(councilIdOfRow({ roadmap: { requestId: hex("a move") } }), null, "the worker's store names no council by a roadmap's request yet");
 });
 
+test("a project's settings read its records and its earlier decisions off the one reader, and the list its council page asked for is not read twice", async () => {
+  const redis = fakeCouncilRedis();
+  const store = makeCouncilStore({ redis, now: () => NOW });
+  const damaged = opened({ name: "damaged" });
+  for (const { record, text: words } of [CARD(), WOULD(), { record: damaged, text: CARD().text }]) assert.equal(await store.open(record, words), true);
+  redis.strings.set(`council:r:${damaged.id}`, JSON.stringify({ ...damaged, rounds: 9 }));
+  const decision = { at: NOW - MIN, kind: "question", class: "convention", gate: null, choice: "per-key", label: "Per API key", by: "person", who: "d".repeat(64), ask: "Per key?", said: "", runId: "gh-1" };
+  redis.zsets.set("council:d:api", new Map([[JSON.stringify(decision), decision.at]]));
+  let lists = 0;
+  const counted = new Proxy(redis, { get: (t, key) => (key === "zrevrange" || key === "zrange" ? (...a) => { if (String(a[0]).startsWith("council:p:")) lists += 1; return t[key](...a); } : t[key]) });
+  const reads = makeCouncilReads({ redis: counted, now: () => NOW });
+  const page = await reads.ofProject("api");
+  const got = await reads.recordsOf("api");
+  assert.deepEqual([got.records.map((r) => r.id).sort(), got.unreadable], [[CARD().record.id, WOULD().record.id].sort(), 1]);
+  assert.deepEqual([page.rows.length, page.unreadable, lists], [2, 1, 1]);
+  assert.deepEqual((await reads.decisionsOf("api")).map((d) => [d.choice, d.by]), [["per-key", "person"]]);
+  reads.forget();
+  await reads.recordsOf("api");
+  assert.equal(lists, 2, "until a person took one over or decided it");
+});
+
 // ---- one record that cannot be read --------------------------------------------------------------------------------------------------
 
 const closers = [];
