@@ -607,6 +607,7 @@ test("approval expiry: first successful park after a live declaration arms once;
 				if (request) {
 					await captured.redis.del(`run:approval:request:${request.requestId}`, approvalTargetKey(job));
 					await captured.redis.zrem("run:approval:due", request.requestId);
+					await captured.redis.zrem("run:approval:open", request.requestId);
 					await captured.redis.zrem(approvalDueKey(request.host), request.requestId);
 				}
 			}
@@ -635,6 +636,7 @@ test("approval expiry: restart finds retained future work after its declaration 
 	t.after(async () => {
 		await redis.del(`run:approval:request:${request.requestId}`, approvalTargetKey(request), `run:approval:expiry-comment:${request.requestId}`);
 		await redis.zrem("run:approval:due", request.requestId);
+		await redis.zrem("run:approval:open", request.requestId);
 		await redis.zrem(approvalDueKey(host), request.requestId);
 		await redis.quit();
 	});
@@ -658,6 +660,41 @@ test("approval expiry: restart finds retained future work after its declaration 
 		},
 	});
 	assert.equal(closes, 1);
+});
+
+test("issue #1309: a worker that starts lists the open requests an earlier release asked, and takes out the ones it ended", { skip }, async (t) => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const { APPROVAL_OPEN_KEY, approvalTargetKey, makeApprovalStore } = await import("../src/approval-state.mjs");
+	const host = `approval-list-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+	const redis = makeRedisClient(VALKEY_URL);
+	redis.on("error", () => {});
+	// Among the oldest the list holds, whatever another test left in it, so the one tidying a start does reaches it.
+	const at = Date.parse("2020-01-01T10:00:00Z");
+	const store = makeApprovalStore({ redis, now: () => at });
+	const request = (n) => ({
+		requestId: `${host}-${n}`, runId: `${host}-run-${n}`, kind: "github", repo: `org/${host}`, target: { type: "issue", number: n }, action: "deploy:staging", toolCallId: "call-1", configDigest: "policy",
+		sessionKey: "a".repeat(32), host, createdAt: at + n, resumeJob: { kind: "github", repo: `org/${host}`, target: { type: "issue", number: n }, gates: ["deploy:staging"], resume: true },
+	});
+	const [waits, over] = [request(1), request(2)];
+	t.after(async () => {
+		for (const r of [waits, over]) { await redis.del(`run:approval:request:${r.requestId}`, approvalTargetKey(r)); await redis.zrem(APPROVAL_OPEN_KEY, r.requestId); }
+		await redis.quit();
+	});
+	for (const r of [waits, over]) assert.equal((await store.publish(r)).ok, true);
+	assert.equal((await store.cancel({ requestId: over.requestId, jobId: "owner" })).ok, true);
+	await redis.zrem(APPROVAL_OPEN_KEY, waits.requestId);
+	await redis.zadd(APPROVAL_OPEN_KEY, over.createdAt, over.requestId);
+	const listed = async () => [await redis.zscore(APPROVAL_OPEN_KEY, waits.requestId), await redis.zscore(APPROVAL_OPEN_KEY, over.requestId)];
+	const { logs } = await runStart({
+		env: { VALKEY_URL, PI_WORKER_NAME: host, PI_SWEEP_INTERVAL_HOURS: "0" },
+		whileRunning: async () => {
+			const until = Date.now() + 10_000;
+			while (Date.now() < until && JSON.stringify(await listed()) !== JSON.stringify([String(waits.createdAt), null])) await new Promise((resolve) => setTimeout(resolve, 20));
+			assert.deepEqual(await listed(), [String(waits.createdAt), null]);
+		},
+	});
+	const said = logs.filter((line) => line.msg === "approval_list_filled" || line.event === "approval_list_filled");
+	assert.ok(said.length === 1 && said[0].listed >= 1 && said[0].whole === true, JSON.stringify(said));
 });
 
 test("issue #1357: the title note is wired to the worker's own store, with this host's secrets taken out of what it keeps", { skip }, async () => {

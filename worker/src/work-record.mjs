@@ -639,7 +639,7 @@ export function workFactsOf(record) {
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
 		// since issue #1357 for what and which try of how many, which the board says. Closed words and two numbers, no
 		// signature and no check.
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null } : null,
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(record.followUps.again ? { asked: true } : {}) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,

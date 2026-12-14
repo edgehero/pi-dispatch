@@ -282,6 +282,27 @@ test("a backup never starts beside an upgrade, an import, a pi update or a canar
 	assert.equal(log.length, 0, "nothing stopped");
 });
 
+test("Restore names the automations that start follow-ups again once an older triggers.json and projects.json are back, bound to the plan, and says nothing of it where none does (#1309)", async () => {
+	const d = deployment();
+	const fix = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, maxCostUsd: "2.00" } };
+	const project = { id: "web", members: ["github:acme/web"] };
+	put(join(d.cwd, "triggers.json"), JSON.stringify({ triggers: [fix] }));
+	put(join(d.cwd, "projects.json"), JSON.stringify({ version: 1, projects: [project] }));
+	const id = await takeBackup(d);
+	const plan = async () => hostBackup(d).b.plan("restore", { backup: id, jobs: "drain" });
+	const quiet = await plan();
+	assert.equal(quiet.state, "planned", JSON.stringify(quiet));
+	assert.deepEqual([quiet.plan.followUps, quiet.plan.followUpsMore], [undefined, undefined], "a console of an earlier release reads such a plan as it did");
+	put(join(d.cwd, "projects.json"), JSON.stringify({ version: 3, projects: [{ ...project, followUps: false }] }));
+	const loud = await plan();
+	assert.deepEqual([loud.plan.followUps, loud.plan.followUpsMore], [[{ row: 1, flow: "fix", forge: "github" }], 0]);
+	assert.notEqual(loud.digest, quiet.digest, "the confirm is bound to what was said");
+	const answer = { version: 1, id: REQ, op: "restore", phase: "plan", ...loud };
+	assert.ok(validHostResult(answer));
+	for (const bad of [[], [{ row: 0, flow: "fix", forge: "github" }], [{ row: 1, flow: "fix", forge: "elsewhere" }], [{ row: 1, flow: "a path/../x", forge: "github" }], [{ row: 1, flow: null, forge: "github", note: "words" }]]) assert.equal(validHostResult({ ...answer, plan: { ...loud.plan, followUps: bad } }), false, JSON.stringify(bad));
+	assert.equal(validHostResult({ ...answer, plan: { ...quiet.plan, followUpsMore: 1 } }), false);
+});
+
 test("Restore: only a backup of the host's own list, its check's findings in closed facts, refused as the check refuses", async () => {
 	const d = deployment();
 	const id = await takeBackup(d);

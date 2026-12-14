@@ -32,7 +32,8 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *           pull request closed since (issue #1357)
  *   you     its open pull request needs a person: a merge-mode gate left it, or its checks failed or it does not merge
  *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, or cannot be sent)
- *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job (#1309 part 3)
+ *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job, held or asked for once
+ *           more by a person (#1309 part 3)
  *   merge   its open pull request's checks passed and it is approved, or the gate would merge it or waits to
  *   review  its pull request is open (a draft too) and nothing above holds
  *   done    its pull request merged or closed, or its issue closed with none open, in the last 24 hours
@@ -59,7 +60,8 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	// A gate that left it for its failed checks waits with the follow-up that goes back to the job for them.
 	// Only while the looks go on: it is a look that sends what it holds, so for an item no look comes to any more nothing is
 	// on its way.
-	const goesBack = facts?.followUp?.word === "held" && facts.look !== "stopped" && facts.look !== "capped";
+	// Or that a person asked for once more: the next look sends it, or says why not and drops the ask.
+	const goesBack = (facts?.followUp?.word === "held" || facts?.followUp?.asked === true) && facts.look !== "stopped" && facts.look !== "capped";
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return { lane: goesBack ? "line" : "you", since: pushed };
 	if (open && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };

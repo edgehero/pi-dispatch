@@ -21,6 +21,21 @@ import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_APPROVAL_OWN, REQUEST_CHOICE_KEY_
 export const APPROVAL_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000;
 export const APPROVAL_PREFIX = "run:approval:";
 export const APPROVAL_DUE_KEY = `${APPROVAL_PREFIX}due`;
+/**
+ * Issue #1309: every request nobody ended yet, scored by when it was asked: the console's list of what waits, as the questions'
+ * `run:question:open` is. The deadline index above holds only the requests with a deadline, and the run that asked leaves the run
+ * history long before a request without one ends, while it still blocks its item.
+ *
+ * AN ENTRY IS A HINT, the record the truth: a worker of an earlier release ends a request and leaves its entry, so whoever reads
+ * the list reads each record, and the sweep takes out the entries whose request is over or gone (`tidyOpen`). What an earlier
+ * release asked and did not list, `fillOpen` adds as a worker starts.
+ */
+export const APPROVAL_OPEN_KEY = `${APPROVAL_PREFIX}open`;
+/** The most open requests one read of the list takes, the newest. */
+export const APPROVALS_OPEN_READ = 200;
+/** How much of the keyspace `fillOpen` looks through: keys a step, and steps, past which it stops and says so. */
+export const APPROVAL_FILL_STEP = 500;
+export const APPROVAL_FILL_STEPS = 2_000;
 const ID = /^[A-Za-z0-9._:-]{1,200}$/;
 const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/u.test(v);
 const instant = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -109,12 +124,13 @@ if prior then
  local valid, r = pcall(cjson.decode, prior)
  if not valid or type(r) ~= 'table' or r.version ~= 1 then return {'refused', 'state-invalid'} end
  if r.identity ~= ARGV[2] then return {'refused', 'request-conflict'} end
+ if r.state ~= 'finished' then redis.call('ZADD', KEYS[5], 'NX', r.createdAt, r.requestId) end
  return {'ok', prior}
 end
 if redis.call('EXISTS', KEYS[2]) == 1 then return {'refused', 'target-pending'} end
 local r = cjson.decode(ARGV[1]); r.state = 'pending'; r.identity = ARGV[2]
 local raw = cjson.encode(r)
-redis.call('SET', KEYS[1], raw); redis.call('SET', KEYS[2], r.requestId)
+redis.call('SET', KEYS[1], raw); redis.call('SET', KEYS[2], r.requestId); redis.call('ZADD', KEYS[5], r.createdAt, r.requestId)
 if r.expiresAt then redis.call('ZADD', KEYS[3], r.expiresAt, r.requestId); redis.call('ZADD', KEYS[4], r.expiresAt, r.requestId) end
 return {'ok', raw}`;
 
@@ -145,24 +161,43 @@ elseif op == 'claim' then
  r.state = 'claimed'; r.jobId = ARGV[3]; redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
 elseif op == 'finish' then
  if r.state ~= 'claimed' or r.jobId ~= ARGV[3] then return {'refused', 'not-claimed'} end
- r.state = 'finished'; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
+ r.state = 'finished'; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId); redis.call('ZREM', KEYS[5], r.requestId)
 elseif op == 'cancel' then
  if r.state == 'claimed' and r.jobId ~= ARGV[3] then return {'refused', 'not-claimed'} end
  if r.state ~= 'pending' and r.state ~= 'decided' and r.state ~= 'claimed' then return {'refused', 'request-stale'} end
  if not r.decision then r.decision = {decisionId = 'revocation-' .. r.requestId, decision = 'declined', actor = {kind = 'system', id = 'revocation'}, text = '', at = at} end
- r.state = 'finished'; r.jobId = ARGV[3]; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
+ r.state = 'finished'; r.jobId = ARGV[3]; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId); redis.call('ZREM', KEYS[5], r.requestId)
 elseif op == 'release' then
  -- Issue #1357: a person ends a request whose taker's job is gone (a removal Valkey answered too late), judged in this one
  -- step: the taker is still the one whose keys these are, and none of them holds a job.
  local p = cjson.decode(ARGV[4])
  local taker = r.state == 'claimed' and r.jobId or (r.state == 'decided' and r.decision and (${TAKEN_BY.map((kind) => `r.decision.actor.kind == '${kind}'`).join(" or ")}) and r.decision.decisionId) or nil
  if not taker or taker ~= p.taker then return {'refused', 'not-claimed'} end
- for i = 5, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'job-exists'} end end
- r.state = 'finished'; r.jobId = ARGV[3]; r.endedAt = at; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
+ for i = 6, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'job-exists'} end end
+ r.state = 'finished'; r.jobId = ARGV[3]; r.endedAt = at; redis.call('DEL', KEYS[2]); redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId); redis.call('ZREM', KEYS[5], r.requestId)
 else return {'refused', 'operation-invalid'} end
 raw = cjson.encode(r); redis.call('SET', KEYS[1], raw)
 if op == 'finish' or op == 'cancel' or op == 'release' then redis.call('PEXPIRE', KEYS[1], ${APPROVAL_FINISHED_TTL_MS}) end
 return {'ok', raw}`;
+
+/**
+ * Take out of the open list each id of ARGV whose request is over or gone, judged and removed in one step, so one that a person is
+ * asked between a read and its removal is never dropped. KEYS[1] the list, KEYS[2..] the records of ARGV in their order.
+ */
+const TIDY = `local gone = 0
+for i = 2, #KEYS do
+ local raw = redis.call('GET', KEYS[i])
+ local over = not raw
+ if raw then local valid, r = pcall(cjson.decode, raw); over = valid and type(r) == 'table' and r.state == 'finished' end
+ if over then gone = gone + redis.call('ZREM', KEYS[1], ARGV[i - 1]) end
+end
+return gone`;
+/** List a request that is not over and is not listed yet: KEYS[1] the list, KEYS[2] its record. */
+const LIST = `local raw = redis.call('GET', KEYS[2])
+if not raw then return 0 end
+local valid, r = pcall(cjson.decode, raw)
+if not valid or type(r) ~= 'table' or r.state == 'finished' or type(r.createdAt) ~= 'number' then return 0 end
+return redis.call('ZADD', KEYS[1], 'NX', r.createdAt, ARGV[1])`;
 
 const exposed = (raw) => {
 	try {
@@ -199,7 +234,7 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		const jobs = op === "release" ? takerKeys(got.request) : [];
 		const at = now();
 		if (!instant(at)) return { refused: "clock-invalid" };
-		return decode(await redis.eval(MOVE, 4 + jobs.length, key(id), approvalTargetKey(got.request), APPROVAL_DUE_KEY, approvalDueKey(got.request.host), ...jobs, op, String(at), marker, JSON.stringify(decision)));
+		return decode(await redis.eval(MOVE, 5 + jobs.length, key(id), approvalTargetKey(got.request), APPROVAL_DUE_KEY, approvalDueKey(got.request.host), APPROVAL_OPEN_KEY, ...jobs, op, String(at), marker, JSON.stringify(decision)));
 	});
 	return {
 		publish: (request) => safe(async () => {
@@ -209,7 +244,7 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 			// summary and fields, so the record holds that text once; for a request without them it is the whole record's
 			// JSON, byte for byte what it always was.
 			const { summary: _summary, request: _fields, ...identity } = r;
-			return decode(await redis.eval(PUBLISH, 4, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), JSON.stringify(r), JSON.stringify(identity)));
+			return decode(await redis.eval(PUBLISH, 5, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), APPROVAL_OPEN_KEY, JSON.stringify(r), JSON.stringify(identity)));
 		}),
 		read,
 		find: (job) => safe(async () => {
@@ -239,6 +274,39 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		 */
 		release: ({ requestId, taker, jobId } = {}) => ID.test(jobId ?? "") && ID.test(taker ?? "") ? move("release", requestId, jobId, { taker }) : Promise.resolve({ refused: "job-invalid" }),
 		expire: (id) => move("expire", id),
+		/** The requests nobody ended yet as the list holds them, the newest first, at most `limit`: `{ ok, requestIds, total }`. A read alone; each id's record says whether it still waits. */
+		open: (limit = APPROVALS_OPEN_READ) => safe(async () => {
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
+			const [ids, total] = await Promise.all([redis.zrevrange(APPROVAL_OPEN_KEY, 0, limit - 1), redis.zcard(APPROVAL_OPEN_KEY)]);
+			return { ok: true, requestIds: (Array.isArray(ids) ? ids : []).filter((id) => ID.test(id)), total: Number.isSafeInteger(total) ? total : 0 };
+		}),
+		/** Take out the entries whose request is over or gone, of the oldest `limit`: what a worker of an earlier release left. `{ ok, removed }`. */
+		tidyOpen: (limit = APPROVALS_OPEN_READ) => safe(async () => {
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
+			const ids = await redis.zrange(APPROVAL_OPEN_KEY, 0, limit - 1);
+			if (!Array.isArray(ids) || ids.length === 0) return { ok: true, removed: 0 };
+			return { ok: true, removed: Number(await redis.eval(TIDY, 1 + ids.length, APPROVAL_OPEN_KEY, ...ids.map(key), ...ids)) || 0 };
+		}),
+		/**
+		 * List every request the store holds that is not over: the ones an earlier release asked before this list was there, or while
+		 * one of its workers still runs. As a worker starts, in steps of `APPROVAL_FILL_STEP` keys with the event loop between them, at
+		 * most `APPROVAL_FILL_STEPS` of them. `{ ok, listed, whole }`, `whole` false where it stopped at that bound.
+		 */
+		fillOpen: ({ steps = APPROVAL_FILL_STEPS, count = APPROVAL_FILL_STEP } = {}) => safe(async () => {
+			let cursor = "0";
+			let listed = 0;
+			for (let step = 0; step < steps; step += 1) {
+				const [next, keys] = await redis.scan(cursor, "MATCH", `${APPROVAL_PREFIX}request:*`, "COUNT", count);
+				for (const found of keys) {
+					const id = found.slice(`${APPROVAL_PREFIX}request:`.length);
+					if (ID.test(id)) listed += Number(await redis.eval(LIST, 2, APPROVAL_OPEN_KEY, found, id)) || 0;
+				}
+				cursor = String(next);
+				if (cursor === "0") return { ok: true, listed, whole: true };
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			return { ok: true, listed, whole: false };
+		}),
 		hasPending: (host) => safe(async () => {
 			if (!word(host)) return { refused: "host-invalid" };
 			return { ok: true, pending: (await redis.zcard(approvalDueKey(host))) > 0 };

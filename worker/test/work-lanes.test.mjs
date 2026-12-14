@@ -72,6 +72,10 @@ test("issue #1309: an item's lane facts are a few closed words and numbers, neve
   // Issue #1357: what goes back, and which try of how many, for the board; the failure's signature stays in the record.
   const state = { word: "held", why: "in-flight", cause: "checks", sig: "checks:SECRET", try: 1, of: 3, at: NOW - 3 };
   assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [], state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3 });
+  // And that a person asked for one more, which a look has not answered yet: the item then goes back to its job by itself.
+  const asked = workFactsOf({ ...record, gate: null, followUps: { sent: [], state: { ...state, word: "stopped", why: "follow-up-cap", try: 3 }, again: { pr: 40, head: "a".repeat(40), at: NOW } } });
+  assert.deepEqual(asked.followUp, { word: "stopped", why: "follow-up-cap", cause: "checks", try: 3, of: 3, asked: true });
+  assert.deepEqual([laneOf(asked, {}, NOW).lane, laneOf({ ...asked, followUp: { ...asked.followUp, asked: undefined } }, {}, NOW).lane], ["line", "you"]);
 });
 
 test("issue #1309 part 3, the lanes: what goes back to its job is in line, and what a person has to do is with them", () => {

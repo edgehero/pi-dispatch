@@ -1,4 +1,5 @@
 /** Data-only wire vocabulary for the explicitly granted local setup child (#774). */
+import { isForgeKind } from "./forges.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
@@ -447,12 +448,14 @@ export function backupPlanOk(op, p) {
 		return keys(p, ["mode", "sessions", "scope", "valkey", "writers", "entries", "bytes", "secret", "jobs", "jobsMore", "drainMin", "manager", "last", "backups"]) && backupCommonOk(p) && bool(p.sessions) && ["full", "files-only"].includes(p.scope)
 			&& (p.valkey === null || ["docker", "podman"].includes(p.valkey)) && count(p.entries) && count(p.bytes) && names(p.secret, (s) => BACKUP_SECRET_STORES.includes(s), BACKUP_SECRET_STORES.length) && count(p.backups);
 	}
-	return keys(p, ["backup", "at", "release", "from", "sameHost", "scope", "entries", "bytes", "secret", "withSessions", "volume", "valkey", "oneShots", "oneShotsMore", "windows", "held", "heldMore", "newer", "notes", "revoked", "revokedMore", "writers", "jobs", "jobsMore", "mode", "drainMin", "manager", "last"]) && backupCommonOk(p)
+	return keys(p, ["backup", "at", "release", "from", "sameHost", "scope", "entries", "bytes", "secret", "withSessions", "volume", "valkey", "oneShots", "oneShotsMore", "followUps", "followUpsMore", "windows", "held", "heldMore", "newer", "notes", "revoked", "revokedMore", "writers", "jobs", "jobsMore", "mode", "drainMin", "manager", "last"]) && backupCommonOk(p)
 		// The console's sign-in tokens the backup holds and the tokens file now lacks, which stay revoked: a name and a role.
 		&& Array.isArray(p.revoked) && p.revoked.length <= HOST_LIMITS.jobsListed && new Set(p.revoked.map((t) => t?.name)).size === p.revoked.length && p.revoked.every((t) => keys(t, ["name", "role"]) && typeof t.name === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.test(t.name) && typeof t.role === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(t.role)) && count(p.revokedMore)
 		&& backupId(p.backup) && count(p.at, INSTANT_MAX_MS) && (p.release === null || versionText(p.release)) && (p.from === null || (typeof p.from === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.from))) && bool(p.sameHost)
 		&& ["full", "files-only"].includes(p.scope) && count(p.entries) && count(p.bytes) && count(p.secret) && bool(p.withSessions) && bool(p.volume) && (p.valkey === null || ["docker", "podman"].includes(p.valkey))
 		&& Array.isArray(p.oneShots) && p.oneShots.length <= HOST_LIMITS.jobsListed && p.oneShots.every((o) => keys(o, ["type", "number", "flow"]) && ["cron", "label", "comment", "pull_request", "issue", "watch", null].includes(o.type) && (o.number === null || count(o.number)) && (o.flow === null || canaryFlow(o.flow))) && count(p.oneShotsMore)
+		// Issue #1309: the automations that start follow-ups again, each by its row, its flow and its forge; absent where there is none.
+		&& (p.followUps === undefined ? p.followUpsMore === undefined : Array.isArray(p.followUps) && p.followUps.length > 0 && p.followUps.length <= HOST_LIMITS.jobsListed && p.followUps.every((f) => keys(f, ["row", "flow", "forge"]) && count(f.row) && f.row >= 1 && (f.flow === null || canaryFlow(f.flow)) && isForgeKind(f.forge)) && count(p.followUpsMore))
 		&& Array.isArray(p.windows) && p.windows.length <= BACKUP_WINDOWS.length && new Set(p.windows.map((w) => w?.window)).size === p.windows.length && p.windows.every((w) => keys(w, ["window", "shortMicros"]) && BACKUP_WINDOWS.includes(w.window) && count(w.shortMicros))
 		&& Array.isArray(p.held) && p.held.length <= HOST_LIMITS.jobsListed && p.held.every(jobIdText) && count(p.heldMore) && count(p.newer) && names(p.notes, (n) => BACKUP_NOTES.includes(n), BACKUP_NOTES.length);
 }

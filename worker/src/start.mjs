@@ -3861,6 +3861,8 @@ export async function startWorker(
 			reapers: [{ name: "approval", reap: async () => {
 				const result = await approvalRuntime.sweep();
 				if (!result.ok) log("approval_expiry_unavailable", { failures: result.failures?.length ?? 1 });
+				// Issue #1309: and what a worker of an earlier release left in the list of open requests.
+				await approvalStore.tidyOpen();
 			} }], intervalMs: 60_000, log,
 		});
 		approvalSweep.start();
@@ -5494,6 +5496,14 @@ export async function startWorker(
 		// A revoked declaration still has unanswered requests to retire. On an unreadable index, arm the retrying
 		// sweep and name the uncertainty; do not silently abandon a durable deadline.
 		if (declaresApprovals || retainedApprovals.pending || !retainedApprovals.ok) startApprovalSweep();
+		// Issue #1309: the list of open requests, which the console reads, gets the ones that were asked before it was kept, or by a
+		// worker of an earlier release, and loses the ones such a worker ended. Beside the worker, never before its first job: it
+		// looks through the keys in steps. One that could not finish is said; the next start does it again.
+		void approvalStore.fillOpen().then(async (filled) => {
+			if (!filled.ok) return log("approval_list_unavailable", { reason: "store-unavailable" });
+			await approvalStore.tidyOpen();
+			if (filled.listed > 0 || !filled.whole) log("approval_list_filled", { listed: filled.listed, whole: filled.whole });
+		});
 
 		// issue #292 / OQ-007: re-run the three retention sweeps on a timer, because the supported deployment
 		// is a service that restarts only on failure, so the healthy worker was the one that never re-swept.

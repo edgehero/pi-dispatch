@@ -1845,9 +1845,10 @@ export function oneShotsFiringAgain(currentText, backupText) {
 }
 
 /**
- * What restoring `manifest` from `folder` brings back, judged on this host now: `{ oneShots, windows, held, newer,
+ * What restoring `manifest` from `folder` brings back, judged on this host now: `{ oneShots, followUps, windows, held, newer,
  * revoked, notes }`, each a list of lines, and `tokensProblem` (a sentence, or null). Changes nothing.
  *   - one-shots spent now and not in the backup's `triggers.json`: they fire again;
+ *   - automations whose follow-ups the backup's files start and this host's do not: they start again by themselves;
  *   - the deployment dollar windows doctor's `dollars.window-reset` would warn about once the backup's counters are
  *     back (`doctorDollarWindows`, its counter read answered from the manifest's facts), against this host's records;
  *   - the held jobs of the backup's wait list that are not held now: they come back held;
@@ -1857,7 +1858,7 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 	const notes = [];
 	// The same findings as closed facts (issue #1293 PR 11, `--json`): one-shot rows, each window and its shortfall, the
 	// held jobs' ids, the count of newer records, and which notes apply.
-	const rows = { oneShots: [], windows: [], held: [], newer: 0, notes: [], revoked: [] };
+	const rows = { oneShots: [], followUps: [], windows: [], held: [], newer: 0, notes: [], revoked: [] };
 	const stores = resolveStores({ env, cwd, home, fs });
 	const pathOf = (id) => stores.find((s) => s.id === id)?.path ?? null;
 	const entryOf = (id) => manifest.entries.find((e) => e.store === id);
@@ -1871,6 +1872,15 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 	const triggersEntry = entryOf("triggers");
 	rows.oneShots = triggersEntry ? oneShotRows(read(pathOf("triggers")), read(join(folder, ...triggersEntry.name.split("/")))) : [];
 	const oneShots = rows.oneShots.map(oneShotLine);
+	// A file the backup does not hold stays as it is here, so it is on both sides.
+	const here = { triggers: read(pathOf("triggers")), projects: pathOf("projects") === null ? null : read(pathOf("projects")) };
+	const projectsEntry = entryOf("projects");
+	const { followUpLine, followUpsStartingAgain } = await import("./backup-follow-ups.mjs");
+	rows.followUps = followUpsStartingAgain(here, {
+		triggers: triggersEntry ? read(join(folder, ...triggersEntry.name.split("/"))) : here.triggers,
+		projects: projectsEntry ? read(join(folder, ...projectsEntry.name.split("/"))) : here.projects,
+	});
+	const followUps = rows.followUps.map(followUpLine);
 	let windows = [];
 	const facts = manifest.facts ?? {};
 	if (facts.error || !facts.dollarWindows) {
@@ -1924,11 +1934,12 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		}
 	}
 	rows.newer = newer.length;
-	return { oneShots, windows, held, newer, revoked, tokensProblem, notes, rows };
+	return { oneShots, followUps, windows, held, newer, revoked, tokensProblem, notes, rows };
 }
 
 function printFindings(ctx, f) {
 	ctx.out(f.oneShots.length > 0 ? `one-shots that FIRE AGAIN (spent now, armed in the backup; delete their \`on.disarmed\` mark from the restored file only if a second run is wanted, else put it back after the restore): ${listed(f.oneShots)}\n` : "one-shots that fire again: none\n");
+	if (f.followUps.length > 0) ctx.out(`follow-ups that START AGAIN by themselves, each a paid run (off now, on once the backup's triggers.json and projects.json are back; turn them off again after the restore if they should stay off): ${listed(f.followUps)}\n`);
 	ctx.out(f.windows.length > 0 ? `spend windows that UNDER-COUNT once the backup's counters are back: ${f.windows.join("; ")}\n` : "spend windows that under-count: none this host's records show\n");
 	ctx.out(f.held.length > 0 ? `held jobs that COME BACK (held in the backup, not held now): ${listed(f.held)}\n` : "held jobs that come back: none\n");
 	ctx.out(f.newer.length > 0 ? `run records newer than the backup, kept as they are: ${f.newer.length} (${listed(f.newer)})\n` : "run records newer than the backup: none\n");
@@ -2315,6 +2326,8 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 		valkey: valkey && !valkey.none ? valkey.kind : null,
 		oneShots: rows.oneShots.slice(0, LISTED).map((r) => ({ type: typeOk(r.type) ? r.type : null, number: Number.isSafeInteger(r.number) && r.number >= 0 ? r.number : null, flow: flowOk(r.flow) ? r.flow : null })),
 		oneShotsMore: Math.max(0, rows.oneShots.length - LISTED),
+		// Said where there is one: a console of an earlier release knows no such field, and refuses a plan it cannot read whole.
+		...(rows.followUps.length > 0 && { followUps: rows.followUps.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, forge: r.forge })), followUpsMore: Math.max(0, rows.followUps.length - LISTED) }),
 		windows: rows.windows.filter((w) => ["day", "week", "month"].includes(w.window)).map((w) => ({ window: w.window, shortMicros: Math.max(0, (Number(w.floor) || 0) - (Number(w.counter) || 0)) })),
 		held: held.slice(0, LISTED),
 		heldMore: Math.max(0, held.length - LISTED),

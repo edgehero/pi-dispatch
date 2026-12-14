@@ -310,6 +310,15 @@ export function mayTryAgain(record) {
 	return { ok: true };
 }
 
+/**
+ * What a look would decide now of one more asked for by a person: `judgeFollowUp`'s own answer over the record as the ask leaves
+ * it. A page asks this before anyone confirms, so it refuses what a look would drop without a word: the trigger changed, the limit
+ * of the item is too near, the failure is gone. What only the forge or the queue knows, the look still asks.
+ */
+export function tryAgainVerdict(record, policy, at) {
+	return judgeFollowUp({ ...record, followUps: { ...followUpsOf(record), again: { pr: record.pr?.number ?? null, head: record.pr?.head ?? null, at } } }, policy, { at });
+}
+
 /** What each of those words says to the person who asked. */
 export const TRY_AGAIN_REFUSALS = Object.freeze({
 	person: "Follow-ups are off for this item: someone pressed Stop following. Take that back first.",

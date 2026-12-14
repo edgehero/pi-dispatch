@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { APPROVAL_FINISHED_TTL_MS, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { APPROVAL_OPEN_KEY, APPROVAL_FINISHED_TTL_MS, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
 
 const AT = Date.parse("2026-10-28T12:00:00Z");
 const clock = () => AT;
@@ -61,6 +61,7 @@ test.after(async () => {
 		await redis.del(`run:approval:request:${r.requestId}`, approvalTargetKey(r));
 		await redis.zrem("run:approval:due", r.requestId);
 		await redis.zrem(approvalDueKey(r.host), r.requestId);
+		await redis.zrem(APPROVAL_OPEN_KEY, r.requestId);
 	}
 	await redis.quit();
 });
@@ -209,4 +210,72 @@ test("unknown, absent and corrupt schema versions are determinate refusals and c
 	} });
 	assert.deepEqual(await raced.decide(decision(r.requestId)), { refused: "state-invalid" }, "the Lua guard catches a future version substituted after the JavaScript read");
 	assert.equal(await redis.get(`run:approval:request:${r.requestId}`), future);
+});
+
+// Issue #1309: the list of open requests, which the console reads. An entry is a hint, the record the truth.
+const listed = async (r) => (await redis.zscore(APPROVAL_OPEN_KEY, r.requestId)) !== null;
+
+test("a request is listed from when it is asked until somebody ends it, a deadline or none, and each of the three ends takes it out", { skip }, async () => {
+	const ends = {
+		finish: async (store, id) => { await store.decide(decision(id)); await store.claim({ requestId: id, jobId: "resume-1" }); return store.finish({ requestId: id, jobId: "resume-1" }); },
+		cancel: (store, id) => store.cancel({ requestId: id, jobId: "owner" }),
+		release: async (store, id) => { await store.decide(decision(id)); await store.claim({ requestId: id, jobId: "gone-1" }); return store.release({ requestId: id, taker: "gone-1", jobId: "owner" }); },
+	};
+	for (const [name, end] of Object.entries(ends)) for (const timed of [true, false]) {
+		const { store, r: full } = await setup();
+		const { expiresAt, ...bare } = full;
+		const r = timed ? full : bare;
+		assert.equal(await listed(r), false);
+		await store.publish(r);
+		assert.equal(await redis.zscore(APPROVAL_OPEN_KEY, r.requestId), String(r.createdAt), `${name}: by when it was asked`);
+		const open = await store.open(1000);
+		assert.ok(open.requestIds.includes(r.requestId) && open.total >= open.requestIds.length);
+		await store.publish(r);
+		assert.equal(await listed(r), true);
+		assert.equal((await end(store, r.requestId)).request?.state, "finished", name);
+		assert.equal(await listed(r), false, `${name}, ${timed ? "with" : "without"} a deadline`);
+	}
+});
+
+test("a request a decision waits on stays listed while its job takes it, so one whose job goes lost is still found", { skip }, async () => {
+	const { store, r } = await setup();
+	await store.publish(r);
+	await store.decide(decision(r.requestId));
+	assert.equal(await listed(r), true);
+	await store.claim({ requestId: r.requestId, jobId: "resume-1" });
+	assert.equal(await listed(r), true);
+});
+
+test("a worker's start lists what an earlier release asked, once and never what is over; the sweep takes out what such a worker ended, and nothing that waits", { skip }, async () => {
+	const { store, r: waits } = await setup();
+	const { r: over } = await setup();
+	const { r: gone } = await setup();
+	const { r: newer } = await setup();
+	for (const r of [waits, over, gone, newer]) await store.publish(r);
+	await store.cancel({ requestId: over.requestId, jobId: "owner" });
+	// As an earlier release leaves them: its requests not listed, one it ended still listed, one whose record is gone, and a record this
+	// build cannot read, which is nobody's to drop.
+	await redis.zrem(APPROVAL_OPEN_KEY, waits.requestId);
+	await redis.zadd(APPROVAL_OPEN_KEY, over.createdAt, over.requestId);
+	await redis.del(`run:approval:request:${gone.requestId}`);
+	await redis.set(`run:approval:request:${newer.requestId}`, JSON.stringify({ version: 2, requestId: newer.requestId, state: "pending" }));
+	const filled = await store.fillOpen({ count: 50 });
+	assert.deepEqual([filled.ok, filled.whole, filled.listed >= 1], [true, true, true], JSON.stringify(filled));
+	assert.equal(await redis.zscore(APPROVAL_OPEN_KEY, waits.requestId), String(waits.createdAt));
+	assert.equal(await listed(over), true, "filling takes nothing out");
+	await store.tidyOpen(1000);
+	assert.deepEqual([await listed(waits), await listed(over), await listed(gone), await listed(newer)], [true, false, false, true]);
+	assert.equal((await store.fillOpen()).listed, 0, "a second start finds them listed, and the one that is over is not asked again");
+	assert.equal(await listed(over), false);
+});
+
+test("filling goes through the keys in steps and stops at its bound, which it says; an unreachable store is an error, never an empty list", async () => {
+	const asked = [];
+	const endless = { async eval() { return 1; }, async scan(cursor, ...rest) { asked.push([cursor, ...rest]); return ["7", ["run:approval:request:a", "run:approval:request:not an id"]]; } };
+	assert.deepEqual(await makeApprovalStore({ redis: endless }).fillOpen({ steps: 3, count: 10 }), { ok: true, listed: 3, whole: false });
+	assert.deepEqual(asked, [["0", "MATCH", "run:approval:request:*", "COUNT", 10], ["7", "MATCH", "run:approval:request:*", "COUNT", 10], ["7", "MATCH", "run:approval:request:*", "COUNT", 10]]);
+	const down = async () => { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); };
+	const store = makeApprovalStore({ redis: { eval: down, scan: down, zrange: down, zrevrange: down, zcard: down } });
+	for (const read of [store.open(), store.tidyOpen(), store.fillOpen()]) assert.deepEqual(await read, { error: "ECONNREFUSED" });
+	for (const bad of [0, 1001, 1.5]) assert.deepEqual([await store.open(bad), await store.tidyOpen(bad)], [{ refused: "limit-invalid" }, { refused: "limit-invalid" }]);
 });
