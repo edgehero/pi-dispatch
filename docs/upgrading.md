@@ -50,6 +50,10 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([what to do first](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)).
    Then run `pi-dispatch triggers check` with 5.7.0 on your triggers file. It refuses a near miss of `run.followUp`
    (such as `run.followup`), which earlier releases loaded and dropped.
+12. **Before 5.7.1, on macOS**, plan to stop a worker of 5.7.0 or before by hand. Once it has opened its credential store
+   (a job on a subscription connection, a credential's renewal, or a plan's usage read), `service stop`, `backup` and
+   `restart --drain` cannot stop it: it dies at the start of its stop and launchd starts it again
+   ([the 5.7.1 notes](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)).
 
 ## The order
 
@@ -192,6 +196,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker or receiver, an answer rule or the `zeroTouch` block with `secrets` or `secretsProfile` | The fields need triggers file version 12, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. A newer worker hands a draft or grouping job its declared keys at pickup; nothing is queued with them, so no job data version moves. A draft or grouping already queued when its rule or the block gains or changes either field ends as `config-changed` (`question-group-config-changed`) and buys nothing | Upgrade every worker, receiver and console host before a rule or the block declares a key; declare its profile on every worker that runs drafts or groupings |
 | An older worker, receiver or job image, a trigger with `run.thinkingLevel` | The field needs triggers file version 20, so an older receiver or worker refuses to load such a file, keeping the triggers it had on a live edit. A job of it is queued at job data version 20, which an older worker holds (`newer-release`) until a worker that reads it takes it, spending nothing. A job a stale receiver queued without the level takes it from a newer worker's triggers file at pickup, and a newer worker refuses an older image before spend (`job-image-run-thinking-level-unsupported`). No job runs at `medium` without saying so | Upgrade every worker, receiver and console host and the job image before a trigger sets a level, and run `pi-dispatch triggers check` with the new release first ([thinking level](triggers.md#thinking-level)) |
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
+| An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
@@ -371,6 +376,43 @@ docker ps -a --filter status=created --no-trunc --format '{{.ID}} {{.CreatedAt}}
 Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` or
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
+
+## 5.7.1: a task on a folder, a worker that stops cleanly, and Needs you counting what waits
+
+5.7.1 ships everything since 5.7.0. A project whose members are folders can have tasks: pi works on a copy of the
+folder and a person applies what it changed ([a task with no forge](work.md#a-task-with-no-forge)). The worker stops
+cleanly again: it stops the containers of its jobs, says so in its log and exits 0 (issue #1465). The receiver, the
+poller, the console and the sandbox gateway, which never failed this way, keep the same guard. Needs you counts an
+always-on automation's question on the issue or pull request it names, in the strip and on the board, and lists every
+question by how long it has been open, however often it was asked again (issue #1461). A viewer and an agent's token
+now see which item such a question is on, as the lanes count it; never its words. pi stays at 1.10.0. Job data moves to
+version 25 for a task on a folder; no file's version moves.
+
+- **On macOS, stop a 5.7.0 worker by hand for this upgrade.** A worker of 5.7.0 or before that has opened its
+  credential store (a job on a subscription connection, a credential's renewal, or a plan's usage read) dies at the start
+  of its stop, and launchd starts it again at once, so `service stop`, `backup` and `restart --drain` find it still
+  running ([what to do](service.md#control-the-worker)). Its death also cuts short the stop of a running job's container,
+  so first run `pi-dispatch pause` and wait until `pi-dispatch status` shows no active job. Then
+  `launchctl bootout gui/$UID/com.pi-dispatch.worker`, back up and install, and in place of the worker's restart in
+  [the order](#the-order) start it with
+  `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.pi-dispatch.worker.plist`, then `pi-dispatch resume`. The
+  console's Upgrade on a host's page needs none of this: it restarts the worker without a signal.
+- **The job image first, then every worker and every console together.** The image keeps four more kinds of files out
+  of a draft by their name ([the row](#a-task-with-no-forge-1358)). Rebuild the images you derived from ours, a display
+  image among them: its wrapper's stop has the fix too.
+- **Every receiver and poller** in the same `npm install` (their dependency range moves to `^5.7.1`), and the sandbox
+  gateway if you run one: their stops have the same fix.
+- **Tasks on folders start only on folders you name.** No run starts on a folder that is not under
+  `PI_DISPATCH_RUN_ROOTS`, which is empty unless you set it, and at most `PI_DISPATCH_RUN_PER_HOUR` start an hour, 3
+  unless you set it. Set both on the worker that has the folder. If you already set them for `dispatch_run`, tasks can
+  start on those folders at once, and they share that hour's allowance.
+- **Needs you changes nothing that is stored.**
+- **To go back to 5.7.0**, apply or drop every task on a folder that waits first, and cancel any still in line: a 5.7.0
+  worker applies nothing, puts nothing back and leaves a folder task's job waiting as `newer-release`. It also leaves
+  `.folder-changes` under `PI_ARTIFACTS_DIR` alone, so remove it yourself once nothing waits. Then
+  [the usual steps](#rolling-back), and on macOS stop the worker by hand again for a backup or a restore.
+
+Each part's stored-state changes and mixed-version notes are in [5.7.1](#571) below.
 
 ## 5.7.0: Tasks and a page per task, follow-ups that start paid jobs, New task, and a project's council
 
@@ -762,7 +804,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a task with no forge (#1358)
+### 5.7.1
+
+#### A task with no forge (#1358)
 
 A project whose members are folders can have tasks too: pi works on a copy of the folder, and a person applies what it changed
 ([a task with no forge](work.md#a-task-with-no-forge)). **Release the job image, the worker and the console together,
