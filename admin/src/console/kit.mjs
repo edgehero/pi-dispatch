@@ -757,11 +757,12 @@ export function waitBar(segments, { label } = {}) {
 
 /**
  * A banner: what happened (`title`), what it means or what to do (`body`), and its `actions`, in a status's tint with
- * the status's icon (or `icon`) on a tile. `sm` is the compact notice. `role="status"`.
+ * the status's icon (or `icon`) on a tile. `sm` is the compact notice; `done` marks the banner of a write just made, which the
+ * script brings into view after a press that applied at once. `role="status"`.
  */
-export function banner({ status, title, body = null, actions = null, icon: glyph = null, sm = false, block = false }) {
+export function banner({ status, title, body = null, actions = null, icon: glyph = null, sm = false, block = false, done = false }) {
   const s = statusOf(status, "banner");
-  return html`<div class="${classes("banner", sm && "banner--sm", `tone-${s.tone}`)}" role="status"><span class="tile">${icon(glyph ?? s.icon)}</span><div><p class="banner__t">${title}</p>${given(body) ? block ? html`<div class="banner__s">${body}</div>` : html`<p class="banner__s">${body}</p>` : null}</div>${given(actions) ? html`<div class="banner__act">${actions}</div>` : null}</div>`;
+  return html`<div class="${classes("banner", sm && "banner--sm", `tone-${s.tone}`)}" role="status"${done ? html` data-done` : null}><span class="tile">${icon(glyph ?? s.icon)}</span><div><p class="banner__t">${title}</p>${given(body) ? block ? html`<div class="banner__s">${body}</div>` : html`<p class="banner__s">${body}</p>` : null}</div>${given(actions) ? html`<div class="banner__act">${actions}</div>` : null}</div>`;
 }
 
 /**
@@ -775,6 +776,15 @@ export function withCode(text) {
   const parts = String(text).split("`");
   if (parts.length % 2 === 0) throw new RangeError(`kit.withCode: an unclosed backtick in ${JSON.stringify(String(text))}`);
   return html`${parts.map((p, i) => (i % 2 === 1 ? html`<span class="code">${p}</span>` : p))}`;
+}
+
+/**
+ * When a page that is drawn once was drawn, and that it is not live: its head says it, and so does a card on it whose facts move
+ * by themselves (a project's board). The script shows the `<time>` in the reader's own.
+ */
+export function drawnAt(now) {
+  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
+  return html`${at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`} \u00b7 not live`;
 }
 
 /** An empty state: a status tile, the one-line verdict in bold, and the sentence under it. */
@@ -1006,6 +1016,18 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
   return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
 }
 
+/**
+ * A setting's switch (`.wf-sw`): a form of one press that sends the other state, `role="switch"` with the state it is in, or,
+ * with no `action`, the same mark for a reader who may not press it. The script confirms the press itself where the server says
+ * its change only narrows (`atOnce`), and previews it otherwise.
+ */
+export function switchHtml({ action = null, hidden = [], on, label }) {
+  const cls = classes("wf-sw", on && "wf-sw--on");
+  if (action === null) return html`<span class="${cls}" role="img" aria-label="${label}: ${on ? "on" : "off"}"></span>`;
+  if (!ACTION_RE.test(action)) throw new RangeError(`kit.switchHtml: an action is a name the script posts, not ${JSON.stringify(action)}`);
+  return html`<form class="act" data-action="${action}" data-at-once autocomplete="off">${hidden.map(hiddenOf)}<button class="${cls}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${label}"></button></form>`;
+}
+
 /** One hidden field of an `actForm`: `[name, value, type]` or `{ name, value, type }`, each held to its rule. */
 function hiddenOf(f) {
   const [name, value, type = null] = Array.isArray(f) ? f : f !== null && typeof f === "object" ? [f.name, f.value, f.type ?? null] : [];
@@ -1025,12 +1047,14 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
-  return html`<form class="act" data-action="${action}" autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
+  // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does
+  // (script.mjs, "a press that applies at once": the one way, for every such act).
+  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 
 // ---- a request's answer ----------------------------------------------------------------------------------------------------

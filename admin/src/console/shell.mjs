@@ -263,9 +263,7 @@ export function liveNoteHtml({ maxStreams = null, reload = null } = {}) {
  * Reload. `now` is the page data's clock; a page with none says only that it is not live.
  */
 function drawnHtml(now, reload, before = null) {
-  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
-  const when = at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`;
-  return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${when} \u00b7 not live</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
+  return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${ui.drawnAt(now)}</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
 }
 
 /**

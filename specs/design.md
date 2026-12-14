@@ -9276,6 +9276,24 @@ decision model is still refused under a cap as `unboundable`.
   job would wait for ever once that host is gone.
 - **Traces to**: `REQ-FOLLOW-UPS`, `INT-WORK-RECORD`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`, `DES-DELEGATED-MERGE`,
   `DES-ROADMAPS`, `DES-SESSION-KEY-IS-DERIVED-NOT-INDEXED`, `CONST-TRIGGER-AUTHOR-GATE`
+- **The settings on the console (AMENDED 2026-12-13, #1309)**. The page works out nothing of its own: it hands the shown row back to
+  `followUpPolicyOf`, so a default can move in one place, and the reasons' words are the worker's (`FOLLOW_UP_STOP_WORDS`), which the guide's
+  table is held to. REJECTED: a second table of words in the console, which is how two pages come to disagree on why a job stopped. A
+  change is judged by the settings on both sides, not by the button that sent it, so Turn off with a raised limit in one body is no
+  stop, and an Undo that starts them again is paid. REJECTED: a Confirm for every change, which keeps paid runs going while a
+  person reads a bar; and a one-press Turn on, since nobody asks for these jobs one by one. What they did is summed on the page's load from the
+  records of the items the trigger's runs worked on, in one command over at most 200 of them. REJECTED: a counter the worker
+  keeps, which could not say what turned green later, and a scan of the records' keys. A project's switch changes its one field and carries the
+  rest of the entry whole rather than naming each part, since a part a later release adds (a council, #1240) would otherwise go with a press.
+  **One way for a press that applies at once**: the script confirms the press's own preview and reads the page again, and the history
+  entry's own state, which a reload keeps and no address shows, tells the page that comes to bring its done banner into view and focus it.
+  The browser would put the old scroll back, over the banner, so the page that leaves asks it not to (`scrollRestoration`), until the next
+  page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage`, which the console keeps
+  for a gateway's proof alone; and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a
+  form is drawn from a file that the press may have changed, so the press waits for a person instead. **An opt-out ends in the funnel's
+  sight** (`writeProjects`, `followUpsBackOn`): whether a write ends one is asked of the list before and after it, not of the action, so a
+  member dropped, a project deleted, an Undo and a writer nobody wrote yet are one case, and a writer that does not name the members is refused.
+  REJECTED: naming the cases one by one, which is how a starter's Undo would have been missed.
 
 ## DES-ITEM-CLOSED-AT-PICKUP
 
@@ -26728,3 +26746,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1357, #1239, #1355, a task's page) | **`DES-ANSWER-WITHDRAW-IS-A-CANCEL` NEW**: taking an answer back is the cancel of its queued job, with the request's own store asked too (REJECTED: a way back from a decided approval, a hold before every answer, a tombstone, withdrawing a forge reply). **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A task's page": one request function for the task's page and the run page, one form of rows and boxes over the existing actions (REJECTED: a form per choice, a page keyed by the request, the opener's name in the record every role reads), a box for words shown by its picked row, and what was answered read off the queued job. `DES-SKILL-STEPS` and `DES-SKILLS-PAGE` AMENDED, Status alone: the task's page draws the steps. UNCHANGED, checked: `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`, `DES-WORK-LANES` (no lane changed: an answered fresh question reads as in line on its own page alone). |
 | 2026-12-13 (#1436, a cancel holds) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: NEW "A cancel holds" (the question ends before its job goes, and why), a seventh writer, and the accepted cost "a cancel does not hold" gone. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, "Needs you": why a person ends a request whose answer's job is gone, by a transition that asks for the job in its own step. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: one more case of writer (4), through the same script. |
+| 2026-12-13 (#1309 part 3, the settings on the console) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "The settings on the console": one rule and one list of words for the worker, the guide and the page; a change judged by what it moves, never by its button; what only stops paid runs applies at once; the sums read from the records in one command. `DES-WORK-LANES` UNCHANGED, checked: a project's board in short draws the lanes the one rule gives. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the pages take the design's stylesheet, pasted with its new hash. After two reviews, the same day: the bullet names the one way for such a press, and why an opt-out's end is judged in the projects file's funnel. |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_UNABLE, TRY_AGAIN_REFUSALS, checksSignature, conflictSignature, cutBytes, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayTryAgain, validateFollowUp } from "../src/follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_UNABLE, TRY_AGAIN_REFUSALS, checksSignature, conflictSignature, cutBytes, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayTryAgain, validateFollowUp } from "../src/follow-up.mjs";
 import { parseTriggers, triggersFileVersionFor } from "../src/triggers.mjs";
 import { followUpsOptedOut, parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
 
@@ -101,6 +101,15 @@ test("docs/follow-ups.md says where they act as the code has it, and its field t
 		assert.deepEqual([...table.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]), [word, ...whys], `every word of ${word}, and no other`);
 	}
 	assert.ok(doc.includes(`An item gets ${FOLLOW_UPS_KEPT} follow-ups in all`));
+	// When a person takes over: one list of words, the guide's and every page's.
+	assert.deepEqual(Object.keys(FOLLOW_UP_STOP_WORDS), [...FOLLOW_UP_STOPS]);
+	const stops = doc.slice(doc.indexOf("| Reason | What happened |")).split("\n\n")[0];
+	assert.deepEqual([...stops.matchAll(/^\| \[`([a-z-]+)`\]/gm)].map((m) => m[1]), [...FOLLOW_UP_STOPS]);
+	for (const [why, { lead, rest, came }] of Object.entries(FOLLOW_UP_STOP_WORDS)) {
+		assert.ok(stops.split("\n").some((row) => row.startsWith(`| [\`${why}\`]`) && row.includes(`| **${lead(3)}**${rest}`)), why);
+		assert.match(came, /^(?:after|at) /, "how it came to a person");
+	}
+	assert.equal(FOLLOW_UP_STOP_WORDS["follow-up-cap"].lead(1), "After 1 try");
 	const fields = doc.slice(doc.indexOf("| Field | Meaning | When absent |"), doc.indexOf("It is accepted on label"));
 	assert.deepEqual([...fields.matchAll(/^\| `([A-Za-z]+)` \|/gm)].map((m) => m[1]), ["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"]);
 	const example = JSON.parse(/```json\n([^]*?)```/.exec(doc)[1]);

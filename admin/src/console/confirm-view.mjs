@@ -40,6 +40,12 @@ export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many
 export const CONFIRM_SLOT_ID = "confirm-slot";
 
 /**
+ * Over the buttons of a press that would apply at once (issue #1309) while another form on the page holds a change not applied: the
+ * page is read again after it, which drops that change, so a person decides.
+ */
+export const AT_ONCE_WAITS = "Something else on this page is changed and not applied yet. Confirm reads the page again and drops it; Cancel keeps it.";
+
+/**
  * What the slot says when a confirm got no answer at all (the connection dropped after the request left). A ticket is
  * single use, so the script never sends it again: the change may have been made, and the audit log is where to look.
  */
@@ -334,7 +340,7 @@ export function doneBannerHtml(change) {
     ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
-  return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: form });
+  return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: form, done: true });
 }
 
 /** The kept-still note's title, in bold before its sentence: the panel takes no update while it is in use. */

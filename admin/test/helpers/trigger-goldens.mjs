@@ -28,11 +28,16 @@ export async function triggerGolden({
   mergeGate = null,
   // Issue #834: the digest of the entry the page drew (`triggerGets.pageDigest`), which the grant's mode switch sends.
   pageDigest = null,
+  // Issue #1309: the write the page was read again after, whose done banner it draws.
+  flash = null,
   // Issue #1355: the projects its event's repositories are in, and what was read of their skills and of a folder's.
   projects = null,
   skills = null,
   folderSkills = null,
   hosts = null,
+  // Issue #1309: what the trigger's follow-ups did (`followUpTotals`' answer), and a console that takes no changes.
+  followUpTotals = null,
+  readOnly = false,
 } = {}) {
   const snapshot = {
     readAt: NOW,
@@ -56,7 +61,7 @@ export async function triggerGolden({
     {
       now: () => NOW,
       // `skew`: what the fleet reader's trigger skew read answers (`readTriggerSkew`), for a page that names jobs in line.
-      fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}), ...(skills ? { skills: { read: async () => skills } } : {}) },
+      fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}), ...(skills ? { skills: { read: async () => skills } } : {}), ...(followUpTotals ? { followUpTotals: async () => followUpTotals } : {}) },
       ...(folderSkills ? { folderSkills } : {}),
       // Issue #834: what the merge gate's journal read answers for a trigger that holds a grant.
       ...(mergeGate ? { mergeGate } : {}),
@@ -81,11 +86,11 @@ export async function triggerGolden({
         refusal: "The schedule is not served by this deployment's queue.",
       }),
     },
-    { role },
+    { role, readOnly },
   );
   if (pageDigest !== null) data.triggerGets = { ...(data.triggerGets ?? {}), pageDigest };
   return (
-    await renderPage(name, { query, session: { name: "ops", role }, data })
+    await renderPage(name, { query, session: { name: "ops", role }, data, readOnly, flash })
   ).html;
 }
 /**

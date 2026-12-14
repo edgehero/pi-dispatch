@@ -300,6 +300,12 @@ test("issue #1357: an item's title has a key of its own, kept 35 days, in neithe
 	await redis.set(workTitleKey("github:acme/titles#13", PREFIX), `a${String.fromCharCode(7)}b ghp_${"c".repeat(36)}`);
 	assert.deepEqual(await store.titlesOf([item, "github:acme/titles#13", "github:acme/titles#14", "nonsense", null]), { titles: { [item]: "Date format for <b>exports</b>", "github:acme/titles#13": "a b [redacted]" }, openedBy: {} });
 	assert.deepEqual(await store.titlesOf([]), { titles: {}, openedBy: {} });
+	// Many records in one command: the ones there are, by item, and a count of the ones a newer release wrote.
+	await redis.set(workRecordKey("github:acme/titles#13", PREFIX), JSON.stringify({ v: 99, item: "github:acme/titles#13", runs: [], gen: 1 }));
+	const many = await store.readMany([item, "github:acme/titles#13", "github:acme/titles#14", "nonsense", null]);
+	assert.deepEqual([Object.keys(many.records), many.records[item].runs[0].runId, many.unread], [[item], "gh-t-1", 1]);
+	assert.deepEqual(await store.readMany([]), { records: {}, unread: 0 });
+	await redis.del(workRecordKey("github:acme/titles#13", PREFIX));
 	// A look that found the item unchanged keeps the title; one with none kept says so.
 	await redis.pexpire(workTitleKey(item, PREFIX), 1_000);
 	assert.equal(await store.keepTitle(item), "ok");

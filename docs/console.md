@@ -938,7 +938,7 @@ opens the page it pointed at.
 | `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
 | `/projects/timeline` | Every project's roadmap on one timeline (#1254): each project's items of Now, Next and Later as bars in its row (the flow's forecast, or an estimate in the roadmap's order), what each depends on as an arrow, across projects too, and what holds it (parked, held, being worked, waiting for a person), with a Done (14 days) group of what was closed, over a table of the same. Each [central list](roadmaps.md#central-lists) is a header row of its own under the projects, its items of Now, Next and Later drawn as their projects' bars in the list's order, with the arrows between them, and a table of the same that says which item has no bar. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists): every declared list (its name, its projects, its Now limit, a note where a project left it or where its projects' jobs and residents may not move its items), and the one the address names (`?id=`, else the first) drawn whole: its lanes as a project's Roadmap tab draws them (each item by its project and its short reference, its pin, blocked on the forge), Not on the list, what it says (its goals, an operator's to read) and what changed. An operator adds, changes and deletes lists, and moves and pins their items, on a console that takes changes; a viewer sees the same lanes and no control. |
-| `/projects/<id>` | One project's Overview: what of it waits for a person (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
+| `/projects/<id>` | One project's Overview: its board in short (the five lanes and Done, each with how many of its tasks stand in it and the first two, which open on [Tasks](#tasks); an operator reads titles, anyone else references; the page is drawn once, so the board says when; where the projects file does not load it says so, and no number), the questions and approvals of it that wait (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline`, and `lists` for a tab to come): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
@@ -2850,6 +2850,13 @@ confirm itself, so every check, re-check and audit row is as for any action. A m
 project's Now past its limit shows its preview first ([roadmaps](roadmaps.md#the-roadmap-tab)). Making a new item writes
 an issue on the forge, so it previews and confirms as every action does.
 
+So do the presses that only stop [follow-ups](follow-ups.md) (#1309): **Put in shadow** and **Turn off** on an automation's
+page, and a project's switch turned off in its Settings. They apply at once with an Undo, because all they do is stop paid
+runs; the server says which change is one, never the page. The page is read again after one, with the banner that says what was
+done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
+press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
+preview with what it may cost.
+
 | Where | Action | What it does |
 |---|---|---|
 | Home | Retry | A failed job in Needs you, as on Fleet (below). |
@@ -2877,6 +2884,8 @@ an issue on the forge, so it previews and confirms as every action does.
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
 | A project's Roadmap | Add, Undo | The Add box under the lanes takes an item's reference (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589`) or its address on the forge, a lane and where in it, and Not on the roadmap has Add to Now, Next and Later for each open item no lane holds: each applies at once, as a move does, and its Undo takes the item off the lanes again. An item the last read does not hold is read by the host that keeps the roadmap, which then places it; its line under the board says it is being added, then where it went, with its Undo ([roadmaps](roadmaps.md#adding-and-making-items)). |
 | A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. Not on Azure DevOps yet. The fleet chat proposes one as a card. |
+| A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
+| A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
 | A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a Gantt row within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the settings preview as every action does. |
 | Projects, Lists | Add, Change, Delete a list; Move, Pin, Unpin its items | A [central list](roadmaps.md#central-lists): `list-add`, `list-edit` and `list-delete` declare, change and delete one (an id, a name, 1 to 10 projects `projects.json` names, goals, a Now limit, and whether its projects' jobs and residents may move and pin its items), a person's alone, the delete destructive and its Undo declaring it again without its lanes; `list-move`, `list-pin` and `list-unpin` move its items (several, to a place, with an Undo that puts each back), pin and unpin them, judged against its projects' open items and its Now limit, an operator's agent's too. On the Lists tab a move is a project board's: drag an item, or use its Move menu (the way on a phone) or Not on the list's Add to a lane, and it applies at once with an Undo on the line above the lanes; a move past the list's Now limit shows its preview first. Add, Change, Delete, Pin and Unpin preview and confirm. |
 | Configuration | Edit | Triggers, settings, pause windows, scoped limits, projects, the envelope, priorities, reverting the budget split, secret profile names, and bundle resolvers (a name, a path and a format). |
@@ -3794,6 +3803,34 @@ operator or an agent token may take: it only prevents harm and spends nothing) a
 naming who stopped it and when, with **Resume merging** (`merge-gate-resume`, a person's alone). A stop Valkey did not
 answer is said as not known. Both go through the usual preview, Confirm and audit-before-write pipeline.
 
+#### An automation's follow-ups
+
+A label trigger's page says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
+are off; what they go back for; how many tries a pull request gets; what each may cost, the smallest of its own limit, the
+trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and hand the
+task to a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
+have gone and for what, and **Came to you** how many tasks stopped and why. Both are summed from the
+[work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
+not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
+limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
+opened the form: each is a paid run that starts by itself, how many a pull request gets and what they come to at most, and that a
+start lost to a crash may cost that again. Where one task may cost less than one try is counted at, it says that none will start.
+One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
+starts; any other event's trigger has no such card.
+
+**Change** goes to the form under it, Change follow-ups, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
+the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
+one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
+days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
+taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
+they only stop starts ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
+DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
+button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
+
+Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
+so does taking `replicas` away. That field's own preview says so on a line of its own, names what each may cost and is a paid
+Confirm.
+
 A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
 workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,
 what it said, why it stopped, what it cost), its totals against its limits and its checkpoint's size and the step that
@@ -4249,6 +4286,11 @@ of names, hosts, receiver counts/times and key presence, with no credentials, re
 Open a project row's link, `/projects/<id>/settings`. The title gives its name/id, member count and projects
 filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
 not-found page; an unreadable file is an unavailable state.
+
+**Defaults this project opts out of**, first in the side column, holds what is on for every project unless this one says
+otherwise: today its [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it
+back on previews first: which triggers send them on the project's forges, and what each may cost. It is kept in projects.json
+(`followUps: false`), and a fleet whose hosts keep their own copies needs it on each. A viewer reads its state.
 
 **What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or

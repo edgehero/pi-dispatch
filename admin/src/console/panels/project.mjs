@@ -188,6 +188,28 @@ export function projectRecent(v) {
   return card("Recent runs", html`${ui.tbl({ label: "Recent runs of this project", stack: true, heads: [{ label: "Run", l: "" }, { label: "Target", l: "" }, { label: "Outcome", l: "" }, "Ended", { label: "Cost", num: true }], rows, empty: p.historyIncomplete ? PROJECT_RUNS_UNREAD : "No retained run recorded this project." })}<p class="tbl-foot"><a class="link" href="${linkRuns(p.id)}">${p.historyIncomplete ? "At least" : "All"} ${p.totalRuns} in Runs, filtered to ${p.id}</a></p>${note("The last five runs recorded with this project, within the retained view (30 days or this month, whichever reaches further).")}`);
 }
 
+/** The card's words for the one default that is built: the others join it with the issues that build them. */
+export const PROJECT_DEFAULTS_WORDS = Object.freeze({
+  title: "Defaults this project opts out of",
+  followUps: "Follow-ups",
+  followUpsWhat: "pi fixes its own failed checks and conflicts, up to 3 tries",
+  foot: "On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.",
+});
+
+/**
+ * What a project opts out of (issue #1309 part 3, the WorkProjectSettings card's `p-wps-defaults`): its follow-ups, on unless it
+ * says otherwise, which wins over whatever an automation says. A person's switch; a viewer reads its state. An agent's copy of
+ * a project carries no such field, so its page draws no card.
+ */
+export function projectDefaults(v) {
+  if (!ready(v) || v.role === "agent") return null;
+  const p = data(v);
+  const w = PROJECT_DEFAULTS_WORDS;
+  const on = p.followUps !== false;
+  const sw = changesOffered(v) ? ui.switchHtml({ action: "project-follow-ups", hidden: [["project", p.id], ["on", !on, "json"]], on, label: w.followUps }) : ui.switchHtml({ on, label: w.followUps });
+  return card(w.title, html`<ul class="setl"><li class="setr"><span><b>${w.followUps}</b><small>${w.followUpsWhat}</small></span>${sw}</li></ul><p class="wf-sys__l">${w.foot}</p>`);
+}
+
 export function projectAllocation(v) {
   if (!ready(v)) return null;
   const a = data(v).allocation;

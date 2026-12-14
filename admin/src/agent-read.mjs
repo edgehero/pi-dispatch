@@ -13,6 +13,7 @@ import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgeher
 import { agentWork } from "./work-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES } from "@edgehero/pi-dispatch/follow-up";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -225,6 +226,16 @@ function agentLocks(value) {
   return { locks, unread: value.unread === true, unreachable: value.unreachable === true };
 }
 
+/** A trigger's follow-up settings as an agent reads them, or that they do not load (`followUpShown`). */
+function agentFollowUpSettings(f) {
+  if (f.invalid === true || !FOLLOW_UP_MODES.includes(f.mode)) return { invalid: true };
+  const amount = (v) => (typeof v === "string" && /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(v) ? v : null);
+  return {
+    mode: f.mode, on: FOLLOW_UP_CAUSES.filter((cause) => Array.isArray(f.on) && f.on.includes(cause)), maxTries: Number.isSafeInteger(f.maxTries) ? f.maxTries : null,
+    ...(f.maxCostUsd !== undefined && { maxCostUsd: amount(f.maxCostUsd) }), ...(f.maxItemUsd !== undefined && { maxItemUsd: amount(f.maxItemUsd) }),
+  };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -247,6 +258,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     return "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
   }
+  // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed
+  // words, a number and amounts: by the rules below its causes were dropped, and an agent read that it goes back for nothing.
+  if (key === "followUp" && value !== null && typeof value === "object" && !Array.isArray(value) && ("mode" in value || value.invalid === true)) return agentFollowUpSettings(value);
   // Central lists (the Lists tab, the fleet's Timeline): ids, projects, limits and lanes by reference, never a list's
   // name or goals (`agentLists`, `agentListBoard`).
   if (key === "centralLists") return agentLists(value);

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "ab159393745147ec023a273185abaef1bc517e1cc96ab33be102ccf85014fb87";
+export const PULSE_CSS_SHA256 = "6573ec1d073134c0cc3714d81f5aedc22b2fc62b1f684172f5c98e22bed238a8";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -442,8 +442,8 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 
 /* ============ segmented control ============ */
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }
-.seg button, .seg a { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; }
-.seg [aria-pressed="true"], .seg [aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg button, .seg a, .seg label { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.seg [aria-pressed="true"], .seg [aria-current="page"], .seg label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs a { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .tabs a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
@@ -1022,7 +1022,7 @@ a.chip { text-decoration: none; }
   .wf-panel { padding: 16px; }
   .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setr { flex-wrap: wrap; }
-  .setr:has(> .wf-sw) { flex-wrap: nowrap; }  /* a switch keeps its place at the row's end */
+  .setr:has(.wf-sw) { flex-wrap: nowrap; }  /* a switch keeps its place at the row's end */
   .setr > .seg { max-width: 100%; overflow-x: auto; }  /* a setting's choices scroll inside their row */
   .confirm { gap: var(--space-2); padding: var(--space-3) 14px; }  /* an approval's whole preview, its title too, stands over the tab bar of a 390 by 844 window */
   .confirm__list, .confirm__note, .confirm__undo { line-height: 18px; }
@@ -1057,4 +1057,27 @@ a.chip { text-decoration: none; }
 .ins__t code { color: var(--running-ink); font-size: 11.5px; }
 .ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ins__t small code { color: var(--ink); font-size: 11.5px; }
+
+/* ============ an automation's follow-ups and a project's board in short (WorkAutomation, WorkAutomationEdit, WorkProjectSettings, WorkProject, #1309) ============ */
+.wf-set { display: grid; gap: 14px; align-content: start; min-width: 0; }  /* settings with their line above and their note under them, and a form of them with its button */
+.wf-set > .act { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.wf-set > .act > .btn { justify-self: start; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }  /* a choice in a form: the whole pill is its control, and a keyboard reads it as one */
+.seg label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+input.wf-box { width: 230px; max-width: 100%; height: 30px; border: 0; background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600; }  /* a setting written beside its name */
+input.wf-box[type="number"] { width: 76px; }
+input.wf-box::placeholder { color: var(--ink-muted); font-weight: 600; opacity: 1; }  /* what holds while it is empty */
+button.wf-sw { padding: 0; border: 0; cursor: pointer; }
+button.wf-sw[disabled] { cursor: default; }
+/* A project's board in short: every lane with its count and its first tasks. Moved from WorkProject's page style. */
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mini { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; overflow-wrap: anywhere; }
+.mini > b { display: flex; justify-content: space-between; gap: 6px; color: var(--tone-ink); font-size: 12.5px; }
+.mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
+.mini a { color: inherit; text-decoration: none; }
+.mini a:hover { text-decoration: underline; }
+.mini > span a { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wf-sys__l + .minis { margin-top: 10px; }
+.mini > small { color: var(--ink-muted); font-size: 12px; }
+@media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `;

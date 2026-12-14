@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadPageData, PAGE_READS, pagePanels, PAGES, parsePageQuery } from "../src/console/pages.mjs";
+import { FOLLOW_UPS_READ_MS, loadPageData, PAGE_READS, pagePanels, PAGES, parsePageQuery } from "../src/console/pages.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "../src/console/page-deadline.mjs";
 import { dirname } from "node:path";
 import { cachedPerWindow, HOST_CAPACITY_TIMEOUT_MS, SCHEDULE_ZONES_TIMEOUT_MS, UPDATES_FACTS_TIMEOUT_MS, waitedFor } from "../src/console/cli.mjs";
@@ -72,6 +72,8 @@ const READS = {
   // Issue #1357: the Tasks board's titles and its running jobs' whole progress.
   "fleet.workTitles": ["valkey", () => ({ titles: { "github:acme/web#7": "A title" } })],
   "fleet.progressOfRuns": ["valkey", () => ({ "gh-7": { v: 1, turn: 2, steps: 3 } })],
+  // Issue #1309: what a trigger's follow-ups did, one command over its items' records, bounded by itself.
+  "fleet.followUpTotals": ["bound", () => ({ unread: true })],
   "fleet.runById": ["bound", () => ({ missing: true })],
   "fleet.runsPage": ["bound", () => ({ runs: [], next: null, mirror: "ok", truncated: false, examined: 0 })],
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
@@ -137,6 +139,7 @@ const BOUNDS = {
   // The window is a shared read with a bound of its own: a page waits for it as long as its deadline has (`asked`).
   "fleet.runsWindow": [RUN_MIRROR_READ_MS, (opts) => opts?.timeoutMs, Infinity],
   "fleet.triggerSkew": [TRIGGER_SKEW_READ_MS, (index, waiting, opts) => opts?.timeoutMs],
+  "fleet.followUpTotals": [FOLLOW_UPS_READ_MS, (_detail, opts) => opts?.timeoutMs],
   // Issue #1394: the Locks tab's read, bounded like the skew check.
   "fleet.locks": [LOCKS_READ_MS, (opts) => opts?.timeoutMs],
   zeroTouch: asks(ZERO_TOUCH_STORE_MS, 0),
@@ -344,6 +347,9 @@ const CASES = [
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "automation" },
+  // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
+  // for once the snapshot and the skew check answered.
+  { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [2] } },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
   // Issue #1097: one dispatcher's page, the triggers file's block and its state.

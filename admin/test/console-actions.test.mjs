@@ -370,6 +370,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase",
+    // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -430,7 +432,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -465,6 +467,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -483,7 +486,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
   // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back.
-  assert.equal(ACTIONS.length, 151 + SETUP_ACTION_NAMES.length);
+  // Issue #1309: a trigger's follow-ups and a project's opt-out of them.
+  assert.equal(ACTIONS.length, 153 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -495,7 +499,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -570,6 +574,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
     ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
+    // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
+    ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
+    ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -990,7 +997,9 @@ for (const [name, body, field, holds] of FILE_CASES) {
     const head = /<div class="diff__h">([^]*?)<\/div>/.exec(pj.html)?.[1] ?? "";
     assert.ok(head.endsWith(`>${file.split("/").at(-1)}`) && !HOST_PATH_RE.test(head), `the diff names the file by its name alone, never this host's path: ${head}`);
     assert.ok(!pj.html.includes("op://") && !p.text.includes("op://"), "a secret reference never reaches the preview");
-    assert.equal(pj.danger, action.danger);
+    // A project's delete says it itself: it is paid instead where it ends an opt-out of follow-ups (issue #1309).
+    assert.equal(pj.danger, action.danger || name === "project-delete");
+    assert.equal(pj.paid, false);
     // Issue #737: one inline run after the icon, "Undo: <b>the act</b>", or "No undo: <sentence>" with nothing bold.
     const undoLine = /<p class="confirm__undo"><svg[^>]*><use href="#i-rerun"><\/use><\/svg><span>((?:Undo: <b>|No undo: )[^]*?)<\/span><\/p>/.exec(pj.html)?.[1] ?? "";
     assert.ok(undoLine !== "", `the bar says how to undo it: ${pj.html}`);
@@ -3442,7 +3451,7 @@ test("retry-all-failed shows each job's reserve and the sum; a job whose data ca
   assert.deepEqual([r.change.auditSeq, r.change.auditLast, r.change.count, r.change.inverse], [rows[0].seq, rows[1].seq, 2, null], "the first and the last ok row, never a compensating one");
   // What happened, how many of how many, in the attention tone, since one job was not done.
   assert.deepEqual([r.change.summary, r.change.done, r.change.count], ["Retried failed jobs: 1 of 2 done", 1, 2]);
-  assert.ok(String(doneBannerHtml(r.change)).startsWith('<div class="banner tone-attention" role="status">'), "a banner over part of a bulk act is not a success");
+  assert.ok(String(doneBannerHtml(r.change)).startsWith('<div class="banner tone-attention" role="status" data-done>'), "a banner over part of a bulk act is not a success");
   assert.match(r.html, /^<div class="banner tone-attention" role="status">/, "a refused job makes it attention");
   assert.ok(r.html.includes("<p class=\"banner__t\">1 of 2 retried</p>"), r.html);
   // How many rows, from the first, linked to it; never "rows A to B", which another writer's row can sit inside.
@@ -3472,14 +3481,14 @@ test("a bulk confirm where no job landed leaves no banner; part of the list is a
   const some = (await c.both("remove-all-failed", { queue: "pi-jobs" })).confirm.json();
   assert.deepEqual([some.change.summary, some.change.done, some.change.count], ["Removed failed jobs in pi-jobs: 1 of 3 done", 1, 3]);
   const someBanner = String(doneBannerHtml(c.sessions.flashes.at(-1).change));
-  assert.match(someBanner, /^<div class="banner tone-attention" role="status">/);
+  assert.match(someBanner, /^<div class="banner tone-attention" role="status" data-done>/);
   assert.ok(someBanner.includes('<p class="banner__t">Removed failed jobs in pi-jobs: 1 of 3 done</p>'), someBanner);
   // All of it: the ok tone, what happened in the past tense, and the rows it wrote counted from the first.
   landed = ["gh-a", "gh-b", "gh-c"];
   const all = (await c.both("remove-all-failed", { queue: "pi-jobs" })).confirm.json();
   assert.equal(all.change.summary, "Removed 3 failed jobs in pi-jobs");
   const allBanner = String(doneBannerHtml(all.change));
-  assert.match(allBanner, /^<div class="banner tone-ok" role="status">/);
+  assert.match(allBanner, /^<div class="banner tone-ok" role="status" data-done>/);
   assert.ok(allBanner.includes(`>3 audit rows, from row ${all.change.auditSeq}</a>.`), allBanner);
   assert.equal(ticks, 2);
   // A one-job list wrote one row, and both the bar and the banner say "Audit row N", never a range of one.
@@ -3791,7 +3800,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message"], "the two actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -6616,7 +6625,7 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   }
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 20);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 21);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -7533,6 +7542,62 @@ test("issue #834: a person turns a merge grant's shadow off and back through the
   assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.mode, "shadow");
   const again = await c.act("merge-grant-shadow", { index: 0, pageDigest: triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]) });
   assert.equal(again.json().unchanged, true, "already in shadow: nothing to confirm");
+});
+
+test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's, through the real pipeline: on is a paid confirm, off says it may apply at once, and each Undo is the other", async () => {
+  const { paths } = deployment();
+  const entry = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, maxCostUsd: "2.00", followUp: { mode: "shadow" } } };
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [entry] }, null, 2)}\n`);
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }, null, 2)}\n`);
+  const a = { fileForms: createFileFormActions({ paths, now: () => T0 }) };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const digest = () => triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]);
+  const follow = { index: 0, pageDigest: digest(), mode: "on" };
+  for (const [name, body] of [["trigger-follow-up", follow], ["project-follow-ups", { project: "web", on: false }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, `${name}: an operator alone`);
+    assert.equal((await readOnly.act(name, body)).status, 403, `${name}: not on a read-only console`);
+  }
+  const bytes = read(paths.triggersPath);
+  const p = await c.act("trigger-follow-up", follow);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
+  assert.deepEqual([p.json().paid, p.json().danger, p.json().atOnce, p.json().confirmLabel], [true, false, false, "Turn on for up to $2.00 each"]);
+  assert.match(p.json().html, /class="confirm confirm--paid"/);
+  assert.match(p.json().html, /<p class="confirm__note">Each holds 1 job slot and up to \$2\.00 before its first token/);
+  const on = await c.both("trigger-follow-up", follow);
+  assert.equal(on.confirm.status, 200, on.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["trigger-edit", "ok"]);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.followUp.mode, "on");
+  const off = await c.both("trigger-follow-up", { index: 0, pageDigest: digest(), mode: "off" });
+  assert.deepEqual([off.preview.paid, off.preview.atOnce, off.confirm.status], [false, true, 200]);
+  const back = off.confirm.json().change.inverse;
+  assert.deepEqual([back.action, (await c.act(back.action, back.body)).json().paid], ["trigger-follow-up", true], "the Undo that starts paid runs again is previewed as paid");
+  // The project's own switch.
+  const out = await c.both("project-follow-ups", { project: "web", on: false });
+  assert.deepEqual([out.preview.paid, out.preview.atOnce, out.confirm.status, lastWrite(c).kind], [false, true, 200, "project-edit"]);
+  assert.equal(JSON.parse(read(paths.projectsFile)).projects[0].followUps, false);
+  assert.deepEqual(out.confirm.json().change.inverse, { action: "project-follow-ups", body: { project: "web", on: true } });
+  const again = await c.both("project-follow-ups", { project: "web", on: true });
+  assert.deepEqual([again.preview.atOnce, again.confirm.status], [false, 200]);
+  assert.equal(Object.hasOwn(JSON.parse(read(paths.projectsFile)).projects[0], "followUps"), false, "on is what no field says");
+  assert.equal((await c.act("project-follow-ups", { project: "web", on: "yes" })).status, 400);
+  // An opt-out ends another way: the project loses a member, or goes. Paid, in the real pipeline, and a person's alone.
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ ...entry, run: { ...entry.run, followUp: { mode: "on" } } }] }, null, 2)}\n`);
+  const kept = read(paths.projectsFile), told = [];
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body, label] of [["project-edit", { id: "web", members: ["github:acme/api"] }, "Change it, follow-ups on for up to $2.00 each"], ["project-delete", { id: "web" }, "Delete it, follow-ups on for up to $2.00 each"]]) {
+    const ends = await c.act(name, body);
+    assert.deepEqual([ends.status, ends.json().paid, ends.json().danger, ends.json().confirmLabel], [200, true, false, label], ends.text);
+    assert.match(ends.json().html, /class="confirm confirm--paid"/);
+    const asked = await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+    assert.equal(asked.status, 403, asked.text);
+    await assert.rejects(executeToolAction(name === "project-edit" ? "dispatch_project_edit" : "dispatch_project_delete", body, { hasUI: true, ui: { confirm: async () => true } }, { paths, env: {}, audit: { append: (row) => { told.push(row.outcome); return { seq: told.length }; } } }), new RegExp(`${name} is person: It turns follow-ups on again`), "an approved dialog is no person at the console");
+    assert.equal(read(paths.projectsFile), kept);
+  }
+  const gone = await c.both("project-edit", { id: "web", members: ["github:acme/api"] });
+  assert.deepEqual([gone.confirm.status, JSON.parse(read(paths.projectsFile)).projects[0].members], [200, ["github:acme/api"]]);
 });
 
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {

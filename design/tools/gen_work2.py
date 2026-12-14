@@ -86,10 +86,11 @@ def project_page():
   <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then Retry exports on HTTP 429 and Cursor pagination.</span></p>""",
                  id_="p-wp-goal", end='<a class="link" href="#">Roadmap</a>')
     lanes = [("line", "In line", ["Retry exports on HTTP 429"]), ("work", "Working", ["Clear error for expired keys"]),
-             ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"])]
-    lt = {"line": "idle", "work": "running", "you": "parked", "review": "attention"}
+             ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"]),
+             ("merge", "Ready to merge", []), ("done", "Done", ["Bump the SDK pin"])]
+    lt = {"line": "idle", "work": "running", "you": "parked", "review": "attention", "merge": "ok", "done": "ok"}
     cols = "".join(f'<div class="mini tone-{lt[k]}"><b>{n} <span>{len(ts)}</span></b>' + "".join(f"<span>{t}</span>" for t in ts) + "</div>" for k, n, ts in lanes)
-    board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 tasks", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
+    board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
     delivered = wcard("Delivered, last 30 days", stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
                                                          ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]),
                       id_="p-wp-delivered")
@@ -303,11 +304,12 @@ def automation_page():
   <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
 </ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
     stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
-    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out.") +
+    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out. Each is a paid run that starts by itself: at most 3 runs a pull request, $6.00 in all. A start lost to a crash may cost that again.") +
                    props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00, the automation&#39;s limit"), ("One task in all", "$6.00"),
                           ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", "1, after the same checks failed again")]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
-                   acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost")) +
+                   acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")) +
+                   note("Put in shadow and Turn off apply at once, with an Undo: they only stop starts. Change shows what it may cost first.") +
                    note("On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing."), id_="p-wa1-follow")
     side = f"""<div class="wf-stack">
   {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Per merged change", "$1.12")]), id_="p-wa1-delivered")}
@@ -540,10 +542,6 @@ CSS2 = """
 .lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
 .lb__k span { display: inline-flex; gap: 4px; align-items: center; }
 .lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
-.minis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.mini { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
-.mini > b { display: flex; justify-content: space-between; color: var(--tone-ink); font-size: 12.5px; }
-.mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
 .hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .hl li { display: flex; gap: 10px; align-items: flex-start; }
 .hl li .dot { margin-top: 6px; }
@@ -590,7 +588,6 @@ CSS2 = """
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
@@ -626,7 +623,7 @@ README2 = {
 **How a person uses it.**
 - **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Skills (WorkSkills), Settings.
 - **Goal**: how much of it is done and how much slack is left, and what is on its path.
-- **Board**: the tasks by lane, the first ones in each.
+- **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles.
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
@@ -689,7 +686,7 @@ README2 = {
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
-- **Follow-ups** (#1309): on unless the project opts out in its Settings. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
+- **Follow-ups** (#1309): on unless the project opts out in its Settings, and what on means for a person who never opened the form: each is a paid run that starts by itself, how many at most and what they come to in all. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing, and Turn off does neither: both apply at once, with an Undo, for they only stop starts, and the card says which they are. In shadow or off the button is Turn on, which shows what it may cost first. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
 
 **Panels.** `p-wa1-chain`, `p-wa1-applies`, `p-wa1-merge`, `p-wa1-delivered`, `p-wa1-follow`, `p-wa1-hold`.
 

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=2370 width=1440 subtitle="A new automation from a sentence, and the change before it is saved" -->
+<!-- @dsCard group="Automations" height=2380 width=1440 subtitle="A new automation from a sentence, and the change before it is saved" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -192,10 +192,6 @@
 .lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
 .lb__k span { display: inline-flex; gap: 4px; align-items: center; }
 .lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
-.minis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.mini { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
-.mini > b { display: flex; justify-content: space-between; color: var(--tone-ink); font-size: 12.5px; }
-.mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
 .hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .hl li { display: flex; gap: 10px; align-items: flex-start; }
 .hl li .dot { margin-top: 6px; }
@@ -242,7 +238,6 @@
   .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
@@ -410,12 +405,12 @@
   <div class="wf-card__h"><h2>Its chain (#1310)</h2></div>
   <ul class="ae-sts"><li class="ae-st ae-st--off"><span class="wf-sw" role="switch" aria-checked="false"></span><span><b>Plan</b><small>split a big issue into tasks first</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Build</b><small>the fix skill</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Checks</b><small>the repository&#39;s CI must pass</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Review</b><small>house-review, a different model</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Repair</b><small>fix failed checks and conflicts itself, up to 3 tries</small></span></li><li class="ae-st"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span><span><b>Land</b><small>a person merges</small></span></li></ul>
 </section><section class="wf-card" id="p-wae-follow" data-panel>
-  <div class="wf-card__h"><h2>Follow-ups (#1309)</h2></div>
-  <p class="wf-say"><span>When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.</span></p><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups"><button type="button" aria-pressed="true">On</button><button type="button" aria-pressed="false">Shadow</button></div>
-  <label class="wf-check"><input type="checkbox" checked> Failed checks</label><label class="wf-check"><input type="checkbox" checked> Merge conflicts</label></div><dl class="wf-props"><div><dt>Tries a pull request</dt><dd><span class="wf-box wf-box--sm">3</span></dd></div><div><dt>Each may cost</dt><dd><span class="wf-box wf-box--sm">$2.00, the automation&#39;s</span></dd></div><div><dt>One task in all</dt><dd><span class="wf-box wf-box--sm">$6.00</span></dd></div><div><dt>Its session</dt><dd>kept, which follow-ups need</dd></div></dl><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>When it stops and comes to you</b><span>4 reasons</span></summary><div class="wf-fold__b"><ul class="ny__list"><li><b>After 3 tries</b> on one pull request, checks and conflicts together.</li><li><b>The same checks fail again.</b> The same failures are never sent twice.</li><li><b>The task&#39;s limit.</b> The next try would pass what one task may cost.</li><li><b>Someone else pushed</b> to its branch: a person took over.</li></ul></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>The preview, when only this changes</b><span>on an automation you have</span></summary><div class="wf-fold__b"><div class="confirm confirm--paid" role="region" aria-live="polite" aria-label="Preview">
+  <div class="wf-card__h"><h2>Change follow-ups (#1309)</h2></div>
+  <p class="wf-say"><span>When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.</span></p><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups"><label><input type="radio" name="follow" checked>On</label><label><input type="radio" name="follow">Shadow</label><label><input type="radio" name="follow">Off</label></div>
+  <label class="wf-check"><input type="checkbox" checked> Failed checks</label><label class="wf-check"><input type="checkbox" checked> Merge conflicts</label></div><dl class="wf-props"><div><dt>Tries a pull request</dt><dd><input class="wf-box wf-box--sm" type="number" aria-label="Tries a pull request" value="3"></dd></div><div><dt>Each may cost</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Each may cost" placeholder="$2.00, the automation&#39;s"></dd></div><div><dt>One task in all</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="One task in all" value="$6.00"></dd></div><div><dt>Its session</dt><dd>kept, which follow-ups need</dd></div></dl><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>When it stops and comes to you</b><span>4 reasons</span></summary><div class="wf-fold__b"><ul class="ny__list"><li><b>After 3 tries</b> on one pull request, checks and conflicts together.</li><li><b>The same checks fail again.</b> The same failures are never sent twice.</li><li><b>The task&#39;s limit.</b> The next try would pass what one task may cost.</li><li><b>Someone else pushed</b> to its branch: a person took over.</li></ul></div></details><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>The preview, when only this changes</b><span>on an automation you have</span></summary><div class="wf-fold__b"><div class="confirm confirm--paid" role="region" aria-live="polite" aria-label="Preview">
   <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Turn follow-ups on for Fix billing issues</p>
   <ul class="confirm__list"><li>From shadow to on, for failed checks and merge conflicts, at most 3 tries a pull request</li><li>In shadow it would have sent 3 this week: 2 for failed checks, 1 for a conflict</li><li>For pull requests looked at from now on. Audited as trigger-edit, with your name</li></ul>
-  <p class="confirm__note">Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies. One task stops at $6.00.</p>
+  <p class="confirm__note">Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies: at most $6.00 for 3 tries a pull request. A start lost to a crash may cost that again. One task stops at $6.00.</p>
   <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Back to shadow</b></span></p>
   <div class="confirm__act"><button class="btn btn--confirm-paid" type="button">Turn on for up to $2.00 each</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
 </div></div></details><p class="wf-sys__l">On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now (#1250, #1253).</p>

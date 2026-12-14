@@ -53,7 +53,9 @@ import { dryRunFs } from "./console/actions.mjs";
 import { toolNamesOfRuns } from "./loaded-words.mjs";
 import { collectModelPolicies } from "./models-view.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
-import { erroredReadWords, writeInputs } from "./read-model.mjs";
+import { followUpSettingsOf } from "./follow-up-view.mjs";
+import { followUpCapText } from "./follow-up-words.mjs";
+import { erroredReadWords, normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
 import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
 import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
@@ -1303,8 +1305,12 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const toolsMoved = changes.some((change) => ["excludeExtensionTools", "excludeExtensions", "packages"].includes(change.key));
     const addsTools = delta(judged.wasRun?.excludeExtensionTools, judged.nextRun?.excludeExtensionTools).added.length > 0;
     const toolLines = toolsMoved ? extensionToolLines({ was: judged.wasRun, now: judged.nextRun, seen: addsTools ? await runTools(judged.body.index) : null }) : [];
+    // Issue #1309: a job cap caps the follow-ups too, where they name none of their own, and nobody asks for those one by one.
+    const followed = (run) => followUpSettingsOf(normalizeTriggerForDisplay({ on: { type: judged.type }, run: run ?? {} }));
+    const followUpCap = followUpCapText(followed(judged.wasRun), followed(judged.nextRun));
     const warnings = [
       ...judged.warnings,
+      ...(followUpCap === null ? [] : [followUpCap]),
       ...exclusionWords,
       ...toolLines,
       // No list of where else a job looks: a row can withhold the staged packages, and a sentence naming them would offer what it does not load.

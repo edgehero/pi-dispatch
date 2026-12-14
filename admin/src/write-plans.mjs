@@ -1119,15 +1119,20 @@ export function currentProject(paths, id, fs = nodeFs) {
   return at.cur;
 }
 
-/** The plan's projects fields: the write's arguments (`writeProjects(plan.writeArgs)`) and the confirm. */
-function projectPlan({ paths, env, mutate, planned, title, message, extra, fs }) {
+/**
+ * The plan's projects fields: the write's arguments (`writeProjects(plan.writeArgs)`) and the confirm. `optOutEnds`, where a plan
+ * hands it on, are the members follow-ups are on again for (issue #1309): the action in front of it says so, with the cost, and
+ * no tool may confirm it (`evaluateAgentAction`).
+ */
+function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
   return {
     plan: {
       ...extra,
       mutate,
       target: paths.projectsFile,
       expect: planned.inputs,
-      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs) },
+      writeArgs: { projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, expect: planned.inputs, envelope: envelopeGuard(paths, env, fs), ...(optOutEnds.length > 0 ? { optOutEnds } : {}) },
+      ...(optOutEnds.length > 0 ? { optOutEnds } : {}),
       ...confirmOf(title, message),
     },
   };
@@ -1164,7 +1169,8 @@ export function planProjectAdd({ params, paths, env, fs = nodeFs }) {
 
 /**
  * Plan a project edit (`dispatch_project_edit`): `name` replaces (an empty string removes it), `members` replaces the
- * whole list. A member leaving a capped project is named in the confirm, because it WIDENS what it may spend.
+ * whole list. A member leaving a capped project is named in the confirm, because it WIDENS what it may spend; one leaving a
+ * project that opted out of follow-ups gets them again, which the plan names in `optOutEnds`.
  * `{ plan: { after, ... } }` or `{ refusal }`.
  */
 export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
@@ -1199,6 +1205,7 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     title: `Edit project ${cur.id}`,
     message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${history}`,
     extra: { before: cur, after },
+    optOutEnds: judged.planned.optOutEnds,
     fs,
   });
 }
@@ -1247,6 +1254,38 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
+ * Issue #1309 part 3: turn a project's follow-ups off, or on again (`project-follow-ups`, a person's alone). Off is the one
+ * thing the file says (`followUps: false`); on takes it out, since absent is on. Which automations it starts, and what they may
+ * cost, the action adds (`console/project-follow-ups.mjs`).
+ */
+export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  if ((cur.followUps !== false) === params.on) return { unchanged: `Follow-ups are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  // The one field, and everything else the project holds as it is: named one by one, what a later release adds to a project
+  // (its council did) would go with a press of this switch.
+  const { followUps: _was, ...kept } = cur;
+  const merged = { ...kept, ...(params.on ? {} : { followUps: false }) };
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths,
+    env,
+    mutate,
+    planned: judged.planned,
+    title: `Turn follow-ups ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on
+      ? "A pull request its jobs open that goes red or stops merging goes back to its job again, as each automation says"
+      : "No follow-up starts for its repositories, whatever an automation says: a pull request that goes red waits for a person\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
+    extra: { project: cur.id, on: params.on, members: cur.members },
+    optOutEnds: judged.planned.optOutEnds,
+    fs,
+  });
+}
+
+/**
  * Plan a project delete (`dispatch_project_delete`). Judged BEFORE the confirm: a scoped-limits row naming the project
  * refuses here, so the operator is never asked to approve it. `{ plan: { deleted, ... } }` or `{ refusal }`.
  */
@@ -1265,6 +1304,7 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
     title: `Delete project ${cur.id}`,
     message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id.`,
     extra: { deleted: cur.id },
+    optOutEnds: judged.planned.optOutEnds,
     fs,
   });
 }

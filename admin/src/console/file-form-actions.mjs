@@ -8,16 +8,21 @@
  *   watch-rule-set    a watch rule added, changed or deleted, on Watch
  *   watch-source-set  a watch source added, changed or deleted, on Watch
  *   answer-rule-set   an answer rule added, changed or deleted, on the answer rules' page; never a tool (REQ-PARKED-ANSWERER)
+ *   trigger-follow-up the follow-ups a trigger's pull requests get, on its page (issue #1309)
  *   envelope-rebase   `alloc:envelope:expected` set back to the envelope the fleet runs on, on Spend's budget split
  *
  * Every one is a person's (`action-policy.mjs`, policy `person`): no tool, no agent token, no fleet chat card, and no
- * kept page asks for one (`PAGE_UNASKABLE`). The five file forms are planned by `ctx.a.fileForms`, which the console's
+ * kept page asks for one (`PAGE_UNASKABLE`). The six file forms are planned by `ctx.a.fileForms`, which the console's
  * own `cli.mjs` alone builds, so a tool's context lacks it and `needs` refuses there too, behind the policy's refusal.
  */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_GOES_ON_TEXT, followUpCostText, followUpShadowText } from "../follow-up-words.mjs";
+import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
 
-/** The six actions, by name. */
-export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "envelope-rebase"]);
+/** The seven actions, by name. */
+export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase"]);
 
 /** Each action's fields, the body keys its form and its Undo send. */
 const FIELDS = Object.freeze({
@@ -26,12 +31,41 @@ const FIELDS = Object.freeze({
   "watch-rule-set": ["id", "rule", "at", "expectedDigest"],
   "watch-source-set": ["id", "source", "expectedDigest"],
   "answer-rule-set": ["id", "rule", "at", "expectedDigest"],
+  "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"],
 });
 
 const who = (ctx) => ({ surface: "console", role: ctx.session?.role });
 const pick = (name, body) => Object.fromEntries(FIELDS[name].map((key) => [key, body?.[key]]).filter(([, value]) => value !== undefined));
 
-const fileActions = Object.keys(FIELDS).map((name) => ({
+/** What each follow-up may cost under this deployment's limit as it is now: asked at the preview, and again at its Confirm. */
+const eachNow = (each, ctx) => eachUnder(each, deploymentCapOf({ rm: ctx.a.rm, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }));
+/**
+ * Whether the cost a preview named still holds (`eachRose`): its payload keeps the trigger's own limit (`own`) and the amount it
+ * said (`each`). The file is held to the preview's bytes by the funnel; this deployment's limit is in another place.
+ */
+const costHolds = (kept, ctx) => kept === undefined || !eachRose(kept.each, eachNow(kept.own, ctx));
+
+/**
+ * A key of a trigger's run, a person's. One that makes the trigger a kind that can have follow-ups (a session kept, one run an
+ * event) starts paid runs nobody asks for one by one, since they are on: then it is paid, and says what each may cost.
+ */
+const runSetAction = {
+  name: "trigger-run-set", kind: "trigger-run-set", paid: true, mayBeFree: true, bulk: false, needs: ["fileForms"],
+  async preview(body, ctx) {
+    const out = await ctx.a.fileForms.preview(this.name, pick(this.name, body), who(ctx));
+    if (out.afterText === undefined) return out;
+    const diff = diffHtmlOf(out.beforeText, out.afterText, { file: out.target });
+    const { follows } = out.plan;
+    if (follows === undefined) return { ...out, free: true, diff };
+    const each = eachNow(follows.each, ctx);
+    return { ...out, free: false, diff, costNote: followUpCostText({ each, maxTries: follows.maxTries, itemMicros: follows.itemMicros }), plan: { ...out.plan, each }, payload: { ...out.payload, cost: { own: follows.each, each } } };
+  },
+  apply(entry, ctx) {
+    return costHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: FOLLOW_UP_COST_MOVED };
+  },
+};
+
+const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set"].includes(name)).map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
@@ -41,6 +75,71 @@ const fileActions = Object.keys(FIELDS).map((name) => ({
     return ctx.a.fileForms.apply(name, entry, who(ctx));
   },
 }));
+
+/** The projects whose Settings turned follow-ups off, or null where the projects file could not be read or does not load. */
+function optedOutOf(ctx) {
+  try {
+    const got = ctx.a.rm.readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
+    if (got?.invalid !== undefined || got?.unreadable !== undefined) return null;
+    return (Array.isArray(got?.projects) ? got.projects : []).filter((p) => p.followUps === false).map((p) => p.id);
+  } catch {
+    return null;
+  }
+}
+
+/** What the trigger's follow-ups would have been, from the fleet's own read of its runs; unread where any part did not answer. */
+async function shadowTotalsOf(ctx, index) {
+  try {
+    const snapshot = await ctx.a.fleet.snapshot();
+    const detail = ctx.a.rm.triggerDetailOf(snapshot, index);
+    return detail === null ? { unread: true } : await ctx.a.fleet.followUpTotals(detail, { whole: snapshot.recordsWhole === true });
+  } catch {
+    return { unread: true };
+  }
+}
+
+/**
+ * The follow-ups of a trigger (issue #1309). Audited as `trigger-edit`, as What its jobs get is: the same entry, by a person's
+ * hand. Turning them on or raising a limit is the one paid act of these forms: its preview says what each may cost, what a
+ * pull request and a task can come to, and what shadow would have sent. A change that only stops paid runs is free, and the
+ * page's two buttons for it confirm it themselves (`atOnce`); the form's own preview is shown whatever it changes.
+ */
+const followUpAction = {
+  name: "trigger-follow-up", kind: "trigger-edit", paid: true, mayBeFree: true, bulk: false, needs: ["fileForms"],
+  async preview(body, ctx) {
+    const out = await ctx.a.fileForms.preview(this.name, pick(this.name, body), who(ctx));
+    const change = out.plan?.followUp;
+    if (change === undefined) return out;
+    const { after, before, raises } = change;
+    const more = [];
+    if (raises) {
+      if (before.said.mode === "shadow") more.push(followUpShadowText(await shadowTotalsOf(ctx, out.payload.body.index)));
+      more.push("For pull requests looked at from now on, one look every 5 to 30 minutes");
+    } else if (after?.why === "forge-not-measured" && after.said.mode === "on") more.push(`On ${FORGE_LABELS[change.forge] ?? change.forge} they are recorded and not sent until its checks are measured, so this starts nothing`);
+    const optedOut = after?.said?.mode === "on" ? optedOutOf(ctx) : [];
+    if (optedOut === null) more.push("Which projects opted out is not known: the projects file could not be read, or does not load");
+    else if (optedOut.length > 0) more.push(`Not for ${optedOut.slice(0, 6).join(", ")}${optedOut.length > 6 ? ` and ${optedOut.length - 6} more` : ""}: ${optedOut.length === 1 ? "it" : "they"} opted out in ${optedOut.length === 1 ? "its" : "their"} Settings`);
+    const each = after?.each ? eachNow(after.each, ctx) : null;
+    const [title, ...lines] = out.summary;
+    const at = lines.findIndex((line) => line.startsWith("It applies from"));
+    return {
+      ...out,
+      free: !raises,
+      extra: { atOnce: change.atOnce },
+      costNote: raises ? followUpCostText({ each, maxTries: after.maxTries, itemMicros: after.itemMicros }) : null,
+      plan: { ...out.plan, each },
+      payload: { ...out.payload, ...(raises && { cost: { own: after.each, each } }), ...(change.stops && { stops: true }) },
+      summary: [title, ...lines.slice(0, at), ...more, ...lines.slice(at)],
+      diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }),
+    };
+  },
+  async apply(entry, ctx) {
+    if (!costHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+    const res = await ctx.a.fileForms.apply(this.name, entry, who(ctx));
+    // A press that applied at once showed no preview, so what it leaves running is said once it is made.
+    return res?.invalid === undefined && entry.payload.stops === true ? { ...res, note: FOLLOW_UP_GOES_ON_TEXT } : res;
+  },
+};
 
 const DIGEST_RE = /^[0-9a-f]{64}$/;
 const d8 = (digest) => (typeof digest === "string" && digest.length >= 8 ? digest.slice(0, 8) : "?");
@@ -102,7 +201,10 @@ const rebaseAction = {
   },
 };
 
-export const FILE_FORM_ACTIONS = [...fileActions, rebaseAction];
+export const FILE_FORM_ACTIONS = [runSetAction, ...fileActions, followUpAction, rebaseAction];
+
+/** What each may cost, on a Confirm: `for up to $2.00 each`. */
+export const eachCostLabel = (each) => (each === null || each.unread ? "at a cost not known" : each.micros === null ? "with no dollar limit" : `for up to $${formatMicros(each.micros)} each`);
 
 /** The bar's and the banner's words for each, and its Undo: the inverse write the planner built, or none with its reason. */
 const fileRule = (name) => ({
@@ -115,6 +217,19 @@ const fileRule = (name) => ({
 
 export const FILE_FORM_WRITE_RULES = {
   ...Object.fromEntries(Object.keys(FIELDS).map((name) => [name, fileRule(name)])),
+  "trigger-run-set": {
+    ...fileRule("trigger-run-set"),
+    confirmLabel: (out) => (out.plan.follows === undefined ? fileRule("trigger-run-set").confirmLabel(out) : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
+  },
+  "trigger-follow-up": {
+    ...fileRule("trigger-follow-up"),
+    // The card's words: what it may cost is on the button where it turns them on or raises a limit.
+    confirmLabel: (out) => {
+      const { raises, before, after } = out.plan.followUp;
+      const moved = before.said.mode !== after?.said?.mode;
+      return raises ? `${moved ? "Turn on" : "Change"} ${eachCostLabel(out.plan.each)}` : moved ? out.plan.title.split(" for ")[0] : "Change them";
+    },
+  },
   "envelope-rebase": {
     fields: ["to"], danger: false,
     undo: (out) => `Set ${KEY} back to ${d8(out.plan.from)}`,

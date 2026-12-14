@@ -320,7 +320,8 @@ Two consequences worth internalising before you design anything:
   - The forges a follow-up may start a paid job on, `FOLLOW_UP_ACTS` (`worker/src/follow-up.mjs`), against each forge's lab
     file in `worker/test/fixtures/work-lab/` (every field a start stands on recorded there), `docs/follow-ups.md`'s table of
     where they act against the same constant, and its tables of what a follow-up waits for and cannot go for against
-    `FOLLOW_UP_HELD` and `FOLLOW_UP_UNABLE` (`worker/test/follow-up.test.mjs`; the test world refuses a word in neither).
+    `FOLLOW_UP_HELD` and `FOLLOW_UP_UNABLE` (`worker/test/follow-up.test.mjs`; the test world refuses a word in neither), and its
+    table of the reasons they stop against `FOLLOW_UP_STOP_WORDS`, the one list an automation's page draws too.
   - Images in a request (#1405): why one is held back, `REQUEST_IMAGE_HELD` (`artifacts-record.mjs`), against the words an
     operator reads for each (`console-needs-you.test.mjs`) and against `INT-REQUEST-FIELDS-CONTRACT`, and the file name the
     contract takes, `REQUEST_IMAGE_FILE_RE`, against the store's own `ARTIFACT_NAME_RE` (`request-images.test.mjs`).

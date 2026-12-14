@@ -101,6 +101,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
 import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES } from "./file-form-actions.mjs";
+import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
@@ -1107,7 +1108,7 @@ const configActions = [
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
-  fileAction({
+  optOutEndAction(fileAction({
     name: "project-edit",
     kind: "project-edit",
     build: (body, ctx) => {
@@ -1117,7 +1118,9 @@ const configActions = [
     },
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  })),
+  // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
+  projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings).
   fileAction({
     name: "roadmap-settings",
@@ -1136,13 +1139,13 @@ const configActions = [
       if (read?.drive?.real) await ctx.a.roadmap.driveSwitch("off", { project, by: typeof ctx.session?.name === "string" ? ctx.session.name : "console", role: ctx.session?.role === "agent" ? "agent" : "person" });
     },
   }),
-  fileAction({
+  optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
     build: (body, ctx) => ctx.a.plans.planProjectDelete({ id: str(body, "id", { required: true, max: 64 }), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  }), { danger: true }),
   {
     name: "envelope-set",
     kind: "envelope-set",
@@ -3276,10 +3279,12 @@ const WRITE_RULES = {
     undo: (out) => `Edit project ${out.plan.before.id} back to what it said`,
     // An empty name is what removes one (the tool's rule), so a project that had none gets "" back, never its new name.
     inverse: (out) => ({ action: "project-edit", body: { id: out.plan.before.id, name: out.plan.before.name ?? "", members: [...out.plan.before.members] } }),
-    confirmLabel: confirmWord,
+    confirmLabel: optOutEndLabel(confirmWord, "Change it"),
     done: (out) => `Edited project ${out.plan.before.id}`,
   },
-  "project-delete": { fields: ["id"], danger: true, undo: say(DELETED), inverse: none, confirmLabel: (out) => `Delete project ${out.plan?.deleted}`, done: (out) => `Deleted project ${out.plan.deleted}` },
+  [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
+  // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
+  "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
   "envelope-set": { fields: ["envelope"], danger: false, undo: say(twice(UNDO_SENTENCES.envelope, UNDO_SENTENCES.envelopeAfter)), inverse: none, confirmLabel: confirmWord, done: say("Changed the allocation envelope") },
   "priorities-set": { fields: ["projects", "validDays"], danger: false, undo: say(UNDO_SENTENCES.allocation), inverse: none, confirmLabel: confirmWord, done: say("Applied a priorities plan") },
   "allocation-revert": { fields: ["index"], danger: false, undo: (out) => out.payload.previousPlanId ? `Restore plan ${out.payload.previousPlanId} from Budget split history; find it by plan id because row numbers change.` : UNDO_SENTENCES.allocation, inverse: none, confirmLabel: confirmWord, done: (out) => `Reverted the allocation to ${`row ${out.payload.index + 1}`}` },
@@ -3751,12 +3756,13 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
 // Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
 // Issue #1293 (PR 7): nor a triggers-file form or the Re-base: a page a job wrote never widens what jobs may do.
+// Issue #1309: nor a project's follow-ups, which start paid runs by themselves.
 // Issue #1293 (PR 6): nor a leftover's removal or an import (both host operations, above), nor resuming the deployment's
 // Valkey while this console names another: which Valkey starts spending is a person's decision, never a page's.
 // Issue #1293 (PR 6b): nor a subscription's sign-in, sign-out, usage read or trial: a page a job wrote never puts a
 // provider's sign-in in front of a person, nor stops or lets through the jobs a connection pays for.
 // Issue #1265: nor any step of the GitHub App's setup: a page a job wrote never creates an App or writes its key.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -3884,7 +3890,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !action.paid), done: action.bulk ? null : String(action.done(out, body)) };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)) };
 }
 
 /**
@@ -4031,7 +4037,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
   });
 }
 

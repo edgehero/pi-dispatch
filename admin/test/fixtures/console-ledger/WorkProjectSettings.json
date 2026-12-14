@@ -1,0 +1,22 @@
+{
+  "card": "WorkProjectSettings",
+  "pr": 1309,
+  "words": "0aefbca1f497c7401483f11b4a17607eb79dcab46dd290c5232aafc77db9d864",
+  "elements": [
+    {"el":"p-wps-defaults","kind":"panel","status":"new","as":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#projectDefaults","golden":["project.operator","project.viewer","panels/project-opted-out.operator"],"shows":"Defaults this project opts out of","reason":"built on today's project settings, in that page's card"},
+    {"el":"Defaults this project opts out of: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off","kind":"readme","status":"new","panel":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#PROJECT_DEFAULTS_WORDS","holds":"up to 3 tries","golden":["panels/project-opted-out.operator"],"shows":["Follow-ups","pi fixes its own failed checks and conflicts, up to 3 tries","aria-checked=\"false\""],"reason":"follow-ups alone: the relay (#1311), Draft a fix (#1314), the snapshot (#1329) and merging back to shadow (#1315) are no setting yet, and each adds its row when it is built"},
+    {"el":"Turning one off applies at once; turning it back on needs Confirm","kind":"state","status":"new","panel":"p-proj-defaults","source":"admin/src/console/project-follow-ups.mjs#projectFollowUpsAction","golden":["panels/project-follow-ups-preview.operator"],"shows":"Turning it off applies at once; turning it back on needs Confirm.","reason":"the preview that turns it back on names the automations that send them and what each may cost"},
+    {"el":"A viewer, and a read-only console, read whether each is on, with no switch","kind":"state","status":"new","panel":"p-proj-defaults","source":"admin/src/console/kit.mjs#switchHtml","golden":["panels/project-opted-out.viewer"],"shows":"aria-label=\"Follow-ups: off\""},
+    {"el":"p-wps-council","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-network","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-health","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-size","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-loads","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-members","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-alloc","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-limits","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-bundle","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-delete","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"},
+    {"el":"p-wps-council-states","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; only what it opts out of is built, on today's project settings"}
+  ]
+}

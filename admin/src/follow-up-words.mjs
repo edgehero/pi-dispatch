@@ -4,7 +4,8 @@
  * words and numbers alone, a running job's own (`activeFollowUpOf`) or the lane facts' (`followUp`), so every role reads them
  * and no check is ever named. Pure text: who draws it escapes it.
  */
-import { FOLLOW_UP_CAUSES } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_CAUSES, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS } from "@edgehero/pi-dispatch/follow-up";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 
 const tries = (f) => Number.isSafeInteger(f?.try) && Number.isSafeInteger(f?.of) && f.try >= 1 && f.of >= 1;
 
@@ -100,4 +101,134 @@ export function followUpFactText(f, running = null) {
   if (f.word === "unable") return "none can go";
   if (f.word === "would" || f.word === "would-stop") return "in shadow, none sent";
   return Number.isSafeInteger(f.sent) && f.sent > 0 ? `${f.sent} sent` : Number.isSafeInteger(f.wouldSend) && f.wouldSend > 0 ? "in shadow, none sent" : null;
+}
+
+// ---- an automation's settings (the WorkAutomation and WorkAutomationEdit cards) ----------------------------------------------
+
+const both = (on) => FOLLOW_UP_CAUSES.every((cause) => on.includes(cause));
+const usd = (micros) => `$${formatMicros(micros)}`;
+
+/** What they go back for: `failed checks and merge conflicts`, or the one of them. */
+export const followUpCausesText = (on) => (both(on) ? "failed checks and merge conflicts" : on.includes("checks") ? "failed checks" : "merge conflicts");
+/** `3 tries a pull request`. */
+export const followUpTriesText = (n) => `${n} ${n === 1 ? "try" : "tries"} a pull request`;
+/** The same over the settings' own causes: both causes share the one count. */
+export const followUpAtMostText = (settings) => `${followUpTriesText(settings.maxTries)}${both(settings.on) ? ", both together" : ""}`;
+
+/** Whose limit caps each one, after the amount: the smallest of the three that are set (`followUpSettingsOf`). */
+const EACH_FROM = Object.freeze({ own: "", automation: ", the automation's limit", deployment: ", this deployment's limit" });
+/** What each may cost: `$2.00, the automation's limit`, or that nothing bounds it, or that this deployment's limit is not known. */
+export function followUpEachText(each) {
+  if (each.unread) return "not known: this deployment's limit could not be read";
+  return each.micros === null ? "no limit" : `${usd(each.micros)}${EACH_FROM[each.from] ?? ""}`;
+}
+/** What one task may cost in all; with no limit, the one bound there is: how many follow-ups an item ever gets. */
+export const followUpItemText = (micros) => (micros === null ? `no limit, at most ${FOLLOW_UPS_KEPT} runs` : usd(micros));
+
+/**
+ * What every sum of tries says with it: a job has a second start for a crash of its host, and its limit holds for each start, so the
+ * sum is not the most there is.
+ */
+export const FOLLOW_UP_CRASH_TEXT = "A start lost to a crash may cost that again.";
+/** The most `maxTries` of them come to on one pull request, under the task's own limit where that is less. */
+const mostMicros = ({ each, maxTries, itemMicros }) => Math.min(each.micros * maxTries, itemMicros ?? Number.POSITIVE_INFINITY);
+
+/**
+ * What follow-ups that are on mean for a person who never opened a form (the WorkAutomation card): paid runs nobody starts, how many
+ * of them, and what they come to at most. Null where none starts.
+ */
+export function followUpMostText(settings) {
+  if (settings.mode !== "on" || !settings.fits) return null;
+  const { each, maxTries } = settings;
+  const runs = `at most ${maxTries} ${maxTries === 1 ? "run" : "runs"} a pull request`;
+  const lead = "Each is a paid run that starts by itself:";
+  if (each.unread) return `${lead} ${runs}, at a cost not known.`;
+  if (each.micros === null) return `${lead} ${runs}, and nothing limits what one may cost.`;
+  return `${lead} ${runs}, ${usd(mostMicros(settings))} in all. ${FOLLOW_UP_CRASH_TEXT}`;
+}
+
+/** Why settings that say on start none: a task's limit under what one try is counted at; null where one fits. */
+export function followUpNoneFitsText(settings) {
+  if (settings?.fits !== false) return null;
+  const item = `one task may cost ${usd(settings.itemMicros)} in all`;
+  if (settings.counted.micros === null) return `None will start: ${item}, and neither they nor the automation says what one run may cost.`;
+  return `None will start: ${item}, and one try is counted at ${usd(settings.counted.micros)}${EACH_FROM[settings.counted.from] ?? ""}.`;
+}
+/** What a Confirm says where the cost its preview named is not what it would be now. */
+export const FOLLOW_UP_COST_MOVED = "what each follow-up may cost changed since this preview, so nothing was written; preview it again";
+/** What turning them off does not stop, said once they are off. */
+export const FOLLOW_UP_GOES_ON_TEXT = "a follow-up that runs now goes on; one that waits in line ends when it is picked up, free";
+
+/**
+ * What turning them on, or raising a limit, may cost, for the preview: each job's reserve, then the most a pull request and a
+ * task can come to. With no cap anywhere it says that nothing bounds one, which is the thing to know before a Confirm.
+ */
+export function followUpCostText({ each, maxTries, itemMicros }) {
+  const task = itemMicros === null ? ` No limit for one task, at most ${FOLLOW_UPS_KEPT} runs.` : ` One task stops at ${usd(itemMicros)}.`;
+  if (each.unread) return `Each holds 1 job slot. What it may cost is not known: this deployment's limit could not be read.${task}`;
+  if (each.micros === null) return `Each holds 1 job slot, and nothing limits what one may cost: no limit is set here, on the automation or for this deployment. At most ${followUpTriesText(maxTries)}.${task}`;
+  return `Each holds 1 job slot and up to ${usd(each.micros)} before its first token, in each dollar window that applies: at most ${usd(mostMicros({ each, maxTries, itemMicros }))} for ${followUpTriesText(maxTries)}. ${FOLLOW_UP_CRASH_TEXT}${task}`;
+}
+
+/** `2 for failed checks, 1 for a conflict`, the causes there are, checks first. */
+function byCauseText({ checks, conflict }) {
+  return [checks > 0 ? `${checks} for failed checks` : null, conflict > 0 ? `${conflict} for ${conflict === 1 ? "a conflict" : "conflicts"}` : null].filter((part) => part !== null).join(", ");
+}
+
+/** What was sent, or in shadow would have been, in the last 30 days: `3 sent, 2 turned green`. `totals` is `followUpTotals`'. */
+export function followUpLastText(totals) {
+  if (totals === null || totals === undefined || totals.unread) return "not known: the work records could not be read";
+  const floor = totals.partial ? "at least " : "";
+  const would = totals.would.checks + totals.would.conflict;
+  const sent = totals.sent === 0 ? null : `${floor}${totals.sent} sent, ${totals.green} turned green`;
+  const shadow = would === 0 ? null : `${floor}${would} would have gone in shadow: ${byCauseText(totals.would)}`;
+  if (sent === null && shadow === null) return totals.partial ? "none in what could be read" : "none sent";
+  return [sent, shadow].filter((part) => part !== null).join("; ");
+}
+
+/** What shadow would have sent in the last 7 days, for the preview that turns them on. */
+export function followUpShadowText(totals) {
+  if (totals === null || totals === undefined || totals.unread) return "What it would have sent in shadow could not be read";
+  const { checks, conflict } = totals.wouldWeek;
+  if (checks + conflict === 0) return totals.partial ? "In shadow it would have sent none in the last 7 days, in what could be read" : "In shadow it would have sent none in the last 7 days";
+  return `In shadow it would have sent ${totals.partial ? "at least " : ""}${checks + conflict} in the last 7 days: ${byCauseText({ checks, conflict })}`;
+}
+
+/** How many of its tasks came to a person, and why: `1, after the same checks failed again`. */
+export function followUpCameText(totals) {
+  if (totals === null || totals === undefined || totals.unread) return "not known";
+  const came = FOLLOW_UP_STOPS.map((why) => [totals.stopped[why] ?? 0, FOLLOW_UP_STOP_WORDS[why].came]).filter(([n]) => n > 0);
+  const n = came.reduce((sum, [one]) => sum + one, 0);
+  if (n === 0) return totals.partial ? "none in what could be read" : "none";
+  return `${totals.partial ? "at least " : ""}${n}${came.length === 1 ? `, ${came[0][1]}` : `: ${came.map(([one, words]) => `${one} ${words}`).join(", ")}`}`;
+}
+
+/** The four reasons they stop, in the worker's own words: `{ why, lead, rest }`, for a trigger of `maxTries` tries. */
+export const followUpStopsList = (maxTries) => FOLLOW_UP_STOPS.map((why) => ({ why, lead: FOLLOW_UP_STOP_WORDS[why].lead(maxTries), rest: FOLLOW_UP_STOP_WORDS[why].rest }));
+
+/** Why an automation that could have follow-ups has none (`followUpSettingsOf`'s `none`). */
+export const FOLLOW_UP_NONE_WORDS = Object.freeze({
+  session: "None: a follow-up goes on in the run's own session, and this automation keeps none. Turn on resume under Set by a person here, and they are on.",
+  command: "None: this automation runs a command, and a command has no session to go back to.",
+  replicas: "None: each event starts several runs, and each opens a pull request of its own.",
+  flow: "None: this automation names no flow.",
+  issue: "None: this automation starts when an issue closes, and a closed issue gets no follow-up.",
+  invalid: "Not known: this automation's follow-ups do not load, so the worker goes on with the last triggers file that did. Doctor says what is wrong with them.",
+});
+
+/**
+ * What a trigger's own job cap does to its follow-ups, for the preview that raises it: they run under it wherever they name no cap
+ * of their own. Null where it raises nothing of theirs. `before` and `after` are the trigger's settings either side of the change.
+ */
+export function followUpCapText(before, after) {
+  if (after?.mode !== "on" || after.said.maxCostUsd !== null || before?.mode !== "on") return null;
+  // A task's limit is judged by this cap, so moving it can end them, or start them where none fitted before.
+  if (!after.fits) return before.fits ? followUpNoneFitsText(after) : null;
+  const most = `at most ${usd(mostMicros(after))} for ${followUpTriesText(after.maxTries)}. ${FOLLOW_UP_CRASH_TEXT}`;
+  if (!before.fits) return `Its follow-ups, paid runs that start by themselves, can start now: each up to ${usd(after.each.micros)}, ${most}`;
+  if (before.each.micros === null) return null;
+  const was = usd(before.each.micros);
+  if (after.each.micros === null) return `Its follow-ups, paid runs that start by themselves, lose this limit too, where each could cost up to ${was}: this deployment's limit is what is left, where it sets one.`;
+  if (after.each.micros <= before.each.micros) return null;
+  return `Its follow-ups, paid runs that start by themselves, may each cost up to ${usd(after.each.micros)} too, where it was ${was}: ${most}`;
 }

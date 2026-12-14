@@ -87,11 +87,16 @@ test("the snapshot hands the cards to the board's call alone, off one read kept 
     await fleet.snapshot({ work: true });
     assert.equal(lanesRead, 2);
     assert.deepEqual(await fleet.workTitles([item, "github:acme/web#2"]), { titles: { [item]: "Kept title" }, openedBy: {} });
+    // Issue #1309: an automation's follow-ups, summed over the items of the runs its page lists; a history cut short is a floor.
+    const detail = { index: 0, history: [{ jobId: "gh-1", kind: "github", target: "acme/web#1", endedAt: new Date(clock).toISOString() }], historyIncomplete: false };
+    assert.deepEqual([(await fleet.followUpTotals(detail, { whole: true })).partial, (await fleet.followUpTotals({ ...detail, historyIncomplete: true }, { whole: true })).partial], [undefined, true]);
+    assert.deepEqual(await fleet.followUpTotals(null), { unread: true });
   } finally {
     await fleet.dispose();
   }
   const down = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1357" }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => ({ ...base, mget: async () => { throw new Error("ECONNREFUSED"); } }), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => clock, readOnly: true });
-  try { assert.deepEqual(await down.workTitles([item]), { unreachable: true }); } finally { await down.dispose(); }
+  const run = { jobId: "gh-1", kind: "github", target: "acme/web#1", endedAt: new Date(clock).toISOString() };
+  try { assert.deepEqual([await down.workTitles([item]), await down.followUpTotals({ index: 0, history: [run] }, { whole: true })], [{ unreachable: true }, { unread: true }]); } finally { await down.dispose(); }
 });
 
 test("an answer this console wrote drops the lanes kept, and a read begun before it is not kept after it", async () => {

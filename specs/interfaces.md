@@ -8929,6 +8929,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
   `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
   a Valkey error code, or `valkey` when the error had none).
+- **Many records in one read (AMENDED 2026-12-13, #1309 part 3)**: `readMany(items)`, one MGET of at most `WORK_RECORDS_READ`
+  (200) records, the first asked for; `{ records, unread }`, `unread` how many a newer release wrote. Its one reader is
+  `admin/src/follow-up-view.mjs`, which sums `followUps.sent`, `shadow` and `stopped` over the items a trigger's runs worked on and
+  hands a page the sums alone: no item, check name or commit.
 - **Read at pickup (AMENDED 2026-12-13, #1309 part 4)**: the closed item check (`worker/src/item-closed.mjs`,
   `DES-ITEM-CLOSED-AT-PICKUP`) reads the record of the job's item, through `work:pr:`, for two facts. `itemSeen`: the state
   the last look itself read (`itemState` for an issue, `pr.state` for the pull request `pr.number` names), not with
@@ -13232,7 +13236,9 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   through the link would never be reloaded; edit the real file or point `PI_PROJECTS_FILE` at it); and both files
   are read again right before the rename and compared with the snapshot the change was BUILT from (the tool's read
   before its confirm), a change refusing the write. Residual: two writes landing between that re-check and the rename can still race (no lock
-  across the two files). The admin also reads it for the
+  across the two files). A write after which a member whose project opted out of follow-ups (`followUps: false`) is in no project that does
+  is REFUSED unless its caller names that member (`optOutEnds`, judged by `followUpsBackOn` over the list before and after, #1309): the
+  console's two actions and its switch do, for a person, behind a paid confirm; both tools and the fleet chat are refused it. The admin also reads it for the
   `dispatch_projects` tool, the panel's projects view and the insights page's project names. The worker reads it at boot, refusing to start on a file that does not load, and holds it in a
   watched ref: a live edit that loads replaces it (`projects_reloaded`), one that does not keeps the last good copy
   (`projects_reload_invalid`). The receiver does not read it. Those log events are telemetry, not contract. They name
@@ -18072,6 +18078,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-STATE-API
 
+**A trigger's follow-ups, for an agent (AMENDED 2026-12-14, #1309).** An agent's copy of a trigger holds its `followUp` whole, rebuilt
+from closed words, a number and amounts (`agentReadProjection`): `mode`, `on` (its causes, which were dropped, so that it read that it
+goes back for nothing), `maxTries`, `maxCostUsd` and `maxItemUsd`, or `{ "invalid": true }` for one the loader refuses. It is none where
+the file says nothing, which is the default, on; `dispatch_triggers` hands a model the same. The two sides that share the name are told
+apart by `mode`: a running job's own `followUp` keeps its rule.
+
 **Residents and the lifecycle feed (AMENDED 2026-11-29, #1136; LANDED 2026-11-30, #1136).** The state gains a `residents`
 field: one row per resident a live worker supervises, read from `resident:status:<name>` (name, purpose, host, state
 as its closed word, the current segment's start, the heartbeat's age, restarts, today's spend against its hold, the
@@ -22568,3 +22580,4 @@ is said before a run draws it.
 | 2026-12-13 (#1357, a task's page) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the action `answer-withdraw`, `target` the answer's job id. **`INT-WORK-RECORD` AMENDED**: the title's second reader, a task's own page, and NEW bullet "Who opened it": a login beside the title, in the same value. UNCHANGED, checked: `INT-APPROVAL-STATE-CONTRACT` and `INT-QUESTION-STATE-CONTRACT` (a withdraw writes neither), `INT-CONSOLE-STATE-API` (its `parkedAnswerCheck` beside an ok gains `limitMicros` and `raiseMicros`, which no API answers), `INT-REQUEST-FIELDS-CONTRACT`. An agent's copy of a parked row keeps `answering`, a run id (`agent-read.mjs`). **`INT-ANSWER-DRAFT-STORE` AMENDED**: a sent row becomes `dropped` when its answer is withdrawn, and the task's page reads the private copy as the run page does. |
 | 2026-12-13 (#1436, a cancel holds) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: NEW transition `cancel` and close cause `cancel` (`by: "agent"` for an agent's). No record version: an earlier build reads the record as withdrawn, and its sweep queues nothing for it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `console.question` on a console's reply to a saved conversation. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: NEW transition `release` and read `taken`; `endedAt`. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `withdraw` by `operator` takes `lost`; read `taken`. No record version changes. `INT-CONSOLE-STATE-API` UNCHANGED, checked: a request whose answer's job is gone is counted among those that wait, as before its answer. |
+| 2026-12-13 (#1309 part 3, the settings on the console) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "Many records in one read", `readMany`, for an automation page's sums. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the console writes `run.followUp` as the loader takes it, through the file's one funnel, and shows it only where the file says something. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: no writer ends an opt-out of follow-ups without naming the members, and no tool ends one; `followUps: false` with its version, the rest of the entry as it was. `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: the two new actions are audited as `trigger-edit` and `project-edit`. **`INT-CONSOLE-STATE-API` AMENDED** in what an agent reads: a trigger's `followUp` holds its causes too, where they were dropped. |

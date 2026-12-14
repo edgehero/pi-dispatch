@@ -24,6 +24,7 @@ import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import { TASKS_DRAW } from "./task-goldens.mjs";
+import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW } from "./task-page-goldens.mjs";
 import * as nodeFs from "node:fs";
@@ -210,11 +211,11 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
-  const paths = { settingsFile: join(dir, "settings.json"), pauseWindowsPath: join(dir, "pause-windows.json"), logsDir: join(dir, "logs"), valkeyUrl: "redis://valkey:6379" };
+  const paths = { settingsFile: join(dir, "settings.json"), pauseWindowsPath: join(dir, "pause-windows.json"), logsDir: join(dir, "logs"), valkeyUrl: "redis://valkey:6379", ...pathsOver };
   nodeFs.writeFileSync(paths.settingsFile, `${JSON.stringify(SETTINGS, null, 2)}\n`);
   nodeFs.writeFileSync(paths.pauseWindowsPath, `${JSON.stringify(SNAPSHOT.pauseWindows, null, 2)}\n`);
   let seq = 43;
@@ -990,6 +991,28 @@ async function watchFormsPage() {
   const data = { now: NOW, watch: { rules: [{ id: "checkout-errors", source: "prod-logs", maxPerDay: 5, mode: "issue", summary: {} }], findings: [], selectedRule: "checkout-errors", sources: [{ id: "prod-logs", verify: "hmac-sha256", maxPerDay: 1000 }] }, fileForms: { watchRules: [{ id: "checkout-errors", index: 2, entry: FF_RULE, digest: fileFormValueDigest(FF_RULE) }], watchSources: [{ id: "prod-logs", source: FF_SOURCE, digest: fileFormValueDigest(FF_SOURCE) }], answerRules: [] } };
   return String((await renderPage("watch", { session: OPERATOR, query: {}, data })).html);
 }
+/**
+ * Issue #1309: the follow-up forms' previews over a real triggers and projects file, through the real action: what turning them
+ * on may cost, from shadow with what it would have sent, and a project's switch back on with the automations it starts.
+ */
+function followUpWorld(entry, projects) {
+  const dir = tempDir("panel-goldens-follow-");
+  const paths = { triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), settingsFile: join(dir, "settings.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), envelopeFile: null };
+  nodeFs.writeFileSync(paths.triggersPath, triggersFileText([entry], { triggers: [entry] }));
+  nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
+  return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS } });
+}
+const FOLLOW_CONFIRM = Object.freeze({
+  "trigger-follow-up-preview.operator": async () => {
+    const entry = followEntry({}, { mode: "shadow", maxItemUsd: "6.00" });
+    const answer = await followUpWorld(entry, [{ id: "web", members: ["github:acme/web"] }]).preview("trigger-follow-up", { index: 0, pageDigest: triggerEntryDigest(entry), mode: "on" });
+    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-trigger-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
+  },
+  "project-follow-ups-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
+    return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-proj-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
+  },
+});
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),
   // The job image changed on the trigger's page: its own line says what its jobs will run, with their credentials inside.
@@ -1413,7 +1436,7 @@ const DRAW = {
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.
-  ...TASKS_DRAW, ...TASK_DRAW,
+  ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),

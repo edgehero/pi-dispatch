@@ -157,7 +157,7 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     (server-rendered and escaped, like a panel: the preview, no-change or refusal bar) is put in the slot and nowhere
  *     else. Its buttons are one delegated listener: `[data-confirm]` posts the ticket (held in this closure only) to
  *     `/api/act/<name>/confirm`; `[data-cancel]` and `[data-close]` put the skeleton back and hide the slot;
- *     `[data-again]` previews the same form again; `[data-reload]` reloads, except under a bar whose answer names
+ *     `[data-again]` previews the same form again and waits for a Confirm, whatever the form; `[data-reload]` reloads, except under a bar whose answer names
  *     `ended` (the person refusal's `switched`), where it goes to `/login?ended=<it>`. `[data-expires]` counts down the
  *     ticket's life (its value in ms, from when the bar arrived), and at 0 Confirm is disabled. An answer with no `html`
  *     (a proxy's error page, no answer at all) shows a sentence in the skeleton's `[data-slot-message]` through
@@ -208,7 +208,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
-import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
+import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { RUN_PATH_LINK_RE } from "./run-path.mjs";
@@ -313,6 +313,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   var NOTICE_OF_STATUS = ${JSON.stringify(NOTICE_OF_STATUS)};
   var CONFIRM_SLOT_ID = ${JSON.stringify(CONFIRM_SLOT_ID)};
   var CONFIRM_NO_ANSWER = ${JSON.stringify(CONFIRM_NO_ANSWER)};
+  var AT_ONCE_WAITS = ${JSON.stringify(AT_ONCE_WAITS)};
   var CONFIRM_SIGNED_OUT = ${JSON.stringify(CONFIRM_SIGNED_OUT)};
   var LIVE_NOTE_KEYS = ${JSON.stringify(Object.keys(LIVE_NOTES))};
   var RETRY_MS = ${JSON.stringify(RETRY_MS)};
@@ -1414,6 +1415,8 @@ ${FIT_JS}
   var skeleton = slot ? slot.innerHTML : "";
   var slotOwner = null;
   var slotConfirming = false;
+  // A press that applies at once is on its way (below): the slot holds it and stays hidden until it has something to say.
+  var slotQuiet = false;
   var slotForm = null;
   // The button that opened the slot and the card that asked (slotCard), where closing it gives the focus back, and how
   // to find that button again in the card once a swap has replaced it (slotFind, from formKey).
@@ -1653,6 +1656,7 @@ ${FIT_JS}
   function answerBar(b) {
     slotEnded = own(b, "ended") && isReason(b.ended) ? b.ended : null;
     refill(b.html);
+    showSlot();
   }
   // A write answered 401 was not refused by its action: the session behind the page ended. It is asked about as a closed
   // stream is (probe): sign-in with the reason (the console's answer's, else this one's), another person's sign-in as
@@ -1713,7 +1717,8 @@ ${FIT_JS}
   }
   // \`at\`, where given (issue #1192: a kept page's ask, above its frame), is where the slot goes in place of
   // \`slotAnchor\`'s place, so it is there before it is brought into view and focused.
-  function openSlot(form, action, label, opener, at) {
+  // \`quiet\`: a press that applies at once, whose slot is filled and placed as any other and shown only by showSlot.
+  function openSlot(form, action, label, opener, at, quiet) {
     abortSetupPreview();
     cancelSetupTicket();
     forgetSetupInvitation();
@@ -1728,9 +1733,12 @@ ${FIT_JS}
     if (above && typeof above.before === "function") above.before(slot);
     else if (typeof anchor.after === "function") anchor.after(slot);
     askedBy(above ? closestOf(form, "[data-slot-here]") : null);
-    slot.hidden = false;
-    slotInView();
-    focusTitle();
+    slotQuiet = quiet === true;
+    slot.hidden = slotQuiet;
+    if (!slotQuiet) {
+      slotInView();
+      focusTitle();
+    }
     var was = slotOwner;
     slotOwner = typeof form.closest === "function" ? form.closest("section[data-panel]") : null;
     slotForm = form;
@@ -1746,6 +1754,83 @@ ${FIT_JS}
     if (was && was !== slotOwner) release();
     return slotGen;
   }
+  // ---- a press that applies at once (issue #1309) ----
+  // THE ONE WAY, for every act that only narrows what may happen (the kit's \`atOnce\` forms and switches: data-at-once). It
+  // asks the same preview and confirms it here, where the server's own answer says it applies at once (\`atOnce\`): every
+  // check, the audit row and the Undo are as for any other. Nothing opens or scrolls on the way. Once it is made the page
+  // is read again with its done banner in view and holding the focus (landDone), its Undo among the next stops. Anything else it
+  // answers, a refusal, no change, more than a stop, a confirm that failed, opens the slot as any preview does.
+  //
+  // A page read again drops what a person typed elsewhere on it. So where another form holds a change not applied yet, the
+  // press waits for a Confirm as any other does, and its bar says why (unsaidBy).
+  function showSlot() {
+    if (!slotQuiet) return;
+    slotQuiet = false;
+    slot.hidden = false;
+    slotInView();
+    focusTitle();
+  }
+  function atOnceForm(form) {
+    return typeof form.hasAttribute === "function" && form.hasAttribute("data-at-once");
+  }
+  // Whether a form of the page other than \`form\` holds a field changed from what the server drew, in the slot never.
+  function changedBeside(form) {
+    var forms = typeof document.querySelectorAll === "function" ? document.querySelectorAll("form") : [];
+    for (var i = 0; i < forms.length; i++) {
+      if (forms[i] === form || typeof forms[i].querySelectorAll !== "function" || (typeof slot.contains === "function" && slot.contains(forms[i]))) continue;
+      if (changedIn(forms[i].querySelectorAll("input:not([type=hidden]), textarea"), forms[i].querySelectorAll("select")) !== null) return true;
+    }
+    return false;
+  }
+  // The bar's line for such a press, over its buttons.
+  function unsaidBy() {
+    var act = inSlot(".confirm__act");
+    if (!act || typeof act.before !== "function") return;
+    var line = document.createElement("p");
+    line.className = "confirm__note";
+    line.textContent = AT_ONCE_WAITS;
+    act.before(line);
+    slotInView();
+  }
+  // The page read again after a press that applied at once. The entry's own state carries that to the page that comes, and
+  // the browser is told to leave the scroll alone, which would put the reader back where the banner is not.
+  function reloadDone() {
+    try {
+      var state = history.state !== null && typeof history.state === "object" ? history.state : {};
+      history.replaceState(Object.assign({}, state, { atOnce: true }), "");
+      history.scrollRestoration = "manual";
+    } catch (e) { /* the page is read again all the same */ }
+    location.reload();
+  }
+  // At the start of a page: the done banner of a press that applied at once, in view, its title holding the focus.
+  function landDone() {
+    var state = null;
+    try { state = history.state; } catch (e) { /* no entry to ask */ }
+    if (state === null || typeof state !== "object" || state.atOnce !== true) return;
+    var left = Object.assign({}, state);
+    delete left.atOnce;
+    try { history.replaceState(left, ""); } catch (e) { /* it lands once more at the next reload */ }
+    var title = document.querySelector("[data-done] .banner__t");
+    var land = function () {
+      if (!title || typeof title.focus !== "function") return;
+      title.setAttribute("tabindex", "-1");
+      try {
+        title.focus({ preventScroll: true });
+        title.scrollIntoView({ block: "center" });
+      } catch (e) { /* the banner is over the page all the same */ }
+    };
+    land();
+    if (typeof window.addEventListener !== "function") return;
+    // Again once the page is whole: an address with a fragment is scrolled to as the last of it arrives.
+    window.addEventListener("load", land);
+    // The scroll is the browser's again only as the page is left: Chrome puts the old one back right after \`load\` if it may by
+    // then. Not where it is left by the next such press, whose page lands here too.
+    window.addEventListener("pagehide", function () {
+      if (slotQuiet) return;
+      try { history.scrollRestoration = "auto"; } catch (e) { /* the next page asks for itself */ }
+    });
+  }
+  landDone();
   // Whether el is still in the page: a panel the stream swapped has new nodes, and its old button is in none.
   function inPage(el) {
     return Boolean(el) && typeof document.contains === "function" && document.contains(el);
@@ -1800,6 +1885,7 @@ ${FIT_JS}
     var find = slotFind;
     stopCountdown();
     slotGen += 1;
+    slotQuiet = false;
     fillSlot(skeleton);
     slot.hidden = true;
     askedBy(null);
@@ -1837,6 +1923,7 @@ ${FIT_JS}
       }
       slotDisable("[data-confirm]", true);
     });
+    showSlot();
   }
   // The ticket's life, counted down in the bar from when the bar arrived (its [data-expires], in ms): a browser's clock
   // is not the server's, so the bar carries a span, not an instant. At 0 Confirm is disabled; the server refuses an
@@ -1871,8 +1958,11 @@ ${FIT_JS}
     if (!t && b && typeof b.getAttribute === "function") t = String(b.getAttribute("aria-label") || "").trim();
     return t || form.getAttribute("data-action") || "";
   }
-  function preview(form, action, label, opener) {
-    var mine = openSlot(form, action, label, opener);
+  // \`waits\`: Preview again, in the open slot, so a person reads the answer there and confirms it.
+  function preview(form, action, label, opener, waits) {
+    var beside = waits !== true && atOnceForm(form) && changedBeside(form);
+    var quiet = waits !== true && atOnceForm(form) && !beside;
+    var mine = openSlot(form, action, label, opener, undefined, quiet);
     var body;
     fieldErrors(form, null);
     try { body = bodyOf(form); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
@@ -1898,9 +1988,16 @@ ${FIT_JS}
       if (signedOut(r)) return;
       if (!r.ok) fieldErrors(form, b.refusal || b.error || errorOf(r));
       if (typeof b.html === "string") {
+        var ticket = r.ok && b.unchanged !== true && typeof b.ticket === "string" ? b.ticket : null;
+        if (ticket !== null && quiet && b.atOnce === true) {
+          slotTicket = ticket;
+          confirmNow();
+          return;
+        }
         answerBar(b);
-        if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
-          slotTicket = b.ticket;
+        if (ticket !== null) {
+          slotTicket = ticket;
+          if (beside && b.atOnce === true) unsaidBy();
           startCountdown();
         }
         return;
@@ -1964,7 +2061,7 @@ ${FIT_JS}
         }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
-        if (refused && typeof b.html === "string") refill(b.html);
+        if (refused && typeof b.html === "string") answerBar(b);
         // Issue #1191: a proposal's card in the fleet chat asked; its conversation stays open, and the card is told.
         else if (slotAsk && slotAsk.frame && typeof slotAsk.frame.hasAttribute === "function" && slotAsk.frame.hasAttribute("data-chat-ask")) {
           var askedCard = slotAsk.frame;
@@ -1972,6 +2069,7 @@ ${FIT_JS}
           try { askedCard.dispatchEvent(new CustomEvent("pi-dispatch-confirmed", { detail: { action: slotAction } })); } catch (e) { /* the card keeps its button; the change is made */ }
         }
         else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
+        else if (slotQuiet) reloadDone();
         else location.reload();
         return;
       }
@@ -1995,7 +2093,7 @@ ${FIT_JS}
     var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else location.reload(); } }
     else closeSlot();
   });
@@ -2019,7 +2117,7 @@ ${FIT_JS}
   var HELD_FORMS = "form[data-action], form.filterbar, form[data-live-hold]";
   function inUse(panel) {
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
-    if (slot && !slot.hidden && slotOwner === panel) return true;
+    if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
     if (panel.querySelector("details[open] form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
@@ -2033,8 +2131,11 @@ ${FIT_JS}
   // Show it now closes an open editor, and a choice made in it must hold the panel rather than go with it.
   function changedField(panel) {
     var fields = panel.querySelectorAll("form[data-action] input:not([type=hidden]), form[data-action] textarea, form.filterbar input:not([type=hidden]), form[data-live-hold] input:not([type=hidden]), form[data-live-hold] textarea");
+    return changedIn(fields, panel.querySelectorAll("form[data-action] select, form.filterbar select, form[data-live-hold] select, form[data-provider-key-form] select"));
+  }
+  // The first of these fields and lists that is not as the server drew it, or null.
+  function changedIn(fields, lists) {
     for (var i = 0; i < fields.length; i++) if (fields[i].type === "checkbox" || fields[i].type === "radio" ? fields[i].checked !== fields[i].defaultChecked : fields[i].value !== fields[i].defaultValue) return fields[i];
-    var lists = panel.querySelectorAll("form[data-action] select, form.filterbar select, form[data-live-hold] select, form[data-provider-key-form] select");
     for (var j = 0; j < lists.length; j++) if (picked(lists[j])) return lists[j];
     return null;
   }
@@ -2736,6 +2837,8 @@ ${FIT_JS}
       boardMove(moveBody, form, action);
       return;
     }
+    // The same press again while it is applied, or while the page is read again after it: one change, one answer.
+    if (slotQuiet && (slotConfirming || form === slotForm)) return;
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
   });
   // ---- the roadmap board (issue #1294) ----

@@ -32,7 +32,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ProjectCouncil: "Planned by #1242: a project's council, its mandate and decision notes, and switching it to decide; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
-  WorkAutomationEdit: "Planned by #1359, part of #1352: a new automation from a sentence; its ledger arrives when it is built.",
   WorkRoadmap: "Planned by #1363, part of #1352: a project's roadmap; its ledger arrives when it is built.",
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
   WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
@@ -59,7 +58,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
   WorkAutomationHistory: "Planned by #1359, part of #1352: an automation's History, kept whole; its ledger arrives when it is built.",
   WorkEventCheck: "Planned by #1359, part of #1352: which automation an event would start, kept whole; its ledger arrives when it is built.",
-  WorkProjectSettings: "Planned by #1363, part of #1352: a project's Settings with its council, kept whole; its ledger arrives when it is built.",
   WorkRoadmapItem: "Planned by #1363, part of #1352: one roadmap item, its parent and parts; its ledger arrives when it is built.",
   WorkRunActions: "Planned by #1360, part of #1352: a run's steer, inbox, re-run and fork; its ledger arrives when it is built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
@@ -78,8 +76,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkProjects: "Planned by #1363, part of #1352: Projects as cards; its ledger arrives when it is built.",
-  WorkProject: "Planned by #1363, part of #1352: a project's Overview; its ledger arrives when it is built.",
-  WorkAutomation: "Planned by #1359, part of #1352: one automation's page; its ledger arrives when it is built.",
   WorkRuns: "Planned by #1360, part of #1352: Runs in the new shell; its ledger arrives when it is built.",
   WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
@@ -174,7 +170,8 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline"].includes(id)).sort(),
+    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it.
+    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

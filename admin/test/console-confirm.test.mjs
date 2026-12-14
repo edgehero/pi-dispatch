@@ -252,11 +252,11 @@ test("the done banner: attention while fewer jobs landed than it listed, a muted
   const { UNDO_SENTENCES } = await import("../src/console/actions.mjs");
   const base = { summary: "Retried 3 failed jobs", by: "alice", auditSeq: 41, auditLast: 45, count: 3, done: 3, undo: UNDO_SENTENCES.retried, inverse: null };
   const all = String(v.doneBannerHtml(base));
-  assert.match(all, /^<div class="banner tone-ok" role="status">/);
+  assert.match(all, /^<div class="banner tone-ok" role="status" data-done>/);
   // A retry's Undo: the job it retried keeps its attempts, so it is no job `cancel-queued` takes (issue #737).
   assert.equal(body(all), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">3 audit rows, from row 41</a>. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.');
   assert.ok(!all.includes("41 to 45") && !all.includes("<b>Undo"), "never a range another writer's row can sit inside");
-  assert.match(String(v.doneBannerHtml({ ...base, summary: "Retried failed jobs: 2 of 3 done", done: 2 })), /^<div class="banner tone-attention" role="status">/);
+  assert.match(String(v.doneBannerHtml({ ...base, summary: "Retried failed jobs: 2 of 3 done", done: 2 })), /^<div class="banner tone-attention" role="status" data-done>/);
   const one = String(v.doneBannerHtml({ ...base, count: 1, done: 1, auditLast: 41, undo: "Resume the fleet", inverse: { action: "fleet-resume", body: {} } }));
   // The Undo is the banner's last sentence: it ends with a full stop, as the CardsAndBanners card's does, and one that
   // already has one keeps exactly one.

@@ -642,6 +642,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["projects unreadable", plans.projectAt({ ...paths, projectsFile: dir }, "shop").refusal, { prefix: `the projects file ${dir} could not be read (` }],
       ["no such project", plans.projectAt(alloc, "nope").refusal, "no project with id \"nope\" (dispatch_projects lists them)"],
       ["no such project, thrown", thrown(() => plans.currentProject(alloc, "nope")), "no project with id \"nope\" (dispatch_projects lists them)"],
+      ["project follow-ups unchanged", plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Follow-ups are on for shop already; nothing was changed"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
       ["project id timeline", plans.planProjectAdd({ params: { id: "timeline", members: ["github:acme/web"] }, paths, env }).refusal, "timeline is the address of the Projects section's Timeline tab (/projects/timeline); give the project another id"],
       ["project id lists", plans.planProjectAdd({ params: { id: "lists", members: ["github:acme/web"] }, paths, env }).refusal, "lists is the address of the Projects section's Lists tab (/projects/lists); give the project another id"],
@@ -756,6 +757,9 @@ test("every write of the projects file keeps a project's council whole, its note
       () => plans.planProjectEdit({ params: { id: "tools", members: ["github:acme/tools", "github:acme/web"] }, paths, env: {} }),
       () => plans.planProjectAdd({ params: { id: "docs", members: ["github:acme/docs"], council }, paths, env: {} }),
       () => plans.planRoadmapSettings({ params: { id: "shop", mode: "advise" }, paths, env: {} }),
+      // Issue #1309: the follow-ups' switch, either way.
+      () => plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env: {} }),
+      () => plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths, env: {} }),
       () => plans.planProjectDelete({ id: "tools", paths, env: {} }),
     ];
     for (const step of steps) {
@@ -918,6 +922,7 @@ test("no confirm a planner builds says a change or a mapping with an arrow, on t
       planProjectEdit: () => [plans.planProjectEdit({ params: { id: "shop", name: "Shop" }, paths, env })],
       planProjectDelete: () => [plans.planProjectDelete({ id: "spare", paths, env })],
       planRoadmapSettings: () => [plans.planRoadmapSettings({ params: { id: "shop", mode: "keep", goals: "Ship the checkout", alone: ["reorder"] }, paths, env })],
+      planProjectFollowUps: () => [plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env })],
       planEnvelope: () => [plans.planEnvelope({ params: { minIntervalHours: 0, totalUsd: "120" }, paths, env })],
       // A priorities plan has no confirm: the worker applies it with no keypress (REQ-DELEGATED-ALLOCATION).
       planPriorities: () => [plans.planPriorities({ projects: [{ id: "shop", weight: 2 }], validDays: 1, now: new Date(Date.UTC(2026, 9, 15)) })],

@@ -26,7 +26,7 @@ import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from 
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, needItemHtml, shortUtc } from "../needs-you.mjs";
-import { TASK_LANE_ALL, boardOf, cardOf, requestsOf } from "../task-board.mjs";
+import { TASK_LANE_ALL, boardOf, cardOf, requestsOf, shortBoardOf } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
@@ -49,6 +49,11 @@ export const TASK_WORDS = Object.freeze({
   partial: "Part of the work could not be read, so a lane may hold more. The next refresh tries again.",
   unread: "The tasks could not be read, so where each one stands is not known. The next refresh tries again.",
   titlesUnread: "The titles could not be read, so each task shows its reference. The next refresh tries again.",
+  // The same on a page drawn once, a project's Overview, where nothing refreshes by itself.
+  partialOnce: "Part of the work could not be read, so a lane may hold more. Reload to read it again.",
+  unreadOnce: "The tasks could not be read, so where each one stands is not known. Reload to read them again.",
+  titlesOnce: "The titles could not be read, so each task shows its reference. Reload to read them again.",
+  projectsOnce: "The projects file could not be read, or does not load, so which tasks are this project's is not known. Doctor says why.",
   recordUnread: "This task's record could not be read, so its story and what it cost may be missing here. The next refresh tries again.",
   emptyTitle: "No task is in flight",
   emptyText: "Put a trigger's label on an issue, or comment its phrase, and the task shows here.",
@@ -574,6 +579,35 @@ export function tasksBoard(view) {
   // What was not read is said over the board, where a reader looks first: a tall lane would put it screens below.
   // A stack with nothing else in it too: a preview the script puts above the lanes stands off them by its gap.
   return html`<div class="wf-stack">${partial}${untitled}${none}${body}</div>`;
+}
+
+// ---- a project's board in short ----------------------------------------------------------------------------------------------------
+
+/**
+ * `p-project-board`, a project's Overview (issue #1309, the WorkProject card's `p-wp-board`): the five lanes and Done, each with how
+ * many of the project's tasks stand in it and the first ones, from the same cards as the Tasks board. A task opens beside that
+ * board, a lane's name opens the lane. An operator reads titles, anyone else the references. No lane is left out for being
+ * empty: 0 there is what was read, and where the lanes were not read no number is drawn.
+ */
+export function projectBoard(view) {
+  const id = view?.query?.id;
+  const s = view?.data?.snapshot ?? null;
+  const tasks = (over = {}) => hrefTo(view, "tasks", { project: id, ...over });
+  const open = html`<a class="link" href="${tasks()}">Open the board</a>`;
+  const card = (body, sub = null) => ui.card({ title: TASK_WORDS.board, sub, end: open, body });
+  if (s === null) return card(html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
+  // Without the projects file no task is any project's, which six zeros would not say.
+  if (s.projects?.invalid !== undefined || s.projects?.unreadable !== undefined) return card(html`<p class="wf-sys__l">${TASK_WORDS.projectsOnce}</p>`);
+  const board = shortBoardOf(s, id);
+  if (board === null) return card(html`<p class="wf-sys__l">${TASK_WORDS.unreadOnce}</p>`);
+  const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true;
+  const lanes = WORK_LANES.map((lane) => {
+    const { total, cards } = board.lanes[lane];
+    const w = HOME_LANES[lane];
+    const href = lane === "done" ? `${tasks({ all: "done" })}#lane-done` : `${tasks()}#lane-${lane}`;
+    return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total)}</span></b>${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
+  });
+  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partialOnce}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesOnce}</p>` : null}<div class="minis">${lanes}</div>`, html`${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight · ${ui.drawnAt(view.now)}`);
 }
 
 // ---- above the board ----------------------------------------------------------------------------------------------------------------
