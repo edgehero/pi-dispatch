@@ -162,7 +162,8 @@ refused does not count. Then its push is followed again, within the same pull re
 A person may ask for one more past the tries or past a repeated failure (**Try once more**): one paid job, at the commit the
 person saw, with every other check above still standing. It is not offered after someone else's push, where a comment or the
 label hands the branch back, nor past `maxItemUsd`. **Stop following** ends follow-ups for the item until it is taken back.
-The console's buttons for both come with its follow-up pages.
+Both are on the task in the console ([a task whose follow-ups stopped](console.md#a-task-whose-follow-ups-stopped)). Where
+`maxItemUsd` is exactly what one try may cost, none starts once the task cost anything: raise it above the first run and a try.
 
 A follow-up never merges anything and is never permitted to, not even where its trigger has `mayMerge`. A
 [merge grant](merge-grant.md) judges its run as it judges any run of the trigger.
@@ -179,7 +180,8 @@ shadow would have sent. `pi-dispatch status --target owner/repo#12` prints it on
 try it was: `followUp: { try, of, cause }`. While one waits the item is in the [lane](work.md#lanes) In line; what nothing will be
 sent for is in Needs you. The console's [Tasks board](console.md#tasks) says it on the task's card, to every role and with no
 check's name: "Fixing 2 failed checks on PR #167" with its try while one runs, what it goes back for and what it waits for
-while one waits, and why none goes once a person has it.
+while one waits, and why none goes once a person has it. A stopped one counts in [Needs you](console.md#needs-you), and
+[its task](console.md#a-task-whose-follow-ups-stopped) has what a person can do about it.
 
 ### What the words mean
 

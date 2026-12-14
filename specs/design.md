@@ -9293,7 +9293,28 @@ decision model is still refused under a cap as `unboundable`.
   form is drawn from a file that the press may have changed, so the press waits for a person instead. **An opt-out ends in the funnel's
   sight** (`writeProjects`, `followUpsBackOn`): whether a write ends one is asked of the list before and after it, not of the action, so a
   member dropped, a project deleted, an Undo and a writer nobody wrote yet are one case, and a writer that does not name the members is refused.
-  REJECTED: naming the cases one by one, which is how a starter's Undo would have been missed.
+  REJECTED: naming the cases one by one, which is how a starter's Undo would have been missed. A restore is no write of that funnel, so
+  its preview says it instead (`followUpsStartingAgain`): which automations the files that come back start and the ones here do not.
+- **A person's asks (2026-12-14, #1309)**. The console writes the ask and the worker's look does the rest. REJECTED: queueing the
+  follow-up from the console, which holds no forge credential and so cannot ask who pushed or whether the author may write, and would
+  be a second way past the claim. The preview runs the worker's own judgement over the record as the ask would leave it
+  (`tryAgainVerdict`), so what a look would drop in silence a person is told before the Confirm. The button stands where the stop is
+  said: in what the task needs where that is what it needs, else on the page's own line for it, never in both.
+
+## DES-OPEN-APPROVALS-LISTED
+
+- **Decision** (#1309, the coordinator's of 2026-12-14): the approval requests nobody ended are in one sorted set, `run:approval:open`, the
+  shape of the questions' `run:question:open`. The run history is kept for less than a request waits, and only the requests with a
+  deadline were in an index, so one without stood in no list while every run on its item was refused over it. An entry is a hint and
+  the record the truth: whoever reads the set reads each record. A worker fills it as it starts, from the records it finds (a SCAN in
+  steps of 500 keys, at most 2,000 of them, beside its work), and takes out the entries whose request is over, then and on the
+  approval sweep. REJECTED: a SCAN in the console's read, since a keyspace scan is a request's and never the live hub's
+  (`REQ-OPERATOR-CONSOLE-SCREENS`); the console taking entries out, since a page that only reads must not write; and a marker that the
+  filling was done, which an earlier worker's next request would make false.
+- **Mixed releases**: an earlier worker writes no entry and leaves the ones it ends. The second costs a read; the first may hide a request
+  once its run is gone, so while a live machine's release is older than the console's every count is a floor and says why.
+- **Code**: `worker/src/approval-state.mjs` (`open`, `fillOpen`, `tidyOpen`), `admin/src/read-model.mjs` (`readApprovalStandings`,
+  `readParkedRuns`). Tests: `worker/test/approval-state.test.mjs`, `admin/test/approval.test.mjs`, `read-model-pages.test.mjs`.
 
 ## DES-ITEM-CLOSED-AT-PICKUP
 
@@ -19190,13 +19211,23 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     would otherwise read that the console has room for 32. The cards were corrected where they said less than the
     console: the held note's sentence is the console's, true for every role, and the pill's tones and glyphs are the
     console's (`LIVE_STATES`, `LIVE_GLYPHS`).
+  - **One number of what needs a person (AMENDED 2026-12-14, #1309).** The badge counted questions, approvals and roadmaps, Home's line
+    the things to fix too, the board's lane its tasks, and Needs you its rows, so four places said four numbers of one fleet.
+    `needsOf` (admin/src/console/panels/overview.mjs) is the one rule and `needsCountOf` its one count, and all four call them. The
+    lanes' own cards are in it (`raisedCardsOf`, which leaves out a task that a listed question or a listed failed job already stands
+    for). The fleet reader keeps the count for every other page, worked out by that same function, which the console hands it
+    (`countNeedsFn`), so a page reads a number and never a rule. MEASURED 2026-12-13 on 500 followed items and 100 jobs in line: the
+    snapshot it stands on takes 12.5 ms cold against 3.7 ms for the plain one; kept 5 seconds, dropped with the lanes after a change
+    made here, and handed on by a page that read all of it, so a badge and the list beside it are one read. REJECTED: a count the
+    worker writes, since half of what needs a person is judged by the console alone (a stale doctor, a resident, a subscription);
+    and reading the lanes on every page's load, which pays 12 ms for a number. A request that leaves the count for a while, as one its
+    project's council has (#1240), leaves it in `needsOf`'s `questions` and nowhere else.
   - **The Parked count is a shell panel.** It changes while a page is open, so it is
     `<span id="p-nav-parked" data-panel>` inside the Parked pill, and on a live page the hub sends it last among the
-    page's panels (`panelIds`, `pagePanels`), swapped like any other (`INT-CONSOLE-EVENT-STREAM`). It is the
-    snapshot's unanswered parked runs where the page read a snapshot, else the fleet reader's `parkedCount()` (the
-    same rule, `readParkedRuns` with `unansweredOnly`, off the snapshot's cached wide window, no chain counter read),
-    and its number is drawn only when the count is known and above zero: a partial or unreadable list draws none,
-    never a 0 that reads as nobody waiting.
+    page's panels (`panelIds`, `pagePanels`), swapped like any other (`INT-CONSOLE-EVENT-STREAM`). It is the one number
+    (above), from the page's own snapshot where that holds the lanes' cards, else the fleet reader's `parkedCount()`,
+    and it is drawn only when the count is known and above zero, with a plus where it is a floor: without the
+    questions none is drawn, never a 0 that reads as nobody waiting.
   - **A panel element carries only `id` and `data-panel`.** A live swap replaces a panel's inner HTML and nothing
     else, so a tone or a class on the `<section>` itself would stay the first draw's forever; a card, a tone and a
     class live inside it (a kit card is never the panel element). `assertPanelsMatch`
@@ -26747,3 +26778,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1436, a cancel holds) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: NEW "A cancel holds" (the question ends before its job goes, and why), a seventh writer, and the accepted cost "a cancel does not hold" gone. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, "Needs you": why a person ends a request whose answer's job is gone, by a transition that asks for the job in its own step. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: one more case of writer (4), through the same script. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "The settings on the console": one rule and one list of words for the worker, the guide and the page; a change judged by what it moves, never by its button; what only stops paid runs applies at once; the sums read from the records in one command. `DES-WORK-LANES` UNCHANGED, checked: a project's board in short draws the lanes the one rule gives. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the pages take the design's stylesheet, pasted with its new hash. After two reviews, the same day: the bullet names the one way for such a press, and why an opt-out's end is judged in the projects file's funnel. |
+| 2026-12-14 (#1309, a task's follow-ups and one number) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "A person's asks", and what a restore starts again. **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "One number of what needs a person", and the badge's. **`DES-OPEN-APPROVALS-LISTED` NEW**: the list of open approval requests, how it is filled and tidied, and what an earlier release leaves out of it. `DES-WORK-LANES` AMENDED in one case: an item with a person's unused Try once more goes back to its job, so it is In line. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: an open question without its run takes its row from the store's own index. |

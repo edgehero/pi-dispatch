@@ -856,10 +856,13 @@ pi**, for an operator where a fleet chat is declared, and who is signed in. Ever
 section's other pages are views under the page's head (Tasks' Board and Needs you; Spend's five views
 and Models; Settings' Secrets, Connections,
 Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
-no More menu: Models is a view of Spend, and the audit log a view of Settings for operators. Tasks shows how many
-questions, approvals and roadmaps wait for a person, kept current on the pages that update themselves; it shows no
-number when none waits or the count could not be read. What pi-dispatch raises itself (a failed job, a failing doctor,
-failed checks) is in [Needs you](#needs-you) and not yet in this number.
+no More menu: Models is a view of Spend, and the audit log a view of Settings for operators.
+
+**Tasks shows how many things need a person.** It is the one number, the same on Home, beside Tasks, under the board's Needs
+you lane and at the head of [Needs you](#needs-you), for every role and on every page: every item of that list, and what waits
+past the ones the console reads. A request that is being answered is not in it. Where a part could not be read it is a floor:
+"4+" beside Tasks, "at least 4" elsewhere, and so it is while a machine runs an older release ([Fleet](#fleet-host-and-venue-detail) says
+which). Without the questions there is no number at all, and never a 0. The pages that update themselves keep it current.
 
 Above each page's head is a top line: where you are (the section, and the page when it is one of the section's
 others, or a run, a host or a resident named), a search that opens the runs page with your words ([Finding
@@ -1619,8 +1622,9 @@ what is so now:
   [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
   its follow-ups have a say, why none goes back to pi: every try used, the same failure again, someone else's push, what
-  its trigger may spend, a person who stopped them, or follow-ups in shadow. These
-  four are in the lane's count and in [Needs you](#needs-you), and not yet in Home's or the number beside Tasks. A question answered since the
+  its trigger may spend, a person who stopped them, or follow-ups in shadow. One whose follow-ups stopped has **Try once more**
+  and **Stop following** ([below](#a-task-whose-follow-ups-stopped)). Where pi asks about a task and its checks failed or it no
+  longer merges meanwhile, the question says that too, here, in the open task and in Needs you. A question answered since the
   lanes were read says that its answer is being worked on.
 - **In review**: its pull request, its checks ("7 of 9 done") and its review.
 - **Ready to merge**: **Merge on GitHub** (or its forge) opens the pull request there. pi-dispatch merges nothing from
@@ -1630,7 +1634,8 @@ what is so now:
 A lane draws ten cards, the longest waiting first (Needs you has Blocking and High first, Done the newest first), and
 **Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
 on stand apart, since they are no task's, and one line says how many more things need you that are not on the board, such
-as a failed job, and leads to [Needs you](#needs-you), which lists them.
+as a failed job, and how many that makes in all, and leads to [Needs you](#needs-you), which lists them. The lane's own count is
+its tasks.
 
 **List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
 **Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
@@ -1659,15 +1664,20 @@ cancels it, with **Cancel** beside the words.
 ### Needs you
 
 Tasks' second page, at `/parked`, is everything that waits for a person, in one list (issue #1357, the WorkRequests card).
-The most urgent is first: Blocking, then High, then what has waited longest. Home draws five of the same items in the same
-order, without the board's own tasks, the last kind below.
+The most urgent is first: Blocking, then High, then what has waited longest. Home draws the first five of the same items.
 
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
 machine whose doctor fails; an automation that stopped; a subscription to sign in to again, or used up past its retest; a
 wait check nobody can read; and what the board's Needs you lane holds that nobody asked: a run
-[the setup](work.md#lanes) refused, failed checks, a pull request that no longer merges, and a merge left to a person. A
-failed job whose task the setup refused is one row, with its Retry and why.
+[the setup](work.md#lanes) refused, [follow-ups that stopped](#a-task-whose-follow-ups-stopped), failed checks, a pull request
+that no longer merges, and a merge left to a person. A failed job whose task the setup refused is one row, with its Retry and
+why, and a task pi asks about is one row too: the question's, which says what went wrong on its pull request meanwhile.
+
+**A request stays on it for as long as it waits**, also once the run that asked has left the run history. Its row then has what is
+still known: the item, its project, the run's id, when it asked and what it asked. No answer can be sent from the console, since
+pi goes on from that run's record; a reply on its issue or pull request still decides it. Until it ends no other run on the task
+starts, so an approval has **End this request** and a question, on its task, **Withdraw the question**.
 
 **A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
 one action. A question's **Answer** opens [its task's page](#a-tasks-page), with the request whole and every way to answer it;
@@ -1729,7 +1739,8 @@ these** opens the [rule](answer-rules.md), and *Keep it as a standing answer* op
 send. A draft that was not made says why at the top of the page. A question that cannot be answered here says why, where
 to answer it, how often it was resumed and the end of its transcript, and lists the other reasons it can say this. An
 approval whose automation changed or moved since pi asked takes no decision, here or on the forge: the page says so, and
-**End this request** stands in place of every answer ([below](#answering-a-request)).
+**End this request** stands in place of every answer ([below](#answering-a-request)). So it does on an approval whose run has
+left the run history, which a reply on its item can still decide.
 
 **Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council (which
 says it waits for #1240), what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
@@ -1744,8 +1755,9 @@ through the [fleet chat](fleet-chat.md#answering-for-you) says who confirmed it,
 forge says which run takes it.
 
 **The rest of the page.** Its other states are lines at the top, each only while it holds: its issue closed while pi
-works (with Cancel the attempt) or before it started, its follow-ups and why none goes back to pi, a pull request that no
-longer merges while it waits, and what could not be read, which is never drawn as nothing. While pi works it shows the
+works (with Cancel the attempt) or before it started, where its follow-ups stand
+([below](#a-task-whose-follow-ups-stopped)), checks that failed or a pull request that no longer merges while it waits, and what
+could not be read, which is never drawn as nothing. While pi works it shows the
 step it is on ("Step 3 of 5: Change
 the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
 what happened, in order and in UTC, with who answered. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
@@ -1756,6 +1768,26 @@ A viewer sees the same page without the title, pi's words, the choices and any b
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
+
+### A task whose follow-ups stopped
+
+When pi went back as often as it may, or the same failure came back, a [follow-up](follow-ups.md#when-a-person-takes-over) stops and
+the task is yours. Its card, its row in Needs you and its page say so first ("Stopped: PR #538 is still red after 3 tries.") and
+have a person's two acts:
+
+- **Try once more** (`follow-up-again`): one more paid follow-up, one past the limit. Its preview says what it may cost, for which
+  failure and at which commit. The Confirm only asks for it: the next look at the pull request sends it, with every check that any
+  follow-up passes read again, so a question that waits, another job of the task or a pause holds it. It is dropped when anything
+  else is pushed, when it cannot go, or after an hour. Refused, with the reason, where a look would drop it: someone else pushed, the
+  task's limit, nothing wrong any more, follow-ups turned off since.
+- **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
+  only stops new runs, so it applies at once; the banner says whether one runs now and goes on. **Follow it again**
+  (`follow-up-resume`) is its Undo and stays on the task, previewed as paid.
+
+After someone else's push only Stop following is offered: a comment or the label hands the branch back to pi. One that was asked for
+says "One more follow-up asked for" until it is sent, and the task stands in line. In shadow the page leads to the automation's
+Follow-ups, where Turn on says its cost. All three are a person's: no tool, no agent, no fleet chat card and no kept page has them. A
+viewer reads where the follow-ups stand, with no pull request's number and no button.
 
 ### Pinned
 
@@ -2851,8 +2883,9 @@ project's Now past its limit shows its preview first ([roadmaps](roadmaps.md#the
 an issue on the forge, so it previews and confirms as every action does.
 
 So do the presses that only stop [follow-ups](follow-ups.md) (#1309): **Put in shadow** and **Turn off** on an automation's
-page, and a project's switch turned off in its Settings. They apply at once with an Undo, because all they do is stop paid
-runs; the server says which change is one, never the page. The page is read again after one, with the banner that says what was
+page, a project's switch turned off in its Settings, and **Stop following** on a task. They apply at once with an Undo, because
+all they do is stop new paid runs; the server says which change is one, never the page, and a paid one never is. What they leave
+going, a follow-up that runs now, is in the banner. The page is read again after one, with the banner that says what was
 done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
 press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
 preview with what it may cost.
@@ -2868,7 +2901,8 @@ preview with what it may cost.
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
 | Needs you, an open task | Answer, Approve, Decline | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
-| Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)): nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
+| A task, the board, Needs you, Home | Try once more, Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-again` and `follow-up-resume` cost money and say how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
+| Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
@@ -3823,13 +3857,14 @@ the limit it names. Its preview shows the file before and after; where it turns 
 one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
 days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
 taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
-they only stop starts ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
+they only stop new runs ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
 DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
 button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
 
 Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
-so does taking `replicas` away. That field's own preview says so on a line of its own, names what each may cost and is a paid
-Confirm.
+so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a try first fits the task's limit. That field's
+own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
+none once the task cost anything, which the preview and the page say.
 
 A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
 workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,
