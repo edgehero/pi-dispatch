@@ -727,7 +727,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
-    ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "Took api#131 (gh-2f6a) over from api's council: answer it on its task"],
+    ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3887,7 +3887,12 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   const done = await c.confirm("council-take-over", preview.ticket);
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(calls.splice(0), [["take", council], ["stop", jobId, "human"], ["forget"]], "the record before the job, and what was kept of it last");
-  assert.equal(done.json().change.summary, "Took api#131 (gh-2f6a) over from api's council: answer it on its task");
+  assert.equal(done.json().change.summary, "You decide api#131 (gh-2f6a) now, in place of api's council");
+  // What the press waits for is on the bar, shown as it is sent; and the banner leads to where the request is answered.
+  assert.ok(preview.html.includes('<p class="confirm__note" data-waits hidden>Waiting for its worker to say that it stopped the job, 10 seconds at most.</p><div class="confirm__act">'), preview.html);
+  const banner = String(doneBannerHtml(c.sessions.flashes.at(-1).change));
+  assert.ok(banner.includes('<a class="btn btn--sm" href="/tasks/github%3Aacme%2Fapi%23131">Open api#131</a>'), banner);
+  for (const href of ["//evil.example/x", "https://evil.example/x", 7]) assert.ok(!String(doneBannerHtml({ summary: "x", open: { href, label: "Open" } })).includes("<a"), String(href));
   const row = lastWrite(c);
   assert.deepEqual([row.kind, row.target], ["council-take-over", jobId]);
   assert.ok(JSON.stringify(row).includes("alice"), "its audit row names who");
@@ -3897,7 +3902,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
     stop = silent;
     const late = await again();
     assert.equal(late.status, 200, late.text);
-    assert.ok(late.json().change.summary.endsWith("answer it on its task, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
+    assert.ok(late.json().change.summary.endsWith("in place of api's council, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
   }
   // Its worker is gone: nothing goes back, before the confirm or after it.
   planned = { plan: { ...plan, overdue: true } };
@@ -3919,6 +3924,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   taken = { ok: true, voting: false };
   const waits = (await c.act("council-take-over", { council })).json();
   for (const said of ["It has not started, so it never will: no member is asked.", "This costs nothing, and nothing was spent."]) assert.ok(waits.html.includes(said), waits.html);
+  assert.ok(!waits.html.includes("data-waits"), "nothing has to stop");
   calls.length = 0;
   assert.equal((await c.confirm("council-take-over", waits.ticket)).status, 200);
   assert.deepEqual(calls.splice(0), [["take", council], ["forget"]]);

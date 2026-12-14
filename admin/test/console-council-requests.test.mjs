@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { councilJobId } from "@edgehero/pi-dispatch/council-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, COUNCIL_SETTLED_MS, COUNCILS_SETTLED_SHOWN, councilHas, makeCouncilReads } from "../src/council-view.mjs";
+import { previewBarHtml } from "../src/console/confirm-view.mjs";
 import { councilOutcomeText, councilViewerText, councilWhy } from "../src/console/council-part.mjs";
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
@@ -10,11 +11,13 @@ import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsPageOf, needsReads } from "../src
 import { needsOf } from "../src/console/panels/overview.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
 import { JOURNEY_OTHERS, ANSWER_JOURNEY, REQUEST_PARTS } from "../src/console/panels/task.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { API_COUNCIL, CARD_REASONS, hex } from "./helpers/council-goldens.mjs";
 import { CAME, NOW, SETTLED, councilWorld, drawWith, settled } from "./helpers/council-requests.mjs";
 import { raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 
 // Issue #1240 and #1239 (REQ-PROJECT-COUNCIL, REQ-OPERATOR-CONSOLE-SCREENS, REQ-CONSOLE-SECURITY (l)): what a council made of a
 // request, wherever the request is: why it came to a person, the Council fold, the choice it advises, what a council has now and is
@@ -182,6 +185,26 @@ test("a request its council has now is not a person's yet: no item on Home, no r
     assert.ok(!seen.includes("<form") && !seen.includes("date format"));
   }
   assert.ok(!panel((await drawWith("parked", "", { world, readOnly: true })).html, "p-wrq-council").includes("<form"));
+});
+
+test("Decide now pressed in the list: the bar says what it waits for, and the page read again shows who has the request now and the way to it", async () => {
+  const world = await councilWorld();
+  const URL = "/api/act/council-take-over";
+  const w = runConsoleScript(CONSOLE_SCRIPT, (await drawWith("parked", "", { world })).html, { url: "/needs-you" });
+  w.submit(w.document.querySelector('form[data-action="council-take-over"]'));
+  const bar = String(previewBarHtml({ title: "Decide web#540 (gh-5401) yourself", lines: ["x"], waits: "Waiting for its worker to say that it stopped the job, 10 seconds at most.", confirmLabel: "Decide now", expiresAt: NOW + 300_000, now: NOW }));
+  await w.fetch.open(`${URL}/preview`).answer(200, { ticket: "tk-1", html: bar });
+  const slot = w.document.getElementById("confirm-slot");
+  const note = slot.querySelector("[data-waits]");
+  assert.equal(note.hidden, true, "nothing waits before it is pressed");
+  slot.querySelector("[data-confirm]").click();
+  assert.deepEqual([note.hidden, slot.querySelector("[data-confirm]").disabled], [false, true]);
+  await w.fetch.open(`${URL}/confirm`).answer(200, { ok: true });
+  assert.equal(w.location.reloads, 1);
+  const flash = { summary: "You decide web#540 (gh-5401) now, in place of web's council", by: "ops", auditSeq: 7, undo: "The council is not asked about this request again.", open: { label: "Open web#540", href: "/tasks/github%3Aacme%2Fweb%23540" } };
+  const banner = runConsoleScript(CONSOLE_SCRIPT, (await drawWith("parked", "", { world, flash })).html, { url: "/needs-you", state: w.history.state }).document.querySelector("[data-done]");
+  assert.equal(banner.querySelector(".banner__t").textContent, "You decide web#540 (gh-5401) now, in place of web's council");
+  assert.equal(banner.querySelector('a[href="/tasks/github%3Aacme%2Fweb%23540"]').textContent, "Open web#540");
 });
 
 test("a flagged request comes to a person marked, on Home, in the list and on its task, and a viewer's row says how its council decided", async () => {

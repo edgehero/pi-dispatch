@@ -84,7 +84,7 @@ const USERS = Object.freeze({ operator: "ops", viewer: "watcher", agent: "agent-
 const VOTED_CHOICES = Object.freeze([{ key: "iso", label: "ISO 8601" }, { key: "local", label: "The reader's own" }]);
 const VOTED_TEXT = Object.freeze({ [VOTED.question.id]: { text: "Which date format do exports use?", request: { recommendation: null } } });
 /** Page `name` over a world, loaded and drawn for `role`: `{ html, data, query }`. Every panel it streams is checked to be the page's own. */
-export async function drawWith(name, query, { world = null, role = "operator", readOnly = false, who = {}, texts = TASK_TEXTS, fleet = {}, run = null, live = false } = {}) {
+export async function drawWith(name, query, { world = null, role = "operator", readOnly = false, who = {}, texts = TASK_TEXTS, fleet = {}, run = null, live = false, flash = null } = {}) {
   const w = world ?? (await councilWorld());
   const s = w.snapshot;
   const words = { ...texts, ["c".repeat(64)]: { text: "Which site should host the changelog, docs or the main site?", request: {} }, ...VOTED_TEXT };
@@ -95,7 +95,7 @@ export async function drawWith(name, query, { world = null, role = "operator", r
   assert.ok(parsed.query, parsed.refusal);
   const deps = { fleet: base, now: () => NOW, deployment: { folder: "pi-dispatch" }, roadmap: { waiting: async () => ({ rows: [] }), placeOf: async () => ({ lane: null }), nowOf: async () => ({ rows: [] }) }, work: { ofItem: async (item) => (Object.hasOwn(RECORDS, item) ? { record: RECORDS[item] } : { none: true, item }), ofRun: async () => ({ record: RECORDS["github:acme/api#131"] }) }, ...(run === null ? {} : run) };
   const data = await loadPageData(name, parsed.query, deps, live ? { live: true, readOnly } : { role, readOnly, ...who });
-  const ctx = { query: parsed.query, session: { name: USERS[role], role }, data, readOnly, theme: null, flash: null, maxStreams: 4 };
+  const ctx = { query: parsed.query, session: { name: USERS[role], role }, data, readOnly, theme: null, flash, maxStreams: 4 };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
   for (const { id, html } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${html}</`), `${name}: panel ${id}`);
