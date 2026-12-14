@@ -86,8 +86,8 @@ test("it is refused, with its reason, wherever a look would drop it without a wo
     ["and the head says so though the stop was the tries", world(stopped({}, { pushed: { head: "b".repeat(40), runId: "gh-1", at: NOW } })), /Someone else pushed to the branch/],
     ["the task's limit", world(stopped({ spentMicros: 4_500_000 })), /pass run\.followUp\.maxItemUsd/],
     ["20 were sent", world(stopped({}, { sent: Array.from({ length: 20 }, (_, i) => sentOne(1, { jobId: `gh-follow-up-${i}` })) })), /sent 20 follow-ups, the most one item ever gets/],
-    ["its pull request merged", world(stopped({ pr: { number: 540, state: "merged", head: HEAD, ours: true } })), /not open, or is not a job's own/],
-    ["a person's pull request", world(stopped({ pr: { number: 540, state: "open", head: HEAD, ours: false } })), /not open, or is not a job's own/],
+    ["its pull request merged", world(stopped({ pr: { number: 540, state: "merged", head: HEAD, ours: true } })), /not open, or is not known to be a job's own/],
+    ["a person's pull request", world(stopped({ pr: { number: 540, state: "open", head: HEAD, ours: false } })), /not open, or is not known to be a job's own/],
     ["nothing is wrong any more", world(stopped({ checks: { state: "passed", passed: 8, failed: 0, pending: 0 } })), /Nothing is wrong with its pull request now/],
     ["its automation is another one now", world(stopped(), { entry: { on: FOLLOW_ENTRY.on, run: { ...FOLLOW_ENTRY.run, flow: "review" } } }), /no longer in the triggers file as it was/],
     ["its automation sends none", world(stopped(), { entry: followEntry({}, { mode: "off" }) }), /does not send follow-ups\. Turn them on under Follow-ups on its page first/],
@@ -168,7 +168,7 @@ test("Stop following applies at once and free, says what it leaves running, and 
 /** A task someone stopped following, as a look left it a moment ago. */
 const OFF = Object.freeze({ at: NOW });
 const COST = "Each follow-up may cost up to $2.00 from now on, at most $6.00 in all for one pull request. A start lost to a crash may cost that again.";
-const ONCE = "unless something a look reads again stands in the way";
+const ONCE = "once a look at its pull request finds nothing in the way";
 
 test("Follow it again is two sentences in every state and never free: what stands now by the worker's own rule, and what each may cost from now on; after it the card says the task's own stop again", async () => {
   assert.notEqual(actionNamed("follow-up-resume").mayBeFree, true, "no preview of it may ever say free");
@@ -179,7 +179,9 @@ test("Follow it again is two sentences in every state and never free: what stand
   const running = { checks: { ...stopped().checks, pending: 1 }, ...pr({}) };
   const taken = { pushed: { head: "b".repeat(40), runId: "gh-1", at: NOW - 3_600_000 } };
   const held = (why) => ({ stopped: { why, pr: 540, at: NOW - 60_000 } });
-  const THEN = "which holds until a run that a person asks for";
+  const THEN = "which holds until a run that someone asks for, or that the roadmap starts, ends";
+  const unreadable = { checks: { state: "unreadable", passed: 0, failed: 0, pending: 0 } };
+  const NOT_KNOWN = "What stands now is not known: at the last look";
   // What the worker's rule says of the record with the stop taken back; the trigger's own settings; and what is said for it.
   const NOTHING = [
     ["unable draft", of(pr({ draft: true })), "its pull request is a draft, and no follow-up goes to one"],
@@ -207,13 +209,23 @@ test("Follow it again is two sentences in every state and never free: what stand
   const shadow = "Nothing starts from this as things stand: its automation's follow-ups are in shadow, which records and sends nothing";
   const TABLE = [
     ...NOTHING,
-    ["send", of({}), `Its failed checks go back to pi at one of the next looks, ${ONCE}`],
-    ["send", of({ mergeable: "conflict", baseTip: "c".repeat(40) }), `Its conflict goes back to pi at one of the next looks, ${ONCE}`],
-    ["held checks-pending", of(running), `Some of its checks still ran at the last look. Once they end, what failed goes back to pi, ${ONCE}`],
+    ["send", of({}), `Its failed checks go back to pi ${ONCE}`],
+    ["send", of({ mergeable: "conflict", baseTip: "c".repeat(40) }), `Its conflict goes back to pi ${ONCE}`],
+    ["held checks-pending", of(running), `Some of its checks still ran at the last look. What failed goes back to pi ${ONCE}`],
     ["held checks-pending", of(running, used), "Nothing starts from this as things stood at the last look: its 3 tries are used"],
-    ["nothing, nothing is wrong", of(passed), "Nothing its automation goes back for was wrong at the last look. The next new failure goes back to pi while the last push is pi's own"],
-    ["nothing, only a conflict is followed", of({}), "Nothing its automation goes back for was wrong at the last look. The next new conflict goes back to pi while the last push is pi's own", { on: ["conflict"] }],
-    ["nothing, only checks are followed", of(passed), "Nothing its automation goes back for was wrong at the last look. The next new failed check goes back to pi while the last push is pi's own", { on: ["checks"] }],
+    ["nothing, nothing is wrong", of(passed), "Nothing its automation goes back for was wrong at the last look. A new failure may go back to pi while the last push is pi's own"],
+    ["nothing, its checks were not read", of(unreadable), `${NOT_KNOWN} its checks could not be read`],
+    ["nothing, its checks were not read and it conflicts not", of({ ...unreadable, mergeable: "clean" }), `${NOT_KNOWN} its checks could not be read`],
+    ["nothing, whether it merges was not told", of({ ...passed, mergeable: "unknown" }), `${NOT_KNOWN} nobody could say whether its pull request merges`],
+    ["nothing, it conflicts and the commit was not read", of({ mergeable: "conflict", baseTip: null, ...passed }), `${NOT_KNOWN} its pull request did not merge, and the commit it does not merge into could not be read`],
+    ["nothing, whose it is was not read", of(pr({ ours: null })), `${NOT_KNOWN} whose its pull request is could not be read`],
+    ["nothing, whose it is was not read and it merged", of(pr({ ours: null, state: "merged" })), `${NOT_KNOWN} whose its pull request is could not be read`],
+    ["nothing, neither was", of({ ...unreadable, mergeable: "unknown" }), `${NOT_KNOWN} its checks could not be read, and nobody could say whether its pull request merges`],
+    ["nothing, its checks were not read and no one goes back for them", of(unreadable), "Nothing its automation goes back for was wrong at the last look. A new conflict may go back to pi while the last push is pi's own", { on: ["conflict"] }],
+    ["send, and the look could not read its pull request", of({ unreadable: true }), `${NOT_KNOWN} its pull request could not be read`],
+    ["nothing, its checks were not read and its tries are used", of(unreadable, used), "Nothing starts from this as things stood at the last look: its 3 tries are used"],
+    ["nothing, only a conflict is followed", of({}), "Nothing its automation goes back for was wrong at the last look. A new conflict may go back to pi while the last push is pi's own", { on: ["conflict"] }],
+    ["nothing, only checks are followed", of(passed), "Nothing its automation goes back for was wrong at the last look. A new failed check may go back to pi while the last push is pi's own", { on: ["checks"] }],
     ["would", of({}), shadow, { mode: "shadow" }],
     ["would-stop follow-up-cap", of({}, used), shadow, { mode: "shadow" }],
     ["would-stop follow-up-head-taken", of({}, taken), shadow, { mode: "shadow" }],
@@ -251,7 +263,7 @@ test("a follow-up under way is what stands now, with the limit it was queued wit
   const say = async (last, follow = waits, over = {}) => { const w = world(stopped({}, follow), { last, ...over }); const out = await w.preview("follow-up-resume"); assert.equal((await w.confirm("follow-up-resume", out)).ok, true); return [out.summary[1], out.costNote, w.button("follow-up-resume", out)]; };
   const of = (state, over = {}) => ({ state, other: false, capMicros: 2_000_000, ...over });
   const BUTTON = "Follow it again for up to $2.00 each";
-  assert.deepEqual(await say(of("running")), ["The follow-up that runs now goes on", COST, BUTTON]);
+  assert.deepEqual(await say(of("running")), ["A follow-up is under way now", COST, BUTTON]);
   assert.deepEqual(await say(of("waiting")), ["One waits in line, and goes on if it still may as it is picked up", COST, BUTTON]);
   assert.deepEqual(await say(of("waiting", { other: true })), ["Another automation's follow-up waits in line and may go on", COST, BUTTON]);
   // Queued before its automation allowed less, it keeps what it was queued with; one that runs is past the task's limit by now.
@@ -308,6 +320,10 @@ test("Try once more says why it is refused by the state it found, never that not
     [{ checks: { state: "unreadable", tooMany: true } }, {}, /It has more checks than one read holds/],
     [{ itemState: "closed" }, {}, /Its issue is closed, and a closed issue gets no follow-up/],
     [{ checks: { state: "passed", passed: 8, failed: 0, pending: 0 } }, {}, /Nothing is wrong with its pull request now/],
+    [{ checks: { state: "unreadable", passed: 0, failed: 0, pending: 0 } }, {}, /^What is wrong with its pull request is not known: at the last look its checks could not be read\. A later look may read it; a comment or the label asks for a run\.$/],
+    [{ checks: { state: "passed", passed: 8, failed: 0, pending: 0 }, mergeable: "conflict", baseTip: null }, {}, /at the last look its pull request did not merge, and the commit it does not merge into could not be read\./],
+    [{ pr: { ...stopped().pr, ours: null } }, {}, /^The pull request is not open, or is not known to be a job's own\.$/],
+    [{ checks: { state: "passed", passed: 8, failed: 0, pending: 0 }, mergeable: "unknown" }, {}, /^What is wrong with its pull request is not known: at the last look nobody could say whether its pull request merges\./],
   ]) assert.match((await world(stopped(over, followUps)).preview("follow-up-again")).refusal, words);
 });
 
@@ -319,10 +335,20 @@ test("a stop from before its automation allowed more tries says the tries it had
   assert.ok(!/most runs|3 tries/.test(said) && said.includes("Try once more"), said);
   const record = stopped({}, { sent: [sentOne(1)], state: { ...after, at: NOW } });
   assert.match(text(await world(record).preview("follow-up-again")), /It stopped after 1 try, so it goes once more only because a person asks/);
-  assert.match(text(await world({ ...record, followUps: { ...record.followUps, off: { at: NOW } } }).preview("follow-up-resume")), /as things stood at the last look: it stopped after 1 try, which holds until a run that a person asks for$/);
+  assert.match(text(await world({ ...record, followUps: { ...record.followUps, off: { at: NOW } } }).preview("follow-up-resume")), /as things stood at the last look: it stopped after 1 try, which holds until a run that someone asks for, or that the roadmap starts, ends$/);
   // And one whose runs are more than its record holds had none that counts: no number is made up for it.
   const long = { ...after, try: 1, ran: 0 };
   assert.deepEqual([followUpStoppedText(long), followUpStopWhyText(long)], ["Stopped: this task had more runs than pi goes on from by itself.", "It had more runs than pi keeps of one task, so none goes by itself any more."]);
+});
+
+test("Follow it again takes the stop back and says it where no look can come for the task, or nobody knows, and promises no look before that", async () => {
+  for (const [answer, says] of [["ok", undefined], ["kept", undefined], ["capped", "As many tasks are followed as the bounds allow, so no look comes for this one now. A comment or the label asks for a run."], [{ error: "x" }, "Valkey did not answer whether a look at its pull request comes."]]) {
+    const w = world(stopped({}, { off: OFF, ...TRIES_LEFT }), { schedule: async () => answer });
+    const out = await w.preview("follow-up-resume");
+    assert.equal(out.summary[1], `Its failed checks go back to pi ${ONCE}`, "what a look would do, and not that one comes");
+    const done = await w.confirm("follow-up-resume", out);
+    assert.deepEqual([done.ok, done.says, w.held.record.followUps.off], [true, says, null], JSON.stringify(answer));
+  }
 });
 
 test("one more that no look can come for leaves nothing behind, and one whose write went unanswered is never called unchanged", async () => {

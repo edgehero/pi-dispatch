@@ -468,7 +468,15 @@ test("Try once more sends one more past the limit, at the head the person saw; S
 	await w.look();
 	assert.equal(w.queued.length, 2, "a new run does not undo what a person said");
 	assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head }), { ok: false, why: "person" });
-	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: true });
+	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: true, look: "ok" });
+	// Where no look can come, or nobody knows, the stop is taken back all the same and the answer says which.
+	const { schedule } = w.store;
+	for (const [answer, look] of [["kept", "ok"], ["capped", "capped"], [{ error: "ECONNRESET" }, null]]) {
+		await w.asksOf.stop({ item: ITEM });
+		w.store.schedule = async () => answer;
+		assert.deepEqual([await w.asksOf.resume({ item: ITEM }), w.followUps().off], [{ ok: true, look }, null]);
+	}
+	w.store.schedule = schedule;
 	await w.look();
 	assert.equal(w.queued.length, 3);
 	assert.deepEqual(await w.asksOf.stop({ item: "nope" }), { ok: false, why: "item-invalid" });
@@ -502,6 +510,16 @@ test("how the last follow-up sent stands on the queues: by its id on any of them
 	// Not every queue there is: what was found stands, and an absence is not known.
 	assert.deepEqual(await now([queueOf()], false), { state: null });
 	assert.equal((await now([queueOf("f2", "active")], false)).state, "running");
+	// A worker that died: the run goes on as a recovery, a job of its own id, which the record knows as the run it continues.
+	const both = (jobs) => ({ getJob: async (asked) => (Object.hasOwn(jobs, asked) ? { id: asked, data: { ...data, recover: true }, getState: async () => jobs[asked] } : null) });
+	for (const [jobs, said] of [[{ f2: "failed", "f2.r1": "active" }, "running"], [{ f2: "failed", "f2.r1": "waiting" }, "waiting"], [{ f2: "failed", "f2.r1": "failed", "f2.r2": "delayed" }, "waiting"], [{ f2: "completed", "f2.r1": "completed" }, "done"], [{ "f2.r1": "active" }, "running"], [{ f2: "failed" }, "done"]]) {
+		const { state, other, capMicros } = await now([both(jobs)]);
+		assert.deepEqual([state, other, capMicros], [said, false, 2_000_000], JSON.stringify(jobs));
+	}
+	assert.equal((await now([both({ f2: "failed" }), both({ "f2.r1": "active" })])).state, "running", "a recovery waits for the host that holds its checkpoint, on that host's own queue");
+	// With a queue that was not asked, one that ended may go on there: only the last a run ever gets is known to be over.
+	assert.deepEqual([(await now([both({ f2: "failed" })], false)).state, (await now([both({ f2: "failed", "f2.r2": "failed" })], false)).state], [null, "done"]);
+	assert.equal((await now([queueOf("f2", "failed")], false)).state, "done", "and one that no recovery is made of is over where it ended");
 	// What the record says is over is asked of nobody.
 	const down = { getJob: async () => { throw new Error("down"); } };
 	await assert.rejects(now([down]), /down/);

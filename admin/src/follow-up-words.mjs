@@ -163,26 +163,34 @@ const STOP_NOW = Object.freeze({ "follow-up-repeat": "a failure that was sent ca
 function stopPart(stop, held, full) {
   const used = usedOf(stop);
   if (stop.why === "follow-up-cap" && used !== null && used >= stop.of) return `its ${triesText(stop.of)} ${stop.of === 1 ? "is" : "are"} used`;
-  if (held) return `it stopped ${STOP_HELD[stop.why] ?? (used ? `after ${triesText(used)}` : "before this")}, which holds until a run that a person asks for`;
+  if (held) return `it stopped ${STOP_HELD[stop.why] ?? (used ? `after ${triesText(used)}` : "before this")}, which holds until a run that someone asks for, or that the roadmap starts, ends`;
   if (stop.why === "follow-up-cap") return full ? "it had the most runs one task ever gets" : "it had more runs than pi keeps of one task";
   return STOP_NOW[stop.why];
 }
-const AGAIN = "unless something a look reads again stands in the way";
+const AGAIN = "once a look at its pull request finds nothing in the way";
+/** What the last look could not tell of a pull request (`followUpUntold`), the part of a sentence, or null where it told all of it. */
+const UNTOLD = Object.freeze({
+  "pull-request": "its pull request could not be read", owner: "whose its pull request is could not be read", checks: "its checks could not be read",
+  conflict: "nobody could say whether its pull request merges", base: "its pull request did not merge, and the commit it does not merge into could not be read",
+});
+export const followUpUntoldText = (unread) => (unread.length === 0 ? null : `at the last look ${unread.map((what) => UNTOLD[what]).join(", and ")}`);
 /**
  * The first of the two sentences before a Follow it again is confirmed: what stands now, by the worker's own rule (`followAgainNow`), true
- * in every state since it says what it stands on, the last look, a queue or a file, and where that was not read. `on` is what the
+ * in every state since it says what it stands on, the last look, a queue or a file, and where that was not read. What others do next it
+ * never promises: not that a look comes, and not what the next failure starts. `on` is what the
  * automation goes back for, `full` whether the task had the most runs one gets, `live` why its trigger sends none, or is not known.
  */
 export function followAgainNowText(now, { on = [], full = false, live = null } = {}) {
-  if (now.word === "running") return "The follow-up that runs now goes on";
+  if (now.word === "running") return "A follow-up is under way now";
   if (now.word === "waiting") return "One waits in line, and goes on if it still may as it is picked up";
   if (now.word === "other-waiting") return "Another automation's follow-up waits in line and may go on";
   if (now.word === "jobs-unread") return "Whether a follow-up of this task waits in line or runs could not be read";
   if (now.word === "off") return live.unread ? `What starts from this is not known: ${live.text}` : `Nothing starts from this as things stand: ${live.text}`;
   if (now.word === "not-looked-at") return "What stands now is not known: no look at its pull request came since its last run ended";
-  if (now.word === "sends") return `${now.cause === "conflict" ? "Its conflict goes" : "Its failed checks go"} back to pi at one of the next looks, ${AGAIN}`;
-  if (now.word === "sends-after-checks") return `Some of its checks still ran at the last look. Once they end, what failed goes back to pi, ${AGAIN}`;
-  if (now.word === "next") return `Nothing its automation goes back for was wrong at the last look. The next new ${on.length > 1 ? "failure" : on[0] === "conflict" ? "conflict" : "failed check"} goes back to pi while the last push is pi's own`;
+  if (now.word === "unread") return `What stands now is not known: ${followUpUntoldText(now.unread)}`;
+  if (now.word === "sends") return `${now.cause === "conflict" ? "Its conflict goes" : "Its failed checks go"} back to pi ${AGAIN}`;
+  if (now.word === "sends-after-checks") return `Some of its checks still ran at the last look. What failed goes back to pi ${AGAIN}`;
+  if (now.word === "next") return `Nothing its automation goes back for was wrong at the last look. A new ${on.length > 1 ? "failure" : on[0] === "conflict" ? "conflict" : "failed check"} may go back to pi while the last push is pi's own`;
   const why = now.stop !== null ? stopPart(now.stop, now.held, full) : FOLLOW_AGAIN_WHY[now.why] ?? lowerFirst(UNABLE[now.why]).replace(/\.$/, "");
   return `Nothing starts from this as things stood at the last look: ${why}`;
 }

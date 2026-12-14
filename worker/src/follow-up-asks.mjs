@@ -8,7 +8,9 @@
  *                                        before, at the head the person was shown. Dropped when the head moves, when a
  *                                        look finds it cannot go, or after an hour.
  *   stop({ item })                       Stop following: nothing is sent for this item again until `resume`.
- *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted.
+ *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted. Its
+ *                                        answer says what came of the look it asks for, `look`: `ok`, `capped` where the bounds
+ *                                        leave no room for one, or null where Valkey did not say.
  *
  * And how the last follow-up sent stands on the queues (`lastFollowUpNow`), for the preview of a `resume`.
  *
@@ -18,6 +20,7 @@
  */
 import { followUpsOf, lastFollowUpEnded, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { RECOVERY_CAP, recoveryJobId } from "./recovery-queue.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export function makeFollowUpAsks({ store, now = Date.now }) {
@@ -71,9 +74,10 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 		resume: async ({ item }) => {
 			const got = await ask(item, (f, current) => (f.off === null ? { why: "not-stopped" } : { next: { ...f, off: null, state: stateFollowedAgain(current) } }));
 			if (!got.ok) return got;
-			// The next look says what holds now; one that could not be brought forward comes at its own time.
-			await store.schedule(item, got.kind, now(), got.project);
-			return { ok: true };
+			// The next look says what holds now. The stop is taken back all the same where none can come: one that waits in line goes
+			// on without it, and so does what a later run of the item leaves.
+			const look = await store.schedule(item, got.kind, now(), got.project);
+			return { ok: true, look: coming(look) ? "ok" : look === "capped" ? "capped" : null };
 		},
 	};
 }
@@ -84,16 +88,26 @@ const JOB_NOW = Object.freeze({ active: "running", waiting: "waiting", prioritiz
  * How the last follow-up sent stands on the queues now, for `followAgainNow`: `{ state, other, capMicros }`. `state` is `running`, `waiting`,
  * `done` or `gone`, or null where it was not found and not every queue there is was asked (`whole`). `other` is whether the automation
  * that sent it is another one than the record names by now, and `capMicros` what it was queued to cost at most, null for no cap.
+ *
+ * A run whose worker died goes on as a job of another id (`recoveryJobId`), on the queue of the host that holds its checkpoint, so the
+ * newest of them is the one that stands. One that ended, where a recovery could go on from it on a queue that was not asked, is not
+ * known to be over.
  */
 export async function lastFollowUpNow({ record, queues, whole = true }) {
 	const { sent, made } = followUpsOf(record);
 	if (lastFollowUpEnded(record)) return { state: "gone" };
-	for (const queue of queues) {
-		const job = await queue.getJob(sent.at(-1).jobId);
-		if (!job) continue;
-		const { flow, trigger, maxCostUsd } = job.data ?? {};
-		const other = made === null || flow !== made.flow || trigger?.matched?.index !== made.matched?.index;
-		return { state: JOB_NOW[await job.getState()] ?? "done", other, capMicros: maxCostUsd === undefined ? null : parseUsdMicros(maxCostUsd, "maxCostUsd") };
+	const { jobId } = sent.at(-1);
+	for (let n = RECOVERY_CAP; n >= 0; n -= 1) {
+		const id = n === 0 ? jobId : recoveryJobId(jobId, n);
+		for (const queue of id === null ? [] : queues) {
+			const job = await queue.getJob(id);
+			if (!job) continue;
+			const { flow, trigger, maxCostUsd, recover } = job.data ?? {};
+			const state = JOB_NOW[await job.getState()] ?? "done";
+			if (state === "done" && !whole && recover === true && n < RECOVERY_CAP) return { state: null };
+			const other = made === null || flow !== made.flow || trigger?.matched?.index !== made.matched?.index;
+			return { state, other, capMicros: maxCostUsd === undefined ? null : parseUsdMicros(maxCostUsd, "maxCostUsd") };
+		}
 	}
 	return { state: whole ? "gone" : null };
 }

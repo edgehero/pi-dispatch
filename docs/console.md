@@ -1813,11 +1813,14 @@ limit, over 3 follow-ups") and what a person can do:
 - **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
   only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
 - **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. It is never free, since what the forge does next may be
-  sent, and its preview holds two sentences. The first says what stands now, by the worker's own rule: the follow-up that runs goes
-  on, one waits in line, its failed checks go back to pi at one of the next looks, the next new failure does, or nothing starts from
-  this as things stood at the last look, and why ("its 3 tries are used"; a stop that holds until a run that a person asks for; a
-  draft, a closed issue, a pull request that merged; an automation that sends none). Where the queue or the triggers file could not be
-  read, or no look came since the last run ended, it says that instead. The second says what each follow-up may cost from now on, and
+  sent, and its preview holds two sentences. The first says what stands now, by the worker's own rule: a follow-up is under
+  way, also as the recovery of one whose worker died; one waits in line; its failed checks or its conflict go back to pi once a look
+  finds nothing in the way; nothing was wrong at the last look, and a new failure may go back; or nothing starts from this as things
+  stood at the last look, and why ("its 3 tries are used"; a stop that holds until a run that someone asks for, or that the roadmap
+  starts, ends; a draft, a closed issue, a pull request that merged; an automation that sends none). What was not read it says as not
+  read: the queue, the triggers file, its checks or its pull request at the last look, whose that is, whether it merges and, where it does
+  not, into which commit, or that no look came since the last run ended. It promises no look and nothing others do next. The Confirm asks for a look, and the banner says so where none can
+  come, since as many tasks are followed as [the bounds](work.md#the-pull-request-look) allow. The second says what each follow-up may cost from now on, and
   all of them at most for one pull request, or for the task where its limit is lower. Where either is another sentence by the Confirm,
   nothing is written and you preview again. After it the task says its own stop again.
 

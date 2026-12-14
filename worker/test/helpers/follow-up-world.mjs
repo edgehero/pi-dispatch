@@ -30,7 +30,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		optedOut: false,
 		forge: {
 			self: BOT, tips: { main: sha(), "pi/issue-12": null }, pushes: {}, issue: { state: "open", title: "Title", body: "Body", authorWrites: true, closedAt: null, labels: ["pi:fix"] },
-			pr: null, failing: [], pending: 0, checksOver: false, down: null, calls: 0,
+			pr: null, failing: [], pending: 0, checksOver: false, checksUnread: false, mainUnread: false, down: null, calls: 0,
 		},
 		asks: new Set(), others: [], paused: false, queue: new Map(), queued: [], enqueueFails: null, comments: [], logs: [], records: new Map(), schedules: [], storeFails: null, between: null,
 	};
@@ -39,11 +39,11 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 	w.read = {
 		async findWorkPullRequest() { guard(); return f.pr === null ? null : { number: f.pr.number, state: f.pr.state, draft: f.pr.draft, head: f.pr.head ?? f.tips[f.pr.branch], base: f.pr.base, authorId: f.pr.author }; },
 		async lookPullRequestOf({ number }) { guard(); if (f.pr === null) return null; if (f.pr.number !== number) return { etag: null, number, state: "closed", draft: false, head: f.tips[f.pr.branch], branch: f.pr.branch, base: f.pr.base, authorId: f.pr.author, headRepo: f.pr.headRepo, mergeable: null, closedAt: w.at }; return { etag: null, number, state: f.pr.state, draft: f.pr.draft, head: f.pr.head ?? f.tips[f.pr.branch], branch: f.pr.branch, base: f.pr.base, authorId: f.pr.author, headRepo: f.pr.headRepo, mergeable: f.pr.state === "open" ? f.pr.mergeable : null, closedAt: f.pr.state === "open" ? null : w.at }; },
-		async checkCountsOf() { guard(); if (f.checksOver) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [], tooMany: true }; const state = f.failing.length > 0 ? "failed" : f.pending > 0 ? "pending" : "passed"; return { etags: {}, state, names: f.failing.map((c) => c.name), passed: 1, failed: f.failing.length, pending: f.pending, failing: f.failing }; },
+		async checkCountsOf() { guard(); if (f.checksUnread) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [] }; if (f.checksOver) return { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [], tooMany: true }; const state = f.failing.length > 0 ? "failed" : f.pending > 0 ? "pending" : "passed"; return { etags: {}, state, names: f.failing.map((c) => c.name), passed: 1, failed: f.failing.length, pending: f.pending, failing: f.failing }; },
 		async reviewStateOf() { guard(); return { etag: null, review: "none" }; },
 		async itemStateOf() { guard(); return { etag: null, state: f.issue.state, closedAt: f.issue.closedAt }; },
 		async defaultBranchOf() { guard(); return "main"; },
-		async branchTipOf({ branch }) { guard(); return f.tips[branch] ?? null; },
+		async branchTipOf({ branch }) { guard(); return f.mainUnread && branch === "main" ? null : f.tips[branch] ?? null; },
 		async pushedByOf({ branch, head }) { guard(); const last = f.pushes[branch]; return last !== undefined && last.head === head ? last.by : null; },
 	};
 	const forge = { kind, reads: async () => { guard(); return { request: async () => ({}) }; }, read: w.read, selfId: () => f.self };

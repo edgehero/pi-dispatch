@@ -15,13 +15,13 @@
  * It starts nothing itself: no console holds a forge's credentials, and a start on what a page read would skip what only the look
  * can ask (who pushed, whether the author may write, whether a question is open).
  */
-import { TRY_AGAIN_REFUSALS, followAgainNow, followUpNumbers, followUpPolicyOf, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
+import { TRY_AGAIN_REFUSALS, followAgainNow, followUpNumbers, followUpPolicyOf, followUpUntold, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
 import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
+import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpUntoldText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
@@ -109,8 +109,14 @@ async function followedAgain(record, ctx) {
     cost: followAgainCostText({ each, maxTries: policy?.maxTries, itemMicros: policy?.maxItemMicros ?? null, runs: last?.state === "running" }, words?.text),
   };
 }
-/** Why one more is refused where the rule sends none: the state it found, in the card's words, or that nothing is wrong any more. */
-const refusedBy = (verdict, record) => TRY_AGAIN_REFUSALS[verdict?.why] ?? (verdict?.word === "unable" ? followUpWhyText(verdict) : record.itemState === "closed" ? CANNOT.closed : CANNOT.gone);
+/** Why one more is refused where the rule sends none: the state it found, in the card's words, what no look could tell, or that nothing is wrong any more. */
+function refusedBy(verdict, record, policy) {
+  if (TRY_AGAIN_REFUSALS[verdict?.why] !== undefined) return TRY_AGAIN_REFUSALS[verdict.why];
+  if (verdict?.word === "unable") return followUpWhyText(verdict);
+  if (record.itemState === "closed") return CANNOT.closed;
+  const untold = followUpUntoldText(followUpUntold(record, policy.on));
+  return untold === null ? CANNOT.gone : `What is wrong with its pull request is not known: ${untold}. A later look may read it; a comment or the label asks for a run.`;
+}
 
 const spentText = (record, policy) => `The task cost $${formatMicros(record.spentMicros ?? 0)} so far${policy.maxItemMicros === null ? "" : ` of the $${formatMicros(policy.maxItemMicros)} it may cost in all`}`;
 
@@ -128,7 +134,7 @@ const again = {
     const live = policyOfTask(item, record, ctx);
     if (live.why) return refuse(CANNOT[live.why]);
     const verdict = tryAgainVerdict(record, live.policy, ctx.now());
-    if (verdict?.word !== "send" && verdict?.word !== "held") return refuse(refusedBy(verdict, record));
+    if (verdict?.word !== "send" && verdict?.word !== "held") return refuse(refusedBy(verdict, record, live.policy));
     const { number, head } = record.pr;
     const ref = shortRef(item);
     const what = followUpProblemText({ cause: verdict.cause, checks: record.checks?.failed ?? null, pr: `PR #${number}` });
@@ -195,9 +201,15 @@ const resume = {
     if (task.refuse) return refusedAtConfirm(task.refuse);
     const { now, cost } = await followedAgain(task.record, ctx);
     if (now !== entry.payload.now || cost !== entry.payload.cost) return { invalid: FOLLOW_AGAIN_MOVED };
-    return answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload.item }));
+    const got = await ctx.a.fleet.followUpAsks.resume({ item: entry.payload.item });
+    const res = answerOf(got);
+    return res.ok && got.look !== "ok" ? { ...res, says: got.look === "capped" ? NO_LOOK : LOOK_UNSURE } : res;
   },
 };
+
+/** What the banner of a Follow it again says where the look it asks for does not come, or nobody knows: the stop is taken back all the same. */
+const NO_LOOK = "As many tasks are followed as the bounds allow, so no look comes for this one now. A comment or the label asks for a run.";
+const LOOK_UNSURE = "Valkey did not answer whether a look at its pull request comes.";
 
 /** What the worker's operation answered, as a confirm says it. */
 const ASK_FAILED = Object.freeze({
