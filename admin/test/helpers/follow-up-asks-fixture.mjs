@@ -13,7 +13,7 @@ export const sentOne = (i, over = {}) => ({ sig: `${i}`.repeat(64), cause: "chec
 /** A task whose job's own pull request is red after its 3 tries: `follow-up-cap`, handed to a person. */
 export function stopped(over = {}, followUps = {}) {
   return {
-    ...emptyWorkRecord(ITEM, NOW - 86_400_000), type: "issue", project: "web", itemState: "open", spentMicros: 3_000_000,
+    ...emptyWorkRecord(ITEM, NOW - 86_400_000), lookedAt: NOW - 30_000, type: "issue", project: "web", itemState: "open", spentMicros: 3_000_000,
     pr: { number: 540, state: "open", head: HEAD, ours: true, draft: false, movedAt: NOW - 3_600_000 },
     checks: { state: "failed", unit: "check", passed: 7, failed: 1, pending: 0, names: ["test"], failing: FAILING, fixable: true, signature: SIG },
     ...over,
@@ -35,5 +35,6 @@ export function memoryAsks(record, over = {}) {
     ...over,
   };
   const { again, stop, resume } = makeFollowUpAsks({ store, now: () => NOW });
-  return { held, asks: { read: async () => ({ record: held.record }), again, stop, resume } };
+  // As the fleet reader says it: nothing of the task waits or runs, unless `jobs` says so.
+  return { held, asks: { read: async () => ({ record: held.record }), jobs: async () => over.jobs ?? { last: "gone", others: false }, again, stop, resume } };
 }

@@ -148,6 +148,29 @@ export function followUpPastText(f, maxTries) {
   return used !== null && used < maxTries ? `It stopped after ${triesText(used)}, so it goes once more only because a person asks` : `It had the ${triesText(maxTries)} its automation allows, so it goes once more only because a person asks`;
 }
 
+/** What taking a Stop following back lets run, by what may (`followAgainVerdict`'s `starts`): for a person who agrees to its cost. */
+const FOLLOW_AGAIN_STARTS = Object.freeze({
+  "goes-on": "The follow-up that waits in line goes on, where the stop would have ended it as it is picked up",
+  next: "A red pull request goes back to its job again, by itself, while the last push is pi's own, within the tries it has left and never for a failure sent before",
+  "after-run": "A run of this task is in line or running, and what fails on what it leaves goes back to pi by itself",
+});
+const FOLLOW_AGAIN_RUNNING = "The follow-up that runs now goes on";
+/** The same where nothing here settles whether one runs (`FOLLOW_AGAIN_DOUBTS`): what is not known, and what follows from it. */
+const FOLLOW_AGAIN_DOUBT = Object.freeze({
+  "jobs-unread": "Which jobs of this task wait or run could not be read, so one may go on, or start by itself",
+  "not-looked-at": "No look at its pull request came since its last run, so what fails there may go back to pi by itself",
+  "another-pull-request": "Its pull request closed while a run of this task was at work, and that run may have opened another one. What fails there goes back to pi by itself",
+  "head-moved": "Its pull request is at another commit than pi's last run left. If someone pushed that nothing goes back by itself; if the page is only behind, what fails does",
+  "too-many-checks": "It had more checks than one read holds. Once it has fewer, what fails goes back to pi by itself",
+  "other-run": "A run of this task is in line or running, and what it leaves may go back to pi by itself, as the automation that started it says",
+  "trigger-changed": "A follow-up waits in line under an automation that is not the last one to work here, and may go on",
+});
+/** The lines of a paid Follow it again: what may run, and what else can after it. */
+export function followAgainStartsText({ starts, running, more, doubt }) {
+  if (doubt !== null) return [FOLLOW_AGAIN_DOUBT[doubt]];
+  return [running ? FOLLOW_AGAIN_RUNNING : FOLLOW_AGAIN_STARTS[starts], ...(starts === "goes-on" && more ? ["What fails after it goes back to its job again, by itself, within the tries it has left"] : [])];
+}
+
 /** Why none can go by itself as the task stands, beside a stop (`FOLLOW_AGAIN_NONE`), and what sends it back to pi then. */
 const FOLLOW_AGAIN_WORDS = Object.freeze({
   "no-own-pull-request": ["It has no pull request that a job of its automation opened, and only such a one is followed.", "A comment or the label asks for a run"],
@@ -155,14 +178,15 @@ const FOLLOW_AGAIN_WORDS = Object.freeze({
   "pull-request-closed": ["Its pull request is closed, and no follow-up goes to a closed one.", "Once it is open again, what fails on it goes back to pi by itself"],
   "item-closed": ["Its issue is closed, and a closed issue gets no follow-up.", "Once it is open again, what fails goes back to pi by itself"],
   "push-unread": [UNABLE["push-unread"], "A comment or the label asks for a run, and pi follows what that pushes"],
-  "too-many-checks": [UNABLE["too-many-checks"], "A comment or the label asks for a run"],
 });
 /**
  * What taking a Stop following back does where nothing can start (`followAgainVerdict`), two lines: why, the task's own state first and
  * the stop that holds it beside that, and what does send it back. With a stop that holds, opening it again starts nothing either.
  */
-export function followAgainNoneText({ why, stop }, { draft = false } = {}) {
-  const [said, starts] = why === null ? [null, null] : FOLLOW_AGAIN_WORDS[why];
+export function followAgainNoneText({ why, stop }, { draft = false, cost = null } = {}) {
+  const [said, after] = why === null ? [null, null] : FOLLOW_AGAIN_WORDS[why];
+  // Opening it again is a person's act, and starts what this press is free of: so what each costs then stands here.
+  const starts = ["item-closed", "pull-request-closed"].includes(why) && cost !== null ? `${after}, ${cost}` : after;
   return [["Nothing goes back by itself as it stands.", said, stop === null ? null : followUpStopWhyText(stop)].filter((x) => x !== null).join(" "), stop === null ? starts : followUpStartsText(stop, { again: why === null && !draft })];
 }
 

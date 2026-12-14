@@ -1789,10 +1789,14 @@ limit, over 3 follow-ups") and what a person can do:
   come for the task, nothing is asked for.
 - **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
   only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
-- **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. Where a failure can go back by itself again its preview is
-  paid and says what each may cost. Where nothing can, it is free, and its preview says why and what sends the task back to pi: the
-  task's own stop still holds or its tries are used, its issue or its pull request is closed, it merged, or nobody knows what was last
-  pushed. After it the task says its own stop again.
+- **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. **Free is a promise**: no follow-up of this task runs after
+  that Confirm, whatever happens on the forge, until a person asks for something again. Its preview then says why and what sends the task
+  back to pi: the task's own stop still holds or its tries are used, its issue or its pull request is closed, it merged, or nobody knows
+  what was last pushed. Opening it again is a person's act, and the preview says what each follow-up costs then. Everything else is
+  paid, and the preview names what may run: the follow-up that runs or waits in line, which goes on; a failure to come; or what a run of
+  the task that is on its way leaves behind. Where the console cannot settle it, the press is paid and the preview says what is not
+  known: the queues were not read, no look came since the last run, or the pull request is at a commit nobody placed yet. After it the
+  task says its own stop again.
 
 After someone else's push, at the task's limit and once a task had the 20 runs one ever gets, only Stop following is offered: a comment
 or the label hands the task back to pi. One that was asked for

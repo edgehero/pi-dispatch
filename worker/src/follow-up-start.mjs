@@ -536,29 +536,4 @@ export function makeItemAsked({ questions, approvals }) {
 	};
 }
 
-/** The most jobs read of one queue and state; a fuller one is a queue not read whole. */
-export const FOLLOW_UP_JOBS_READ = 1_000;
-const JOB_STATES = Object.freeze(["active", "waiting", "prioritized", "paused", "delayed", "waiting-children"]);
-/**
- * Whether a job of any of `items` (`workItemOf`'s spelling) waits or runs on any queue of the deployment, so one item never
- * has a follow-up beside another paid run. `queues()` the shared queue and every host's, or a throw when they could not be
- * listed. A queue not read whole throws: the job may be on the part not read. An approval's own deadline job, which waits
- * for days after the decision was made, is not a run of the item, and neither is the one of the id `except`, the job asking.
- */
-export function makeItemBusy({ queues }) {
-	return async (items, { except = null } = {}) => {
-		for (const queue of await queues()) {
-			for (const state of JOB_STATES) {
-				const jobs = await queue.getJobs([state], 0, FOLLOW_UP_JOBS_READ - 1);
-				for (const job of jobs) {
-					const data = job?.data;
-					if (except !== null && String(job?.id) === except) continue;
-					if (typeof data?.trigger?.deliveryId === "string" && data.trigger.deliveryId.startsWith("expiry-")) continue;
-					if (items.has(workItemOf(data?.kind, data?.repo, data?.target))) return true;
-				}
-				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
-			}
-		}
-		return false;
-	};
-}
+export { FOLLOW_UP_JOBS_READ, makeItemBusy } from "./follow-up-asks.mjs";

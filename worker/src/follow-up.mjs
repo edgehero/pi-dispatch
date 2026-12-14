@@ -327,31 +327,85 @@ function stopHolds(record) {
 }
 
 /**
- * What keeps an item from ever getting a follow-up as it stands, whatever fails on it next, beside the stops: its pull request is none
- * of a job's own or is over, its issue is closed, nobody knows what the last run pushed, or it has more checks than a look reads.
+ * What keeps an item from getting a follow-up until a person does something about it, beside the stops: its pull request is none of a
+ * job's own or is over, its issue is closed, or nobody knows what the last run pushed.
  */
-export const FOLLOW_AGAIN_NONE = Object.freeze(["no-own-pull-request", "pull-request-merged", "pull-request-closed", "item-closed", "push-unread", "too-many-checks"]);
+export const FOLLOW_AGAIN_NONE = Object.freeze(["no-own-pull-request", "pull-request-merged", "pull-request-closed", "item-closed", "push-unread"]);
+/**
+ * What the record and the queues leave open, where a follow-up may run or may not: the queues were not read; no look came since the last
+ * run, which may have opened another pull request; its pull request closed no later than that run ended, and a look that finds it closed
+ * looks for another one only the next time; the pull request is at another commit than the last run left, and whose it is no look
+ * settled; it had more checks than one look reads; a run of the task is on its way under an automation that may be another one, or past
+ * what this one allows; or the follow-up in line belongs to an automation the record no longer names.
+ */
+export const FOLLOW_AGAIN_DOUBTS = Object.freeze(["jobs-unread", "not-looked-at", "another-pull-request", "head-moved", "too-many-checks", "other-run", "trigger-changed"]);
 
 /**
- * Whether a follow-up could start by itself once a person's Stop following is taken back, under `policy`, one that is on: null where
- * one could, now or for a failure to come, else `{ why, stop }`, `why` one of `FOLLOW_AGAIN_NONE` or null, and `stop` the verdict of the
- * stop that holds it or null. `judgeFollowUp`'s own answer to what is wrong now and, where that stops nothing, to a failure nobody saw
- * yet: a stop that still holds, tries that are used, the item's limit and another's push meet that one too. Asked as though the pull
- * request were ready and the item open, since a person changes either at any time and the stop stands after it as before.
+ * WHAT CAN RUN ONCE A PERSON'S STOP FOLLOWING IS TAKEN BACK, whatever happens on the forge after it, until a person asks for something
+ * again (a run, one more, an issue or a pull request opened again): the promise behind a free Confirm of Follow it again. Never the
+ * state as it stands alone: a failure that is stopped now gives way to another one an hour later, and a follow-up in line is ended by
+ * the stop and by nothing else, so taking that back lets it go.
+ *
+ * `policy` the trigger's rule as it is now, or null for none; `never` where no trigger of the repository sends any (its project opted
+ * out, its forge is not measured); `jobs` how the task stands on the queues: `last` the last follow-up sent (`running`, `waiting`, `done`,
+ * `gone`, or null where they were not read), `others` whether another job of the task waits or runs, null likewise.
+ *
+ * `{ starts, running, more, doubt, why, stop }`. `starts` what may run: `goes-on` (the last one sent has not ended), `next` (for a failure
+ * to come), `after-run` (for what a run on its way leaves behind), or null where nothing can; `more` whether others can follow it;
+ * `doubt` one of `FOLLOW_AGAIN_DOUBTS` where that is all there is for it. With null, `why` one of `FOLLOW_AGAIN_NONE` or null, and `stop` the
+ * verdict of the stop that holds it, or null. Where nothing settles it, it starts: a free press is never a guess.
  */
-export function followAgainVerdict(record, policy, at) {
+export function followAgainVerdict(record, policy, at, { never = false, jobs = {} } = {}) {
 	const f = followUpsOf(record);
 	const pr = record?.pr ?? null;
-	if (record?.type !== "issue" || pr === null || pr.ours !== true || f.made === null) return { why: "no-own-pull-request", stop: null };
+	const on = policy?.mode === "on";
+	const entry = f.sent.at(-1) ?? null;
+	const ended = entry === null || (entry.unrun === true && entry.passed !== true) || (record.runs ?? []).some((r) => r.runId === entry.jobId && r.final === true);
+	const last = ended ? "ended" : jobs.last ?? null;
+	const others = jobs.others ?? null;
 	const known = typeof f.pushed?.head === "string";
-	const causes = policy.on.filter((cause) => cause !== "checks" || record.checks?.tooMany !== true);
-	const why = pr.state === "merged" ? "pull-request-merged" : pr.state !== "open" ? "pull-request-closed" : record.itemState === "closed" ? "item-closed" : !known ? "push-unread" : causes.length === 0 ? "too-many-checks" : null;
-	const ready = { ...record, itemState: "open", pr: { ...pr, state: "open", draft: false }, followUps: { ...f, off: null, ...(known ? {} : { pushed: { head: pr.head } }) } };
-	const UNSEEN = { checks: { mergeable: null, checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "0".repeat(64) } }, conflict: { mergeable: "conflict", baseTip: "0".repeat(40) } };
-	const now = judgeFollowUp(ready, policy, { at });
-	const said = now?.word === "stopped" ? now : causes.map((cause) => judgeFollowUp({ ...ready, ...UNSEEN[cause] }, policy, { at })).find((next) => next?.word === "stopped") ?? null;
-	const stop = said === null ? null : { ...said, cause: now?.cause ?? f.state?.cause ?? said.cause };
-	return why === null && stop === null ? null : { why, stop };
+	const own = record?.type === "issue" && f.made !== null && pr !== null && pr.ours === true;
+
+	/** `judgeFollowUp` of a failure `sig`, or one nobody saw yet, on `on` (the item's pull request, or another one a run may have opened), ready and where the last run left it. */
+	const sends = (sent, cause, { on: at40 = pr, sig = "0".repeat(64), except = null } = {}) => {
+		const failure = cause === "checks" ? { mergeable: null, checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: sig } } : { mergeable: "conflict", baseTip: "0".repeat(40) };
+		const head = f.pushed?.head ?? at40.head;
+		const ready = { ...record, ...failure, itemState: "open", pr: { ...at40, state: "open", ours: true, draft: false, head }, followUps: { ...f, sent, off: null, pushed: { ...f.pushed, head } } };
+		return judgeFollowUp(ready, policy, { at, except });
+	};
+	const some = (sent, options) => policy.on.some((cause) => sends(sent, cause, options)?.word === "send");
+	// At another commit than the last run left it, which no look called someone's push yet: the pull request may only be behind.
+	const moved = known && pr !== null && pr.head !== f.pushed.head && !stopHolds(record);
+	const paths = [];
+	const may = (starts, doubt = null, extra = {}) => paths.push({ starts, doubt, ...extra });
+	const closed = record?.itemState === "closed";
+
+	if (last === "running") may("goes-on", null, { running: true });
+	else if (last === null) may("goes-on", "jobs-unread");
+	if (!never && !closed) {
+		const open = own && pr.state === "open";
+		// Whether the one that waits passes its pickup, or a claim nobody queued yet is: its own failure back, everything else as it is.
+		// One over a conflict stands on the tip it did not merge into, which a default branch does not go back to.
+		const passes = () => on && open && known && policy.on.includes(entry.cause) && (entry.cause !== "conflict" || typeof record.baseTip !== "string" || conflictSignature(record.baseTip) === entry.sig) && sends(f.sent, entry.cause, { sig: entry.sig, except: entry.jobId })?.word === "send";
+		// The trigger a follow-up is judged by is its own; a run that ended since may have left another one's name on the record.
+		if (last === "waiting") { if (passes()) may("goes-on", moved ? "head-moved" : null); else if (!on && (!known || f.pushed.at > entry.at)) may("goes-on", "trigger-changed"); }
+		if (last === "gone" && entry.queued !== true && passes()) may("next", moved ? "head-moved" : null);
+		// One that waits and does not pass gives its try and its failure back as it ends.
+		const sent = last === "waiting" ? f.sent.map((s) => (s === entry ? { ...s, unrun: true } : s)) : f.sent;
+		const runEnd = Math.max(0, f.pushed?.at ?? 0, ...(record.runs ?? []).map((r) => r.endedAt ?? 0));
+		const unseen = last === "done" || (record.lookedAt ?? 0) < runEnd;
+		const replaced = pr !== null && pr.state !== "open" && (!Number.isSafeInteger(pr.closedAt) || pr.closedAt <= runEnd || pr.closedAt >= record.lookedAt);
+		if (on && f.made !== null && record.type === "issue" && (known || last === "done")) {
+			if (open && some(sent)) may("next", moved ? "head-moved" : record.checks?.tooMany === true && !policy.on.includes("conflict") ? "too-many-checks" : null);
+			else if ((unseen || replaced) && some(sent, { on: { ...pr, number: -1, head: f.pushed?.head ?? "" } })) may("next", unseen ? "not-looked-at" : "another-pull-request");
+		}
+		// What a person's run leaves behind, which ends a stop and may open another pull request: held only by what the item had for good.
+		if (others !== false && sent.length < FOLLOW_UPS_KEPT && !(record.spentEarlierMicros > 0)) may("after-run", others === null ? "jobs-unread" : on && !pastItemLimit(record, policy) ? null : "other-run");
+	}
+	if (paths.length > 0) return { running: false, ...(paths.find((path) => path.doubt === null) ?? paths[0]), more: paths.some((path) => path.starts !== "goes-on"), why: null, stop: null };
+	const why = !own ? "no-own-pull-request" : pr.state === "merged" ? "pull-request-merged" : pr.state !== "open" ? "pull-request-closed" : closed ? "item-closed" : !known ? "push-unread" : null;
+	const held = !on || !own ? null : policy.on.map((cause) => sends(f.sent, cause)).find((verdict) => verdict?.word === "stopped") ?? null;
+	return { starts: null, running: false, more: false, doubt: null, why, stop: held === null ? null : { ...held, cause: f.state?.cause ?? followUpProblemOf(record, policy.on, at)?.cause ?? held.cause } };
 }
 
 /**

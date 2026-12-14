@@ -21,7 +21,7 @@ import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainNoneText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText } from "../follow-up-words.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainNoneText, followAgainStartsText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
@@ -86,19 +86,26 @@ async function atConfirm(entry, ctx) {
   return costHolds(entry, task.record, ctx) ? { record: task.record } : { answer: { invalid: FOLLOW_UP_COST_MOVED } };
 }
 
+/** Whose word holds for the whole repository, whatever automation a run of it came from. */
+const EVERYWHERE = ["project", "forge"];
 /**
- * Why nothing can start on a task as it stands once nobody stops it any more, by the worker's own verdict (`followAgainVerdict`), its
- * stop in the words its card will say, or null where one could start: now, or for a failure to come.
+ * What can run on a task once nobody stops it any more, by the worker's own verdict (`followAgainVerdict`) over its record, its trigger
+ * and how it stands on the queues now; the stop that holds it, where one does, in the words its card will say.
  */
-function standsStill(record, live, ctx) {
-  if (live.why !== undefined) return null;
-  const none = followAgainVerdict(record, live.policy, ctx.now());
-  return none === null ? null : { why: none.why, stop: none.stop === null ? null : { ...none.stop, ...followUpNumbers(followUpsOf(record)) } };
+async function afterwards(record, live, ctx) {
+  const jobs = await Promise.resolve().then(() => ctx.a.fleet.followUpAsks.jobs(record.item, record)).catch(() => ({}));
+  const got = followAgainVerdict(record, live.policy ?? null, ctx.now(), { never: EVERYWHERE.includes(live.why), jobs: jobs ?? {} });
+  return { ...got, stop: got.stop === null ? null : { ...got.stop, ...followUpNumbers(followUpsOf(record)) } };
 }
+/** What a follow-up nobody asks for one by one may cost, before its Confirm: its trigger's, or that its trigger is not known here. */
+const COST_UNKNOWN = "Each holds 1 job slot. What it may cost is for its automation to say, and is not known here.";
 /** Why one more is refused where the rule sends none: the state it found, in the card's words, or that nothing is wrong any more. */
 const refusedBy = (verdict, record) => TRY_AGAIN_REFUSALS[verdict?.why] ?? (verdict?.word === "unable" ? followUpWhyText(verdict) : record.itemState === "closed" ? CANNOT.closed : CANNOT.gone);
 
 const spentText = (record, policy) => `The task cost $${formatMicros(record.spentMicros ?? 0)} so far${policy.maxItemMicros === null ? "" : ` of the $${formatMicros(policy.maxItemMicros)} it may cost in all`}`;
+
+/** What one follow-up may cost: its reserve, or that nothing limits it. */
+const oneCostText = (each) => (each.unread || each.micros === null ? followUpCostText({ each, maxTries: 1, itemMicros: null }) : `It holds 1 job slot and up to $${formatMicros(each.micros)} before its first token, in each dollar window that applies. ${FOLLOW_UP_CRASH_TEXT}`);
 
 const again = {
   name: "follow-up-again", kind: "follow-up-again", paid: true, bulk: false, movesTask: true, needs: ["fleet", "rm"],
@@ -115,7 +122,6 @@ const again = {
     const { number, head } = record.pr;
     const ref = shortRef(item);
     const what = followUpProblemText({ cause: verdict.cause, checks: record.checks?.failed ?? null, pr: `PR #${number}` });
-    const hold = live.each.unread || live.each.micros === null ? followUpCostText({ each: live.each, maxTries: 1, itemMicros: null }) : `It holds 1 job slot and up to $${formatMicros(live.each.micros)} before its first token, in each dollar window that applies. ${FOLLOW_UP_CRASH_TEXT}`;
     return {
       target: item,
       payload: { item, pullRequest: number, head, each: live.each },
@@ -128,7 +134,7 @@ const again = {
         "It is dropped when anything else is pushed, when it cannot go, or after an hour",
         spentText(record, live.policy),
       ],
-      costNote: hold,
+      costNote: oneCostText(live.each),
     };
   },
   async apply(entry, ctx) {
@@ -169,32 +175,31 @@ const resume = {
     const ref = shortRef(item);
     if (followUpsOf(record).off === null) return { unchanged: `Follow-ups are not stopped for ${ref}` };
     const live = policyOfTask(item, record, ctx);
-    const stood = standsStill(record, live, ctx);
-    const starts = live.why === undefined && stood === null;
+    const then = await afterwards(record, live, ctx);
+    const starts = then.starts !== null;
     return {
       target: item,
-      payload: { item, each: live.each ?? null, starts },
-      plan: { ref, item, each: starts ? live.each : null },
-      // Where its trigger sends none now, or the worker's own rule stops it as it stands, taking the stop back starts nothing.
+      payload: { item, each: live.each ?? null, starts, doubt: then.doubt },
+      plan: { ref, item, each: starts ? live.each ?? null : null },
+      // Free is a promise: nothing runs after it, whatever happens on the forge, until a person asks for something again.
       free: !starts,
       summary: [
         `Follow ${ref} again`,
-        ...(starts ? ["A red pull request goes back to its job again, by itself, within the tries it has left and never for a failure sent before"]
+        ...(starts ? followAgainStartsText(then)
           : live.why !== undefined ? [`Nothing goes back by itself even so. ${CANNOT[live.why]}`]
-          : followAgainNoneText(stood, { draft: record.pr?.draft === true })),
-        ...(starts && record.pr?.draft === true ? ["Its pull request is a draft now, and no follow-up goes to one until it is ready"] : []),
-        ...(starts && record.checks?.tooMany === true ? ["It has more checks than one read holds, so only a conflict goes back to pi"] : []),
+          : followAgainNoneText(then, { draft: record.pr?.draft === true, cost: live.each === undefined ? null : eachCostLabel(live.each) })),
+        ...(starts && then.starts === "next" && record.pr?.draft === true ? ["Its pull request is a draft now, and no follow-up goes to one until it is ready"] : []),
+        ...(then.starts === "next" && then.doubt === null && record.checks?.tooMany === true ? ["It has more checks than one read holds, so only a conflict goes back to pi"] : []),
         ...(live.policy ? [spentText(record, live.policy)] : []),
       ],
-      costNote: starts ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : null,
+      costNote: !starts ? null : live.each === undefined ? COST_UNKNOWN : then.more ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : oneCostText(live.each),
     };
   },
   async apply(entry, ctx) {
     const { record, answer } = await atConfirm(entry, ctx);
     if (answer !== undefined) return answer;
-    // One previewed as starting nothing is no paid Confirm: where one could start by now, it is asked for again, with its cost.
-    const live = policyOfTask(record.item, record, ctx);
-    if (entry.payload?.starts === false && live.why === undefined && standsStill(record, live, ctx) === null) return { invalid: FOLLOW_UP_COST_MOVED };
+    // One previewed as starting nothing is no paid Confirm: where one could run by now, it is asked for again, with its cost.
+    if (entry.payload?.starts === false && (await afterwards(record, policyOfTask(record.item, record, ctx), ctx)).starts !== null) return { invalid: FOLLOW_UP_COST_MOVED };
     return answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload?.item }));
   },
 };

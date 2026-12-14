@@ -8271,13 +8271,17 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   more** (`follow-up-again`): the preview judges by the worker's own rule (`tryAgainVerdict`, over the live triggers and projects files)
   and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
   writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
-  (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo: paid where the worker's own verdict says one
-  could start by itself after it (`followAgainVerdict`), now or for a failure to come, a draft counted as ready; else free, with
-  what stands in the way (a stop, its tries or its limit used, another's push, an issue or a pull request that is closed or merged, a
-  push nobody knows) and what starts a run. After it the task says its stop and never that a person stopped it. A Try once more whose
+  (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo. It shall be
+  free only where no follow-up of the task can run after the Confirm, whatever happens on the forge, until a person asks for a run or one
+  more, or opens the issue or the pull request again (`followAgainVerdict`), and then say what stands in the way (a stop a look wrote
+  down, its tries or its limit used, an issue or a pull request that is closed or merged, a push nobody knows) and what starts a run. It
+  shall be paid, and say what may run, while the last follow-up sent has not ended, where a failure to come would be sent, and where a
+  run of the task on its way may leave one; and paid with the doubt named where the record and the queues do not settle it
+  (`FOLLOW_AGAIN_DOUBTS`). Judged at the preview and again at the Confirm, over the record, the files and the queues as they are then. After it the task says its stop and never that a person stopped it. A Try once more whose
   look could not be had after the ask was written is said as not known, never as asked for. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
-  `admin/test/console-follow-up-asks.test.mjs`, `console-actions.test.mjs`, `worker/test/work-lanes.test.mjs`.
+  `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (the promise held against the worker's own engine, the
+  world moving on at random), `console-actions.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
   and wrote a comment (#1309).
 - **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
