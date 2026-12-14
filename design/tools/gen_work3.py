@@ -158,8 +158,8 @@ def shell_page():
     acts = wcard("Actions", f"""<div class="tk__acts">{btn("Create task", "primary", "plus", sm=False)}{btn("Message pi", "", "steer")}{btn("Not now", "ghost")}{btn("Cancel the attempt", "", "cancel")}</div>
   {nexts([("bolt", "One primary action a page", "the thing a person came to do"), ("shield", "A change shows its preview first", "then Confirm; Cancel, Retry, Pause and every write too"),
           ("info", "Words, not codes", "a reason sentence and its next step, never raw JSON")])}""", id_="p-wsh-actions")
-    facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Limit", "$2.00 a run")]) +
-                  steps_list(STEPS_WEB, 2) + fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5"))]), sub="machine, model"),
+    facts = wcard("Facts, steps and folds", props([("Project", ptag("web") + " acme/web"), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Model", "gpt-6.2-sol on ChatGPT Pro, drawn from strong")]) +
+                  steps_list(STEPS_WEB, 2) + fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("openai/gpt-6.2-sol"))]), sub="machine, model"),
                   id_="p-wsh-facts")
     rules = wcard("Rules for building a page", f"""<ol class="sh-rules">
   <li><b>The card is the contract.</b> Same order, words, marks and states. Where an issue and its card disagree, ask; do not pick.</li>
@@ -191,7 +191,7 @@ def runlive_page():
   <div class="tk__acts">{btn("Send", "primary", "steer")}<span class="muted">pi reads it before its next step. A message cannot change what the job may do.</span></div>""", id_="p-wrl-steer")
     side = f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="Attempt gh-8d14">
   {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("claude-sonnet-5-5")), ("Started", "14m ago"), ("Limit", "$2.00 a run; what it spent shows when the run ends")])}
+          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("gpt-6.2-sol") + " on ChatGPT Pro, drawn from strong (29%)"), ("Started", "14m ago"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends")])}
   <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
   {fold("Or follow it from your own pi", code("pi-dispatch chat gh-8d14"), sub="")}
   {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
@@ -250,8 +250,15 @@ def autoedit_page():
     start = wcard("Starts when", kinds + props([("Project", ptag("billing") + " acme/billing on GitHub"), ("Event", "an issue gets a label"), ("Label", code("pi:fix")),
                                                 ("Who may start it", "people with write access to acme/billing")]) +
                   '<p class="wf-sys__l">On GitLab the same automation watches merge requests; on Forgejo and Azure DevOps, pull requests. The form uses each forge&#39;s own words.</p>', id_="p-wae-start")
-    runs = wcard("Runs", props([("Skill", "fix, from acme/billing, declares 3 steps"), ("Model", code("claude-sonnet-5-5") + ", then " + code("claude-haiku-5-5")),
-                                ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("Limit", "$2.00 a run, 3 at a time"), ("One at a time with", "no lock " + btn("Add a lock", "ghost", "plus"))]), id_="p-wae-runs")
+    lim = lambda name, v: (f'<span class="ae-lim"><input class="wf-box wf-box--sm" type="text" aria-label="{name}" value="{v}">'
+                           f'<label class="wf-check"><input type="checkbox"> No limit</label></span>')
+    runs = wcard("Runs", props([("Skill", "fix, from acme/billing, declares 3 steps"),
+                                ("Model", '<div class="seg" role="group" aria-label="Model"><button aria-pressed="false">One model</button><button aria-pressed="false">In order</button><button aria-pressed="true">Drawn from a pool</button></div>'),
+                                ("Pool", "strong: " + pool_shares("strong") + " " + btn("Change", "ghost", "edit")),
+                                ("On OpenRouter", lim("Dollars a run on OpenRouter", "$2.00") + '<small class="ae-why">a pool with OpenRouter in it needs this today (#1456)</small>'),
+                                ("On a plan", lim("List price a run on a plan", "$20.00") + '<small class="ae-why">no dollars are billed; this stops a run that would use a plan up</small>'),
+                                ("Turns", lim("Turns a run", "60") + '<small class="ae-why">No limit needs #1456; idle and stall limits still stop a run that does nothing</small>'),
+                                ("Machines", 'with the label <span class="lbl">arch:amd64</span>'), ("At a time", "3"), ("One at a time with", "no lock " + btn("Add a lock", "ghost", "plus"))]), id_="p-wae-runs")
     chain = "".join(f'<li class="ae-st{" ae-st--off" if not on else ""}"><span class="wf-sw{" wf-sw--on" if on else ""}" role="switch" aria-checked="{"true" if on else "false"}"></span><span><b>{n}</b><small>{d}</small></span></li>'
                     for n, d, on in [("Plan", "split a big issue into tasks first", False), ("Build", "the fix skill", True), ("Checks", "the repository&#39;s CI must pass", True),
                                      ("Review", "house-review, a different model", True), ("Repair", "fix failed checks and conflicts itself, up to 3 tries", True), ("Land", "a person merges", True)])
@@ -261,13 +268,13 @@ def autoedit_page():
     follow = wcard("Change follow-ups (#1309)", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.") +
                    """<div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups"><label><input type="radio" name="follow" checked>On</label><label><input type="radio" name="follow">Shadow</label><label><input type="radio" name="follow">Off</label></div>
   <label class="wf-check"><input type="checkbox" checked> Failed checks</label><label class="wf-check"><input type="checkbox" checked> Merge conflicts</label></div>""" +
-                   props([("Tries a pull request", box("3", "Tries a pull request", "number")), ("Each may cost", '<input class="wf-box wf-box--sm" type="text" aria-label="Each may cost" placeholder="$2.00, the automation&#39;s">'), ("One task in all", box("$6.00", "One task in all")), ("Its session", "kept, which follow-ups need")]) +
+                   props([("Tries a pull request", box("3", "Tries a pull request", "number")), ("Each may cost, on OpenRouter", '<input class="wf-box wf-box--sm" type="text" aria-label="Each may cost, on OpenRouter" placeholder="$2.00, the automation&#39;s">'), ("One task in all", box("$6.00", "One task in all")), ("Its session", "kept, which follow-ups need")]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
                    fold("The preview, when only this changes", confirm("paid", "Turn follow-ups on for Fix billing issues", [
                        "From shadow to on, for failed checks and merge conflicts, at most 3 tries a pull request",
                        "In shadow it would have sent 3 this week: 2 for failed checks, 1 for a conflict",
-                       "For pull requests looked at from now on. Audited as trigger-edit, with your name"], "Back to shadow", "Turn on for up to $2.00 each",
-                       extra='<p class="confirm__note">Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies: at most $6.00 for 3 tries a pull request. A start lost to a crash may cost that again. One task stops at $6.00.</p>'), sub="on an automation you have") +
+                       "For pull requests looked at from now on. Audited as trigger-edit, with your name"], "Back to shadow", "Turn follow-ups on",
+                       extra='<p class="confirm__note">A follow-up goes on with the model its task drew. On OpenRouter each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies, at most $6.00 paid for 3 tries a pull request; a start lost to a crash may cost that again. On a plan it bills nothing and counts against the plan, up to $20.00 at list price each.</p>'), sub="on an automation you have") +
                    note("On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now (#1250, #1253)."), id_="p-wae-follow")
     council = wcard("When it asks", """<ul class="setl"><li class="setr"><span><b>billing&#39;s council looks first</b><small>it votes on this automation&#39;s requests with named choices before they reach you</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="The council looks first"></span></li></ul>""" +
                     note("Off: every request of this automation comes straight to you. What the council may decide is the project&#39;s, under its Settings (#1242)."), id_="p-wae-council")
@@ -275,9 +282,11 @@ def autoedit_page():
                 say("<b>No write key for Stripe.</b> The bundle billing-test holds read keys only. A person adds a write key to it on Secrets, after a preview.", "", "fix"), id_="p-wae-get")
     diff = """<span class="ae-add">+ { "on": { "type": "label", "any": ["pi:fix"] },
 +   "run": { "kind": "github", "flow": "fix",
-+            "provider": "anthropic", "model": "claude-sonnet-5-5",
-+            "fallbackModels": ["anthropic/claude-haiku-5-5"],
-+            "maxCostUsd": "2.00", "secretBundle": "billing-test",
++            "modelSelection": { "strategy": "random",
++              "candidates": [ the 4 of strong ],
++              "weights": { "claude-sonnet-5-5": 3, "gpt-6.2-sol": 2 } },
++            "maxCostUsd": "2.00", "maxSubscriptionUsd": "20.00",
++            "secretBundle": "billing-test",
 +            "resume": true, "followUp": { "mode": "on",
 +              "on": ["checks", "conflict"], "maxTries": 3,
 +              "maxItemUsd": "6.00" } } }</span>
@@ -286,7 +295,7 @@ when those issues land."""
     preview = f"""<aside class="wf-card wf-side2" id="p-wae-preview" data-panel aria-label="The change">
   <div class="wf-panel__top"><b>The change</b><span class="muted">triggers.json on mini1</span></div>
   {yaml_block(diff, "Lines added to triggers.json")}
-  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("info", "Writes to Stripe: none", "the bundle holds read keys only"), ("rerun", "Follow-ups on", "up to 3 more jobs a pull request, $2.00 each"), ("audit", "Saved with your name", "in the audit log")])}
+  {nexts([("plus", "1 automation added", "in billing; nothing else changes"), ("info", "Writes to Stripe: none", "the bundle holds read keys only"), ("rerun", "Follow-ups on", "up to 3 more jobs a pull request, on the model each task drew"), ("audit", "Saved with your name", "in the audit log")])}
   <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Save automation", "primary", "done", sm=False)}</div>
 </aside>"""
     inner = (head("New automation", "Say it in a sentence; pi fills the fields; you see the change before it is saved.") +
@@ -587,6 +596,8 @@ def goal_page():
 
 
 CSS3 = GT_CSS + """
+.ae-lim { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ae-why { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }

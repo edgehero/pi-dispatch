@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistant",
   "pr": 1242,
-  "words": "e5f803e800db5391be8c1217d6720ce174a62db30c85dc1a016ce27aa4a0bc2f",
+  "words": "0c2d5f8b1722f6c1e047ddb0332253abd0a85f83767050fc0b91df81133be753",
   "elements": [
     {"el":"p-wa-mandate","kind":"panel","status":"new","as":"p-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator","panels/chat-council-read-only.operator"],"reason":"built in today's fleet chat (#1242), whose one panel holds every card; #1364 draws the chat beside the board"},
     {"el":"p-wa-board","kind":"panel","status":"illustrative","reason":"the assistant beside the board is #1364's"},
@@ -14,6 +14,7 @@
     {"el":"What is going on?, an automation from a sentence, Try, and the foot's line","kind":"readme","status":"illustrative","reason":"#1364's"},
     {"el":"The console's actions it writes through, each with its preview","kind":"provides","status":"new","source":"admin/src/chat-service.mjs#CHAT_TOOLS","holds":"dispatch_council_mandate"},
     {"el":"The page in view, and every section it reads","kind":"provides","status":"illustrative","reason":"#1292 built them (the FleetChatSidebar ledger); beside the board they are #1364's"},
-    {"el":"The December story, trigger 13, the times and costs of each answer","kind":"sample","status":"illustrative","reason":"sample data"}
+    {"el":"The December story, trigger 13, the times and costs of each answer","kind":"sample","status":"illustrative","reason":"sample data"},
+    {"el":"The board beside the chat says where each run's model was drawn; pi's summary keeps paid dollars apart and says a plan that needs signing in is left out of new draws","kind":"readme","status":"illustrative","reason":"#1457; the board's cards are the WorkBoard ledger's"}
   ]
 }
