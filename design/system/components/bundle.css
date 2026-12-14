@@ -661,6 +661,8 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold__b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command wraps in its card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
 .wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
+.wf-fold__b .wf-fold, .wf-fold__b .seg, .wf-fold__b .agent-policy { background: var(--surface); }  /* on a fold's own ground a fold, or a choice of one, needs the other to be seen */
+.wf-fold__b .seg label:has(input:checked), .wf-fold__b .seg [aria-pressed="true"], .wf-fold__b .confirm .wf-fold { background: var(--surface-2); }
 
 /* columns and lists */
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
@@ -1068,3 +1070,25 @@ button.wf-sw[disabled] { cursor: default; }
 .wf-sys__l + .minis { margin-top: 10px; }
 .mini > small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ============ a project's council in its Settings (WorkProjectSettings, #1242) ============ */
+label.wf-sw { cursor: pointer; }  /* a switch in a form that is sent as a whole */
+label.wf-sw input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+label.wf-sw:has(input:checked) { background: var(--ok); }
+label.wf-sw:has(input:checked)::after { left: 19px; }
+label.wf-sw:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.seg label:has(input:disabled), .seg input:disabled { color: var(--ink-faint); cursor: not-allowed; }
+.cst { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }  /* its one form, spaced as the card around it */
+.cst .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* four modes on the smallest phone: they scroll inside the form */
+.cst-m { align-items: flex-start; }
+.cst-m__f { flex: 1 1 auto; display: grid; grid-template-columns: minmax(96px, 150px) minmax(0, 1fr); gap: 6px; min-width: 0; }
+.cst-m__f .wf-box, input.cst-w { width: 100%; }
+.cst-m__l { grid-column: 1 / -1; }
+input.cst-n { width: 76px; }
+.cst-rm { position: relative; flex: none; }
+.cst-rm input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cst-rm:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cst-rm span + span, .cst-rm:has(input:checked) span { display: none; }
+.cst-rm:has(input:checked) span + span { display: inline; }
+.cst-m:has(.cst-rm input:checked) .wf-box { color: var(--ink-faint); text-decoration: line-through; }
+@media (max-width: 760px) { .cst-m__f { grid-template-columns: minmax(0, 1fr); } }  /* on a phone a model's whole name is read, so it has its own line */

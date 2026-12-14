@@ -48,7 +48,6 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ParkedAnswerer | WorkTask | pi's suggestion and the answer rule |
 | ParkedDraftPhone | none | the phone is not designed now (#1352) |
 | ParkedDraftViewer | WorkTask | as a viewer |
-| ProjectCouncil | WorkProjectSettings | Council |
 | ProjectDetail | WorkProjectSettings | the whole page |
 | ProjectHome | WorkProject | the whole page |
 | ProjectLoads | WorkProjectSettings | What its runs load |

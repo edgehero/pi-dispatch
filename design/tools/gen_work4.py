@@ -11,7 +11,7 @@ Cards:
 - WorkFlowsMap: which automation starts which skill, what calls what, what nothing reaches (TopologyScreen).
 - WorkSandboxes: kept workspaces, a fresh one, the terminal handoff and the gateway (SandboxesScreen).
 - WorkLists: lists that span projects (RoadmapLists, #1346).
-- WorkCouncil: a council's run: the request, what it knew, votes, the count (CouncilRun, ProjectCouncil)."""
+- WorkCouncil: a council's run: the request, what it knew, votes, the count (CouncilRun)."""
 from gen_work3 import *
 
 
