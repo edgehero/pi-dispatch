@@ -313,10 +313,16 @@ export async function startReceiver(
 
 		// Graceful shutdown only on the real entry (default createServer). Under test injection the fakes are
 		// per-test, so a process-wide SIGNAL HANDLER would still leak across tests -- and unlike the watch it
-		// has no seam to ride: the closers array cannot un-register a `process.once`. The shutdown's own steps
+		// has no seam to ride: the closers array cannot un-register a process-wide signal listener. The shutdown's own steps
 		// are one call per handle, each covered through its seam.
 		if (createServer === http.createServer) {
+			// `process.on`, kept for the process's life, and a repeat changes nothing (issue #1465): a one-shot listener
+			// leaves a later signal-exit counting itself alone, and it then sends the signal again and cuts the stop
+			// short (`DES-STOP-HANDLERS-STAY-ARMED`).
+			let stopSignal = null;
 			const shutdown = async (signal) => {
+				if (stopSignal !== null) return;
+				stopSignal = signal;
 				log({ event: "receiver_stopping", signal });
 				await new Promise((resolve) => server.close(resolve));
 				try { receiverPublisher?.close(); } catch {}
@@ -334,8 +340,8 @@ export async function startReceiver(
 				}
 				process.exit(0);
 			};
-			process.once("SIGTERM", () => void shutdown("SIGTERM"));
-			process.once("SIGINT", () => void shutdown("SIGINT"));
+			process.on("SIGTERM", () => void shutdown("SIGTERM"));
+			process.on("SIGINT", () => void shutdown("SIGINT"));
 		}
 
 		return server;

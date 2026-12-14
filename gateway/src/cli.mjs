@@ -35,8 +35,12 @@ export async function runGateway(argv = process.argv.slice(2), { out = (s) => pr
 		for (const key of Object.keys(process.env)) if (!["PATH", "HOME", "USERPROFILE", "SystemRoot", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "TERM"].includes(key)) delete process.env[key];
 		app = await startGateway(config);
 		out("sandbox gateway is listening on its configured address\n");
-		const stop = () => { void app.close().finally(() => process.exit(0)); };
-		process.once("SIGTERM", stop); process.once("SIGINT", stop);
+		// `process.on`, kept for the process's life, and a repeat changes nothing (issue #1465): a one-shot listener
+		// leaves a later signal-exit counting itself alone, and it then sends the signal again and cuts the stop short
+		// (`DES-STOP-HANDLERS-STAY-ARMED`).
+		let stopping = false;
+		const stop = () => { if (stopping) return; stopping = true; void app.close().finally(() => process.exit(0)); };
+		process.on("SIGTERM", stop); process.on("SIGINT", stop);
 		return 0;
 	} catch { err("sandbox gateway could not start; check its protected config, deployment, assets, audit directory and Valkey connection\n"); await app?.close(); return 1; }
 }

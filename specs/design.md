@@ -3011,7 +3011,62 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   retrying the tests that caught it**: they pin real behaviour, and four reruns across two tests are what
   bought the misdiagnosis.
 - **Traces to**: `REQ-DEPLOYMENT-BOOTSTRAP`, `DES-SERVICE-ENV-SETUP-SEAM`, `DES-WORKER-ON-HOST`,
-  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `docs/secrets.md`
+  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `docs/secrets.md`, `DES-STOP-HANDLERS-STAY-ARMED` (the drain this wrapper forwards
+  to, which the worker itself used to cut short)
+
+## DES-STOP-HANDLERS-STAY-ARMED
+
+- **Decision** (NEW 2026-12-14, issue #1465): every long-running process arms its stop signals with `process.on`, keeps
+  the listener while anything can still be drained, and makes a repeat do nothing: the worker (`index.mjs`, SIGTERM,
+  SIGINT and on Windows SIGBREAK), the receiver (`start.mjs`), its poller and watch puller, the console's `serve`, the
+  sandbox gateway and the job image's display wrapper. The worker says its stop in two lines: `worker_stopping` (the
+  signal and how many jobs it runs) before the drain and `worker_stopped` (the signal and the exit code) just before it
+  exits; a second signal during the drain is `worker_stop_signal_repeated`, which names SIGKILL as the way to force a
+  stop, and changes nothing.
+- **Why**: `auth-store.mjs` imports proper-lockfile at its first transaction: a job on a subscription connection
+  (`prepareSnapshot` and `validateSnapshot` take the store's lock for each), a credential's renewal, or the console
+  reading a plan's usage or signing a connection out through the worker (`host-auth.mjs`). proper-lockfile registers
+  signal-exit 3 as it loads. Its listener on SIGTERM and SIGINT sends the signal to its own
+  process again whenever it counts itself the only listener left. A one-shot listener is removed before it runs, so in a
+  worker that had opened its credential store once every stop found signal-exit alone, and the second SIGTERM killed node
+  by its default action a few milliseconds into the drain, before its first closer: a running job's `docker stop` was
+  started with nothing left to wait for it (launchd and systemd then end what the worker started, so the container may be
+  left running), the host registry's entry was never deleted, the job locks were never released,
+  and the wrapper handed launchd a 143, which `KeepAlive` (`SuccessfulExit` false) answers by starting the worker again
+  within a second. `service stop`, `backup` and `restore` then saw it running, and `service restart --drain` failed. Every
+  release from the first with subscription connections to 5.7.0 has it. Measured three ways: a node program in the
+  worker's shape (proper-lockfile never loaded, or loaded before the listener, drains and exits 0; loaded after, dies by
+  SIGTERM), the same program under launchd with the shipped wrapper (one-shot: exit 143 and started again; `on`: exit 0
+  and left stopped), and the real `createWorker` (dies by SIGTERM before this change, drains and exits 0 after). Seen on a
+  deployment on 2026-12-14, where `launchctl list` also showed 143 for the stop before. A listener that stays keeps
+  signal-exit counting two, so it never sends.
+- **How it is held**: `worker/test/stop-signals.test.mjs`. A scan of `worker/src`, `receiver/src`, `admin/src`,
+  `gateway/src` and `image` refuses a one-shot listener on a stop signal (on `process` or a seam that stands for it, through
+  `events.once(process, ...)`, or prepended) and a stop listener taken away, where each place that takes one away is
+  named with why it is safe there and must match exactly one line: a backup run, the canary, the terminal chat (its
+  fork, its screen guard and the seam between them) and the display wrapper each take theirs away once nothing is left to
+  drain. Comments are stripped first, a signal's name is read in capitals only, and a listener named by a variable is
+  read only on the process or a seam that stands for it, so an AbortSignal's `once(signal, "abort")` is not a stop. And a worker built by `createWorker` in a process of
+  its own loads proper-lockfile after arming its stop and must drain and exit 0 on SIGTERM, and again with a second
+  SIGTERM during the drain (its closer waits for the repeat to be said, so the test cannot race the drain's end), with signal-exit's listener counted beside its own so the test cannot pass with nothing to survive.
+- **A repeat changes nothing**: the drain a second signal would cut is the one that stops the containers, and every
+  service manager has SIGKILL to force a stop (systemd after `TimeoutStopSec`, launchd's `bootout` after its exit
+  timeout). A person who wants it gone now sends SIGKILL, which the repeat's line names.
+- **Rejected**: *loading proper-lockfile at boot, before the listeners*. It holds only while nothing else that uses
+  signal-exit is loaded later, and no test can see the order the next dependency brings. *Replacing proper-lockfile in
+  `auth-store.mjs`*: every other writer of the credential store (`pi-dispatch auth`'s sign-ins, and the workers of the
+  releases before this one during an upgrade) takes proper-lockfile's lock on the same name, and a lock of another
+  shape would not exclude them. *Arming again after the first signal*: a listener that removes itself, even for a
+  moment, is the window signal-exit reads. *Forcing an exit on a second signal*: a nonzero exit relaunches the worker
+  under launchd, and a zero one leaves the containers running. *Changing signal-exit*: a fix in `node_modules` is lost
+  at the next install.
+- **Residuals**: a dependency that calls `process.exit` or kills its own process outright is not caught by this. The
+  scan reads one line at a time and sees the spellings its test plants; a call split across lines, or built from a
+  name that does not say it holds a signal, is caught only by reading the change. The receiver's, the console's, the
+  gateway's and the display wrapper's processes load no signal-exit today, so for them this closes a trap that had not
+  gone off. On Windows nssm stops the worker with Ctrl-C, which it sees as SIGINT, and the child test does not run there.
+- **Traces to**: `DES-WRAPPER-STOPS-WHAT-IT-STARTED`, `DES-WATCHERS-CLOSE-WITH-THE-WORKER`,
+  `DES-SHUTDOWN-RELEASES-THE-SHARED-CLIENT`, `REQ-DEPLOYMENT-BOOTSTRAP`, `REQ-BACKUP-RESTORE`
 
 ## DES-WATCHERS-CLOSE-WITH-THE-WORKER
 
@@ -3133,8 +3188,9 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   the factory an adapter rather than the module growing a second signature. One nuance is different by
   measurement, not by oversight: `reloadTriggers` is synchronous, so the receiver has no in-flight-reload
   window and `reloadLog`'s gate is defence in depth there, while the closed FSWatcher and the cancelled
-  debounce carry the guarantee. The signal handlers STAY on the real-entry guard: a `process.once` cannot
-  ride a closers array, and a process-wide handler under test injection is a leak with no seam.
+  debounce carry the guarantee. The signal handlers STAY on the real-entry guard: a process-wide signal listener
+  cannot ride a closers array (a `process.on` that stays since issue #1465, `DES-STOP-HANDLERS-STAY-ARMED`), and a
+  process-wide handler under test injection is a leak with no seam.
 - **Traces to**: `DES-CRON-VIA-BULLMQ-SCHEDULER`, `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED`,
   `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`, `DES-WRAPPER-STOPS-WHAT-IT-STARTED`,
   `INT-HOST-REGISTRY-CONTRACT`
@@ -3854,7 +3910,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   real for every caller that stops the poller without exiting. The SIGTERM/SIGINT gate is its own
   `signals` dep defaulting from the sleep seam (`sleep === undefined` used to double as the real-run
   flag, which made the real timer unarmable under test without process-wide handlers --
-  `DES-WATCHERS-CLOSE-WITH-THE-WORKER`'s "a `process.once` cannot ride a closers array" still
+  `DES-WATCHERS-CLOSE-WITH-THE-WORKER`'s "a process-wide signal listener cannot ride a closers array" still
   stands, so the gate got a seam instead). Pinned the way
   `DES-SHUTDOWN-RELEASES-THE-SHARED-CLIENT` pins its fuse: an async_hooks unit test on the helper, a
   behavioral test that arms the REAL default and proves zero live timers after `done`, and a source
@@ -14133,7 +14189,7 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   at most one abandoned in-flight call per attempt, each with its rejection pre-absorbed. And the boot
   still registers SIGTERM/SIGINT only after it serves, so a stop landing mid-window kills via the default
   disposition -- prompt, unchanged in kind from before, merely a wider window; the handlers cannot ride
-  the closers seam (`a process.once cannot be un-registered by a drain`, the #301 rule).
+  the closers seam (a process-wide signal listener cannot be un-registered by a drain, the #301 rule).
 - **Traces to**: `CONST-RETRY-INFRA-ONLY`, `DES-TRANSIENT-VERSUS-DETERMINATE-IS-ONE-RULE`,
   `DES-WATCHERS-CLOSE-WITH-THE-WORKER` (a thing that starts something owns stopping it),
   `DES-SHUTDOWN-RELEASES-THE-SHARED-CLIENT` (the timer-and-client release discipline the clamp and the
@@ -27107,3 +27163,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (what is read by a commit) | **`DES-AI-TRIGGER-FLOW-GATE` AMENDED**: a reading by a commit answers what that commit names or a no, here and for a job's instructions, its agents and the trust paths; and what a job may have written is read within bounds. `DES-CLI-TRIGGER-FOR-LOCAL` UNCHANGED, checked: its folder and commit checks stand, and a folder that holds something else is refused `repository-altered`. |
 | 2026-12-14 (#1358, a task with no forge) | **`DES-FOLDER-TASK` NEW**: a store of its own, steps that are one compare and set each, a copy made by a git that is not the folder's, a change that is two trees compared, an Apply that is all or nothing, loses no file of a person's and goes by its own disk's journal, what it writes over kept for 7 days, one answer to what of the uncommitted work goes along, and a question that ends the run. **`DES-AI-TRIGGER-FLOW-GATE` UNCHANGED, checked**: the same gates, read by one module (`dispatch-run.mjs`). |
 | 2026-12-14 (#1461, Needs you counts what a resident asks) | **`DES-WORK-LANES` AMENDED**: NEW bullets "What an always-on automation asks puts its item in Needs you" (with a record or none, one task, its card naming the questions by id; REJECTED: the items with a record alone, the item kept an operator's, a record made for it; RESIDUAL: a reference a resident's model wrote, held to a forge item's shape) and "The strip says what stands on no task" (`needsOffTask`). **`DES-OPERATOR-CONSOLE` AMENDED**: `raisedCardsOf` leaves out such a task; NEW bullet "A resident's question waits since it opened" (`questionOpenSince`; REJECTED: `firstAskedAt` alone). **`DES-ROADMAPS` AMENDED**, one parenthesis. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-WORK-RECORD`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
+| 2026-12-14 (#1465, a stop signal always gets its drain) | **`DES-STOP-HANDLERS-STAY-ARMED` NEW**: every long-running process (the worker, the receiver, its poller and watch puller, the console's `serve`, the sandbox gateway, the job image's display wrapper) arms its stop signals with `process.on`, keeps the listener and makes a repeat do nothing; the worker logs `worker_stopping`, `worker_stopped` and `worker_stop_signal_repeated` (which names SIGKILL to force a stop). proper-lockfile, which `auth-store.mjs` imports at its first transaction (a job on a subscription connection, a renewal, or the console reading a plan's usage), registers signal-exit 3, which sends a signal again when it counts itself the only listener left; with the one-shot listeners every stop after such a job died by that second SIGTERM at the start of the drain, exit 143, and launchd started the worker again, so `service stop`, `backup` and `restart --drain` saw it running (measured, and seen on a deployment on 2026-12-14). REJECTED: loading proper-lockfile at boot, replacing it in `auth-store.mjs`, arming again after the first signal, forcing an exit on a second signal, changing signal-exit. **`DES-WATCHERS-CLOSE-WITH-THE-WORKER`, `DES-GH-POLLING-TRANSPORT` and `DES-BOOT-IDENTITY-RETRY-IN-PROCESS` AMENDED** in wording alone: the #301 rule they quote names a process-wide signal listener, which is now a `process.on`; the rule is unchanged. **`DES-WRAPPER-STOPS-WHAT-IT-STARTED` AMENDED** in its Traces to alone. `DES-SHUTDOWN-RELEASES-THE-SHARED-CLIENT` UNCHANGED, checked: the stop's order is the same, now reached on every stop. **Code evidence**: worker/src/index.mjs (`shutdown`); receiver/src/start.mjs, poller.mjs, watch-puller.mjs; admin/src/console/cli.mjs (`untilSignal`); gateway/src/cli.mjs; image/display/with-display.mjs; worker/test/stop-signals.test.mjs and helpers/stop-signal-child.mjs. |

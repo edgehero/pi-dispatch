@@ -14,8 +14,10 @@ export async function withDisplay(command, args, { spawnFn = spawn, env = proces
 		try { killFn(-child.pid, signal); } catch { try { child.kill(signal); } catch {} }
 	};
 	const stop = () => { stopping = true; kill(app); kill(display); };
-	signals.once("SIGTERM", stop);
-	signals.once("SIGINT", stop);
+	// `on`, never a one-shot listener (issue #1465, `DES-STOP-HANDLERS-STAY-ARMED`): `stop` is safe twice, and the listeners
+	// go only in the `finally` below, once nothing is left to stop.
+	signals.on("SIGTERM", stop);
+	signals.on("SIGINT", stop);
 	try {
 		display = spawnFn("Xvfb", ["-displayfd", "3", "-screen", "0", "800x600x24", "-nolisten", "tcp", "-noreset"], { detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"] });
 		const number = await new Promise((resolve) => {

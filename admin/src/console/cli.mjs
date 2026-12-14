@@ -499,11 +499,16 @@ function linkPortOf(text) {
 export const EXIT_CONSOLE_RESTART = 75;
 export const CONSOLE_RESTART_DELAY_MS = 500;
 
-/** Wait for SIGINT or SIGTERM: how `serve` is stopped when no test hands it a promise. */
+/**
+ * Wait for SIGINT or SIGTERM: how `serve` is stopped when no test hands it a promise. The listeners are `process.on`
+ * and stay (issue #1465): one removed before it runs, or by itself, leaves a later signal-exit counting itself alone,
+ * and it then sends the signal again and cuts the stop short (`DES-STOP-HANDLERS-STAY-ARMED`). A second resolve does
+ * nothing.
+ */
 function untilSignal() {
   return new Promise((resolve) => {
-    process.once("SIGINT", resolve);
-    process.once("SIGTERM", resolve);
+    process.on("SIGINT", resolve);
+    process.on("SIGTERM", resolve);
   });
 }
 
