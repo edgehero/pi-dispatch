@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 
 /**
  * Report a folder's git working-tree state: `true` = dirty, `false` = clean, `null` = not a usable
@@ -32,7 +32,7 @@ import { GIT_READ_FLAGS } from "./git-hardening.mjs";
 export function gitDirty(folder, { exec = execFileSync, fs = defaultFs } = {}) {
 	let scratch = null;
 	try {
-		const read = (args) => String(exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+		const read = (args) => String(exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] }));
 		const [gitDir, commonDir, format, head] = read(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format", "--verify", "HEAD^{commit}"]).split("\n");
 		if (!isAbsolute(gitDir ?? "") || !isAbsolute(commonDir ?? "") || !/^(sha1|sha256)$/.test(format ?? "") || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head ?? "")) return null;
 		const core = compareSettings(read);
@@ -52,7 +52,7 @@ export function gitDirty(folder, { exec = execFileSync, fs = defaultFs } = {}) {
 		// A split index keeps its shared part beside it; without it the copy cannot be read and the answer is null.
 		for (const name of safeList(fs, gitDir)) if (/^sharedindex\.[0-9a-f]{40,64}$/.test(name)) copyRegular(fs, join(gitDir, name), join(scratch, name));
 		const env = { ...withoutGitEnv(process.env), GIT_DIR: scratch, GIT_WORK_TREE: folder, GIT_INDEX_FILE: join(scratch, "index"), GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" };
-		const scratchGit = (args, input) => exec("git", [...GIT_READ_FLAGS, ...args], { encoding: "utf8", env, cwd: scratch, ...(input === undefined ? { stdio: ["ignore", "pipe", "ignore"] } : { input, stdio: ["pipe", "pipe", "ignore"] }) });
+		const scratchGit = (args, input) => exec("git", [...GIT_READ_FLAGS, ...args], { encoding: "utf8", env: gitReadEnv(env), cwd: scratch, ...(input === undefined ? { stdio: ["ignore", "pipe", "ignore"] } : { input, stdio: ["pipe", "pipe", "ignore"] }) });
 		// The index is agent-written too, and an assume-unchanged or skip-worktree bit hides every later change to that
 		// path from `status`. Both are cleared in the COPY (one flag per call: given together, git applies only one). A
 		// sparse checkout's skipped paths then read as deleted, so dirty: the safe side again.
@@ -155,7 +155,7 @@ export function localRepoProblem(folder, { exists = existsSync, exec = execFileS
 		if (root) return `${folder} is not the root of a git repository, and a local job needs one. Run \`git init\` here and commit, or, if this folder belongs to the repository at ${root}, run it on ${root}.`;
 		return `${folder} is not a git repository. A local job needs one: run \`git init\` there and commit, then run again.`;
 	}
-	const git = (args) => exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+	const git = (args) => exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] });
 	try {
 		git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
 	} catch (error) {
@@ -188,7 +188,7 @@ function unbornHead(git) {
 /** The repository git says `folder` is inside, or null when git confirms none (or cannot run). Hardened like the rest. */
 function enclosingRepoRoot(folder, exec) {
 	try {
-		const top = String(exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).trim();
+		const top = String(exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] })).trim();
 		return top === "" ? null : top;
 	} catch {
 		return null;

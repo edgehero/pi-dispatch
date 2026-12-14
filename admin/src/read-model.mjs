@@ -45,7 +45,7 @@ import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
 import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
+import { GIT_READ_FLAGS, gitReadEnv } from "@edgehero/pi-dispatch/git-hardening";
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -1010,7 +1010,7 @@ export function revParseHead(folder, { exec = execFileSync } = {}) {
     // Hardened like every other host-side read. `rev-parse` does not refresh the index, so it does not
     // invoke fsmonitor and nothing here was reachable -- but "this particular subcommand is harmless" is
     // the reasoning that left `git-dirty.mjs` unhardened while `status` sat one module over.
-    const out = exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { encoding: "utf8", stdio: GIT_READ_STDIO });
+    const out = exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { encoding: "utf8", env: gitReadEnv(), stdio: GIT_READ_STDIO });
     const sha = out.trim();
     return sha.length > 0 ? sha : null;
   } catch {
@@ -4845,7 +4845,7 @@ export function readFolderSkills({ folder, exec = execFileSync, listed = false, 
     listing = exec(
       "git",
       [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-r", "-l", "-z", head, ".pi/"],
-      { encoding: "utf8", maxBuffer: GRAPH_LS_TREE_MAX_BYTES, stdio: GIT_READ_STDIO },
+      { encoding: "utf8", maxBuffer: GRAPH_LS_TREE_MAX_BYTES, env: gitReadEnv(), stdio: GIT_READ_STDIO },
     );
   } catch {
     return { head, skills: [], truncated: false, unreachable: "ls-tree-failed" };
@@ -4888,7 +4888,7 @@ export function readFolderSkills({ folder, exec = execFileSync, listed = false, 
   for (const path of holders.filter((holder) => loadable.has(holder))) {
     let bytes = null;
     try {
-      bytes = exec("git", [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", (topLevel.get(path) ?? subs.get(path)).oid], { maxBuffer, stdio: GIT_READ_STDIO });
+      bytes = exec("git", [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", (topLevel.get(path) ?? subs.get(path)).oid], { maxBuffer, env: gitReadEnv(), stdio: GIT_READ_STDIO });
     } catch {}
     const file = skillFileOf(`${path}/SKILL.md`, bytes, { within, look: listedFacts });
     files.set(path, { file, bytes });

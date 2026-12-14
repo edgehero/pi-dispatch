@@ -426,6 +426,11 @@ container started. They run now, inside the caps they have.
 does not have them until you add both and accept them on its installation
 ([App permissions](github.md#app-permissions)). Without them no failed check goes back to a job. A conflict still does.
 
+**A job in a folder on the worker's machine fetches nothing for what it reads.** If such a folder is a partial clone that never
+took its `.pi/`, run `git sparse-checkout add .pi` there before you resume: its jobs are refused as
+[`local-folder-unreadable-repo`](reasons.md#local-folder-unreadable-repo) until then, and that is free. Every other folder
+needs nothing ([the rows](#a-job-in-a-folder-on-the-workers-machine)).
+
 **What gets a newer version, and what 5.6.3 does with it.** A file or a job without the new field keeps the version it
 had.
 
@@ -962,6 +967,18 @@ still wanted.
 | Stored state | What changes and how to move it |
 |---|---|
 | Job image | Answer drafts need the new image for it: on an older one a `.pi/SYSTEM.md` on the default branch still takes the place of pi's own system prompt in the job that drafts an answer. Rebuild derived images. Nothing is refused and nothing stored changes, in either order. |
+
+#### A job in a folder on the worker's machine
+
+What a job reads of its repository comes from what that repository holds. **Release every worker, every console and every
+`/dispatch` together.** The job image and the receiver have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| A partial clone | Git no longer fetches for a job what its folder lacks. Where the folder never took its `.pi/`, the job is refused as `local-folder-unreadable-repo`, which is free: run `git sparse-checkout add .pi` there. One that holds its `.pi/` runs as it did, and so does a whole clone. |
+| Triggers file, projects file, job data, Valkey keys, `.env` | UNCHANGED, checked: no field, version or setting is added. |
+| Mixed versions | Any order works. Each part reads a folder by the rules of its own release until it is upgraded, so move them all in one window. |
+| Rolling back | Nothing to undo: an earlier release reads no new file, field or key. |
 
 ### 5.6.3
 

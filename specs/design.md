@@ -2070,7 +2070,13 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   throws InfraRetry and the job is retried. Only what reads back cleanly is refused. Before this the first
   threw a config error, which the processor can only record as `config-refused` ("this deployment is
   misconfigured"), and the other two escaped as untagged throws, which `index.mjs` turns into an
-  `UnrecoverableError`: a failed job with no reason, not retried. Any other git failure still throws. The admin's
+  `UnrecoverableError`: a failed job with no reason, not retried. AMENDED 2026-12-14: an object of the commit that the folder
+  does not hold is refused the same way where the instructions are read (`git cat-file` and `ls-tree` exit 1 or 128, or the
+  listing names a file with no size): no later attempt finds it. Every git that only reads a folder or a workspace answers from
+  what that holds, under one environment beside its flags (`gitReadEnv`, `worker/src/git-hardening.mjs`): it uses no transport,
+  fetches nothing for a partial clone and reads the commit it is asked for, never a replacement. A git that fetches, and one
+  over a repository pi-dispatch just made, keeps its own (`INT-WORKSPACE-CHECKPOINT-STORE`). `worker/test/git-reads.test.mjs`
+  counts every git that is started. Any other git failure still throws. The admin's
   `/dispatch run` and `dispatch_run` apply the same rule through the same function (`localRepoProblem`),
   on both paths, before the dirty-tree guard: that guard alone accepted a subfolder, because `git status`
   answers from any depth. The dirty-tree guard (`gitDirty`) runs `git status` against a scratch git directory the reader
@@ -27028,3 +27034,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1358, pi's draft of a task) | **`DES-TASK-DRAFT` NEW**: a draft is a job of its own purpose, resolved from a reference and held to one file its signed line names; its record decides whether it is bought, in one compare and set before the reserve; one draft per words, not per press; the model the person was told of and no other; a read-only folder with no history, no instruction file and no token; an automation by the worker's key; its text kept a day in one hash; a live panel beside a form no update touches. |
 | 2026-12-14 (#1358, a draft inside its cap) | **`DES-TASK-DRAFT` CORRECTED**: a draft is a mode of its own with no session, loader or tool; the answer is paid for before anything is read; 1,024 tokens for what a provider adds; what cannot fit is refused before the press; it counts on its repository and its project; an automation nobody chose is not started. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: that number, for this job alone. MEASURED over pi's whole catalog: every other bound, a council's too, is what it was, byte for byte (541,760 compared). |
 | 2026-12-14 (#1358, no committed key to a draft's provider) | **`DES-TASK-DRAFT` AMENDED**: what looks like a key in the repository is held back by the runner, and an automation is said to be picked only where a person picked it. **CORRECTED**: a draft counts on its repository's own share of an applied split, and a model on an api the guard does not price is refused before the press. |
+| 2026-12-14 (a git that only reads) | **`DES-CLI-TRIGGER-FOR-LOCAL` AMENDED**: every git that only reads a folder or a workspace answers from what that holds, and an object of the commit it does not hold refuses a local job as `local-folder-unreadable-repo`, as a HEAD git cannot resolve does. `INT-WORKSPACE-CHECKPOINT-STORE` UNCHANGED, checked: the store and the clones keep their own environment. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: no reason is added. |

@@ -3,12 +3,12 @@ import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { parseDocument } from "yaml";
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
 
 // env-internal PATH: the host git executable search path, never passed to a job as policy.
 const exec = promisify(execFile);
-const gitRead = async (workspace, args) => (await exec("git", [...GIT_READ_FLAGS, `--git-dir=${join(workspace, ".git")}`, ...args], { encoding: "utf8", timeout: 10_000, maxBuffer: 16 * 1024 * 1024, env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" } })).stdout;
+const gitRead = async (workspace, args) => (await exec("git", [...GIT_READ_FLAGS, `--git-dir=${join(workspace, ".git")}`, ...args], { encoding: "utf8", timeout: 10_000, maxBuffer: 16 * 1024 * 1024, env: gitReadEnv({ PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" }) })).stdout;
 
 export function parseAgentDefinition(text) {
 	try {

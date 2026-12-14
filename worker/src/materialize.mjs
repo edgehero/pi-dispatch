@@ -1,4 +1,4 @@
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
@@ -47,6 +47,8 @@ const PI_DIR = ".pi";
 const APPEND_SYSTEM = `${PI_DIR}/APPEND_SYSTEM.md`;
 const SKILLS_PREFIX = `${PI_DIR}/skills/`;
 const SKILL_FILE = "SKILL.md";
+/** The code of a listing that names a file whose object the repository does not hold. */
+export const OBJECT_MISSING = "GIT_OBJECT_MISSING";
 /** The only paths under `.pi/` `classifyPiPath` takes: the persona's file and the skills. */
 export const PI_ALLOWED_PATHS = Object.freeze([APPEND_SYSTEM, SKILLS_PREFIX]);
 
@@ -195,6 +197,8 @@ export function selectEntries(lsTreeZ) {
 		// dropped from the argv, every sizeField would be `undefined`; skipping would then materialise
 		// NOTHING and report success, and defaulting to 0 would leave every byte cap unenforced. Both
 		// are silent. The message carries mode/type/oid and never the attacker-chosen path.
+		// The one word git prints in its place: the repository does not hold the file's object.
+		if (sizeField === "BAD") throw Object.assign(new Error(`git ls-tree: the repository does not hold ${type} ${mode} ${oid}`), { code: OBJECT_MISSING });
 		const size = Number(sizeField);
 		if (!Number.isSafeInteger(size) || size < 0) {
 			throw new Error(`git ls-tree: unreadable object size (is -l still in the argv?) for ${type} ${mode} ${oid}`);
@@ -355,6 +359,7 @@ async function defaultGit(gitDir, args, { raw = false, maxBuffer = 16 * 1024 * 1
 	const { stdout } = await exec("git", hardened, {
 		encoding: raw ? "buffer" : "utf8",
 		maxBuffer,
+		env: gitReadEnv(),
 	});
 	return stdout;
 }

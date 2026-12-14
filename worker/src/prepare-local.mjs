@@ -1,10 +1,10 @@
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 import { execFile } from "node:child_process";
 import * as realFs from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { envelopeProtectedIdentities, fileIdentity } from "./envelope.mjs";
 import { promisify } from "node:util";
-import { materializePiDir } from "./materialize.mjs";
+import { OBJECT_MISSING, materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
@@ -154,7 +154,16 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 	const outboxDir = join(jobDir, "outbox");
 	fs.mkdirSync(outboxDir, { recursive: true });
 	// Instructions from HEAD, via the symlink-safe git materialiser, into /job/pi (mounted :ro).
-	const pi = await materializePiDir({ gitDir: folder, sha, destDir: jobDir });
+	let pi;
+	try {
+		pi = await materializePiDir({ gitDir: folder, sha, destDir: jobDir });
+	} catch (error) {
+		// An object the commit names is not in the folder's repository (a partial clone that never took it, or a damaged one):
+		// the same refusal, judged the same way, as a HEAD git cannot resolve. No later attempt would find it either.
+		if (error?.code !== 1 && error?.code !== 128 && error?.code !== OBJECT_MISSING) throw error;
+		assertGitFilesReadable(fs, folder);
+		return { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO };
+	}
 	// A .pi/ over a materialiser cap (issue #60) refuses the job determinately, before prompt.md and
 	// event.json exist. Returned rather than thrown: the same tree breaches the same cap on every
 	// retry (CONST-RETRY-INFRA-ONLY), and the processor's policy branch spends nothing on it.
@@ -412,6 +421,7 @@ async function defaultGit(gitDir, args) {
 	const { stdout } = await exec("git", [...GIT_READ_FLAGS, "-C", gitDir, ...args], {
 		encoding: "utf8",
 		maxBuffer: 16 * 1024 * 1024,
+		env: gitReadEnv(),
 	});
 	return stdout;
 }

@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
+
 /**
  * The `-c` pairs that stop a hostile repository config executing code on the worker HOST, outside any
  * container. `materialize.mjs` states the intent in one line and it is the whole of it: no hooks, no
  * external filters, no pager.
  *
- * A LEAF that imports nothing, on `container-spec.mjs`'s precedent and for its reason. `materialize.mjs`
+ * A LEAF that imports nothing of ours, on `container-spec.mjs`'s precedent and for its reason. `materialize.mjs`
  * is the file three "keep in sync" comments already named as canonical, but it imports `flow-gate.mjs`
  * and `flow-gate.mjs` needs these flags too, so canonical-by-comment could not become
  * canonical-by-import without a cycle. The array moves here and the comments become imports.
@@ -31,6 +33,25 @@ export const GIT_SAFE_CONFIG = Object.freeze(["-c", "core.hooksPath=/dev/null", 
  * convenience of this one.
  */
 export const GIT_READ_FLAGS = Object.freeze([...GIT_SAFE_CONFIG, "--no-pager"]);
+
+/** What a read has of transports: a name that is none. */
+const NO_TRANSPORT = `none-${randomBytes(16).toString("hex")}`;
+
+/**
+ * The environment beside `GIT_READ_FLAGS`, for EVERY git that only reads a repository pi-dispatch did not just make itself: an
+ * operator's folder, or a workspace a job wrote in. Such a read answers from what the repository holds.
+ *
+ * - `GIT_NO_LAZY_FETCH`: an object the repository does not hold is missing.
+ * - `GIT_ALLOW_PROTOCOL`: no transport.
+ * - `GIT_NO_REPLACE_OBJECTS`: the commit asked for is the commit read.
+ *
+ * A missing object then ends the read as it does in any damaged repository, so each caller's own answer for that stands. A git
+ * that fetches, and one over a repository pi-dispatch just made (`storeGitEnv`, host-clone.mjs), keeps its own environment.
+ */
+// env-internal: the worker's own environment, as each of these reads had it.
+export function gitReadEnv(env = process.env) {
+	return { ...env, GIT_ALLOW_PROTOCOL: NO_TRANSPORT, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+}
 
 /**
  * The flags for every git spawned against the WORKSPACE CHECKPOINT STORE (issue #645). Unlike the two

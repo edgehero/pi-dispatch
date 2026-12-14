@@ -1,4 +1,4 @@
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -275,6 +275,7 @@ async function defaultGit(gitDir, args, { raw = false } = {}) {
 	const { stdout } = await exec("git", hardened, {
 		encoding: raw ? "buffer" : "utf8",
 		maxBuffer: 16 * 1024 * 1024,
+		env: gitReadEnv(),
 	});
 	return stdout;
 }

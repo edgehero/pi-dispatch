@@ -36,7 +36,7 @@ import { execFile } from "node:child_process";
 import * as nodeFsp from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
 
 const exec = promisify(execFile);
 
@@ -63,7 +63,7 @@ export function isTrustRootName(name) {
 
 /** The default git: one hardened read against an explicit git dir, buffer out. */
 async function defaultGit(gitDir, args, { maxBuffer = MAX_BLOB_BYTES } = {}) {
-	const { stdout } = await exec("git", [...GIT_READ_FLAGS, "--literal-pathspecs", `--git-dir=${gitDir}`, ...args], { encoding: "buffer", maxBuffer, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" } });
+	const { stdout } = await exec("git", [...GIT_READ_FLAGS, "--literal-pathspecs", `--git-dir=${gitDir}`, ...args], { encoding: "buffer", maxBuffer, env: gitReadEnv({ ...process.env, GIT_CONFIG_NOSYSTEM: "1" }) });
 	return stdout;
 }
 

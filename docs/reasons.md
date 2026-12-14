@@ -1272,9 +1272,11 @@ What to do: commit once in the folder, then run the job again.
 
 ### local-folder-unreadable-repo
 
-git could not read the folder's repository: its `HEAD`, a branch or an object could not be resolved.
+git could not read the folder's repository: its `HEAD`, a branch or an object could not be resolved. An object the folder does
+not hold counts too: a job reads what is there and fetches nothing for it.
 
-What to do: run `git status` in the folder to see what is wrong, and repair the repository.
+What to do: run `git status` in the folder to see what is wrong, and repair the repository. A partial clone must hold its
+commit's files under `.pi/`.
 
 ### local-folder-escaped
 

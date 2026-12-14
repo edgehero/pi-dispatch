@@ -13103,7 +13103,9 @@ test("no program doctor starts receives an environment derived from .env values 
 	assert.ok(envOptions.length >= 3, "the scan sees doctor's own spawn environments");
 	// `opts.env` is runCmdCapture forwarding its caller's, which is one of the others.
 	// Issue #521: the probe's extended environment is gone (its token rides stdin), so the shell's own is the only form.
-	for (const e of envOptions) assert.match(e, /^(?:spawnEnv|opts\.env)$/, `a spawn environment built from something other than this shell's: ${e}`);
+	// A git that reads a folder gets the same with three variables of its own (`gitReadEnv`, git-hardening.mjs), never over another base.
+	for (const e of envOptions) assert.match(e, /^(?:spawnEnv|opts\.env|gitReadEnv)$/, `a spawn environment built from something other than this shell's: ${e}`);
+	assert.doesNotMatch(code, /\bgitReadEnv\((?!\))/, "doctor names no other base for it");
 	// The stdins a child is handed: the probe's token, which comes from this shell (pinned just below), and the grant
 	// helper's fixed question (issue #918), a literal that carries nothing from anywhere.
 	assert.deepEqual([...code.matchAll(/\binput: ([^\n]*?) \}\);/g)].map((m) => m[1]), ["`${token}\\n`", '"0.0.0.0 pi-dispatch-doctor-check\\n"']);
