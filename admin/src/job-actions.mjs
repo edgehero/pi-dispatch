@@ -2744,6 +2744,26 @@ const endRefusal = (out) => (out.error ? "the approval request could not be read
  * none can be sent from a console, while the request still holds its item.
  */
 export const RUN_GONE_ANSWER = "the run that asked has left the run history, so no answer can be sent from here; a reply on its item still reaches it; nothing was queued";
+/** The same once pi's saved conversation is gone too: no reply goes on with it either (`session-store.mjs` drops one that old). */
+export const RUN_LOST_ANSWER = "the run that asked has left the run history and its saved conversation is gone, so nothing can answer it any more; nothing was queued";
+/**
+ * How long after it was asked a request's run may still be on its way into the run history: its record is written as the run ends,
+ * and a mirror or a file a moment later. Younger than this, a record nobody finds is one not there yet.
+ */
+export const RUN_GONE_AFTER_MS = 10 * 60_000;
+
+/**
+ * What became of the run that asked a request no listed run answers for, read by its own id and never from a list (issue #1309):
+ * `{}` where its record is there, so the request is answered as any other; `{ gone: true, reply }` where this host's records and the
+ * fleet's mirror were both read and neither holds it, `reply` whether one on the item still reaches pi; or `{ unread: true }` for one
+ * nobody could read, or asked a moment ago. `keptMs` is how long a saved conversation is kept, from the run that asked.
+ */
+export async function askingRunOf(redis, { jobId, askedAt, logsDir, fs = nodeFs, now = Date.now(), keptMs = Infinity, timeoutMs = 2500 }) {
+  const read = await readRunById(redis, { logsDir, jobId, fs, timeoutMs });
+  if (read.record) return {};
+  if (read.missing !== true || !Number.isSafeInteger(askedAt) || now - askedAt < RUN_GONE_AFTER_MS) return { unread: true };
+  return { gone: true, reply: now - askedAt < keptMs };
+}
 
 /**
  * Whether the approval request `requestId` can be decided (issue #1357), by the worker's own rule over its own record and
@@ -2762,11 +2782,12 @@ export async function approvalStandingOf(requestId, { redis, triggersPath, fs = 
 
 /**
  * Whether the run that asked `request` has left the run history: this host's records and the fleet's mirror were both read and
- * neither holds one (`readRunById`'s `missing`). False for one that could not be read, so a request is never ended on a guess.
+ * neither holds one (`askingRunOf`). False for one that could not be read or was asked a moment ago, so a request is never ended
+ * on a guess.
  */
-async function runLeft(redis, request, { logsDir, fs, timeoutMs }) {
+async function runLeft(redis, request, { logsDir, fs, now, timeoutMs }) {
   if (!request || typeof logsDir !== "string") return false;
-  return (await readRunById(redis, { logsDir, jobId: request.runId, fs, timeoutMs })).missing === true;
+  return (await askingRunOf(redis, { jobId: request.runId, askedAt: request.createdAt, logsDir, fs, now: now(), timeoutMs })).gone === true;
 }
 
 /**
@@ -2783,11 +2804,11 @@ export async function planApprovalEnd({ url, requestId, triggersPath, logsDir = 
     const store = makeApprovalStore({ redis, now });
     const read = await within(store.read(requestId), timeoutMs, () => ({ error: "timeout" }));
     if (!read.ok) return { refusal: endRefusal({ error: true }) };
-    const runGone = await runLeft(redis, read.request, { logsDir, fs, timeoutMs });
+    const runGone = await runLeft(redis, read.request, { logsDir, fs, now, timeoutMs });
     const judged = await judgeApprovalEnd(read.request, { policy: approvalPolicyHere(triggersPath, fs), runGone, taken: (request) => within(store.taken(request), timeoutMs, () => ({ error: "timeout" })) });
     if (!judged.ok) return { refusal: endRefusal(judged) };
     const r = read.request;
-    return { plan: { kind: "approval-end", requestId, jobId: r.runId, forge: r.kind, target: targetFor(r.kind, r), action: r.action, ...(judged.lost === undefined ? {} : { lost: true }), ...(judged.runGone === true ? { runGone: true } : {}) } };
+    return { plan: { kind: "approval-end", requestId, jobId: r.runId, forge: r.kind, target: targetFor(r.kind, r), action: r.action, ...(judged.lost === undefined ? {} : { lost: true }), ...(judged.runGone === true ? { runGone: true, askedAt: r.createdAt } : {}) } };
   } finally {
     try {
       redis.disconnect?.();
@@ -2808,7 +2829,7 @@ export async function endApproval(plan, { url, by, triggersPath, logsDir = null,
   try {
     const person = createHash("sha256").update(by).digest("hex");
     // Read again for a plan that rests on it: a record that is back answers as any other.
-    const runGone = plan.runGone === true && await runLeft(redis, { runId: plan.jobId }, { logsDir, fs, timeoutMs });
+    const runGone = plan.runGone === true && await runLeft(redis, { runId: plan.jobId, createdAt: plan.askedAt }, { logsDir, fs, now, timeoutMs });
     const out = await within(endChangedApproval({ requestId: plan.requestId, person, runGone }, { store: makeApprovalStore({ redis, now }), policy: approvalPolicyHere(triggersPath, fs), touchStore: touchStore ?? makeTouchStore({ redis, now }), now }), timeoutMs * 2, () => ({ error: "timeout" }));
     if (out.ok) return { ok: true, ...(out.touchWarning ? { touchWarning: out.touchWarning } : {}) };
     if (out.error) return { unreachable: "the approval store did not answer; whether the request ended is not known, reload the page" };

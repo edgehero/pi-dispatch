@@ -228,13 +228,14 @@ export const NEEDY = Object.freeze([
  * where the setup refused the follow-up itself.
  */
 const red = (n, followUp, over = {}) => facts(gh("web", n), "web", { pr: pr(n + 100, { movedAt: ago((n - 700) * 10 * MIN) }), checks: checks("failed", 7, 2, 0), review: "none", mergeable: "clean", spentMicros: 400_000, followUp, ...over });
-const followed = (word, why, cause = "checks", tried = 2) => ({ word, why, cause, try: tried, of: 3 });
+/** As a look leaves them: `tried` counts the one that would go next, or the one that is out (`in-flight`), and one task may cost $6.00. */
+const followed = (word, why, cause = "checks", tried = 2, over = {}) => ({ word, why, cause, try: tried, of: 3, limit: 6_000_000, ran: why === "in-flight" ? tried : tried - 1, ...over });
 const SENT = (n) => `gh-follow-up-${String(n).padStart(32, "0")}`;
 export const FOLLOWED = Object.freeze([
   red(701, followed("held", "checks-pending", "checks", 1), { checks: checks("failed", 5, 2, 2) }),
   red(702, followed("held", "in-flight")),
   red(703, followed("held", "in-flight", "conflict", 1), { checks: checks("passed", 9, 0, 0), mergeable: "conflict" }),
-  red(704, followed("stopped", "follow-up-cap", "checks", 4)),
+  red(704, followed("stopped", "follow-up-cap", "checks", 4), { spentMicros: 1_860_000 }),
   red(705, followed("stopped", "follow-up-repeat"), { gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: ago(40 * MIN) } }),
   red(706, followed("stopped", "follow-up-head-taken", "conflict"), { mergeable: "conflict" }),
   red(707, followed("would", "forge-not-measured", "checks", 1)),

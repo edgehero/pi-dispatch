@@ -40,7 +40,7 @@ import {
   planQuestionAnswer,
   withdrawAnswer,
 } from "../src/read-model.mjs";
-import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
+import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_AFTER_MS, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
@@ -2253,9 +2253,21 @@ test("a request whose run has left the run history: no answer goes from here, an
     assert.match((await end()).refusal, /still follows its trigger/, "while its run is there it is approved or declined");
     rmSync(file);
     assert.match((await s.answer({ text: "/approve" })).refusal, /no run record for/);
+    // Minutes old, its run's record may still be on its way: not gone, so it is not ended.
+    const askedAt = (age) => s.redis.get(key).then((raw) => s.redis.set(key, JSON.stringify({ ...JSON.parse(raw), createdAt: withdrawNow() - age })));
+    await askedAt(RUN_GONE_AFTER_MS - 1);
+    assert.match((await end()).refusal, /still follows its trigger/);
+    await askedAt(RUN_GONE_AFTER_MS);
+    // And a record that is there and cannot be read is not gone either.
+    writeFileSync(file, "{");
+    assert.match((await end()).refusal, /still follows its trigger/);
+    rmSync(file);
     const planned = await end();
     assert.ok(planned.plan, JSON.stringify(planned));
     assert.equal(planned.plan.runGone, true);
+    // Its history unread by the Confirm: nothing is ended on a guess.
+    writeFileSync(file, "{");
+    assert.match((await endApproval(planned.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow })).invalid, /still follows its trigger/);
     // Back by the Confirm, its record answers as any other, so nothing is ended.
     writeFileSync(file, record);
     assert.match((await endApproval(planned.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow })).invalid, /still follows its trigger/);

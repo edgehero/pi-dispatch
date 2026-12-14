@@ -10,7 +10,7 @@ import {
   hostSkewText, overviewActive, overviewCaps, overviewHeadline, overviewHosts, overviewSetup, supersededText,
   overviewSetupEmpty, overviewSetupPi, overviewTimeline, overviewWaiting, overviewWaitlists,
   JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence,
-  CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, BEAT_NOT_READ_WORDS,
+  CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, BEAT_NOT_READ_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
 import { BEAT_FRESH_MS } from "../src/console/panels/common.mjs";
 import { HOME_WORDS, homeActivity, homeFlow, homeNext, homeWeek, homeWork, homeYou } from "../src/console/panels/home.mjs";
@@ -327,12 +327,25 @@ test("Needs you: at most five items and the rest counted; one being answered is 
   assert.match(out, />at least 2 failed</);
 });
 
+test("Home over a machine on a release that keeps no list of open approvals: every read answered, so nothing says that one failed, and one may be missing", () => {
+  const line = (over) => String(overviewHeadline(viewOf(snapshot({ ...CALM, ...over }))));
+  assert.equal(line({ olderWorkers: ["mini2"] }), `${OLDER_MACHINE_TEXT} 4 jobs running.`);
+  assert.match(line({ olderWorkers: ["mini2"], failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }), /^Needs you: 1 to fix\. An approval that an older machine asked for may be missing here\. /);
+  assert.match(line({ olderWorkers: ["mini2"], failed: { unreachable: "x" } }), /^The failed jobs could not be read, so what needs you is not known\. An approval that an older machine asked for may be missing here\. /);
+});
+
 test("Needs you: the failed jobs past the list's bound count to fix and in the rest", () => {
   const snap = snapshot({ ...CALM, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 5 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 6 to fix. 4 jobs running.");
   const out = draw(homeYou, snap);
   assert.match(out, /1 of 6, the most urgent first/);
-  assert.match(out, /What is to fix past these is on <a class="link" href="\/fleet">Fleet<\/a>\./, "the five the list does not hold are the rest");
+  assert.match(out, /What is to fix past these is in <a class="link" href="\/parked">Needs you<\/a>\./, "Home sends nobody past the list that holds them all");
+  assert.ok(!out.includes('href="/fleet">Fleet</a>'), out);
+  // Needs you lists every item there is, and says where the failed jobs past the ones it reads are.
+  const view = viewOf(snap);
+  const need = needsOf(snap, { now: NOW });
+  const items = needsItemsOf(need, view, new Map());
+  assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet">Fleet<\/a>\./);
 });
 
 test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the card says how many it left out (issue #897)", () => {
@@ -365,7 +378,7 @@ test("Needs you: a job's row carries its project where a run record names it, an
   const failed = { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }, { jobId: "gh-5d10", queue: "pi-jobs" }], more: 0 };
   for (const role of ["operator", "viewer"]) {
     const untagged = draw(homeYou, snapshot({ failed }), { role });
-    assert.match(untagged, /<li class="ny"><div class="ny__top"><span class="mk mk--fix"[^>]*>[^]*?<\/span><span class="ny__ref" title="gh-zz99">gh-zz99<\/span>/, "no tag where no record names its project");
+    assert.match(untagged, /<li class="ny" data-slot-here><div class="ny__top"><span class="mk mk--fix"[^>]*>[^]*?<\/span><span class="ny__ref" title="gh-zz99">gh-zz99<\/span>/, "no tag where no record names its project");
     assert.equal(untagged.split(NEEDS_UNKNOWN_PROJECT_TEXT).length, 2, `${role}: said once`);
   }
   // A row past the five shown is not one the line speaks of.

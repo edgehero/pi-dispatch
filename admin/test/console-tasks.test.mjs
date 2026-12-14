@@ -382,7 +382,7 @@ test("a running row carries its follow-up from the job's data in numbers alone, 
     await fleet.dispose();
   }
   const card = agentWorkLanes((await followedSnapshot()).work).cards.line.find((c) => c.item === "github:acme/web#702");
-  assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3 });
+  assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3, limit: 6_000_000, ran: 2 });
 });
 
 test("a job this console cancelled or started moves its task at once: the lanes and the waiting list kept are dropped, and read every second for a while", async () => {

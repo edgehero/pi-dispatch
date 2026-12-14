@@ -15,13 +15,13 @@
  * It starts nothing itself: no console holds a forge's credentials, and a start on what a page read would skip what only the look
  * can ask (who pushed, whether the author may write, whether a question is open).
  */
-import { TRY_AGAIN_REFUSALS, followUpPolicyOf, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
+import { TRY_AGAIN_REFUSALS, followAgainVerdict, followUpNumbers, followUpPolicyOf, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
 import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followUpCostText, followUpProblemText } from "../follow-up-words.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followUpCostText, followUpProblemText, followUpStartsText, followUpStopWhyText } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
@@ -85,6 +85,16 @@ async function atConfirm(entry, ctx) {
   return costHolds(entry, task.record, ctx) ? { record: task.record } : { answer: { invalid: FOLLOW_UP_COST_MOVED } };
 }
 
+/**
+ * The stop that holds a task as it stands once nobody stops it any more, by the worker's own verdict, or null where one could start:
+ * now, or for a failure to come. What the words of a stopped task are made from, so this says what its card will.
+ */
+function standsStill(record, live, ctx) {
+  if (live.why !== undefined) return null;
+  const verdict = followAgainVerdict(record, live.policy, ctx.now());
+  return verdict?.word === "stopped" ? { ...verdict, ...followUpNumbers(followUpsOf(record)) } : null;
+}
+
 const spentText = (record, policy) => `The task cost $${formatMicros(record.spentMicros ?? 0)} so far${policy.maxItemMicros === null ? "" : ` of the $${formatMicros(policy.maxItemMicros)} it may cost in all`}`;
 
 const again = {
@@ -111,7 +121,7 @@ const again = {
       summary: [
         `Try once more on ${ref}`,
         `pi goes back to it once, in the same session, for ${what} at commit ${head.slice(0, 12)}`,
-        followUpsOf(record).state.why === "follow-up-repeat" ? "This same failure was sent before, so nothing sends it again by itself" : `It had its ${live.policy.maxTries} ${live.policy.maxTries === 1 ? "try" : "tries"}, so this is one past them`,
+        followUpsOf(record).state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : `It had the ${live.policy.maxTries} ${live.policy.maxTries === 1 ? "try" : "tries"} its automation allows, so it goes once more only because a person asks`,
         "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
         "It is dropped when anything else is pushed, when it cannot go, or after an hour",
         spentText(record, live.policy),
@@ -157,23 +167,31 @@ const resume = {
     const ref = shortRef(item);
     if (followUpsOf(record).off === null) return { unchanged: `Follow-ups are not stopped for ${ref}` };
     const live = policyOfTask(item, record, ctx);
+    const stood = standsStill(record, live, ctx);
+    const starts = live.why === undefined && stood === null;
     return {
       target: item,
-      payload: { item, each: live.each ?? null },
-      plan: { ref, item, each: live.each ?? null },
-      // Where its trigger sends none now, taking the stop back starts nothing; the line says why.
-      free: live.why !== undefined,
+      payload: { item, each: live.each ?? null, starts },
+      plan: { ref, item, each: starts ? live.each : null },
+      // Where its trigger sends none now, or the worker's own rule stops it as it stands, taking the stop back starts nothing.
+      free: !starts,
       summary: [
         `Follow ${ref} again`,
-        live.why === undefined ? "A red pull request goes back to its job again, by itself, within the tries it has left and never for a failure sent before" : `Nothing goes back by itself even so. ${CANNOT[live.why]}`,
+        ...(starts ? ["A red pull request goes back to its job again, by itself, within the tries it has left and never for a failure sent before"]
+          : live.why !== undefined ? [`Nothing goes back by itself even so. ${CANNOT[live.why]}`]
+          : [`Nothing goes back by itself as it stands. ${followUpStopWhyText(stood)}`, followUpStartsText(stood)]),
         ...(live.policy ? [spentText(record, live.policy)] : []),
       ],
-      costNote: live.why === undefined ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : null,
+      costNote: starts ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : null,
     };
   },
   async apply(entry, ctx) {
-    const { answer } = await atConfirm(entry, ctx);
-    return answer ?? answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload?.item }));
+    const { record, answer } = await atConfirm(entry, ctx);
+    if (answer !== undefined) return answer;
+    // One previewed as starting nothing is no paid Confirm: where one could start by now, it is asked for again, with its cost.
+    const live = policyOfTask(record.item, record, ctx);
+    if (entry.payload?.starts === false && live.why === undefined && standsStill(record, live, ctx) === null) return { invalid: FOLLOW_UP_COST_MOVED };
+    return answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload?.item }));
   },
 };
 
@@ -187,9 +205,12 @@ const ASK_FAILED = Object.freeze({
   contended: "Other writes to this task's record kept winning, so nothing was changed. Try again.",
   newer: "A newer release of pi-dispatch wrote this task's record; upgrade the console.",
 });
+/** Where Valkey did not answer the write itself: it may stand, so this never says that nothing changed. */
+const ASK_UNSURE = "Valkey did not answer as this was written, so it may or may not stand. Look at the task again before you press once more.";
 function answerOf(got) {
   if (got?.ok === true) return { ok: true };
   if (got?.why === "unreachable") return { unreachable: true };
+  if (got?.why === "unsure") return { invalid: ASK_UNSURE, partial: true };
   return { invalid: ASK_FAILED[got?.why] ?? TRY_AGAIN_REFUSALS[got?.why] ?? "The task's work record was not written; nothing was changed. Preview it again." };
 }
 

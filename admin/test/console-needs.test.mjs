@@ -498,7 +498,7 @@ test("an approval its trigger left behind is ended by a person wherever it is dr
   assert.ok(text(row).includes(APPROVAL_MOVED_SHORT) && !text(row).includes("its task says why"), text(row));
   // Home's item, the board's card and the open task, each over its own page's load.
   const { data } = await needsData(opts);
-  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
   assert.equal(ends(item), 1, item);
   assert.ok(!answers(item) && text(item).includes(APPROVAL_MOVED_SHORT), item);
   const open = "open=github%3Aacme%2Fweb%23415";
@@ -530,7 +530,7 @@ test("an approval whose answer's job is gone says so wherever it is drawn, with 
   const only = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") };
   const open = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: (await tasksData({ snapshot: s, query: "open=github%3Aacme%2Fweb%23415", fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } })).data };
   const row = rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks }) })).find((r) => r.includes(">web#415<"));
-  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
   for (const [where, markup, words] of [["the list", row, [APPROVAL_LOST_SHORT]], ["Home", home, [APPROVAL_LOST_SHORT]], ["the open task", String(taskPanel(open)), [APPROVAL_LOST_TITLE, APPROVAL_LOST_SAYS]]]) {
     for (const said of words) assert.ok(text(markup).includes(said), `${where}: ${text(markup)}`);
     assert.equal([...markup.matchAll(/data-action="approval-end"/g)].length, 1, where);

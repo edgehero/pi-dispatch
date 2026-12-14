@@ -351,13 +351,13 @@ async function pendingRead(fleet, id, record) {
  * per run id while `record` is the same one (`now` the clock), an unreadable answer and a refusal for the short floor
  * alone (`parkCheckCached`, issue #1073). `lookup` is
  * the load's question for the reader's by-id lookup (`{ live }` or `{ asked }`, pages.mjs `loadPageData`); whether the run
- * asked for an approval is the record's `reason`, and `runGone` a request no run of the history holds (issue #1309). Null without the reader.
+ * asked for an approval is the record's `reason`, and `unlisted` a request no run the load listed asked, with when (`endedAt`), whose run the check reads by its id (issue #1309). Null without the reader.
  */
 export async function parkedAnswerCheckOf(fleet, id, record, { now = Date.now, lookup = {} } = {}) {
   if (typeof fleet?.parkedAnswerCheck !== "function") return null;
   const read = async () => {
     try {
-      return await fleet.parkedAnswerCheck(id, typeof record?.reason === "string" ? { ...lookup, approval: record.reason === "awaiting-approval", requestId: record.approval?.requestId ?? null, ...(record.runGone === true ? { runGone: true } : {}) } : lookup);
+      return await fleet.parkedAnswerCheck(id, typeof record?.reason === "string" ? { ...lookup, approval: record.reason === "awaiting-approval", requestId: record.approval?.requestId ?? null, ...(record.unlisted === true ? { unlisted: true, askedAt: Date.parse(record.endedAt) } : {}) } : lookup);
     } catch {
       return { unreachable: true };
     }

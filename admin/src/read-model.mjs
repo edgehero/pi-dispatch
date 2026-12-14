@@ -115,7 +115,7 @@ import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
-import { APPROVAL_DUE_KEY, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -1403,7 +1403,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -5419,7 +5419,13 @@ export function doctorSelfName(env) {
 const FLEET_READ_TIMEOUT_MS = 2_000;
 /** How long a lanes read is kept (issue #1309 part 2). */
 export const WORK_LANES_KEEP_MS = 15_000;
-/** A release as a host row and this console name theirs. */
+/** How long the workers keep a saved conversation from its last run, as this deployment sets it; one set to 0 is kept. */
+function sessionsKeptMs(env) {
+  const days = env.PI_SESSIONS_TTL_DAYS;
+  const n = days === undefined || String(days).trim() === "" ? 14 : Number(days);
+  return Number.isSafeInteger(n) && n > 0 ? n * 86_400_000 : Infinity;
+}
+/** A release as a host row names its worker's. */
 const RELEASE_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** How long the one count of what needs a person is kept for the pages that do not work it out themselves (issue #1309). */
 export const NEEDS_COUNT_KEEP_MS = 5_000;
@@ -5545,8 +5551,6 @@ export function createFleetReader(
     // Issue #1309: the console's rule for how many things need a person (`countNeeds`, console/pages.mjs), handed in so that this
     // reader keeps its answer and never a rule of its own.
     countNeedsFn = null,
-    // Issue #1309: this console's own release, to tell a worker of an earlier one; null (a reader with no console) tells none.
-    ownVersion = null,
     fs = nodeFs,
     readOnly = false,
     activeLimit = 1,
@@ -7000,9 +7004,9 @@ export function createFleetReader(
         // or "" while unknown). Read by the PROJECTS view; nothing here judges them. Issue #599, phase 3: with what the
         // HOSTS view's live lines read off the same rows (`hostRowOf`), so that view adds no read to this tick.
         hostBudgets: registry.hosts.map(hostRowOf),
-        // Issue #1309: the live hosts whose worker is of an earlier release than this console: such a worker keeps no list of open
-        // approvals, so one it asked is missing from what waits once its run has left the run history. Fleet says which release.
-        ...(ownVersion === null ? {} : { olderWorkers: registry.hosts.filter((h) => typeof h?.version === "string" && RELEASE_RE.test(h.version) && compareVersions(h.version, ownVersion) < 0).map((h) => h.name).filter((n) => typeof n === "string") }),
+        // Issue #1309: the live hosts whose worker is of a release that keeps no list of open approvals: one it asked is missing
+        // from what waits once its run has left the run history. Fleet says which release. A worker a patch behind keeps it.
+        ...(countNeedsFn === null ? {} : { olderWorkers: registry.hosts.filter((h) => typeof h?.version === "string" && RELEASE_RE.test(h.version) && compareVersions(h.version, APPROVAL_OPEN_SINCE) < 0).map((h) => h.name).filter((n) => typeof n === "string") }),
         // Issue #1136: the residents (`readResidentsView`): `{ state, rows, unreadable }`, each row its entry's facts beside
         // its status, stored pause, lease holder, newest segments and a model side's day spend.
         residents: await residentsRead,
@@ -7151,10 +7155,9 @@ export function createFleetReader(
       if (countNeedsFn === null) return null;
       const at = nowFn();
       if (needsKept !== null && at >= needsKept.at && at < needsKept.until) return needsKept.got;
-      const epoch = lanesEpoch;
       const entry = { at, until: at + (at < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : NEEDS_COUNT_KEEP_MS), got: null };
       entry.got = this.snapshot({ waiting: true, work: "cards" }).then((s) => countNeedsFn(s, nowFn()) ?? null).catch(() => null);
-      if (epoch === lanesEpoch) needsKept = entry;
+      needsKept = entry;
       // One that was not known is handed to whoever waits for it and kept for nobody: the next page asks again.
       void entry.got.then((got) => { if (got === null && needsKept === entry) needsKept = null; });
       return entry.got;
@@ -7703,10 +7706,15 @@ export function createFleetReader(
           if (standing.moved) return { refusal: APPROVAL_POLICY_MOVED, ends: lookup.requestId };
           if (standing.lost) return { refusal: APPROVAL_JOB_GONE, ends: lookup.requestId, lost: true };
           if (standing.state !== null && standing.state !== "pending") return { refusal: APPROVAL_NOT_PENDING };
-          // Issue #1309: its run left the history, so only its end is left to a person here; a reply on its item still decides it.
-          if (lookup.runGone === true) return { refusal: RUN_GONE_ANSWER, ends: lookup.requestId, runGone: true };
         }
-        if (lookup.runGone === true) return { refusal: RUN_GONE_ANSWER, runGone: true };
+        // Issue #1309: no run this load listed asked it. Its own record says whether it left the history: where it is there, the
+        // request is answered as any other; where nobody could say, nothing is said of it; and where it is gone, only its end is
+        // left to a person here, beside a reply on its item for as long as pi's conversation is kept.
+        if (lookup.unlisted === true) {
+          const asker = await withTimeout(askingRunOf(redis, { jobId, askedAt: lookup.askedAt ?? null, logsDir: paths.logsDir, fs, now: nowFn(), keptMs: sessionsKeptMs(dollarEnvFn() ?? {}), timeoutMs: FLEET_READ_TIMEOUT_MS }), FLEET_READ_TIMEOUT_MS, { unread: true });
+          if (asker.unread) return { unreachable: true };
+          if (asker.gone) return { refusal: asker.reply ? RUN_GONE_ANSWER : RUN_LOST_ANSWER, runGone: true, reply: asker.reply, ...(approval && /^[a-f0-9]{64}$/.test(lookup.requestId ?? "") ? { ends: lookup.requestId } : {}) };
+        }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
         return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true, ...answerLimitsOf(judged.approval === true ? job.data : judged.rule.run, judged.approval === true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
       } catch {
@@ -10097,7 +10105,7 @@ export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLE
     const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
     if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: Math.max(0, listed.total - listed.requestIds.length) };
+    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
@@ -10142,8 +10150,9 @@ export function endedApprovalsOf(runs, approvals) {
  *
  * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
  * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
- * store: `runGone: true`, the item, the run's id and when it asked, and the project `projects` puts its repository in now. What only
- * the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
+ * store: `unlisted: true`, the item, the run's id and when it asked, and the project `projects` puts its repository in now. The window
+ * is the newest runs, kept a while, so a run it does not hold may have ended a second ago or be past it: whether it LEFT the history
+ * is its own record's to say, read by its id where the request is drawn (`parkedAnswerCheck`). What only the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
  */
 export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null, approvals = null, projects = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
@@ -10236,7 +10245,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
   for (const row of out) if (row.answered !== true) { if (row.question?.id) waits.questions.add(row.question.id); if (row.approval?.requestId) waits.approvals.add(row.approval.requestId); }
   const gone = (record, askedAt, jobId, over) => out.push({
     target: targetFor(record.kind, record), kind: record.kind, jobId, project: projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []),
-    parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - askedAt) : null, answered: false, runGone: true, ...over, chainCount: null,
+    parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - askedAt) : null, answered: false, unlisted: true, ...over, chainCount: null,
   });
   if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) gone(record, record.askedAt, record.askedRunId, { question: questionViewOf(record) });
   for (const r of Array.isArray(approvals?.open) ? approvals.open : []) if (!waits.approvals.has(r.requestId)) gone(r, r.askedAt, r.jobId, { reason: "awaiting-approval", approval: approvalRecordOf({ requestId: r.requestId, action: r.action }) });

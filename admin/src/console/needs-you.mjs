@@ -82,8 +82,8 @@ export const NEED_WHY = Object.freeze({
   resident: "an always-on automation that needs a person stays as it is until one acts",
   roadmap: "only a person makes this change to a roadmap",
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
-  // Issue #1309: the card's own sentence.
-  "follow-ups-stopped": "follow-ups stop after the tries a pull request gets; they stop sooner when the same failures come back",
+  // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
+  "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
   "checks-failed": "its pull request has a failed check, and nothing runs on it",
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
   setup: "the next run on it meets the same refusal until a person changes the setup",
@@ -118,8 +118,11 @@ export const APPROVAL_LOST_SHORT = "The job that took its answer is gone, so pi 
 export const REQUEST_GONE_TITLE = "The run that asked has left the run history";
 export const REQUEST_GONE_SAYS = "No answer can be sent from here. A reply on its issue or pull request still decides it. Until the request ends, no other run on this task starts. End it, and the task can run again.";
 export const REQUEST_GONE_SHORT = "The run that asked has left the run history: reply on its issue or pull request, or end it, and the task can run again.";
+/** And once pi's saved conversation is gone as well, which every answer goes on from, a reply's among them. */
+export const REQUEST_LOST_SAYS = "Its saved conversation is gone too, so nothing can answer it any more, a reply on its issue or pull request neither. Until the request ends, no other run on this task starts. End it, and the task can run again.";
+export const REQUEST_LOST_SHORT = "The run that asked has left the run history and its conversation is gone, so nothing can answer it: end it, and the task can run again.";
 /** What stands in place of the answers of a request a person ends, by its check: its heading, its sentences, and a row's line. */
-export const endWords = (check) => (check?.runGone === true ? { title: REQUEST_GONE_TITLE, says: REQUEST_GONE_SAYS, short: REQUEST_GONE_SHORT } : check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
+export const endWords = (check) => (check?.runGone === true ? (check.reply === false ? { title: REQUEST_GONE_TITLE, says: REQUEST_LOST_SAYS, short: REQUEST_LOST_SHORT } : { title: REQUEST_GONE_TITLE, says: REQUEST_GONE_SAYS, short: REQUEST_GONE_SHORT }) : check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
 
 /** The request a check says a person ends (`parkedAnswerCheck`'s `ends`, issue #1357), or null. */
 export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? check.ends : null);
@@ -472,5 +475,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
     return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
-  return html`<li class="ny">${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${beside}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
+  // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
+  // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.
+  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${item.raised === true ? detail : null}${beside}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

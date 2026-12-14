@@ -259,6 +259,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`!document.querySelector("[data-chat-stop]").hidden`, "Stop shown");
 		await evaluate(`document.querySelector("[data-chat-stop]").click()`);
 		await until(`document.querySelector("[data-chat-status]").textContent === "Stopped."`, "the late turn stopped");
+		// The page says Stopped before its request to stop the turn has reached the console.
+		for (let i = 0; i < 80 && !server.requests.some((r) => r.path === "/api/chat/stop"); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
 		const stops = server.requests.filter((r) => r.path === "/api/chat/stop");
 		assert.deepEqual(stops.map((r) => JSON.parse(r.body)), [{ turn: "t1b2c3d4e5f6a7b8c9d0" }], "the turn named after Stop was pressed is stopped");
 		assert.equal(await evaluate("window.__mark"), "kept", "no reload, at any step");
@@ -449,7 +451,8 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		const rolesSent = server.requests.filter((r) => r.path === "/api/chat")[2];
 		assert.deepEqual(JSON.parse(rolesSent.body), { text: "strong openai/gpt-6-luna, cheap ollama/qwen3:8b", conv: CONV, answer: { call: "call_10", roles: { strong: "openai/gpt-6-luna", cheap: "ollama/qwen3:8b" } } });
 		await evaluate(`document.querySelector('#p-chat [data-chat-map-role="strong"]').click()`);
-		await until(`!!document.querySelector("[data-confirm]")`, "the role edit's preview");
+		// The slot's skeleton has a Confirm too, disabled while the console is asked.
+		await until(`!!document.querySelector("[data-confirm]:not([disabled])")`, "the role edit's preview");
 		const mapAsk = server.requests.find((r) => r.path === "/api/act/model-role-edit/preview");
 		assert.deepEqual(JSON.parse(mapAsk.body), { scope: "default", role: "strong", model: "openai/gpt-6-luna" });
 		assert.equal(mapAsk.asked, null, "no fleet chat mark: the person picked the model");

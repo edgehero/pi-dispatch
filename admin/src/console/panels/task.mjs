@@ -12,7 +12,7 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
-import { followUpFactText, followUpStoppedText, followUpWhyText, meanwhileText } from "../../follow-up-words.mjs";
+import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
@@ -168,14 +168,13 @@ function followUpTiles(view, card, record, needsFollow) {
   const f = card?.followUp ?? record?.followUps ?? null;
   if (f === null || f.word === null || f.word === undefined) return [];
   const open = (card?.pr ?? record?.pr ?? null)?.state === "open";
-  if (f.asked === true) return [tile({ title: "One more follow-up asked for", text: "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes.", acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
+  if (isAsked(f)) return [tile({ title: "One more follow-up asked for", text: "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes.", acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
   const why = followUpWhyText(f);
   const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
-  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, try ${f.try ?? 1} of ${f.of ?? 3}, within the task's limit.` })];
+  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, ${followUpNthText(f)}${Number.isSafeInteger(f.limit) ? ", within the task's limit" : ""}.` })];
   if (f.word === "stopped") {
     if (needsFollow) return [];
-    const text = [f.why === "person" ? null : followUpStoppedText(f), why].filter((x) => x !== null).join(" ");
-    return [tile({ mark: FIX_MARK, title: f.why === "person" ? "Nobody follows it" : "Follow-ups stopped", text, acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
+    return [tile({ mark: FIX_MARK, title: f.why === "person" ? "Nobody follows it" : "Follow-ups stopped", text: f.why === "person" ? why : followUpStoppedText(f), acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
   }
   if (f.word === "would" || f.word === "would-stop") {
     const index = view.data?.task?.run?.triggerIndex ?? card?.last?.triggerIndex ?? null;

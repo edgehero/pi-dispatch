@@ -310,7 +310,7 @@ function recordOf(s, jobId) {
  * no answer can be given here, and not known where the check, or whether a run is answering it, was not read. */
 function holdsText(it, view) {
   const fresh = it.request.question?.mode === "fresh";
-  if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).runGone === true ? "a reply on its issue or pull request: the run that asked has left the run history" : checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
+  if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).runGone === true ? (checkOf(it, view).reply === false ? "nothing: the run that asked and its saved conversation are gone" : "a reply on its issue or pull request: the run that asked has left the run history") : checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
   if (typeof checkOf(it, view)?.refusal === "string") return "nothing: it cannot be answered here, and its task says why";
   if (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply" || it.limits === null) return "not known: whether it can be answered here was not read";
   const { limitMicros, raiseMicros = null } = it.limits ?? {};

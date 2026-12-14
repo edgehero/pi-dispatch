@@ -554,6 +554,11 @@ export async function seedDeployment({ url, paths, mods, venue = "local" }) {
 	const { RM, DW } = mods;
 	// The settlement rules are the worker's own (a caller that predates the key gets them imported here).
 	const W = { ...mods.W, dollarBudget: mods.W.dollarBudget ?? (await import("../worker/src/dollar-budget.mjs")) };
+	// Every machine runs a release that keeps the list of open approvals (issue #1309): before that one is out this tree's own number
+	// is of a release without it, and every page would say that its count is a floor.
+	const { APPROVAL_OPEN_SINCE } = await import("../worker/src/approval-state.mjs");
+	const { compareVersions } = await import("../worker/src/updates.mjs");
+	const version = compareVersions(mods.version, APPROVAL_OPEN_SINCE) < 0 ? APPROVAL_OPEN_SINCE : mods.version;
 	const redis = W.connection.makeRedisClient(url);
 	try {
 		// The split's history, through the console's own writers, before the records (the pm runs carry the plans).
@@ -664,7 +669,7 @@ export async function seedDeployment({ url, paths, mods, venue = "local" }) {
 		makeResidentFeedFilter({ logsDir: paths.logs, residentsDir: paths.residents, now: () => NOW }).sync({ name: "triage", ...RESIDENTS.triage });
 
 		// The registry: one beat per host through the worker's writer, at that host's own last-beat instant.
-		for (const row of hostRows({ liveJobsOf: W.liveJobs.liveJobsOf, liveJobsFields: W.liveJobs.liveJobsFields, version: mods.version, hostBackendsField: W.backends?.hostBackendsField ?? null })) {
+		for (const row of hostRows({ liveJobsOf: W.liveJobs.liveJobsOf, liveJobsFields: W.liveJobs.liveJobsFields, version, hostBackendsField: W.backends?.hostBackendsField ?? null })) {
 			const reg = W.hostRegistry.makeHostRegistry({ redis, name: row.name, now: () => row.beatAt });
 			// One beat, and an interval that never fires during a render (it is unref'd, so it holds nothing open).
 			await reg.start(row.fields, { intervalMs: 2 ** 31 - 1 });
@@ -717,7 +722,7 @@ export async function seedDeployment({ url, paths, mods, venue = "local" }) {
 		// Issue #712: the hosts' published doctor runs, through doctor's own record builder and writer, where the caller
 		// handed that module (an older caller did not, and seeds none). mini2 has published nothing.
 		if (W.doctorResults) {
-			for (const run of doctorRuns(mods.version)) await W.doctorResults.publishDoctorRecord(redis, run.name, W.doctorResults.buildDoctorRecord(run.record));
+			for (const run of doctorRuns(version)) await W.doctorResults.publishDoctorRecord(redis, run.name, W.doctorResults.buildDoctorRecord(run.record));
 		}
 
 		// The cron schedulers, through BullMQ itself (their next fires are the queue's delayed jobs).

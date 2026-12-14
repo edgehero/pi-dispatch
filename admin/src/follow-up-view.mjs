@@ -81,11 +81,11 @@ export function eachRose(before, now) {
 }
 
 /**
- * How many follow-ups run now that `match` is true of (an active row of `snapshot`), or null where the running jobs were not read:
- * what turning them off, or a stop, leaves going (`followUpsGoOnText`).
+ * How many follow-ups run now that `match` is true of (an active row of `snapshot`), or null where the running jobs were not read,
+ * or not all of them: what turning them off, or a stop, leaves going (`followUpsGoOnText`).
  */
 export function followUpsRunning(snapshot, match) {
-  if (!Array.isArray(snapshot?.active)) return null;
+  if (!Array.isArray(snapshot?.active) || snapshot.activeUnreachable === true) return null;
   return snapshot.active.filter((row) => row?.followUp !== null && typeof row?.followUp === "object" && match(row)).length;
 }
 

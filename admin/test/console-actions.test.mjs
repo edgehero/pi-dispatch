@@ -1,7 +1,7 @@
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
-import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
+import { HEAD, ITEM, memoryAsks, sentOne, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
@@ -7640,8 +7640,16 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   const back = stop.confirm.json().change.inverse;
   assert.deepEqual(back, { action: "follow-up-resume", body: { item: ITEM } });
   const resume = await c.both(back.action, back.body);
-  assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [true, false, 200, "follow-up-resume"]);
+  assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [false, false, 200, "follow-up-resume"], "its 3 tries are used, so taking the stop back starts nothing and is free");
+  assert.equal(resume.preview.confirmLabel, "Follow it again");
+  assert.match(resume.preview.summary.join(" "), /Nothing goes back by itself as it stands\. After 3 tries on one pull request/);
   assert.deepEqual(resume.confirm.json().change.inverse, { action: "follow-up-stop", body: { item: ITEM } });
+  // With tries left one could start by itself, so the same act is paid and names its cost.
+  const full = held.record;
+  held.record = stopped({}, { sent: [sentOne(1)], stopped: null, state: null, off: { at: T0 } });
+  const left = await c.both("follow-up-resume", { item: ITEM });
+  assert.deepEqual([left.preview.paid, left.preview.confirmLabel, left.confirm.status], [true, "Follow it again for up to $2.00 each", 200], left.confirm.text);
+  held.record = full;
   // A ticket is one change's: the same one sent twice asks for nothing more.
   const spent = await c.act("follow-up-stop", { item: ITEM });
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 200);

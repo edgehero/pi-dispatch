@@ -19,7 +19,7 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { followUpDoingText, followUpFactText, followUpMayAgain, followUpProblemText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
+import { STOP_FOLLOWING_DOES, followUpAgainNote, followUpDoingText, followUpFactText, followUpMayAgain, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
@@ -31,7 +31,7 @@ import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { draftPart } from "./answerer.mjs";
-import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
+import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
 
@@ -69,7 +69,6 @@ export const TASK_WORDS = Object.freeze({
   previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
   tryAgain: "Try once more",
-  tryAgainNote: "Try once more is one more follow-up past its limit, after a preview.",
   stopFollowing: "Stop following",
   followAgain: "Follow it again",
   askedAgain: "Goes back to pi once more, as a person asked, in a few minutes",
@@ -87,6 +86,7 @@ export const TASK_STORY_MAX = 8;
 
 const operatorOf = (view) => view?.role === "operator";
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+const lowFirst = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 const at = (v) => (Number.isSafeInteger(v) ? v : null);
 
 /** Whether an instant is on the page clock's own day (UTC). */
@@ -253,7 +253,7 @@ export const stepWords = (step) => (step.at === null ? `${count(step.of)} ${step
 
 /** The bar of a running card: how far through its steps the run is, or which of its tries a follow-up is. */
 function stepBar({ at, of, words }) {
-  return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${((at / of) * 100).toFixed(1)}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
+  return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${(Math.min(1, at / of) * 100).toFixed(1)}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
 }
 
 /** What went wrong with a card's pull request, for the follow-up words; the pull request named for an operator alone. */
@@ -289,7 +289,7 @@ export function waitLine(card, view) {
     const until = row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null;
     return { icon: "rerun", text: followUpWaitText(wrongOf(card, view, back), back.why, until), tries: followUpTryText(back), row, ex };
   }
-  if (row === null && card.followUp?.asked === true) return { icon: "rerun", text: TASK_WORDS.askedAgain, row: null, ex: null };
+  if (row === null && isAsked(card.followUp)) return { icon: "rerun", text: TASK_WORDS.askedAgain, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
   const due = at(row.untilAt) ?? at(row.dueAt);
@@ -425,11 +425,26 @@ function pullRequestNeed(card, view, solid = true) {
   const follow = kind === "follow-ups-stopped" || card.followUp?.why === "person" ? followActs(card, view, solid) : null;
   // At most two controls a card (the WorkNeedsYou card): where one more try may be asked for, the pull request is its task's link.
   const acts = follow === null ? link : kind === "follow-ups-stopped" && followUpMayAgain(card.followUp) ? follow : html`${link}${follow}`;
+  // Where no try can help, what can, and what the one button does: nothing goes back by itself as it is.
   const todo = kind !== "follow-ups-stopped" || !canAct(view) ? null : followUpMayAgain(card.followUp)
     ? html`<b>${TASK_WORDS.tryAgain}</b>, or <b>${TASK_WORDS.stopFollowing}</b> and finish it yourself`
-    : "finish it yourself, or ask for a run with a comment or the label";
-  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : kind === "follow-ups-stopped" ? `${cap(checksWords(card.checks) ?? followUpProblemText(card.followUp))}${on}.` : followUpWhyText(card.followUp);
-  return { kind, lead, detail, why: NEED_WHY[kind], todo, acts, ...(kind === "follow-ups-stopped" && follow !== null && followUpMayAgain(card.followUp) ? { after: TASK_WORDS.tryAgainNote } : {}) };
+    : html`finish it yourself; ${lowFirst(followUpStartsText(card.followUp))}. <b>${TASK_WORDS.stopFollowing}</b>: ${STOP_FOLLOWING_DOES}`;
+  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : kind === "follow-ups-stopped" ? stoppedDetail(card, on) : followUpWhyText(card.followUp);
+  if (kind !== "follow-ups-stopped") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
+  const why = followUpWhyYouText(card.followUp);
+  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, spent: followUpSpentText(card.followUp, card.spentMicros), ...(follow !== null && followUpMayAgain(card.followUp) ? { after: followUpAgainNote(card.followUp) } : {}) };
+}
+
+/**
+ * What is wrong with the pull request of a task whose follow-ups stopped, under what stopped them: its failed checks in numbers, and
+ * a conflict as one, also where the checks passed, unless the line above says that it still does not merge.
+ */
+function stoppedDetail(card, on) {
+  const red = card.checks?.state === "failed" ? `${cap(checksWords(card.checks) ?? followUpProblemText(card.followUp))}${on}` : null;
+  const said = card.followUp.cause === "conflict" && ["follow-up-cap", "follow-up-repeat"].includes(card.followUp.why);
+  const stuck = card.mergeable === "conflict" && !said;
+  if (red === null && !stuck) return null;
+  return red === null ? "It no longer merges cleanly." : `${red}${stuck ? ", and it no longer merges cleanly" : ""}.`;
 }
 
 /**
@@ -482,7 +497,7 @@ export function needOf(card, view, items, solid = true) {
 }
 
 /** What a task cost, under its Needs you card: nothing only where its record says nothing, and no word where none was read. */
-const needSpent = (card) => (spentHtml(card) !== null ? html`<span>${spentHtml(card)} spent</span>` : card.spentMicros === 0 ? html`<span>nothing spent</span>` : null);
+const needSpent = (card) => (spentHtml(card) !== null ? html`<span>${spentHtml(card)}${Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null} spent</span>` : card.spentMicros === 0 ? html`<span>nothing spent</span>` : null);
 
 /** A task's card in Needs you: the Needs you item at lane size, under the task's own project, reference and title. */
 function needCard(card, view, items) {
@@ -502,18 +517,19 @@ function needCard(card, view, items) {
  * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on,
  * in its own words, with Answer and its page; then, in one line, how many more things Needs you lists, and how many that makes in
  * all: the one number (`needsCountOf`) Home, the sidebar's badge and Needs you say. The lane's count is its tasks', so where the two
- * differ the line says the other.
+ * differ the line says the other. Where that number is a floor, the last line says why, for the badge beside Tasks too.
  */
 function besideNeeds(view, items, board) {
   if (view.query?.project || view.query?.who) return null;
   const residents = items.filter((it) => it.kind === "resident-question");
   const onBoard = new Set(WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []).flatMap((card) => card.asks));
-  const { count: inAll = null, atLeast: unread = true } = needsCountOf(needsOf(view.data.snapshot, { now: view.now })) ?? {};
+  const need = needsOf(view.data.snapshot, { now: view.now });
+  const { count: inAll = null, atLeast: unread = true } = needsCountOf(need) ?? {};
   const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && !onBoard.has(it.jobId)).length
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
     + Math.max(0, (inAll ?? items.length) - items.length);
   const all = hrefTo(view, "parked");
-  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}`;
+  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
 
 // ---- the lanes ---------------------------------------------------------------------------------------------------------------------

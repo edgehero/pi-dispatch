@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { APPROVAL_OPEN_SINCE } from "@edgehero/pi-dispatch/approval-state";
 import { countNeeds } from "../src/console/pages.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import assert from "node:assert/strict";
@@ -15,7 +16,7 @@ import { homeYou } from "../src/console/panels/home.mjs";
 import { killSwitchUnreadForms, pausedStateUnknown } from "../src/console/panels/common.mjs";
 import { KILL_SWITCH_UNREAD_TEXT, queueErrorsLine, queueErrorsOf } from "../src/words.mjs";
 import { queueSwitchErrored, queueSwitchUnconfirmed } from "../src/read-model.mjs";
-import { FAILED_READ_KEEP_MS, LOOKUP_TOLD_MAX, REFUSALS_TOP, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUNS_WINDOW_PROJECTS_MAX, RUNS_WINDOW_VALUES_MAX, SWITCH_PREVIEW_QUEUES_MAX, SWITCH_SCAN_INCOMPLETE, UNREAD_HOSTS_MAX, WAITING_DISCOVERY_TTL_MS, WAITING_QUEUES_MAX, createFleetReader, fleetQueuesOn, listRunsMerged, readHeldJobs, readHosts, readQueueState, readSchedulers, replyCodeOf, forgeLinkOf, makeLocalRunIndex, readFolderSkills, readParkedRuns, readRunById, readRunsPage, refusalsIn, revParseHead, secretProfileNames } from "../src/read-model.mjs";
+import { FAILED_READ_KEEP_MS, LOOKUP_TOLD_MAX, NEEDS_COUNT_KEEP_MS, REFUSALS_TOP, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUNS_WINDOW_PROJECTS_MAX, RUNS_WINDOW_VALUES_MAX, SWITCH_PREVIEW_QUEUES_MAX, SWITCH_SCAN_INCOMPLETE, UNREAD_HOSTS_MAX, WAITING_DISCOVERY_TTL_MS, WAITING_QUEUES_MAX, createFleetReader, fleetQueuesOn, listRunsMerged, readHeldJobs, readHosts, readQueueState, readSchedulers, replyCodeOf, forgeLinkOf, makeLocalRunIndex, readFolderSkills, readParkedRuns, readRunById, readRunsPage, refusalsIn, revParseHead, secretProfileNames } from "../src/read-model.mjs";
 import { spawnSync } from "node:child_process";
 import { parseRunFilter, runMatches, RUN_FILTER_FIELDS, RUN_OUTCOME_VALUES, runVenueOf, triggerValueOf } from "../src/run-filter.mjs";
 import { OUTCOME_KEYS } from "../src/words.mjs";
@@ -1389,26 +1390,51 @@ test("createFleetReader: an approval whose run has left the run history is still
     [id("b")]: { ...base, requestId: id("b"), runId: "gh-b", target: { type: "issue", number: 2 }, state: "finished", jobId: "x", decision: { decisionId: "revocation-x", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: AT } },
   };
   const asked = [];
-  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, zrevrange: async (key, start, stop) => (asked.push([key, start, stop]), key === "run:approval:open" ? [id("a"), id("b"), id("c")] : []), zcard: async (key) => (key === "run:approval:open" ? 5 : 0), get: async (key) => { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; return stored[of] ? JSON.stringify(stored[of]) : null; } };
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, zrevrange: async (key, start, stop) => (asked.push([key, start, stop]), key === "run:approval:open" ? [id("a"), id("b"), id("c")] : []), get: async (key) => { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; return stored[of] ? JSON.stringify(stored[of]) : null; }, mget: async (...keys) => Promise.all(keys.map((key) => redis.get(key))) };
   const logsDir = tempDir("pd-1309-open-");
   const projectsFile = join(logsDir, "projects.json");
   writeFileSync(projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
-  const readerOf = (hosts, ownVersion) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { countNeedsFn: countNeeds, ...(ownVersion ? { ownVersion } : {}), makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const readerOf = (hosts, countNeedsFn = countNeeds) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { countNeedsFn, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   const reader = readerOf([]);
   const snap = await reader.snapshot();
-  assert.deepEqual(snap.parked.map((p) => [p.jobId, p.target, p.project, p.runGone]), [["gh-old", "acme/web#1", "web", true]]);
+  assert.deepEqual(snap.parked.map((p) => [p.jobId, p.target, p.project, p.unlisted]), [["gh-old", "acme/web#1", "web", true]]);
   assert.equal(snap.parkedUnreachable, null);
-  assert.equal(snap.parkedQuestionsMore, 2, "the list holds 5 and the read took 3: what is past it is counted aloud");
+  assert.equal(snap.parkedQuestionsMore, 0, "the whole list was read, its two ended ones gone past");
   assert.deepEqual(asked.filter(([key]) => key === "run:approval:open"), [["run:approval:open", 0, 199]]);
   assert.ok(!JSON.stringify(snap).includes("session-1"), "none of the request's private state");
-  assert.equal((await reader.parkedCount()).count, 3);
-  assert.equal(Object.hasOwn(snap, "olderWorkers"), false, "a reader that is no console's tells no release");
+  assert.equal((await reader.parkedCount()).count, 1);
+  assert.deepEqual(snap.olderWorkers, []);
   const host = (name, version) => ({ name, version, fresh: true });
-  const mixed = await readerOf([host("mini1", "5.7.0"), host("mini2", "5.6.2"), host("mini3", "")], "5.7.0").snapshot();
-  assert.deepEqual(mixed.olderWorkers, ["mini2"]);
+  assert.equal(Object.hasOwn(await readerOf([host("mini2", "5.6.2")], null).snapshot(), "olderWorkers"), false, "a reader that is no console's tells no release");
+  const [major, minor, patch] = APPROVAL_OPEN_SINCE.split(".").map(Number);
+  const mixed = await readerOf([host("mini1", APPROVAL_OPEN_SINCE), host("mini2", "5.6.2"), host("mini3", ""), host("mini4", `${major}.${minor}.${patch + 1}`), host("mini5", `${major + 1}.0.0`)]).snapshot();
+  assert.deepEqual(mixed.olderWorkers, ["mini2"], "only a release that keeps no list: a worker a patch behind this console's is not one");
   const said = (s) => [needsOf(s, { now: AT }).unread.includes("requests"), needsCountOf(needsOf(s, { now: AT })).atLeast];
   assert.deepEqual(said(mixed), [true, true]);
   assert.equal(said({ ...mixed, olderWorkers: [] })[0], false);
+});
+
+test("createFleetReader: the one number is kept a few seconds for the pages that do not work it out, and a change made here drops it, so no page says the old one after it (issue #1309)", async () => {
+  let [count, clock] = [3, AT];
+  const logsDir = tempDir("pd-1309-count-");
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: () => ({ count, atLeast: false }), makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => clock });
+  const said = async () => (await reader.parkedCount()).count;
+  assert.equal(await said(), 3);
+  count = 2;
+  assert.equal(await said(), 3, "kept, as any page's load leaves it");
+  reader.forgetLanes();
+  assert.equal(await said(), 2, "dropped with the lanes: the task somebody just decided waits for nobody");
+  // For a while after that change it is read every second, as the lanes are, then kept its usual while again.
+  count = 1;
+  clock += 1_000;
+  assert.equal(await said(), 1);
+  clock += 60_000;
+  assert.equal(await said(), 1);
+  count = 0;
+  clock += NEEDS_COUNT_KEEP_MS - 1;
+  assert.equal(await said(), 1);
+  clock += 1;
+  assert.equal(await said(), 0);
 });
 
 test("createFleetReader: approvalEnds is each approval's own end, off its request: the time, null for none, nothing for one that is gone, and unreachable where the store is (issue #1357)", async () => {

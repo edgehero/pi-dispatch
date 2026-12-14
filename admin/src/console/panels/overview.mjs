@@ -391,8 +391,22 @@ export const NEEDS_READS = Object.freeze([
   // Issue #1309: a task whose checks failed, or whose follow-ups stopped, needs one too, so lanes nobody read are no All clear.
   ["lanes", "the tasks"],
   // And an approval a worker of an earlier release asked, which no list holds once its run has left the run history.
-  ["requests", "an older worker's requests"],
+  ["requests", "an older machine's approvals"],
 ]);
+
+/** A live machine's release keeps no list of open approvals (`APPROVAL_OPEN_SINCE`): every read answered, and one may still be missing. */
+export const OLDER_MACHINE_TEXT = "An approval that an older machine asked for may be missing here.";
+/** The reads of `need` that failed, named; what an older machine does not keep is none of them (`OLDER_MACHINE_TEXT`). */
+const unreadNouns = (need, but = []) => NEEDS_READS.filter(([key]) => key !== "requests" && !but.includes(key) && need.unread.includes(key)).map(([, noun]) => noun);
+/**
+ * Why the one number is a floor ("at least 9", "9+"), for a place that does not list the reads one by one: which were not made, and
+ * that more may wait. Null where every one was.
+ */
+export function needsUnreadText(need) {
+  const named = unreadNouns(need);
+  const said = [...(named.length === 0 ? [] : [`Not read: ${andList(named)}, so more may wait for you.`]), ...(need.unread.includes("requests") ? [OLDER_MACHINE_TEXT] : [])];
+  return said.length === 0 ? null : said.join(" ");
+}
 
 /**
  * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
@@ -608,9 +622,11 @@ export function overviewHeadline(view) {
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
     const part = registryReadInPart(s) && need.unread.includes("registry");
-    const nouns = NEEDS_READS.filter(([key]) => need.unread.includes(key) && !(part && key === "registry")).map(([, noun]) => noun);
+    const nouns = unreadNouns(need, part ? ["registry"] : []);
+    const older = need.unread.includes("requests") ? `${OLDER_MACHINE_TEXT} ` : "";
+    if (nouns.length === 0 && !part) return html`${lead}${older}${capFirst(running)}.`;
     const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} host registry was read in part`] : [])].join(" and ");
-    return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${capFirst(running)}.`;
+    return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
   }
   return lead !== "" ? html`${lead}${capFirst(running)}.` : html`Nothing needs you. ${capFirst(running)}.`;
 }
@@ -898,7 +914,8 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
   const notes = [
-    ...(fixHidden ? [note(html`What is to fix past these is on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.`)] : []),
+    // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
+    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
