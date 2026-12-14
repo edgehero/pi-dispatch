@@ -169,6 +169,17 @@ test("dispatch_parked: what its project's council made of a request and whether 
   assert.equal(Object.hasOwn((await parkedForChat({}, fixture(), { role: "viewer" })).items[0], "council"), false, "and nothing where a project has no council");
 });
 
+test("dispatch_parked: a question a flow asked again waits since it opened, before an approval that parked after that; its parkedAt stays its run's", async () => {
+  // Issue #1461: opened two days ago and asked again by gh-q4 ten minutes ago (`readParkedRuns`' `waitingSince`).
+  const [question, approval] = snapshot().parked;
+  const again = { ...question, jobId: "gh-q4", parkedAt: NOW - 600_000, waitingSince: NOW - 48 * H, ageMs: 48 * H, request: { priority: "normal", blocks: 0, choices: 0, details: 0, links: 0 } };
+  const parked = [{ ...approval, request: { ...approval.request, priority: "normal" } }, again];
+  for (const role of ["viewer", "operator", "agent"]) {
+    const answer = await parkedForChat({}, fixture({ parked }), { role });
+    assert.deepEqual(answer.items.map((i) => [i.run, i.parkedAt, i.waitedMs]), [["gh-q4", NOW - 600_000, 48 * H], ["gh-a1", NOW - 5 * H, 5 * H]], role);
+  }
+});
+
 test("dispatch_parked: an operator reads what the operator's page shows of a resident's question and a request's choices, and what each says it blocks, all as text from outside; a viewer and an agent read none of it", async () => {
   const operator = await parkedForChat({}, fixture(), { role: "operator" });
   const text = await pageText("/parked", "operator");

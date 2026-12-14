@@ -8967,6 +8967,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   which an agent's copy keeps, and nothing else of a question; one with no facts is drawn from those alone: its reference,
   that project, that time. A parked row of an always-on automation's question carries `questionId`, the id its view holds,
   which an agent's copy of a page keeps where it drops the view, so the board finds the task the question asks on.
+  **AMENDED 2026-12-14 (#1461, a flow's question)**: a parked question puts its item in `you` since it opened under its key
+  (its row's `waitingSince`, `waitingSinceOf`), however often a later run asked it again since, and a card's `asks` are the
+  oldest first by that time; an approval, and a question whose record was not read, since the run parked.
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
@@ -13990,8 +13993,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   read, so an older shape does not stay; a worker of an earlier release writes them without `entered` or `done`.
 - **What the console draws of them** (AMENDED 2026-12-07): an item is parked while a run of it is parked, a resident's
   open question names it (an operator's load alone, `INT-RESIDENT-RUNTIME-CONTRACT`), or the roadmap says it waits;
-  with no forecast, such an item takes no Now slot and is drawn from the day it began waiting (`parkedAt`, the question's
-  ask, `since`; at most `ROADMAP_PAST_DAYS`, 28, back) to `ROADMAP_ESTIMATE_DAYS` after today, and an item after it says
+  with no forecast, such an item takes no Now slot and is drawn from the day it began waiting (`since`: AMENDED 2026-12-14,
+  #1461, when its question opened under its key, however often it was asked again since, else when its run parked;
+  at most `ROADMAP_PAST_DAYS`, 28, back) to `ROADMAP_ESTIMATE_DAYS` after today, and an item after it says
   "after <ref> (waits for you)". Whom a wait is for reads "you" (owner, person) or the flow's label for an operator, "a
   person" for a viewer; its why is an operator's. The facts' `done` within 14 days of now are a Done (14 days) group of
   finished bars and a folded Done lane: references, closed words and times, every role's, an agent token's too
@@ -18793,7 +18797,10 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   **AMENDED 2026-12-14 (#1461)**: `you` counts an item an always-on automation's open question names, with or without a work
   record, once however many ask on it (`INT-WORK-RECORD`, "Lane facts and lanes"), for every role, a count and nothing of the
   question. A parked row of such a question has `ageMs` since it opened under its key (`openedAt`), never since the resident
-  last reworded it. Within `version` 1.
+  last reworded it. Within `version` 1. AMENDED 2026-12-14 (#1461, a flow's question): so has a row of a flow's question whose
+  record the read holds, which a later run asks again under its key: its `ageMs` runs from when it opened (the snapshot row's
+  `waitingSince`, which `parked` does not carry), and its `jobId` is still the run that asked it last. A row whose record was
+  not read, and an approval's, still count from when the run parked. Within `version` 1.
 - **A waiting request's council (AMENDED 2026-12-14, #1240)**: a row of `parked` gains `council`, `{ state, outcomes }`, where its
   project's council was asked about that request (`councilStateOf`: the record's state and its known outcome words, for every role):
   no choice, vote, member, reason or amount. `councilsUnknown` is true where the councils could not be read; a row without `council`
@@ -20361,6 +20368,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `question-policy-changed` at its first check and its continuation refused at pickup. The check is unchanged
   (`entryQuestionDigest`). A record written before reads as before: one of such a trigger is withdrawn at its first check,
   as it always was, and no other record's digest changes.
+  **AMENDED 2026-12-14 (#1461, a flow's question)**: `publicQuestion` carries `openedAt` for a flow's question too, where the
+  record has it, as it does for a resident's (below): a later run that asks the same question under its key moves `askedAt`
+  alone, and the console says how long it has waited by `questionOpenSince`. A time, never a word; the record, its version
+  and its writers are unchanged.
 - **States**: `open`; `answered` (fresh mode, its continuation queued); terminal `claimed`, `withdrawn` (cause `flow`,
   `operator`, `policy` or, AMENDED 2026-12-13 (#1436), `cancel`), `closed` (`merged`, `closed`, `gone`), `expired` (`expiry`, or `unclaimed`: answered and never
   claimed by `answer.claimBy`), `superseded` (`cap`). A terminal record expires `QUESTION_FINISHED_TTL_MS` (a forge job's
@@ -22826,3 +22837,4 @@ is said before a run draws it.
 | 2026-12-14 (what is read by a commit) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the `reason` enum gains `repository-altered`, a job whose repository holds something else than its commit says; free and not retried. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: what is materialised is what its commit names, or nothing. `INT-OUTBOX-CONTRACT` UNCHANGED, checked: a request over such a repository is refused as before, and the worker's log names it `chain-repository-altered`. |
 | 2026-12-14 (#1358, a task with no forge) | **`INT-FOLDER-TASKS` NEW** and **`INT-FOLDER-CHANGES` NEW**: the task, its steps, times and job, what a run changed on its host's disk, and the channel a console sees it over. **`INT-WORK-RECORD` AMENDED**: `local:<project>#<number>` beside the forges' references. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: that reference as a `target`, and four reasons, no version moved. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: job data version 25 (the file itself is unchanged). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kinds `folder-task-create`, `folder-task-again`, `folder-task-apply`, `folder-task-put-back` and `folder-task-drop`. **`INT-CONSOLE-STATE-API` AMENDED**: a lane's reference may be such a one, and nothing of the task is in it. |
 | 2026-12-14 (#1461, Needs you counts what a resident asks) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a resident's open question naming a forge item asks on it as a park does (`readOpenQuestions`' `residentItems`, `residentAsksOf`, `readWorkLanes`' `questions`), with a card's `questions` and a resident row's `questionId`, both kept in an agent's copy. **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": `you` counts it for every role; such a row's `ageMs` runs from when it opened. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the public shape carries `openedAt`, never the item. UNCHANGED, checked: the record and its writers, `INT-STEER-INBOX-CONTRACT`, `INT-ROADMAP-STATE`, `/api/state`'s `parked` rows (rebuilt field by field). **Code evidence**: admin/src/read-model.mjs, admin/src/work-view.mjs, worker/src/question-record.mjs -> publicQuestion. |
+| 2026-12-14 (#1461, a flow's question asked again) | **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": a `parked` row of a flow's question that a later run asked again under its key has `ageMs` since it opened, its `jobId` still the run that asked it last; the rows' fields are unchanged. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "Record": `publicQuestion` carries `openedAt` for a flow's question too, a time and never a word. **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a parked question is in `you` since it opened, and a card's `asks` are the oldest first by that time. **`INT-ROADMAP-STATE` AMENDED**, "What the console draws of them": a wait's `since` is when its question opened, else when its run parked. UNCHANGED, checked: the question record, its version and its writers; `INT-CONSOLE-CHAT-API` (`dispatch_parked` keeps Needs you's order and its fields, `parkedAt` still the run's, `waitedMs` now from when a question opened); `INT-RUN-HISTORY-FILE-CONTRACT` (the run record is not read for this). **Code evidence**: admin/src/read-model.mjs -> readParkedRuns; admin/src/work-view.mjs -> waitingSinceOf; worker/src/question-record.mjs -> publicQuestion. |

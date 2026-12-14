@@ -658,6 +658,9 @@ export function publicQuestion(record) {
 		id: record.id, state: record.state, mode: record.mode, kind: record.kind, repo: record.repo, target: { ...record.target }, flow: record.flow, cue: record.cue, options: record.options,
 		...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
 		generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [...record.runs],
+		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
+		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
+		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};

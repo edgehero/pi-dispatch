@@ -55,7 +55,7 @@ import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, do
 import { usd2 } from "../../panel.mjs";
 import { councilHas } from "../../council-view.mjs";
 import { FLAGGED_VIEWER_TEXT, councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
-import { workItemOfRun } from "../../work-view.mjs";
+import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
@@ -783,9 +783,12 @@ export function needsItemsOf(need, view, projects) {
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
     const more = request ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request.summary ?? null, details, links: request.links, effects, change: rec?.change ?? null } : null;
-    const at = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+    // Issue #1461: a question since it opened under its key, however often it was asked again since; the run named is the one
+    // that asked it last, so where that was later its own time is said beside it (`askedAgainAt`).
+    const at = waitingSinceOf(p);
+    const again = askedAgainAt(p);
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
-    const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
+    const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)}${again === null ? "" : `, again ${utcText(again)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
     const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));

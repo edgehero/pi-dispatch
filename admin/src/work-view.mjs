@@ -38,6 +38,28 @@ export const WORK_NEWER = "The work record was written by a newer release of pi-
 
 const FORGE_KINDS = new Set(["github", "gitlab", "forgejo", "azure"]);
 
+/**
+ * Since when parked row `p` (`readParkedRuns`) has waited for a person, or null: a question's `waitingSince`, when it opened
+ * under its key, which a run asking it again does not move (issue #1461); else when its run parked, an approval's time. Needs
+ * you's order and its Asked time, a lane's time, a task's requests and a roadmap's waits read it. What checks the run itself
+ * (the lookup of a run gone from the history, the story's line of when it asked) reads `parkedAt`, the run's own time.
+ */
+export const waitingSinceOf = (p) => (Number.isFinite(p?.waitingSince) ? p.waitingSince : Number.isFinite(p?.parkedAt) ? p.parkedAt : null);
+
+/**
+ * When parked row `p`'s question was last asked, where it was asked again since it opened, else null (issue #1461). The Asked
+ * line then says both, "<opened>, again <this> by <run>", since the run it names asked at this time and not when the
+ * question opened. Asked again is the record's own count since it opened (`askCount`, back to 1 at a reopen), never the
+ * row's times: a run's row is timed by when the run ended, always a moment after it asked, so a question asked once would
+ * read as asked again. The time is the record's `askedAt` where the run named is the one that asked last, else the row's.
+ */
+export function askedAgainAt(p) {
+  const q = p?.question;
+  if (!Number.isFinite(p?.waitingSince) || !(Number.isSafeInteger(q?.askCount) && q.askCount > 1)) return null;
+  const at = q.askedRunId === p.jobId && Number.isFinite(q.askedAt) ? q.askedAt : Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+  return at !== null && at > p.waitingSince ? at : null;
+}
+
 /** The item a run record is on, as the work record names it, or null (a cron run, a local run, a merge review). */
 export function workItemOfRun(record) {
   if (record === null || typeof record !== "object" || typeof record.target !== "string") return null;
@@ -373,7 +395,9 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       l.asks = true;
       l.asked.push(row);
       l.project ??= row.project ?? null;
-      if (Number.isSafeInteger(row.parkedAt) && (l.askedSince === undefined || row.parkedAt < l.askedSince)) l.askedSince = row.parkedAt;
+      // Since its question opened (issue #1461), however often a run asked it again since; an approval since its run parked.
+      const since = waitingSinceOf(row);
+      if (Number.isSafeInteger(since) && (l.askedSince === undefined || since < l.askedSince)) l.askedSince = since;
     }
     // Issue #1461: and an always-on automation's question that names an item, which is one task however many ask on it.
     for (const { row, item: own } of askedRows) {
@@ -503,7 +527,7 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     last: f?.last ?? null,
     jobs: ids(live?.jobs, (r) => r.startedAt),
     waits: ids(live?.waits, (r) => r.queuedAt),
-    asks: ids(live?.asked, (r) => r.parkedAt),
+    asks: ids(live?.asked, waitingSinceOf),
     // Issue #1461: the questions of automations that are always on that ask on it, by id, the oldest first.
     questions: oldestFirst(live?.questions ?? [], (q) => q.since).map((q) => q.id).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10),
     // Issue #1358: where a task pi-dispatch keeps itself stands, in closed words, numbers and times.

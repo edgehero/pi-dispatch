@@ -10175,47 +10175,14 @@ export function endedApprovalsOf(runs, approvals) {
 }
 
 /**
- * The parked runs in `runs` (issue #641; REQ-AWAIT-INPUT, issue #625): a run that ended `completed` with reason
- * `awaiting-input` asked a person a question. `[{ target, kind, jobId, project, parkedAt, ageMs, answered, chainCount }]`,
- * newest first, `project` the record's (what money and limits were charged to, issue #737) when it is a project id
- * (`PROJECT_ID_RE`), else null. PURE over the runs it is handed, apart from the optional session-store read.
- *
- * `answered` is the rule the processor implies and nothing records: a LATER run on the same kind + target (an answer is
- * a new delivery on the same issue, which resumes the parked transcript), the target compared as `targetKeyOf` says. `chainCount` is the session store's
- * `resume-chain` counter for the run's re-derived key when `sessionsDir` is on this host and the key has a directory,
- * else null ("unknown"), never 0 for a store this host cannot see. `unansweredOnly` drops the answered runs BEFORE that
- * read, so a caller that shows only the waiting ones (the fleet reader) pays no fs call for a run nobody waits on.
- *
- * ISSUE #917, THE STORE FIRST. A run whose record names a question (`question.id`) is answered exactly when its question
- * record is no longer open or its current ask is no longer this run's (`questionStateForRun`: asked again by a later run
- * of the chain), never by an unrelated later run, so an unrelated run on the item cannot clear it; its row
- * carries the record's view (`question`, with its fixed cue words). `questions` is `readOpenQuestions`' answer: when it
- * is missing or `unreachable` such a run's `answered` is null and its question's state `unreachable`, never the later-run
- * rule; a record gone is `unknown` while the run is younger than the record's own lifetime, and answered after it. A
- * legacy run (no question id) keeps the later-run rule. An approval (issue #1357, `approvals` is `readApprovalStandings`'
- * answer) waits while its request is pending, whatever ran on the item since, and no longer once it finished; one whose
- * request is gone keeps the later-run rule, and one a later run would clear while the store did not answer is `null`. Then every OPEN FRESH-mode question is a row of its own (its
- * asking run completed, so no run is parked for it): `jobId` the run that asked, `parkedAt` the ask, `project` the asking
- * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice. An OPEN
- * resident's question (issue #1166, mode `page`) is a row of its own too, with `resident` its name and no target, run or
- * project: a resident asked it on its living page. Its `parkedAt` is when it opened under its key (`questionOpenSince`,
- * issue #1461): a resident that rewords it asks it again, and a skill's re-ask keeps the newest ask's time, which is also
- * its run's (the asking run's lookup reads it).
- *
- * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
- * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
- * store: `unlisted: true`, the item, the run's id and when it asked, and the project `projects` puts its repository in now. The window
- * is the newest runs, kept a while, so a run it does not hold may have ended a second ago or be past it: whether it LEFT the history
- * is its own record's to say, read by its id where the request is drawn (`parkedAnswerCheck`). What only the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
- */
-/**
  * Issue #1461: since when an open question has waited, by its record's (or its view's) own times: since it opened under its
  * key (`openedAt`, set when the record opens or opens again and never by a re-ask), else since it was first asked
  * (`firstAskedAt`, kept for the record's whole life), whichever is later, else its latest ask. Each only where it is a time
  * no later than the latest ask. A resident rewords a question by asking it again under the same key, which moves `askedAt`
  * alone: by that time three questions first asked two days before read as asked today, and every failed job of those two
- * days came before them in Needs you. `openedAt` and not `firstAskedAt` alone, since a question answered and then asked
- * again under its key opens again: it did not wait for a person in between.
+ * days came before them in Needs you. A flow's run that asks a question its item already has open does the same. `openedAt`
+ * and not `firstAskedAt` alone, since a question answered and then asked again under its key opens again: it did not wait for
+ * a person in between.
  */
 export function questionOpenSince(record) {
   const asked = record?.askedAt;
@@ -10245,6 +10212,48 @@ export function residentAsksOf(questions, projects = null) {
   return out;
 }
 
+/**
+ * The parked runs in `runs` (issue #641; REQ-AWAIT-INPUT, issue #625): a run that ended `completed` with reason
+ * `awaiting-input` asked a person a question. `[{ target, kind, jobId, project, parkedAt, waitingSince?, ageMs, answered, chainCount }]`,
+ * newest first, `project` the record's (what money and limits were charged to, issue #737) when it is a project id
+ * (`PROJECT_ID_RE`), else null. PURE over the runs it is handed, apart from the optional session-store read.
+ *
+ * `answered` is the rule the processor implies and nothing records: a LATER run on the same kind + target (an answer is
+ * a new delivery on the same issue, which resumes the parked transcript), the target compared as `targetKeyOf` says. `chainCount` is the session store's
+ * `resume-chain` counter for the run's re-derived key when `sessionsDir` is on this host and the key has a directory,
+ * else null ("unknown"), never 0 for a store this host cannot see. `unansweredOnly` drops the answered runs BEFORE that
+ * read, so a caller that shows only the waiting ones (the fleet reader) pays no fs call for a run nobody waits on.
+ *
+ * ISSUE #917, THE STORE FIRST. A run whose record names a question (`question.id`) is answered exactly when its question
+ * record is no longer open or its current ask is no longer this run's (`questionStateForRun`: asked again by a later run
+ * of the chain), never by an unrelated later run, so an unrelated run on the item cannot clear it; its row
+ * carries the record's view (`question`, with its fixed cue words). `questions` is `readOpenQuestions`' answer: when it
+ * is missing or `unreachable` such a run's `answered` is null and its question's state `unreachable`, never the later-run
+ * rule; a record gone is `unknown` while the run is younger than the record's own lifetime, and answered after it. A
+ * legacy run (no question id) keeps the later-run rule. An approval (issue #1357, `approvals` is `readApprovalStandings`'
+ * answer) waits while its request is pending, whatever ran on the item since, and no longer once it finished; one whose
+ * request is gone keeps the later-run rule, and one a later run would clear while the store did not answer is `null`. Then every OPEN FRESH-mode question is a row of its own (its
+ * asking run completed, so no run is parked for it): `jobId` the run that asked, `parkedAt` the ask, `project` the asking
+ * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice. An OPEN
+ * resident's question (issue #1166, mode `page`) is a row of its own too, with `resident` its name and no target, run or
+ * project: a resident asked it on its living page. Its `parkedAt` is when it opened under its key (`questionOpenSince`,
+ * issue #1461): a resident that rewords it asks it again.
+ *
+ * ISSUE #1461, A QUESTION WAITS SINCE IT OPENED. A question's row whose open record this read holds carries `waitingSince`,
+ * when it has waited for a person since: when the record opened under its key (`questionOpenSince`), no later than the
+ * run's own time; a row whose record was not read has none, and its run's time is all there is. A flow that asks a question
+ * its item already has open (another run, the same key) moves the record's `askedAt` alone, and `ageMs` runs from
+ * `waitingSince`. Its `parkedAt` stays its run's, the time its asking run parked or asked, since what checks the run itself
+ * reads that: the lookup of a run gone from the history (`askingRunOf`, through `parkedAnswerCheck`'s `endedAt`) finds the
+ * run by when it asked, and a resume park is its own run's. Needs you's order, its Asked time, a lane's time and a
+ * roadmap's read `waitingSinceOf`. An approval waits since its run parked and has no `waitingSince`.
+ *
+ * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
+ * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
+ * store: `unlisted: true`, the item, the run's id and when it asked, and the project `projects` puts its repository in now. The window
+ * is the newest runs, kept a while, so a run it does not hold may have ended a second ago or be past it: whether it LEFT the history
+ * is its own record's to say, read by its id where the request is drawn (`parkedAnswerCheck`). What only the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
+ */
 export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null, approvals = null, projects = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
   const nowMs = typeof now === "function" ? now() : now;
@@ -10264,6 +10273,8 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     const asked = r.reason === "awaiting-input" ? questionRecordOf(r.question) : null;
     let answered;
     let question = null;
+    // Issue #1461: when the record this read holds says its question opened, where it still waits on this run.
+    let opened = null;
     if (asked !== null) {
       const record = storeRead ? questions.records.get(asked.id) : undefined;
       if (!storeRead) {
@@ -10280,6 +10291,7 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
         // re-ask under the same key) leaves one waiting row, the newest asker's.
         question = questionViewOf(record, asked);
         answered = question.state !== "open";
+        if (!answered) opened = questionOpenSince(record);
       }
     } else {
       answered = known && Number.isFinite(at) && latest.get(targetKeyOf(r.kind, r.target)) > at;
@@ -10293,13 +10305,17 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       else if (answered && requestId !== null && approvals?.unreachable) answered = null;
     }
     if (answered === true && unansweredOnly) continue;
+    // A question waits since it opened, never after its own run parked: a run that asks what its item already has open is the
+    // newest asker, and `at` stays its time. Where no record was read, its run's time is all there is.
+    const since = Number.isFinite(opened) && Number.isFinite(at) ? Math.min(opened, at) : null;
     out.push({
       target: typeof r.target === "string" ? r.target : null,
       kind: typeof r.kind === "string" ? r.kind : null,
       jobId: r.jobId ?? null,
       project: typeof r.project === "string" && PROJECT_ID_RE.test(r.project) ? r.project : null,
       parkedAt: Number.isFinite(at) ? at : null,
-      ageMs: Number.isFinite(at) && Number.isFinite(nowMs) ? Math.max(0, nowMs - at) : null,
+      ...(since !== null ? { waitingSince: since } : {}),
+      ageMs: Number.isFinite(at) && Number.isFinite(nowMs) ? Math.max(0, nowMs - (since ?? at)) : null,
       answered,
       ...(r.reason === "awaiting-approval" ? { reason: r.reason, approval: approvalRecordOf(r.approval) } : {}),
       ...(question !== null ? { question } : {}),
@@ -10317,18 +10333,21 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
         const since = questionOpenSince(record);
         // `questionId` beside its view: an agent's copy of a page keeps a request's ids and never its view (`agent-read.mjs`), and
         // the board finds the task it asks on by it (issue #1461).
-        out.push({ target: null, kind: null, jobId: null, resident: record.resident, questionId: record.id, project: null, parkedAt: since, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, question: questionViewOf(record), chainCount: null });
+        out.push({ target: null, kind: null, jobId: null, resident: record.resident, questionId: record.id, project: null, parkedAt: since, waitingSince: since, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, question: questionViewOf(record), chainCount: null });
         continue;
       }
       if (record.mode !== "fresh") continue;
       const asking = byJob.get(record.askedRunId) ?? null;
+      // Issue #1461: `parkedAt` the newest ask, its asking run's; it waits since it opened, however often a flow asked it since.
+      const since = questionOpenSince(record);
       out.push({
         target: targetFor(record.kind, record),
         kind: record.kind,
         jobId: record.askedRunId,
         project: typeof asking?.project === "string" && PROJECT_ID_RE.test(asking.project) ? asking.project : null,
         parkedAt: record.askedAt,
-        ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - record.askedAt) : null,
+        waitingSince: since,
+        ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null,
         answered: false,
         question: questionViewOf(record),
         ...(requestRecordOf(asking?.request) ? { request: requestRecordOf(asking.request) } : {}),
@@ -10338,11 +10357,12 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
   }
   const waits = { questions: new Set(), approvals: new Set() };
   for (const row of out) if (row.answered !== true) { if (row.question?.id) waits.questions.add(row.question.id); if (row.approval?.requestId) waits.approvals.add(row.approval.requestId); }
-  const gone = (record, askedAt, jobId, over) => out.push({
+  // `parkedAt` is when the run asked, which the lookup of that run reads (`askingRunOf`); a question's age runs from when it opened.
+  const gone = (record, askedAt, jobId, over, since = askedAt) => out.push({
     target: targetFor(record.kind, record), kind: record.kind, jobId, project: projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []),
-    parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - askedAt) : null, answered: false, unlisted: true, ...over, chainCount: null,
+    parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, unlisted: true, ...over, chainCount: null,
   });
-  if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) gone(record, record.askedAt, record.askedRunId, { question: questionViewOf(record) });
+  if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) { const since = questionOpenSince(record); gone(record, record.askedAt, record.askedRunId, { waitingSince: since, question: questionViewOf(record) }, since); }
   for (const r of Array.isArray(approvals?.open) ? approvals.open : []) if (!waits.approvals.has(r.requestId)) gone(r, r.askedAt, r.jobId, { reason: "awaiting-approval", approval: approvalRecordOf({ requestId: r.requestId, action: r.action }) });
   out.sort((a, b) => (b.parkedAt ?? -Infinity) - (a.parkedAt ?? -Infinity));
   return out;

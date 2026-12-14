@@ -7,9 +7,12 @@ import { stateOf } from "../src/console/live.mjs";
 import { PAGES, countNeeds, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { homeFlow, offTaskText } from "../src/console/panels/home.mjs";
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
-import { needsOffTask, raisedCardsOf } from "../src/console/task-board.mjs";
+import { needsYouRequestIds } from "../src/console/needs-you.mjs";
+import { requestFull, requestOfRun } from "../src/console/panels/request.mjs";
+import { itemStatuses } from "../src/console/roadmap-status.mjs";
+import { needsOffTask, raisedCardsOf, requestsOf } from "../src/console/task-board.mjs";
 import { createFleetReader, questionOpenSince, readOpenQuestions, readParkedRuns, residentAsksOf } from "../src/read-model.mjs";
-import { agentWorkLanes, readWorkLanes } from "../src/work-view.mjs";
+import { agentWorkLanes, askedAgainAt, readWorkLanes, waitingSinceOf } from "../src/work-view.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
 import { TASKS_NOW, drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -264,4 +267,134 @@ test("a task a run and an always-on automation both ask on draws both, beside th
   }
   const need = needsOf(s, { now: NOW });
   assert.equal(needsOffTask(s, needsItemsOf(need, view(s), projectsByJob(s)), needsCountOf(need).count), 1, "both stand on the task: only the item-less question is off it");
+});
+
+// ---- 3. a flow's question asked again waits since it opened -----------------------------------------------------------------
+
+// The residual the first change left: a flow that asks a question its item already has open (another run, the same key) moved
+// that question's time to its newest ask, since its row's time was also its asking run's. The row now has a time of its own,
+// `waitingSince`, and `parkedAt` stays the run's, which the checks of that run read.
+
+const ASKED_AGAIN = id("8");
+const iso = (ms) => new Date(ms).toISOString();
+/** A flow's question record as the store holds it (`INT-QUESTION-STATE-CONTRACT`): opened two days ago, asked four times, the last ten minutes ago. */
+const flowRaw = (qid, over = {}) => ({ version: 1, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "triage", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 4, askCount: 4, askedRunId: "gh-ask4", askedAt: ago(10 * MIN), firstAskedAt: ago(2 * DAY), openedAt: ago(2 * DAY), expiresAt: NOW + 30 * DAY, runs: ["gh-ask4", "gh-ask3", "gh-ask2", "gh-ask1"], text: "PRIVATE: close it as a duplicate?", continueJobJson: "{}", ...over });
+/** The question store's reads over `records`, every one in the skills' index. */
+const flowRedis = (records) => {
+  const ids = Object.keys(records);
+  const skills = (key) => !key.endsWith("open:resident");
+  return {
+    async get() { return null; },
+    async zrevrange(key) { return skills(key) ? ids : []; },
+    async zcard(key) { return skills(key) ? ids.length : 0; },
+    async zmscore(_key, ...asked) { return asked.map(() => "1"); },
+    async mget(...keys) { return keys.map((k) => { const hit = ids.find((q) => k.endsWith(q)); return hit === undefined ? null : JSON.stringify(records[hit]); }); },
+  };
+};
+/** A run record that ended at `endedAt`. */
+const flowRun = (jobId, endedAt, over = {}) => ({ v: 1, jobId, kind: "github", target: "acme/web#7", project: "web", outcome: "completed", reason: null, startedAt: iso(endedAt - 5 * MIN), endedAt: iso(endedAt), ...over });
+const failedDayAgo = { rows: [{ jobId: "gh-f1", queue: "pi-jobs", endedAt: ago(DAY), target: "acme/web#9" }], more: 0 };
+
+test("a flow's question asked again under its key sorts by when it opened in Needs you, before a failed job that failed after that, with its Asked time and its age; parkedAt stays its newest run's", async () => {
+  const questions = await readOpenQuestions({ redis: flowRedis({ [ASKED_AGAIN]: flowRaw(ASKED_AGAIN) }) });
+  assert.equal(questions.records.get(ASKED_AGAIN).openedAt, ago(2 * DAY), "the public view carries the time it opened");
+  assert.equal(JSON.stringify([...questions.records.values()]).includes("PRIVATE"), false, "and none of its words");
+  const parked = readParkedRuns({ runs: [flowRun("gh-ask4", ago(10 * MIN))], now: NOW, unansweredOnly: true, questions });
+  assert.deepEqual(parked.map((p) => [p.jobId, p.parkedAt, p.waitingSince, p.ageMs]), [["gh-ask4", ago(10 * MIN), ago(2 * DAY), 2 * DAY]]);
+  assert.equal(waitingSinceOf(parked[0]), ago(2 * DAY));
+  const s = { parked, failed: failedDayAgo, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
+  const items = needsItemsOf(needsOf(s, { now: NOW }), view(s), projectsByJob(s));
+  assert.deepEqual(items.map((it) => [it.kind, it.at]), [["question", ago(2 * DAY)], ["failed", ago(DAY)]], "the oldest first: the question waited longer");
+  assert.match(String(items[0].checked[0][1]), /^2026-10-06 15:39 UTC, again 2026-10-08 15:29 UTC by <span class="code">gh-ask4<\/span>$/, "asked when it opened, and again by the run that asked it last, at that run's own time");
+  assert.deepEqual(needsYouRequestIds(s, NOW).questions, [ASKED_AGAIN], "the words a load reads are of the rows it draws");
+  for (const role of ["operator", "viewer", "agent"]) assert.equal(stateOf(s, role, { now: NOW }).parked[0].ageMs, 2 * DAY, `/api/state for ${role}`);
+  // Its task's own page says the same.
+  const full = String(requestFull({ ...parked[0], answering: false, pendingScan: { jobId: null } }, view(s), { id: "rq", at: () => "/tasks" }));
+  assert.match(full, /2026-10-06 15:39 UTC, again 2026-10-08 15:29 UTC by <span class="code">gh-ask4<\/span>/, "when it opened first, then the run that asked it last with that run's time");
+});
+
+
+test("a roadmap's wait, a task's requests and the words Needs you reads first all take a question's open time, so a question asked again keeps its place before a newer one (#1461)", async () => {
+  // Two questions on one issue: one open two days, asked again by gh-ask4 ten minutes ago; one asked once, an hour ago.
+  const NEWER = id("9");
+  const questions = await readOpenQuestions({ redis: flowRedis({ [ASKED_AGAIN]: flowRaw(ASKED_AGAIN), [NEWER]: flowRaw(NEWER, { generation: 1, askCount: 1, askedRunId: "gh-new", askedAt: ago(HOUR), firstAskedAt: ago(HOUR), openedAt: ago(HOUR), runs: ["gh-new"] }) }) });
+  const parked = readParkedRuns({ runs: [flowRun("gh-ask4", ago(10 * MIN)), flowRun("gh-new", ago(HOUR))], now: NOW, unansweredOnly: true, questions });
+  assert.deepEqual(parked.map((p) => [p.jobId, p.parkedAt]).sort(), [["gh-ask4", ago(10 * MIN)], ["gh-new", ago(HOUR)]], "by their runs' own times the newer one would come first");
+  const s = { parked, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
+  assert.deepEqual(needsYouRequestIds(s, NOW).questions, [ASKED_AGAIN, NEWER], "Needs you reads the words of the longest waiting first");
+  assert.deepEqual(requestsOf(s, "github:acme/web#7").map((p) => p.jobId), ["gh-ask4", "gh-new"], "a task lists its requests the longest waiting first");
+  const waits = itemStatuses(s).get("github:acme/web#7")?.parked ?? [];
+  assert.deepEqual(waits.map((w) => [w.jobId, w.since]).sort(), [["gh-ask4", ago(2 * DAY)], ["gh-new", ago(HOUR)]], "a roadmap's wait is since the question opened");
+});
+
+test("the Asked line says again only of a question asked more than once since it opened, at the time its last run asked, never when that run ended (#1461)", () => {
+  // A run's row is timed by when the run ended, a moment after it asked: by that, every question would read as asked again.
+  const q = (over) => ({ id: id("7"), state: "open", mode: "resume", askCount: 1, askedRunId: "gh-once", askedAt: ago(10 * MIN + 30_000), ...over });
+  const once = { jobId: "gh-once", kind: "github", target: "acme/web#8", parkedAt: ago(10 * MIN), waitingSince: ago(10 * MIN + 30_000), ageMs: 10 * MIN + 30_000, answered: false, question: q({}) };
+  assert.equal(askedAgainAt(once), null, "asked once");
+  assert.equal(askedAgainAt({ ...once, waitingSince: ago(DAY), question: q({ askCount: 3, askedAt: ago(HOUR) }), parkedAt: ago(HOUR - 20_000) }), ago(HOUR), "asked again: when its last run asked");
+  assert.equal(askedAgainAt({ ...once, waitingSince: ago(DAY), question: q({ askCount: 3, askedRunId: "gh-later", askedAt: ago(MIN) }) }), ago(10 * MIN), "a row whose run did not ask last: its run's own time");
+  assert.equal(askedAgainAt({ ...once, waitingSince: undefined, question: q({ askCount: 3 }) }), null, "no time it opened, nothing to set beside it");
+  const s = { parked: [once], failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
+  const [item] = needsItemsOf(needsOf(s, { now: NOW }), view(s), projectsByJob(s));
+  assert.equal(String(item.checked[0][1]).includes("again"), false, "Needs you: one time for a question asked once");
+  // The run page: a fresh question asked once, two seconds before its run ended, and one asked again.
+  const record = flowRun("gh-once", ago(10 * MIN), { question: { id: id("7"), generation: 1, role: "ask", mode: "fresh", cue: "owner-decision" } });
+  const fresh = { ...flowRaw(id("7"), { generation: 1, askCount: 1, askedRunId: "gh-once", askedAt: ago(10 * MIN + 2000), firstAskedAt: ago(10 * MIN + 2000), openedAt: ago(10 * MIN + 2000), runs: ["gh-once"] }), text: undefined };
+  const page = (question) => String(requestFull({ ...requestOfRun({ run: { record }, question: { question } }), answering: false, pendingScan: { jobId: null } }, view(s), { id: "rq", at: () => "/run" }));
+  assert.equal(page(fresh).includes(", again"), false, "the run page: one time for a question asked once");
+  assert.match(page({ ...fresh, askCount: 4, generation: 4, askedAt: ago(10 * MIN + 20_000), openedAt: ago(2 * DAY), firstAskedAt: ago(2 * DAY) }), /2026-10-06 15:39 UTC, again 2026-10-08 15:28 UTC by/, "asked again: when the run asked, not when it ended");
+});
+test("a resume park's row waits since its question opened, never after its own run parked; a question opened again since, one with no opening and one whose record was not read fall back as the record says", () => {
+  // Run B asked what run A's question already had open; A's row is no longer waiting, B's is.
+  const asks = (jobId, endedAt, generation) => flowRun(jobId, endedAt, { reason: "awaiting-input", question: { id: ASKED_AGAIN, generation, role: "ask", mode: "resume", cue: "input" } });
+  const runs = [asks("gh-B", ago(5 * MIN), 2), asks("gh-A", ago(3 * HOUR), 1)];
+  const view = (over) => ({ id: ASKED_AGAIN, state: "open", mode: "resume", kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "triage", cue: "input", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-B", askedAt: ago(6 * MIN), firstAskedAt: ago(3 * HOUR), openedAt: ago(3 * HOUR), expiresAt: NOW + 30 * DAY, runs: ["gh-B", "gh-A"], ...over });
+  const rows = (over, store = null) => readParkedRuns({ runs, now: NOW, unansweredOnly: true, questions: store ?? { unreachable: null, records: new Map([[ASKED_AGAIN, view(over)]]), open: [view(over)], more: 0 } });
+  assert.deepEqual(rows({}).map((p) => [p.jobId, p.parkedAt, p.waitingSince, p.ageMs]), [["gh-B", ago(5 * MIN), ago(3 * HOUR), 3 * HOUR]], "A opened it three hours ago; B's run is still B's");
+  // Answered and asked again under its key: it opened again, and nobody was waited on in between.
+  assert.equal(rows({ askCount: 1, openedAt: ago(6 * MIN) })[0].waitingSince, ago(6 * MIN));
+  // A record that names no opening falls back to its first ask, one with neither to its latest, as `questionOpenSince` does.
+  assert.equal(rows({ openedAt: undefined })[0].waitingSince, ago(3 * HOUR));
+  assert.equal(rows({ openedAt: undefined, firstAskedAt: undefined })[0].waitingSince, ago(6 * MIN));
+  assert.equal(questionOpenSince(view({ openedAt: undefined, firstAskedAt: undefined })), ago(6 * MIN));
+  // A time after its run parked (another worker's clock) is never one it waited since.
+  assert.equal(rows({ askedAt: ago(MIN), openedAt: ago(2 * MIN), firstAskedAt: ago(2 * MIN) })[0].waitingSince, ago(5 * MIN));
+  // No record read: both runs may still wait, each since its own run parked, and nothing is said of when the question opened.
+  const blind = rows({}, { unreachable: "the question store could not be read", records: new Map(), open: [] });
+  assert.deepEqual(blind.map((p) => [p.jobId, p.parkedAt, Object.hasOwn(p, "waitingSince"), p.ageMs, waitingSinceOf(p)]), [["gh-B", ago(5 * MIN), false, 5 * MIN, ago(5 * MIN)], ["gh-A", ago(3 * HOUR), false, 3 * HOUR, ago(3 * HOUR)]]);
+  // An approval waits since its run parked, and has no time of its own.
+  const [approval] = readParkedRuns({ runs: [flowRun("gh-ap", ago(HOUR), { reason: "awaiting-approval", approval: { requestId: id("9"), action: "deploy" } })], now: NOW, unansweredOnly: true });
+  assert.deepEqual([approval.parkedAt, Object.hasOwn(approval, "waitingSince"), approval.ageMs, waitingSinceOf(approval)], [ago(HOUR), false, HOUR, ago(HOUR)]);
+});
+
+test("what checks a question's run reads the run's own time: a run gone from the history is looked up by when it asked, and the run page's request keeps its run's time beside when it opened", async () => {
+  // The run that asked last left the run history: the question is a row of its own (`unlisted`), off its record.
+  const gone = flowRaw(ASKED_AGAIN, { mode: "resume", cue: "input", options: "free-text", askedRunId: "gh-gone", runs: ["gh-gone"], continueJobJson: undefined, sessionKey: "s".repeat(64), host: "mini1" });
+  const questions = await readOpenQuestions({ redis: flowRedis({ [ASKED_AGAIN]: gone }) });
+  const [row] = readParkedRuns({ runs: [], now: NOW, unansweredOnly: true, questions });
+  assert.deepEqual([row.jobId, row.unlisted, row.parkedAt, row.waitingSince, row.ageMs], ["gh-gone", true, ago(10 * MIN), ago(2 * DAY), 2 * DAY]);
+  // Needs you's load asks the planner whether it can be answered here, naming the run by when it asked.
+  const s = await tasksSnapshot({ parked: [{ ...row, answering: false, pendingScan: { jobId: null } }] });
+  const fleet = tasksFleet(s);
+  const asked = [];
+  fleet.parkedAnswerCheck = async (jobId, lookup) => { asked.push([jobId, lookup.unlisted, lookup.askedAt]); return { ok: true }; };
+  const parsed = parsePageQuery("parked", new URLSearchParams(""));
+  await loadPageData("parked", parsed.query, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" }, work: { ofItem: async (item) => ({ none: true, item }) }, roadmap: { placeOf: async () => ({ lane: null }) } }, { role: "operator" });
+  assert.deepEqual(asked, [["gh-gone", true, ago(10 * MIN)]], "the run's ask, never the two days the question waited");
+  // The run page's own request: its run's time, and since when its question waited.
+  const record = flowRun("gh-ask4", ago(10 * MIN), { question: { id: ASKED_AGAIN, generation: 4, role: "ask", mode: "fresh", cue: "owner-decision" } });
+  const open = { ...flowRaw(ASKED_AGAIN), text: undefined };
+  const own = requestOfRun({ run: { record }, question: { question: open } });
+  assert.deepEqual([own.parkedAt, own.waitingSince], [ago(10 * MIN), ago(2 * DAY)]);
+  assert.equal(Object.hasOwn(requestOfRun({ run: { record }, question: { question: { ...open, askedRunId: "gh-ask5" } } }) ?? {}, "waitingSince"), false, "an ask that is no longer this run's says nothing of it");
+});
+
+test("a task's Needs you lane counts a flow's question asked again from when it opened, and its asks the oldest first by the same time", async () => {
+  const item = "github:acme/web#7";
+  const row = (jobId, parkedAt, waitingSince) => ({ jobId, kind: "github", target: "acme/web#7", project: "web", reason: undefined, parkedAt, ...(waitingSince === undefined ? {} : { waitingSince }), ageMs: NOW - (waitingSince ?? parkedAt), answered: false, question: { id: ASKED_AGAIN, state: "open", mode: "fresh" } });
+  const got = await readWorkLanes({ redis: laneRedis({ [item]: factsOf(item) }), now: NOW, pending: whole, parked: [row("gh-ask4", ago(10 * MIN), ago(2 * DAY)), row("gh-other", ago(HOUR))] });
+  const [card] = got.cards.you;
+  assert.deepEqual([card.item, card.since, card.asks], [item, ago(2 * DAY), ["gh-ask4", "gh-other"]], "the question that waited two days first, though its run asked last");
+  assert.equal(got.lanes.you.oldestSince, ago(2 * DAY));
 });

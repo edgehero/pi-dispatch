@@ -21,7 +21,8 @@
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
-import { forgeLinkOf } from "../../read-model.mjs";
+import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
+import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -129,7 +130,9 @@ export function requestOfRun(data) {
   const approval = !fresh && record.reason === "awaiting-approval";
   if (!fresh && !(data.chat?.mode === "reply" && (approval || record.reason === "awaiting-input"))) return null;
   const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
-  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(data.council ? { council: data.council } : {}), ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
+  // Issue #1461: a question this run asks now waits since it opened under its key, as its row in Needs you says.
+  const since = !approval && question?.state === "open" && question.askedRunId === record.jobId && Number.isFinite(at) ? Math.min(questionOpenSince(question), at) : null;
+  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, ...(Number.isFinite(since) ? { waitingSince: since } : {}), answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(data.council ? { council: data.council } : {}), ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
 }
 
 // ---- the form ---------------------------------------------------------------------------------------------------------------
@@ -388,7 +391,10 @@ function waysOf(p, item, view, { id, at }) {
 /** What pi-dispatch itself knows of a request: who asked and when, what waits behind it, and what an answer holds. */
 function checkedOf(p, view, facts) {
   const limits = own(view.data?.parkedChecks, p.jobId);
-  const at = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+  // Asked since it opened under its key (issue #1461), by the run that asked it last.
+  const at = waitingSinceOf(p);
+  // The run named asked at its own time, which is later than `at` when the question was asked again (issue #1461).
+  const again = askedAgainAt(p);
   const slot = (micros, max) => html`1 job slot${Number.isSafeInteger(micros) ? html` and ${max ? "up to " : ""}${moneyHtml(micros)}` : null}`;
   // Only what was read is said: `behind` is null where the jobs in line were not, and left out by a page that reads none.
   const behind = Array.isArray(facts.behind) ? facts.behind : null;
@@ -400,7 +406,7 @@ function checkedOf(p, view, facts) {
     ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
-    ["Asked", html`${at === null ? null : `${utcText(at)} `}by ${code(p.jobId)}${facts.who ?? null}`],
+    ["Asked", html`${at === null ? null : `${utcText(at)}${again === null ? "" : `, again ${utcText(again)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
     ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
     ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
     ...holds,

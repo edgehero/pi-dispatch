@@ -126,7 +126,7 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 
 The rows above are checked in that order, a question first, then a job running or waiting. A run, a question or a
 waiting job on a job's own pull request counts for its issue, so the two are one card. How long an item has been in
-its lane counts from when it was asked, its job started or was queued, the merge gate decided, its pull request was
+its lane counts from when it was asked (a question from when it opened, however often it was asked again since), its job started or was queued, the merge gate decided, its pull request was
 found or last pushed, or it ended; the longest waiting comes first. The Tasks board has two exceptions: Needs you puts
 Blocking and High first, as every Needs you list does, and Done has what ended last first. A merge review is not a lane of its own: its item
 stays where its pull request puts it. An item in none of them (no pull request, nothing running or waiting, nothing

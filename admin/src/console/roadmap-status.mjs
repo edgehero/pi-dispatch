@@ -19,6 +19,7 @@
  */
 
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "@edgehero/pi-dispatch/roadmap-items";
+import { waitingSinceOf } from "../work-view.mjs";
 
 const DAY_MS = 86_400_000;
 export { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX };
@@ -109,12 +110,13 @@ export function shortRefOf(ref, members = []) {
 /**
  * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
  * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId, since }`,
- * `since` when it parked, epoch ms or null), `held` its requests waiting for a time or a condition (`{ until, jobId }`,
+ * `since` since when it has waited, epoch ms or null: a question since it opened under its key, however often it was asked
+ * again since (`waitingSinceOf`, issue #1461), an approval since its run parked), `held` its requests waiting for a time or a condition (`{ until, jobId }`,
  * `until` epoch ms or null). `members` the project's member labels; `project` its id, so a held row another project's
  * runs hold (the row names its project) is left out.
  *
  * A resident's open question that names its item parks that item too (`{ by: "resident", resident, questionId, cue,
- * cueWords, jobId: null, since }`, `cueWords` the cue's fixed words, `since` when it was asked): `residentItems` the
+ * cueWords, jobId: null, since }`, `cueWords` the cue's fixed words, `since` when it opened under its key): `residentItems` the
  * question ids' items, `{ id: item }`, which only an operator's load reads (the item is the resident's own words,
  * `residentQuestionItems`); without it no resident's question marks anything. Its row in the snapshot is there while
  * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing.
@@ -137,12 +139,12 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
       const id = p.question?.id;
       if (asked === null || p.question?.state !== "open" || typeof id !== "string" || !Object.hasOwn(asked, id)) continue;
       const ref = refOfItem(asked[id], labels);
-      if (ref) at(ref).parked.push({ by: "resident", resident: p.resident, questionId: id, cue: typeof p.question.cue === "string" ? p.question.cue : null, cueWords: typeof p.question.cueWords === "string" ? p.question.cueWords : null, jobId: null, since: Number.isFinite(p.parkedAt) ? p.parkedAt : null });
+      if (ref) at(ref).parked.push({ by: "resident", resident: p.resident, questionId: id, cue: typeof p.question.cue === "string" ? p.question.cue : null, cueWords: typeof p.question.cueWords === "string" ? p.question.cueWords : null, jobId: null, since: waitingSinceOf(p) });
       continue;
     }
     const ref = refOfTarget(p?.kind, p?.target);
     if (!ref) continue;
-    const since = Number.isFinite(p.parkedAt) ? p.parkedAt : null;
+    const since = waitingSinceOf(p);
     at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {

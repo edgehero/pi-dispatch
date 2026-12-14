@@ -32,6 +32,7 @@
 import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
+import { waitingSinceOf } from "../work-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { ageText } from "./panels/common.mjs";
@@ -206,7 +207,8 @@ export function needsYouRequestIds(snapshot, now = null) {
   // Parked rows that could not be read draw no request, so none of their words are asked for.
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
   const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now));
-  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: p.request?.priority ?? null, at: p.parkedAt })));
+  // Issue #1461: a question by when it opened, as its row is drawn (`waitingSinceOf`), so the rows read are the rows shown.
+  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: p.request?.priority ?? null, at: waitingSinceOf(p) })));
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
   return { questions: [...new Set(questions)], approvals: [...new Set(approvals)] };
