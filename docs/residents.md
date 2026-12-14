@@ -528,7 +528,7 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows |
 | `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) |
 | `question` | the question, 1 to 4,000 characters |
-| `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below) |
+| `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below), and an issue or a pull request is in Needs you as a task (On the board, below) |
 
 Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
 three waits on about 30). They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the
@@ -545,7 +545,7 @@ its block left the page is kept a day, not 32, so a page that changes its keys o
 **What the worker does with it.** Each time the page changes, and once an hour while it stays the same, the resident's
 worker writes each question block to a question record, behind the resident's lease. A page read again changes nothing.
 A block whose words change asks again: an answer to the earlier words is refused, and the person answers the question as
-it stands. A block taken off the page ends its question: an open one is withdrawn; one answered, or already in `/inbox`,
+it stands. It keeps its place in Needs you, which says it has waited since its key was first asked. A block taken off the page ends its question: an open one is withdrawn; one answered, or already in `/inbox`,
 is closed, and its file goes from `/inbox` at the next pass. A block put back after it left asks again. An unanswered
 question expires 30 days after it was asked; an answer not delivered within 30 days expires too. An expired question,
 and a delivered one whose block stays on the page, are kept 32 days; after that, if the block is still on the page, it
@@ -561,15 +561,21 @@ page**, which opens its page with that question drawn whole. The question cannot
 when the resident takes it off its page, or when
 its entry stops asking or goes. Pausing the resident does not end it: the question stays open, and an answer given
 meanwhile waits for its next start. A viewer sees each question's state, time and cue words, never the resident's words;
-an agent token reads its ids, states and counts.
+an agent token reads its ids, states and counts. Both see the item a question names as a task (On the board, below).
+
+**On the board.** A question whose `item` is an issue or a pull request on GitHub, GitLab, Forgejo or Azure DevOps puts
+that item in Needs you on Home's strip and on the Tasks board while it is open, also when pi-dispatch keeps no record of
+the item. Its card is the question, with **Answer** on this resident's page; several questions on one item are one task.
+Every role sees its reference, its project and since when it waits, and only an operator reads its words. A question with
+no item stands apart under Needs you.
 
 **On a roadmap.** A question whose `item` is an item of a project's roadmap (`github:acme/api#140` on a project whose
 members hold `acme/api`; the repository is matched ignoring case, and an Azure work item by its project) marks that
 item parked on the project's Roadmap tab, its Overview and both Timelines: "parked: awaiting owner decision", in the
 cue's own words, drawn from the day it was asked as a parked run is, with the way to read and answer it on this
 resident's page. It stays while the question is open and goes when it is answered, withdrawn or expires. Only
-an operator sees it: which item a question names is the resident's own words, so a viewer's roadmap and an agent token's
-read never mark it ([roadmaps.md](roadmaps.md#what-holds-an-item-and-what-depends-on-what)).
+an operator sees this mark, with the way to the question: a viewer's roadmap and an agent token's read never draw it,
+though both see the item as a task in Needs you (On the board, above) ([roadmaps.md](roadmaps.md#what-holds-an-item-and-what-depends-on-what)).
 
 **Delivered by its own worker.** Every few seconds while the resident runs (it reads the resident's questions again only
 when one of them changed, and at least every 5 minutes), and right before each start, its worker

@@ -1090,7 +1090,7 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 
 - **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge,
   Done), one strip left to right, each with its count, a line and up to three references, from each task's work record
-  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks; Working's line also says the runs that work on no task (a local or a
+  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks, and an issue an [automation that is always on](residents.md#its-questions) asks about is one. Needs you's line says how many more things Needs you lists that are no task's, such as a failed job, a machine or a question that names no issue ("and 2 more without a task"); Working's line says the runs that work on no task (a local or a
   scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
@@ -1636,7 +1636,8 @@ what is so now:
 
 A lane draws ten cards, the longest waiting first (Needs you has Blocking and High first, Done the newest first), and
 **Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
-on stand apart, since they are no task's, and one line says how many more things need you that are not on the board, such
+on that name no issue or pull request stand apart, since they are no task's (one that names one is that task's card, also
+when pi-dispatch keeps no record of it, and its words are an operator's), and one line says how many more things need you that are not on the board, such
 as a failed job, and how many that makes in all, and leads to [Needs you](#needs-you), which lists them. The lane's own count is
 its tasks.
 
@@ -1668,6 +1669,8 @@ cancels it, with **Cancel** beside the words.
 
 Tasks' second page, at `/parked`, is everything that waits for a person, in one list (issue #1357, the WorkRequests card).
 The most urgent is first: Blocking, then High, then what has waited longest. Home draws the first five of the same items.
+A question of an automation that is always on has waited since it was first asked under its key: rewording it asks it again
+and keeps its place.
 
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a

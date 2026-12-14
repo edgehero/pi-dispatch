@@ -31,7 +31,10 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
   "priority",
   // Issue #1357: the run that takes a parked request's answer, by its id. Without it an agent's copy said a request that was
   // being answered still waits for a person.
-  "answering"]);
+  "answering",
+  // Issue #1461: an always-on automation's question by its record's id, which the question's view (private here) also holds:
+  // the board's card names the questions that ask on its task by it, and without it an agent's copy said nothing asks there.
+  "questionId"]);
 // The only `note` values a model or an agent is handed: this build's own sentences beside a run record a newer
 // pi-dispatch wrote (issue #761), the one `dispatch_runs` gives and the one the run page and `/api/run` give, and
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).

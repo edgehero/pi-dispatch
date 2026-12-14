@@ -28,7 +28,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
-import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { TASK_LANE_ALL, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
@@ -492,9 +492,10 @@ export function raisedNeedItem(card, view) {
  * Only a task nobody asked about is judged by its run and its pull request.
  */
 export function needOf(card, view, items, solid = true) {
-  const asked = items.filter((it) => card.asks.includes(it.jobId));
+  // Issue #1461: an always-on automation's question asks on its item as a run's does, by its record's id.
+  const asked = items.filter((it) => card.asks.includes(it.jobId) || (it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request))));
   if (asked.length > 0) return { item: asked[0], runId: asked[0].jobId, more: asked.length - 1 };
-  if (card.asks.length > 0) {
+  if (cardAsks(card)) {
     const s = view.data.snapshot;
     const rows = (Array.isArray(s?.parked) ? s.parked : []).filter((p) => card.asks.includes(p?.jobId));
     if (rows.some((p) => typeof p.answering === "string")) return { said: TASK_WORDS.answering };
@@ -522,20 +523,23 @@ function needCard(card, view, items) {
   const spent = needSpent(card);
   const run = need.runId === null ? null : html`<span><span class="code">${need.runId}</span></span>`;
   const meta = operator && (spent !== null || run !== null || need.more > 0) ? html`${spent}${run}${need.more > 0 ? html`<span>and ${count(need.more)} more asked</span>` : null}` : null;
-  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, refOut: false, beside: card.asks.length > 0 ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
+  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, refOut: false, beside: cardAsks(card) ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
   return needItemHtml(item, { size: "card", now: view.now, viewer: !operator, solid: true, open: view.query?.open === card.item });
 }
 
 /**
- * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on,
- * in its own words, with Answer and its page; then, in one line, how many more things Needs you lists, and how many that makes in
+ * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on that
+ * names no item on the board (issue #1461: one that does is on its task's card), in its own words, with Answer and its page; then,
+ * in one line, how many more things Needs you lists, and how many that makes in
  * all: the one number (`needsCountOf`) Home, the sidebar's badge and Needs you say. The lane's count is its tasks', so where the two
  * differ the line says the other. Where that number is a floor, the last line says why, for the badge beside Tasks too.
  */
 function besideNeeds(view, items, board) {
   if (view.query?.project || view.query?.who) return null;
-  const residents = items.filter((it) => it.kind === "resident-question");
-  const onBoard = new Set(WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []).flatMap((card) => card.asks));
+  const cards = WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []);
+  const asking = new Set(cards.flatMap(cardQuestions));
+  const residents = items.filter((it) => it.kind === "resident-question" && !asking.has(residentQuestionIdOf(it.request)));
+  const onBoard = new Set(cards.flatMap((card) => card.asks));
   const need = needsOf(view.data.snapshot, { now: view.now });
   const { count: inAll = null, atLeast: unread = true } = needsCountOf(need) ?? {};
   const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && it.withCouncil !== true && !onBoard.has(it.jobId)).length
@@ -586,7 +590,7 @@ function listSay(card, view, items) {
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
-  if (card.asks.length === 0) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
+  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const word = approval ? "Approval" : "Question";
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
@@ -736,6 +740,11 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
     const p = (view.data.snapshot?.parked ?? []).find((x) => x?.jobId === id);
     add(p?.parkedAt, p?.reason === "awaiting-approval" ? "pi asked for an approval" : "pi asked a question", "parked");
   }
+  // Issue #1461: what an always-on automation asked on it, since it first asked under its key, by its name.
+  for (const id of cardQuestions(card)) {
+    const p = (view.data.snapshot?.parked ?? []).find((x) => residentQuestionIdOf(x) === id);
+    if (p !== undefined) add(p.parkedAt, `${p.resident} asked a question`, "parked");
+  }
   // Issue #1357: a request a person ended, which no row says any more.
   const own = new Set([card?.item ?? record?.item, ...(Number.isSafeInteger(pr?.number) ? [pullItemOf(card?.item ?? record?.item, pr.number)] : [])]);
   for (const e of view.data.snapshot?.approvalsEnded ?? []) if (own.has(workItemOfRun(e))) { const why = e.released === true ? "the job that took its answer was gone" : "nothing was approved"; add(e.at, operatorOf(view) ? html`A person ended the approval request of <span class="code">${e.jobId}</span>: ${why}` : `A person ended its approval request: ${why}`, "cancel"); }
@@ -767,7 +776,7 @@ export function triggerWords(t, role) {
 }
 
 /** What an open task that asks says first, to the person who decides and to one who only reads; null for any other kind. */
-const askWords = (kind, operator) => ({ question: operator ? "pi asks you a question" : "pi asks a person a question", approval: operator ? "pi asks for your approval" : "pi asks for a person's approval" })[kind] ?? null;
+const askWords = (kind, operator) => ({ question: operator ? "pi asks you a question" : "pi asks a person a question", approval: operator ? "pi asks for your approval" : "pi asks for a person's approval", "resident-question": operator ? "An automation that is always on asks you a question" : "An automation that is always on asks a person a question" })[kind] ?? null;
 
 /**
  * Every request open on one task, each whole with every way to answer it (issue #1357): the Needs you item in full, what the
@@ -844,8 +853,10 @@ export function taskPanel(view) {
       const need = needOf(card, view, items, waiting.length === 0);
       now = need.item?.withCouncil === true ? html`<b>${TASK_WORDS.withCouncil}</b> · ${standsText(need.item.council, view.now)}` : html`<b>${need.said ?? askWords(need.item.kind, operator) ?? RAISED_WORDS[need.item.kind][operator ? 0 : 1]}</b>${time === null ? null : ` · ${time}`}`;
       // The item itself, in full, so the question, its choices and what a person does about it are where the task is open:
-      // on a narrow window the panel stands over the lane its card is in.
-      ask = card.asks.length > 0 ? requestsHtml(requests, view, items) : needItemHtml({ ...need.item, title: null }, { size: "full", top: false, now: view.now, viewer: !operator, solid: waiting.length === 0 });
+      // on a narrow window the panel stands over the lane its card is in. An always-on automation's question is answered on its
+      // page (issue #1461): its item, as Needs you draws it, after a run's requests.
+      const automations = items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", top: card.asks.length > 0, now: view.now, viewer: !operator, solid: waiting.length === 0 && card.asks.length === 0 }));
+      ask = card.asks.length > 0 ? html`${requestsHtml(requests, view, items)}${automations}` : cardQuestions(card).length > 0 ? html`${automations}` : needItemHtml({ ...need.item, title: null }, { size: "full", top: false, now: view.now, viewer: !operator, solid: waiting.length === 0 });
     } else {
       now = html`<b>${card.lane === "done" ? endedHtml(card, view, true) : sayOf(card, view).text}</b>${time === null || card.lane === "done" ? null : ` · ${time}`}`;
       if (card.lane === "merge") ask = mergeActs(card, view);

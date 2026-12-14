@@ -192,7 +192,7 @@ import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { taskAsk, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
-import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
+import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
@@ -2252,8 +2252,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // the planner checks' rule): a label is model text, and a viewer's or a read-only console's load never holds one.
     // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
     // Issue #1166: and a resident's question's own words, in the same read; those an operator's read-only console keeps too, as
-    // it keeps any request's ask (REQ-CONSOLE-SECURITY (l)), on the two pages that draw them, with no choice among them.
-    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks");
+    // it keeps any request's ask (REQ-CONSOLE-SECURITY (l)), on the pages that draw them, with no choice among them: Needs you,
+    // the board and, for those that ask on it (issue #1461), a task's own page.
+    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks" || name === "task");
     if (!reads.includes("questionChoices") || !data.snapshot || !(formsDrawn(who) || asksOnly) || typeof deps.fleet?.questionChoices !== "function") return;
     // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
     // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
@@ -2262,7 +2263,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
     const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
     const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now).questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
-    const ids = list !== null ? list.residents : asksOnly ? parkedResidentIds(data.snapshot) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(onBoard ? parkedResidentIds(data.snapshot) : [])])];
+    // Issue #1461: a task's own page, the always-on automations' questions that ask on it, which its card names.
+    const onTask = name === "task" ? cardQuestions(cardOf(data.snapshot, q.item)).filter((id) => parkedResidentIds(data.snapshot).includes(id)) : [];
+    const ids = list !== null ? list.residents : asksOnly ? (name === "task" ? onTask : parkedResidentIds(data.snapshot)) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...shown.filter((id) => choiceIds.includes(id)), ...(onBoard ? parkedResidentIds(data.snapshot) : []), ...onTask])];
     if (ids.length === 0) return;
     const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
     data.questionChoices = asksOnly && got?.words ? { choices: {}, words: got.words } : got;

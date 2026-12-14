@@ -260,7 +260,8 @@ test("Home's strip, the board's lane and a project's board count the tasks only 
   const world = await councilWorld({ came: { "gh-2f6a": "voting", "gh-7b21": "would", "gh-5401": "voting" } });
   const strip = panel((await drawWith("overview", "", { world })).html, "p-wh-flow");
   const you = /<a class="fl__s tone-parked fl__s--you".*?<\/a>/s.exec(strip)[0];
-  assert.ok(text(you).includes("Needs you 3 and 2 with a council docs#88 web#415 billing#260"), text(you));
+  // Issue #1461: and what the list holds beside the tasks (a roadmap, a failed job, an automation, a subscription, a question with no item).
+  assert.ok(text(you).includes("Needs you 3 and 2 with a council, and 5 more without a task docs#88 web#415 billing#260"), text(you));
   assert.ok(text(strip).includes("21 tasks in 5 projects"), "every task is still on the strip");
   const board = panel((await drawWith("tasks", "", { world })).html, "p-wb-board");
   const lane = /<section class="ln ln--you".*?<\/section>/s.exec(board)[0];

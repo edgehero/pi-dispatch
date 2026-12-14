@@ -8958,7 +8958,15 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   asked with `work: "cards"` (the Tasks page's alone) also gives each lane's items whole (`cards`: the facts, and the run
   ids that run, wait and ask, at most 10 of each), off the same read kept 15 seconds (for 15 seconds after an answer, a cancel or a Start now this console made, one:
   `forgetLanes` drops it with the waiting rows kept beside it, and a read begun before that is never kept). Home, `/api/state` and
-  `dispatch_work` get the block without them, its shape unchanged.
+  `dispatch_work` get the block without them, its shape unchanged. **AMENDED 2026-12-14 (#1461)**: an always-on automation's open
+  question whose block names an item on a forge asks on that item as a park does. The console reads the item off the record
+  apart from its public view (`readOpenQuestions`' `residentItems`, lower case and held to `WORK_FORGE_ITEM_RE`, never in a
+  parked row), with when it opened (`questionOpenSince`) and the project whose members hold its repository, matched ignoring
+  case (`residentAsksOf`); `readWorkLanes`' `questions` then puts the item in `you` with lane facts or none, once however many
+  ask on it, `since` the oldest of them. A card gains `questions`, at most 10 of their record ids (64 hex), the oldest first,
+  which an agent's copy keeps, and nothing else of a question; one with no facts is drawn from those alone: its reference,
+  that project, that time. A parked row of an always-on automation's question carries `questionId`, the id its view holds,
+  which an agent's copy of a page keeps where it drops the view, so the board finds the task the question asks on.
 - **Readers** (`workRecordOf`): a newer `v` reads as `{ newer: true }`, shown as unreadable and never as no work.
   **AMENDED 2026-12-12 (#1309, This work)**: the console reads a record through `admin/src/work-view.mjs`
   `makeWorkService` (following `work:pr:` to the issue's record) and shows only `workShown`'s copy, without `checks.names`,
@@ -18782,6 +18790,10 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   done }`, each `{ count }`, from `admin/src/work-view.mjs` `readWorkLanes` over the snapshot's `work` read; `read` is
   `whole`, `partial` (the waiting jobs on the queues or an item's lane facts were not read, so a count may be short) or
   `unreadable` with `lanes` null. Counts only; the references are a page's and `dispatch_work`'s. Within `version` 1.
+  **AMENDED 2026-12-14 (#1461)**: `you` counts an item an always-on automation's open question names, with or without a work
+  record, once however many ask on it (`INT-WORK-RECORD`, "Lane facts and lanes"), for every role, a count and nothing of the
+  question. A parked row of such a question has `ageMs` since it opened under its key (`openedAt`), never since the resident
+  last reworded it. Within `version` 1.
 - **A waiting request's council (AMENDED 2026-12-14, #1240)**: a row of `parked` gains `council`, `{ state, outcomes }`, where its
   project's council was asked about that request (`councilStateOf`: the record's state and its known outcome words, for every role):
   no choice, vote, member, reason or amount. `councilsUnknown` is true where the councils could not be read; a row without `council`
@@ -20429,7 +20441,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `resident` and, once delivered, `answer.deliveredAt`, and never its text, item, choices' labels or who answered; an
   operator's read (`residentQuestionWordsOf`) adds those. Every reader of the open, due and check indexes branches on
   it: `openForItemName` skips it, the sweep judges it by `checkResidentPolicy` only (no continuation, no item read, no
-  comment), and the console's readers draw it by its resident.
+  comment), and the console's readers draw it by its resident. **AMENDED 2026-12-14 (#1461)**: the public shape also
+  carries `openedAt` where the record has it, the time a console says the question has waited since (`questionOpenSince`:
+  the later of `openedAt` and `firstAskedAt` no later than `askedAt`, else `askedAt`), since a rewording asks again and moves
+  `askedAt` alone; and the console's lanes read the item a block names off the record itself (`INT-WORK-RECORD`, "Lane facts
+  and lanes"), which the public shape still never carries.
 - **A question's request fields (AMENDED 2026-12-06, #1238)**: an ask may carry `request`, the request fields' wire form
   for a question (`priority`, `blocks`, `effects`, `recommendation`, `details`, `links`; `INT-REQUEST-FIELDS-CONTRACT`),
   only from a runner whose worker wrote `PI_REQUEST_FIELDS`. `normalizeAsk` and `parseQuestionFile` take the job's
@@ -22809,3 +22825,4 @@ is said before a run draws it.
 | 2026-12-14 (#1358, all a draft is sent is shown) | **`INT-TASK-DRAFTS` AMENDED**: no character nobody sees in the words a press buys a draft with, and none that is drawn taken out of a draft. Its shape and its version are what they were, and a draft that was kept is read as it is. |
 | 2026-12-14 (what is read by a commit) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the `reason` enum gains `repository-altered`, a job whose repository holds something else than its commit says; free and not retried. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: what is materialised is what its commit names, or nothing. `INT-OUTBOX-CONTRACT` UNCHANGED, checked: a request over such a repository is refused as before, and the worker's log names it `chain-repository-altered`. |
 | 2026-12-14 (#1358, a task with no forge) | **`INT-FOLDER-TASKS` NEW** and **`INT-FOLDER-CHANGES` NEW**: the task, its steps, times and job, what a run changed on its host's disk, and the channel a console sees it over. **`INT-WORK-RECORD` AMENDED**: `local:<project>#<number>` beside the forges' references. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: that reference as a `target`, and four reasons, no version moved. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: job data version 25 (the file itself is unchanged). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kinds `folder-task-create`, `folder-task-again`, `folder-task-apply`, `folder-task-put-back` and `folder-task-drop`. **`INT-CONSOLE-STATE-API` AMENDED**: a lane's reference may be such a one, and nothing of the task is in it. |
+| 2026-12-14 (#1461, Needs you counts what a resident asks) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a resident's open question naming a forge item asks on it as a park does (`readOpenQuestions`' `residentItems`, `residentAsksOf`, `readWorkLanes`' `questions`), with a card's `questions` and a resident row's `questionId`, both kept in an agent's copy. **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": `you` counts it for every role; such a row's `ageMs` runs from when it opened. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the public shape carries `openedAt`, never the item. UNCHANGED, checked: the record and its writers, `INT-STEER-INBOX-CONTRACT`, `INT-ROADMAP-STATE`, `/api/state`'s `parked` rows (rebuilt field by field). **Code evidence**: admin/src/read-model.mjs, admin/src/work-view.mjs, worker/src/question-record.mjs -> publicQuestion. |
