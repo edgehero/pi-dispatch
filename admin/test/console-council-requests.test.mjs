@@ -14,7 +14,7 @@ import { projectBoard } from "../src/console/panels/tasks.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
 import { JOURNEY_OTHERS, ANSWER_JOURNEY, REQUEST_PARTS } from "../src/console/panels/task.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { boardOf, cardsToRead } from "../src/console/task-board.mjs";
+import { boardOf, cardsToRead, waitsForCouncil } from "../src/console/task-board.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { API_COUNCIL, CARD_REASONS, hex } from "./helpers/council-goldens.mjs";
 import { CAME, NOW, SETTLED, councilWorld, drawWith, settled } from "./helpers/council-requests.mjs";
@@ -265,8 +265,7 @@ test("Home's strip, the board's lane and a project's board count the tasks only 
   const board = panel((await drawWith("tasks", "", { world })).html, "p-wb-board");
   const lane = /<section class="ln ln--you".*?<\/section>/s.exec(board)[0];
   assert.ok(lane.includes('aria-label="Needs you, 3, and 2 with a council"') && text(lane).includes("Needs you 3 Only a person can move these, and 2 with a council"), text(lane).slice(0, 200));
-  const refs = [...lane.matchAll(/<a class="tk__ref[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]);
-  assert.ok(refs.indexOf("api#131") > refs.indexOf("billing#260") && refs.indexOf("web#540") > refs.indexOf("billing#260"), `the council's stand last: ${refs}`);
+  assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item.replace(/^github:acme\//, "")), ["web#415", "docs#88", "billing#260", "api#131", "web#540"], "the council's stand last, the blocking one too");
   const own = text(projectBoard({ role: "viewer", now: NOW, query: { id: "api" }, data: { snapshot: world.snapshot } }));
   assert.ok(own.includes("Needs you 0 1 with a council"), own);
   // With none, the lane says what it said; with nothing else, that no person is waited for.
@@ -276,6 +275,22 @@ test("Home's strip, the board's lane and a project's board count the tasks only 
   assert.ok(api.includes("Needs you 0 1 with a council, and none for a person yet"), api.slice(0, 900));
   // The same cards are read for as are drawn.
   assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item), cardsToRead(world.snapshot, { now: NOW }).filter((c) => c.lane === "you").map((c) => c.item));
+});
+
+test("a task waits for its council alone where the council has every request open on it, also one its card was read too early for", () => {
+  const ask = (jobId, target, state = "voting") => ({ jobId, kind: "github", target, parkedAt: NOW - MIN, answered: false, council: state === null ? null : { ...CAME.voting({ question: { id: "77".repeat(32), generation: 1 }, target, kind: "github", jobId }).record, ...(state === "voting" ? {} : { state: "finished" }) } });
+  const card = (asks = [], over = {}) => ({ item: "github:acme/web#7", asks, jobs: [], ...over });
+  const of = (parked, c = card(["gh-a", "gh-b"])) => waitsForCouncil({ parked }, NOW)(c);
+  assert.equal(of([ask("gh-a", "acme/web#7"), ask("gh-b", "acme/web#7")]), true);
+  assert.equal(of([ask("gh-a", "acme/web#7"), ask("gh-b", "acme/web#7", null)]), false, "one only a person can answer is enough");
+  assert.equal(of([ask("gh-a", "acme/web#7"), ask("gh-b", "acme/web#7", "finished")]), false);
+  assert.equal(of([ask("gh-a", "acme/web#7"), { ...ask("gh-b", "acme/web#7", null), answered: true }]), true, "an answered one waits for nobody");
+  assert.equal(of([ask("gh-c", "acme/web#7")], card()), true, "its card was read before the question was asked");
+  assert.equal(of([ask("gh-c", "acme/web#9")], card([], { pr: { number: 9 } })), true, "or it was asked on its pull request");
+  assert.equal(of([ask("gh-c", "acme/web#8")], card()), false, "another task's");
+  assert.equal(of([ask("gh-a", "acme/web-ui#31")], card(["gh-a"])), true, "a request the card names is its own, whatever item it was asked on");
+  assert.equal(of([], card(["gh-a"])), false);
+  assert.equal(waitsForCouncil({ parkedUnreachable: true, parked: [ask("gh-a", "acme/web#7")] }, NOW)(card(["gh-a"])), false, "requests nobody could read are nobody's to leave out");
 });
 
 test("a task raised by itself gives way to the question asked on it, also while a council has that question; the board counts neither twice", async () => {
