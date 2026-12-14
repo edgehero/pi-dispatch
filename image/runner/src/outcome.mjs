@@ -17,6 +17,8 @@ export const MODEL_POOL_CHECK_REFUSED = "model-pool-check-refused";
 export const COUNCIL_REFUSED = "council-refused";
 /** Issue #1240: one vote of a member could cost more than the whole council may, so no member was asked. */
 export const COUNCIL_OVER_CAP = "council-over-cap";
+/** Issue #1358: a task draft's input this runner does not read, before any call. */
+export const TASK_DRAFT_INVALID = "task-draft-invalid";
 export const EXIT_POLICY = 2; // not retried: turn budget, cap, config error, provider refused the credential or the request
 
 /**

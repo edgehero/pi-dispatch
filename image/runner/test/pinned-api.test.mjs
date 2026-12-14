@@ -828,6 +828,21 @@ function piFunction(source, name) {
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
+test("the files of a working folder pi reads by itself are the ones a draft's hostile repository holds (issues #1440 and #1358)", { skip }, async () => {
+	const { PI_TREE_FILES } = await import("./fixtures/task-draft-smoke.mjs");
+	const loader = agentDistFile("core", "resource-loader.js");
+	const pm = agentDistFile("core", "package-manager.js");
+	// Every name either takes under the working folder has a file there. The hash is pi's whole loader: at a bump, read it again for a
+	// name this list does not have, add the file, and only then move the hash.
+	const named = [...loader.matchAll(/join\(this\.cwd, CONFIG_DIR_NAME, "([^"]+)"\)/g)].map((m) => `.pi/${m[1]}`);
+	const contexts = JSON.parse(/const candidates = (\[[^\]]+\]);/.exec(piFunction(loader, "loadContextFileFromDir"))[1]);
+	assert.deepEqual([[...new Set(named)].sort(), contexts], [[".pi/APPEND_SYSTEM.md", ".pi/SYSTEM.md", ".pi/extensions", ".pi/prompts", ".pi/skills", ".pi/themes"], ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]]);
+	assert.match(piFunction(pm, "collectAncestorAgentsSkillDirs"), /join\(dir, "\.agents", "skills"\)/);
+	const files = Object.keys(PI_TREE_FILES).map((path) => path.toLowerCase());
+	for (const name of [...named, ...contexts, ".agents/skills", ".pi/settings.json"]) assert.ok(files.some((path) => path === name.toLowerCase() || path.startsWith(`${name.toLowerCase()}/`)), name);
+	assert.equal(sha256(loader), "f4d6f61e01e55c0878e5d0a0700c529ba59ad5c55b238efd08af13f118b38af7", "pi's resource loader changed: read it again before this hash is moved");
+});
+
 test("pi's extension discovery rule is the one discoverExtensionEntries restates (issue #544)", { skip }, () => {
 	const pm = agentDistFile("core", "package-manager.js");
 	// The rule pi applies to its own agent dir's extensions/, which import-pi copies the overlay from.
