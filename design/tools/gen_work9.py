@@ -16,9 +16,9 @@ MORE = [
     dict(ref="web#502", p="web", title="Keyboard focus in the date picker", mk="fix", kind="Follow-ups stopped", quote=False, verb="Stopped",
          ask="Stopped: PR #538 is still red after 3 tries.", run="gh-4b70", host="mini2", at="14:58", since="41m",
          came="follow-ups stop after 3 tries on one pull request; they stop sooner when the same failures come back",
-         fix="<b>Try once more</b>, or <b>Stop following</b> and finish it by hand",
+         fix="<b>Try once more</b>, or <b>Stop following</b> and finish it yourself",
          blocks="nothing", blocks_short="nothing", spent="$1.86 of its $3.00 limit, over 3 follow-ups", spent_short="$1.86 of $3.00",
-         btns=[("Try once more", "rerun"), ("Stop following", "")], after="Try once more is one more follow-up within its limit, after a preview.", prio="normal"),
+         btns=[("Try once more", "rerun"), ("Stop following", "")], after="Try once more is one more follow-up past its limit, after a preview.", prio="normal"),
     dict(ref="web#509", p="web", title="Export CSV header order", mk="decide", kind="Merge left to you", quote=True,
          ask="Changes the public CSV header.", run="gh-6a1f", at="15:05", since="34m",
          by=f'the reviewer said <b>person</b> on PR #515, in {code("gh-6a1f")}',
@@ -86,6 +86,7 @@ def needsyou_page():
         [mark("decide"), "Approval", "the raise or the gate, with its cost", "Approve $8.00, or Decline"],
         [mark("fix"), "Setup problem", "Refused: what is wrong, on which machine", "the fix: Start the proxy"],
         [mark("fix"), "Follow-ups stopped", "Stopped: still red after 3 tries, or the same checks failed again", "Try once more, or Stop following"],
+        [mark("ask"), "Its run is gone", "The run that asked has left the run history while its request still holds the task: no answer can be sent from here", "End this request, or Withdraw a question; a reply on its issue still decides it"],
         [mark("decide"), "Merge left to you", "why the merge gate left it: the class, or the reviewer&#39;s person", "Merge on GitHub"]]) +
         f'<ul class="nys">{"".join(need(t, "row") for t in MORE)}</ul>' +
         '<h3 class="wf-h3">What pi-dispatch raises</h3>' +
