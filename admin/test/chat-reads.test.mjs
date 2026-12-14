@@ -150,7 +150,7 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
 });
 
 test("dispatch_parked: what its project's council made of a request and whether it has it now, in closed words for every role; councils not read are said", async () => {
-  const [voting, came] = [{ state: "voting", outcomes: [], deadlineAt: NOW + H }, { state: "finished", outcomes: ["split", "unsure"], lean: "ship-it", members: [{ role: "risk", model: "a/b" }] }].map((council, i) => ({ ...snapshot().parked[i], council }));
+  const [voting, came] = [{ id: "c".repeat(64), state: "voting", outcomes: [], at: NOW - 60_000, startedAt: NOW - 30_000, deadlineAt: NOW + H }, { state: "finished", outcomes: ["split", "unsure"], lean: "ship-it", members: [{ role: "risk", model: "a/b" }] }].map((council, i) => ({ ...snapshot().parked[i], council }));
   for (const role of ["viewer", "operator", "agent"]) {
     const answer = await parkedForChat({}, fixture({ parked: [voting, came] }), { role });
     assert.deepEqual(answer.items.map((i) => [i.run, i.council]), [["gh-q1", { state: "voting", outcomes: [], hasIt: true }], ["gh-a1", { state: "finished", outcomes: ["split", "unsure"], hasIt: false }]], role);

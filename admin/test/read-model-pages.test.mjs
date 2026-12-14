@@ -1349,17 +1349,21 @@ test("createFleetReader: a waiting request carries its council's record, read on
   let down = false;
   const reads = [];
   const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async mget(...keys) { const list = keys.flat(); if (!list.some((k) => k.startsWith("council:r:"))) return list.map(() => null); reads.push(list); if (down) throw new Error("Command timed out"); return list.map((k) => (k === `council:r:${council}` ? JSON.stringify(record) : null)); }, async get(key) { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; return of === undefined ? null : JSON.stringify({ version: 1, kind: "github", repo: "acme/web", action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT - 60 * MIN, identity: "x", requestId: of, runId: of === id("a") ? "gh-p1" : "gh-p2", target: { type: "issue", number: of === id("a") ? 1 : 2 }, state: "pending" }); } };
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = readerOf();
   const snap = await reader.snapshot();
   const of = (s, jobId) => s.parked.find((p) => p.jobId === jobId);
   assert.deepEqual([of(snap, "gh-p1").council.outcomes, of(snap, "gh-p1").council.secret, Object.hasOwn(of(snap, "gh-p2"), "council"), Object.hasOwn(snap, "councilsUnreachable")], [["split"], undefined, false, false]);
   assert.deepEqual(reads, [[`council:r:${council}`, `council:r:${councilId({ kind: "approval", id: id("b") })}`]], "one read for every row");
-  // The badge's count on a page that reads no snapshot keeps the list's rule: one its council has now is not a person's yet.
-  assert.equal(await reader.parkedCount(), 2, "its council ended");
+  // The one number a page that reads no snapshot says keeps the list's rule: one its council has now is not a person's yet.
+  const alone = await countOf(reader);
+  assert.equal(alone, 2, "its council ended");
   Object.assign(record, { state: "voting", startedAt: AT - 60_000, deadlineAt: AT + 60_000, outcomes: [] });
-  assert.equal(await reader.parkedCount(), 1);
+  assert.deepEqual([await countOf(reader), await countOf(readerOf())], [2, 1], "kept a while, and then one fewer");
+  reader.forgetQuestions();
+  assert.equal(await countOf(reader), 1, "at once after a person answered or took one over here");
   down = true;
-  assert.equal(await reader.parkedCount(), 2, "and where no council was read, every request is the person's");
+  assert.equal(await countOf(readerOf()), 2, "and where no council was read, every request is the person's");
   // A project's councils are kept a few seconds, until a person answers or takes one over here.
   let lists = 0;
   Object.assign(redis, { zrevrange: async () => { lists += 1; return []; }, hgetall: async () => ({}) });
