@@ -77,6 +77,7 @@ import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
+import { councilStands } from "../council-view.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
@@ -680,7 +681,11 @@ async function councilLines(ctx, asks, key) {
   const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
   const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
   if (record === null || record.taken || typeof record.project !== "string") return [];
-  if (record.state === "voting") return [`${record.project}'s council votes on it now and finishes within its ${plural(record.minutes, "minute")}: its votes stay beside your answer as advice.`];
+  // One whose worker is gone finishes nothing, so it is nothing to wait for or to say here (`councilStands`).
+  if (record.state === "voting") {
+    const within = record.minutes === null ? "in its own time" : `within its ${plural(record.minutes, "minute")}`;
+    return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${within}: its votes stay beside your answer as advice.`];
+  }
   if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
 }

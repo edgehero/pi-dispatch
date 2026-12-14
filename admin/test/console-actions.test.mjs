@@ -4022,8 +4022,14 @@ test("issue #1240: an answer's preview says what it is to its project's council:
   assert.deepEqual(await lines("parked-answer", { jobId: "gh-7b21", text: "What is left?" }), [], "a person's own words are no choice a council made");
   council = of({ would: "per-key" });
   assert.deepEqual(await lines("question-answer", { questionId: id, generation: 1, decision: "choice", choice: "per-key" }), ["Counts in web's shadow record: its council would choose the same."]);
-  council = of({ state: "voting", outcomes: [], would: null });
+  const voting = (over = {}) => of({ state: "voting", outcomes: [], would: null, person: null, at: T0, startedAt: T0, deadlineAt: T0 + 300_000, ...over });
+  council = voting();
   assert.deepEqual(await lines("parked-answer", approve), ["web's council votes on it now and finishes within its 5 minutes: its votes stay beside your answer as advice."]);
+  council = voting({ minutes: null });
+  assert.deepEqual(await lines("parked-answer", approve), ["web's council votes on it now and finishes in its own time: its votes stay beside your answer as advice."]);
+  // One whose worker is gone finishes nothing.
+  council = voting({ deadlineAt: T0 - 3_600_000 });
+  assert.deepEqual(await lines("parked-answer", approve), []);
   for (const over of [{ mode: "advise", outcomes: ["advised"] }, { outcomes: ["split"], would: null }, { state: "queued", outcomes: [], would: null }, { state: "voting", taken: { at: 1 } }]) { council = of(over); assert.deepEqual(await lines("parked-answer", approve), [], JSON.stringify(over)); }
   // What was not read in time is no reason to wait, or to refuse an answer.
   for (const down of [async () => null, async () => { throw new Error("ECONNREFUSED"); }, () => new Promise(() => {})]) { snapshot = down; assert.deepEqual(await lines("parked-answer", approve), []); }

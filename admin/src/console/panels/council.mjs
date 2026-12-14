@@ -16,7 +16,7 @@ import { utcDay } from "@edgehero/pi-dispatch/council-record";
 import { councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
 import { councilHas, councilIdOfRow, councilKindWord, councilOutcomeWords, councilStands, councilStarted } from "../../council-view.mjs";
 import { docsHref, listed, shortRef } from "../../words.mjs";
-import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilStandsWords, decideNowForm, mandateText, membersText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
+import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilStandsWords, decideNowForm, mandateText, membersText, minutesText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { shortUtc } from "../needs-you.mjs";
@@ -432,7 +432,7 @@ export function councilJob(view) {
     started ? ["Machine", host === null ? "not known" : `${host}${run?.backend ? `, ${run.backend}` : ""}`] : null,
     started ? [record.endedAt === null ? "Started" : "Took", record.endedAt === null ? spanText(record.startedAt, null, view.now) : `${spanText(record.startedAt, record.endedAt, view.now)}, ${tookOf(record)}`] : ["Asked", spanText(record.at, null, view.now)],
     ["Cost", !started ? "nothing was held or spent" : record.state !== "finished" ? html`shows when it ends; ${held} held before its first token` : record.costMicros === null ? html`not known, so its whole ${held} counts as spent` : html`${moneyHtml(record.costMicros, { spent: true })}; ${held} held before its first token`],
-    ["Caps", html`${moneyHtml(record.dayMicros)} a day for ${record.project}, ${plural(record.minutes, "minute")}`],
+    ["Caps", html`${moneyHtml(record.dayMicros)} a day for ${record.project}, ${minutesText(record)}`],
   ];
   return card({ title: COUNCIL_WORDS.run, body: html`${props(facts)}<ul class="wf-next">${fact("shield", "Read only", COUNCIL_WORDS.readOnly)}${fact("key", "No forge token", COUNCIL_WORDS.noToken)}</ul>` });
 }

@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { after, test } from "node:test";
 import { COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, agentCouncil, councilHas, councilIdOfRow, councilKindWord, councilStands, makeCouncilReads } from "../src/council-view.mjs";
-import { chosenHtml, councilCameText, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
+import { STOPPED, chosenHtml, councilCameText, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, minutesText, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
@@ -107,6 +107,9 @@ test("one whose worker is gone, or whose request a person took, votes nowhere: n
   assert.equal(votedText(votes({ startedAt: NOW + 5 * MIN, deadlineAt: NOW + 9 * MIN }), NOW), "Round 1: 2 of 3 voted");
   assert.equal(standsText(votes({ startedAt: NOW + 5 * MIN, deadlineAt: NOW + 9 * MIN }), NOW), "Round 1: 2 of 3 voted");
   assert.equal(standsText({ ...WAITING().record, at: NOW - COUNCIL_LINE_MS }, NOW), "It waits for its turn", "late for its turn, and still in line");
+  // A record that does not say how long it may take: no page writes that it is null.
+  assert.equal(votedText(votes({ minutes: null }), NOW), "Round 1: 2 of 3 voted, 40s");
+  assert.deepEqual([minutesText(votes({ minutes: null })), minutesText(votes()), STOPPED.time(votes({ minutes: null }))], ["minutes not known", "5 minutes", "A model gave no answer in its time."]);
   // What a later release wrote says nothing here: never that it has not started.
   assert.equal(councilViewerText({ newer: true, id: null }, NOW), null);
 });

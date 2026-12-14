@@ -44,13 +44,16 @@ export function noClassText(record) {
   return record.asked ? "the decision model left a reading without an answer" : "the project names no decision model its council can ask";
 }
 
+/** What a council may take, `5 minutes`; a record that does not say is no reason to write that it has none. */
+export const minutesText = (record) => (record.minutes === null ? "minutes not known" : plural(record.minutes, "minute"));
+
 /**
  * `2 of 3 voted, 40s of 5m`, the round named where there are two; the time alone where the count of votes is not known. Its minutes
  * over, it says so, and where it is not known how long it has been at it (`councilStands`), or it votes no more, no time is said.
  */
 export function votedText(record, now) {
   const took = councilStands(record, now) === "voting" && councilStarted(record) ? Math.max(0, councilClock(record, now) - record.startedAt) : null;
-  const time = took === null ? "" : took > record.minutes * 60_000 ? `, past its ${plural(record.minutes, "minute")}` : `, ${durText(took)} of ${record.minutes}m`;
+  const time = took === null ? "" : record.minutes === null ? `, ${durText(took)}` : took > record.minutes * 60_000 ? `, past its ${minutesText(record)}` : `, ${durText(took)} of ${record.minutes}m`;
   const n = record.members.length;
   if (record.voted === null) return `No vote in yet${time}`;
   const round = Math.min(record.rounds, Math.floor(record.voted / n) + 1);
@@ -85,7 +88,7 @@ export const DECIDE_NOW_TEXT = "Decide now stops its job; the votes so far stay 
 
 /** Why a council that started got no further, after its stop. */
 export const STOPPED = Object.freeze({
-  time: (record) => `A model gave no answer within ${plural(record.minutes, "minute")}.`,
+  time: (record) => (record.minutes === null ? "A model gave no answer in its time." : `A model gave no answer within ${minutesText(record)}.`),
   unanswered: () => "A member gave no vote that could be read.",
   cost: (record) => html`Its votes met its cap of ${moneyHtml(record.capMicros)} halfway.`,
   lost: () => "Its job ended without a word of its votes.",
