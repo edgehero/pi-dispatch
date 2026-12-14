@@ -428,6 +428,14 @@ test("one file is read in its own time and a walk in one sum, whatever is done w
 	const within = readingTime({ walkMs: 30 });
 	assert.equal(within(() => { for (;;); }), null);
 	assert.equal(within(() => assert.fail("begun")), null);
+	// The timer that ended it may be ahead of the clock that counts it, and what that leaves over begins no file. A file that had its own
+	// time alone leaves the walk the rest.
+	const behind = (walkMs) => { const at = [0, 29.9, 29.9, 29.9]; return readingTime({ fileMs: 30, walkMs, now: () => at.shift() }); };
+	for (const [walkMs, next] of [[30, null], [60, { value: 4 }]]) {
+		const late = behind(walkMs);
+		assert.equal(late(() => { for (;;); }), null);
+		assert.deepEqual(late(() => 4), next, `${walkMs} ms`);
+	}
 	assert.deepEqual(readingTime()(() => 4), { value: 4 });
 	assert.throws(() => readingTime()(() => { throw new TypeError("mine"); }), TypeError);
 	// Past its length or its entries the frontmatter is not handed to YAML at all, and that is the file's: no word of the machine.
