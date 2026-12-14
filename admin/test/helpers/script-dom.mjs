@@ -426,9 +426,16 @@ class Element extends Node {
     }
   }
 
-  /** A form's controls, in document order. */
+  /** A form's controls, in document order: those in it that name no other form, and those elsewhere that name it. */
   get elements() {
-    return this.querySelectorAll("input, textarea, select, button");
+    const own = this.querySelectorAll("input, textarea, select, button").filter((el) => !el.hasAttribute("form"));
+    const id = this.getAttribute("id");
+    return id === null ? own : [...own, ...this.ownerDocument.querySelectorAll(`[form="${id}"]`)];
+  }
+
+  /** A control's form: the one it names, else the one it stands in. */
+  get form() {
+    return this.hasAttribute("form") ? this.ownerDocument.getElementById(this.getAttribute("form")) : this.closest("form");
   }
 
   matches(selector) {

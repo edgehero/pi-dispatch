@@ -106,6 +106,8 @@ export function makePrepareWorkspace({
 	mergeReview = null,
 	// Issue #1240: a project's council prepares its own folder: no repository, only what its members read (council-runtime.mjs).
 	councilRuntime = null,
+	// Issue #1358: prepares a draft of a task (task-draft-runtime.mjs); unwired, such a job is refused free.
+	taskDrafts = null,
 }) {
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
@@ -143,6 +145,8 @@ export function makePrepareWorkspace({
 		if (job.dispatcherDecision) return prepareDispatcherDecision(job, { jobDir });
 		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
 		if (job.council) return councilRuntime ? discardOnPolicy(await councilRuntime.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "council-unavailable", budgetReserved: false }, jobDir);
+		// Issue #1358: a draft of a task, its repository's newest commit and the person's words (task-draft-runtime.mjs).
+		if (job.taskDraft) return discardOnPolicy(taskDrafts ? await taskDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "task-draft-invalid", budgetReserved: false }, jobDir);
 		if (job.workflowStep) return prepareWorkflowStep(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.

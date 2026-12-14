@@ -209,6 +209,9 @@ Things to know before you add a model row:
   its own ledger row, which matches no model row. A model row bounds the ids it names; a `models` list is what
   stops a job from reaching others.
 
+A [draft of a task by pi](work.md#a-draft-by-pi) counts on the repository it reads and on its project: on their dollar windows, and as one run in their
+day, week and month. `concurrent` does not hold it, on either row, since a person is waiting for it; four drafts at once is the most in the whole deployment.
+
 ### Job sizes (version 3)
 
 A `project:<id>` row can also say how big each of the project's job containers is. Heavy projects get more

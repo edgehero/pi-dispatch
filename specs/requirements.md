@@ -5210,6 +5210,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   answer and goes on with it." and offers none (`answerFlashNow`). An answer to a resident's question starts no run and has
   none. The sentence "No undo: The answer is queued, and the worker posts it once the job passes its checks." is gone. Tests:
   `admin/test/console-actions.test.mjs`, `admin/test/console-task-page.test.mjs`, `admin/test/approval.test.mjs`.
+- **AMENDED 2026-12-13 (#1358, its second part), pi's draft.** Two more person-only actions, as Create task below is: `task-draft`
+  (fields `project`, `repository`, `words`, `again`), PAID, its preview the cap, the model the words go to and the words, the confirm
+  "Draft it for up to $X", its answer the draft's id; and `task-draft-stop` (field `draft`), free (`REQ-TASK-DRAFT`). Neither has an Undo.
 - **AMENDED 2026-12-13 (#1358), Create task.** One more person-only action (no tool, no agent token, no fleet chat card, no
   kept page, `PAGE_UNASKABLE`): `task-create` (fields `project`, `repository`, `automation`, `digest`, `title`, `body`,
   `doneWhen`, `start`, `only`, `flow`, `model`, `maxTurns`, `image`), PAID, its preview the issue as it will be written, the run
@@ -8355,8 +8358,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 ## REQ-NEW-TASK
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1358, its first part): a task written by hand, on GitHub, GitLab, Forgejo and Azure
-  DevOps. Azure DevOps is built from its documented API and has met no real organisation (#1253). pi's draft of a task, and a
-  project with no forge, are its next two parts; a goal as several tasks is #1310.
+  DevOps. Azure DevOps is built from its documented API and has met no real organisation (#1253). pi's draft of a task is
+  `REQ-TASK-DRAFT`; a project with no forge is its next part; a goal as several tasks is #1310.
 - **Statement**: A signed-in operator shall be able to add a task in the console, which opens an issue in a project's repository
   and starts one of that repository's automations on it, once, with no label put on by hand.
 - **Scope**: A repository of a project in projects.json and a label trigger of the reviewed triggers file for its forge. No
@@ -8366,7 +8369,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   a list), the project, its repository, the automation, and for this one task a skill, a model with a known price, the turns
   at most and an image by a pinned name. Each option left empty is the automation's own. All of it can be changed until the
   confirm, and the words are the person's: `@` and a closing word in them stay as they wrote them, and the preview shows the
-  text whole.
+  text whole and names each (AMENDED 2026-12-13, `REQ-TASK-DRAFT`): who the forge tells, and what a pull request that repeats it closes.
 - **Create task** previews the title, the text, the account that opens the issue, the run and what it holds, and on Confirm keeps an
   ask, audited first as `task-create` (the repository, never the words). A worker that holds the project and the forge's
   credential takes the ask within 5 minutes, opens the issue, notes on the item's record who it was opened for, puts the
@@ -8421,6 +8424,55 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
 - **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
+
+## REQ-TASK-DRAFT
+
+- **Status**: **IMPLEMENTED** (2026-12-13, issue #1358, its second part).
+- **Statement**: A signed-in operator shall be able to let pi write a new task from a sentence of theirs: a title, a text, what is
+  then true, and one of the repository's automations, in the fields of New task, for them to change and create.
+- **What pi has**: the person's words, the newest commit of the one repository they picked, read only, and the names of that
+  repository's automations New task offers, each under a key of the worker's. No other issue's text, no history, no token of the
+  forge, no package, no skill, no tool, and no instruction or system prompt of the repository: what its files say is data, in a fence.
+- **What it may cost**: a cap of its own, `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set, at most $1.00, 0 for no drafts; 5 minutes,
+  one attempt. The whole cap is held in the dollar windows of the deployment, of the project and of the repository before its first call, and given back down to what
+  it used (`CONST-BUDGET-BEFORE-TOKENS`). It is one of the runs a day of each, and a pause window on the repository holds it; `concurrent` of neither row does. One whose worker died stays spent whole, and its page says so; one that never began cost nothing, whatever ended it.
+- **It comes out at that cap**: on the default model, at its catalog price, with files read. The call that writes the draft is kept back whole before a file is asked for. Where the model can write none inside the cap,
+  or the words are too long for it, the page or the preview says so and what cap it needs, before anything is asked for, with no container and none of the day's drafts used.
+- **Said before the press**: what it may cost, the exact model the words go to, and what pi reads. The preview says each again, with
+  the words that go; the audit row (`task-draft`, the repository) never holds them. Words that hold a key of this deployment, or the
+  shape of one, are refused before they leave, by the console and again by the worker. Words that hold a character nobody sees are refused at the press,
+  by its number and never echoed, since the preview could not show what is sent (AMENDED 2026-12-14); a draft that was kept is read as it is.
+- **Bought once**: the same words on the same repository are one draft for 60 minutes, whoever presses: a confirm sent twice, two
+  tabs, a reload, an answer that was lost and a job picked up by two workers lead to the one there is. Another is bought only by a
+  person who saw that one end and asks for it, once for each they saw. Nothing asks again by itself. At most 4 wait or run at once
+  and 50 a day (UTC), over the whole deployment.
+- **It writes nothing** but its own record: nothing on a forge, no comment, no memory, no roadmap, no chained job, and the run record
+  of its job names neither the words nor the draft. The person's Create task is what makes and starts anything, with every check of
+  `REQ-NEW-TASK` as if they had typed it.
+- **What a model wrote is held to a shape and shown, never trusted**: a title its forge takes, a text of 4 KiB at most, ten lines of
+  done when, plain text with no control character and none nobody sees; one thing out of place is no draft, and none of it is shown. An automation is
+  one the worker offered, by its key, and is picked in the form only while it is still the entry pi was shown; where there is none, none is picked, and nothing starts before the person picks one. An account it names
+  and a phrase that would close an issue are said beside the text for as long as they stand in it, in doubt too, and again in the preview of Create task, never taken out. A
+  key of the worker's in it is redacted.
+- **The form is the person's**: while pi drafts it stands as it was and takes a task by hand. The draft opens by itself only where
+  nothing was written or set meanwhile; else the page says it is there. The start, the options, the automation and the repository they set are never changed under them, and go into the draft's form. What the person wrote before it can be put back, Write it yourself gives them
+  their own words and never pi's, and what they change in a draft stays in the tab. Another automation, project or repository picked while pi works keeps the draft named, with its Stop. A draft can be stopped: for nothing before it began, for what it used after.
+- **Every end is said, with what it cost, and leaves the words where they were**: at its cap, a call billed past its bound, no room in a limit, the model, the job
+  image, the repository, a key in the words, no draft, stopped, no machine in 10 minutes, and not known how it ended. An older job
+  image and an older worker refuse before anything is spent.
+- **Who**: as Create task (`CONST-TRIGGER-AUTHOR-GATE`): a signed-in operator on a console that takes changes, refused at the route for
+  a viewer, an agent token, a kept page and the fleet chat. A draft is kept 24 hours, and any operator with its address reads it.
+- **Rationale**: Writing the issue is the part a person puts off. The owner decided on 2026-12-11 that pi drafts it and the person
+  decides (#1358).
+- **Acceptance**: Given two presses at once, a second tab, the same words after an answer that was lost, a job picked up twice while
+  its first worker is slow or dead, and a job that is there again after its draft ended, each one container and one cap held, before
+  that container (`worker/test/task-draft.integration.test.mjs`). Given a project that let the repository go, drafts turned off, a key in
+  the words, or a repository that cannot be read, nothing held and nothing bought. Given a draft that only talked, that no signed line
+  names, or that picks an automation it was not offered, no draft. Given a viewer, an agent token, a kept page and a read-only
+  console, 403 and no draft (`admin/test/console-actions.test.mjs`). Given a title typed while pi worked, it is never replaced
+  (`admin/test/console-task-draft.test.mjs`). Given the catalog's own prices, five models read two files and draft inside $0.05, whatever each call costs up to its bound, and no model is asked that could not (`image/runner/test/task-draft.test.mjs`, `task-draft.integration.test.mjs`). Given the fixture deployment, every state is a golden (`task-draft-*`).
+- **Traces to**: `REQ-NEW-TASK`, `DES-TASK-DRAFT`, `INT-TASK-DRAFTS`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`,
+  `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-OPERATOR-CONSOLE-ACTIONS`
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -9840,6 +9892,11 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **A council's question takes no draft (AMENDED 2026-12-13, #1240)**: where the project has a council that looks at the
   question (`REQ-PROJECT-COUNCIL`), no answer rule is asked about it: one request is never both voted on and drafted for.
   A free text question is never a council's, and goes to the rule as before.
+
+- **No system prompt from the repository (CORRECTED 2026-12-13, #1440)**: a `.pi/SYSTEM.md` on the default branch took the place
+  of pi's whole system prompt in a draft job, since pi reads that file for a trusted project and every job's is one. The loader
+  now hands an answer draft none (`repositorySystemPrompt: false`), and the image's conformance script proves it. A repository's
+  `AGENTS.md` still loads beside pi's own prompt and the guardrails, as in every job on that branch.
 
 - **Bounds and evidence (#772)**: A park captures the exact authenticated question comment reference, not a transcript tail; a legacy or unavailable reference passes loudly without buying a draft. Approvals never enqueue one. Rules require explicit generation and decision models, a flow, cap, project scope, closed categories and confidence above 0.5. Category probabilities must be normalized; a separate source-answerability classification must pass before submission. Product, security, money, scope, approval and uncovered choices never draft. Standing answers additionally match a forge-qualified repository; repository citations name the prepared default-branch SHA; earlier reply citations are admitted-author, pre-park and digest-bound. Output without a real read citation or authenticated result digest is refused. Config, project membership, source identity and draft digest are checked again before offering/sending. All private inputs, drafts and indexes have bounded retention, at most 90 days; oversized inputs fail explicitly. Draft helper runs do not answer/supersede a workload in pending, parked or same-target folds and are excluded from zero-touch denominators. No model/provider knowledge is itself a citation.
 
@@ -14363,3 +14420,7 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1448, what Follow it again says stands now) | **`REQ-FOLLOW-UPS` CORRECTED**: its first sentence called unread checks, and a merge the forge was still working out, nothing wrong; it called a pull request whose opener was not read nobody's, and a conflict whose commit was not read nothing wrong; it did not see a follow-up that went on as a recovery; it promised a look where the bounds leave room for none; and it said that only a person's run lifts a stop, where the roadmap's drive does too. It says what was not read, and the banner says where no look comes. |
 | 2026-12-14 (#1242, a flag whose council could not be read) | **`REQ-PROJECT-COUNCIL` CORRECTED**: on the Roadmap tab a request gave the flow's reason again where the councils could not be read, though the snapshot counted a flag. No request gives it then, and a line says that one was flagged. |
 | 2026-12-13 (#1358, New task) | **`REQ-NEW-TASK` NEW**, PARTIAL: a task a signed-in operator writes in the console, opened as an issue by a worker and started once. **`REQ-FOLLOW-UPS` AMENDED**: the author check takes an issue made that way, and no other of our own account's. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `task-create`, a person's alone; and its own page shows what was done as any other does. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: New task in the sidebar, on the board and in Home's composer, where each said it waited for #1358. **`REQ-ROADMAPS` AMENDED**: Make a new item is offered on Azure DevOps too, from its documented API, saying that it is not tested yet (#1253). **`REQ-JOB-STATUS-COMMENTS` AMENDED**: `task-already-started` and `task-not-started` post nothing. **`REQ-DELEGATED-MERGE` AMENDED**: no grant covers a task with an option of its own, nor a later run on its issue. Docs: `docs/work.md`, `docs/console.md`, `docs/follow-ups.md`, `docs/roadmaps.md`, `docs/merge-grant.md`, `docs/reasons.md`, `docs/backup.md`, `docs/upgrading.md`. |
+| 2026-12-13 (#1358, pi's draft of a task) | **`REQ-TASK-DRAFT` NEW**: from a sentence of a signed-in operator's and the code of one repository, a title, a text, what is then true and one of its automations, in New task's fields, for a cap of its own that is held whole before the first call; once per words, nothing written anywhere but its own record, and every end said with what it cost. **`REQ-NEW-TASK` AMENDED**: its status, and the preview of Create task names the accounts a text tells and what it would close. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `task-draft` and `task-draft-stop`. |
+| 2026-12-13 (#1440, an answer draft's system prompt) | **`REQ-PARKED-ANSWERER` CORRECTED**: the repository's `.pi/SYSTEM.md` is no system prompt of an answer draft. `CONST-NO-CONTEXT-FILES-MANDATORY` UNCHANGED, checked: which files of the default branch speak to a job stays as it is for every other job, and `AGENTS.md` for this one. |
+| 2026-12-14 (#1358, a draft inside its cap) | **`REQ-TASK-DRAFT` CORRECTED**: a draft comes out at five cents on the default model, and one that cannot is refused before the press with the cap it needs; nothing of the repository is an instruction; it counts on its project and its repository; what a person set is never changed under them; no automation is picked where pi found none. |
+| 2026-12-14 (#1358, all a draft is sent is shown) | **`REQ-TASK-DRAFT` AMENDED**: words with a character nobody sees are refused at the press, since the preview shows them and the model would read more. `REQ-NEW-TASK` UNCHANGED, checked: it refuses the same characters by the same rule. |

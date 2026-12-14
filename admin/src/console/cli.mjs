@@ -53,6 +53,8 @@ import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces } from "../new-task-view.mjs";
+import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
+import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
@@ -1035,6 +1037,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         clearTimeout(timer);
       }
     };
+    // Issue #1358: what a draft by pi needs on the deployment's model, from this host's overlay and the catalog, for the page and the press.
+    const draftNeeds = makeDraftNeeds({
+      readOverlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null,
+      builtinModel: m.modelCatalog?.builtinModel, builtinChatModels: m.modelCatalog?.builtinChatModels,
+    });
+    const draftTerms = () => draftTermsOf({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
     const pageDeps = {
       fleet,
       sandboxes,
@@ -1138,12 +1146,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       roadmap: fleet.roadmap,
       // Issue #1358: where a new task may go and what may pick it up, from this host's projects and triggers files as they are
       // now (new-task-view.mjs).
-      newTask: async (query = {}) => taskPlaces({
+      newTask: async (query = {}) => ({ drafter: { ...draftTerms(), needsMicros: draftNeeds(draftTerms(), { words: TASK_DRAFT_TYPICAL_WORDS }) }, ...taskPlaces({
         projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })),
         triggers: readTaskTriggers({ path: side.paths.triggersPath, fs }),
         query,
         reserveOf: (run) => m.readModel.estimateReserve?.(run, { overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
-      }),
+      }) }),
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
@@ -1235,6 +1243,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     roadmap: fleet.roadmap,
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
+    taskDrafts: fleet.taskDrafts,
     zeroTouch,
     sandboxes,
     answerer,
@@ -1262,6 +1271,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Every reserve estimate's zero-rated inputs, the worker's: the endpoint snapshot and the builtin catalog's costs.
     modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }),
     builtinModel: m.modelCatalog?.builtinModel,
+    draftNeeds,
     // Issue #1008: the hosts' published subscription status, so a reserve estimate can say a job on subscriptions alone holds nothing.
     readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),
       setup,

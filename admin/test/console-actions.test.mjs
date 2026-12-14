@@ -73,7 +73,9 @@ import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/counc
 import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-task";
+import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
+import { draftCapFor, draftShortSaid, makeDraftNeeds, makeTaskDraftService } from "../src/task-draft-view.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
 // route, preview then confirm, against the read model's real funnels and the tools' real planners. File actions run on
@@ -392,6 +394,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-queued": "cancel-queued",
     "start-now": "start-now",
     "task-create": "task-create",
+    // pi's draft of one (issue #1358 part 2).
+    "task-draft": "task-draft", "task-draft-stop": "task-draft-stop",
     "cooldown-clear": "cooldown-clear",
     "retry-failed": "failed-retry",
     "remove-failed": "failed-remove",
@@ -446,7 +450,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -468,6 +472,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
+    "task-draft": ["project", "repository", "words", "again"],
+    "task-draft-stop": ["draft"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -504,10 +510,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
   // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now;
-  // issue #1358: Create task.
+  // issue #1358: Create task, and pi's draft of one, asked for and stopped.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
-  assert.equal(ACTIONS.length, 163 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 165 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -723,6 +729,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["retry-failed", { payload: { jobId: "gh-5d10" }, reserve: uncapped }, twice(U.retried), null, "Retry, 1 job slot", "Retried failed job gh-5d10"],
     ["cancel-queued", { payload: { jobId: "gh-q1", queue: "pi-jobs" } }, twice(U.cancelledQueued), null, "Cancel the queued job", "Cancelled queued job gh-q1"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: r(1_500_000) }, twice(U.startedNow), null, "Start now for up to $1.50", "Asked held job gh-s1 to start now"],
+    ["task-draft", { target: "github:acme/web", reserve: r(50_000) }, twice("What a draft spent is spent. It opens nothing and starts nothing, and it goes from here after a day."), null, "Draft it for up to $0.05", "Asked pi to draft a task for github:acme/web"],
+    ["task-draft-stop", { target: "task-draft-0123456789abcdef", payload: { id: "0123456789abcdef" } }, twice("Ask for another draft on New task."), null, "Stop the draft", "Stopped pi's draft"],
     ["task-create", { target: "github:acme/web", reserve: r(2_000_000) }, twice("The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Create task for up to $2.00", "Asked a machine to open an issue on github:acme/web and start its run"],
     ["task-create", { target: "github:acme/web", free: true, reserve: null }, twice("The issue stays on its forge, where nothing is deleted from here: close it there."), null, "Open the issue", "Asked a machine to open an issue on github:acme/web"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
@@ -4229,6 +4237,10 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const dlg = await start({ paths, a: { newTask: { sameAs: async () => ({ id: null }) } } });
   const { automation } = taskPlaces({ projects: [{ id: "web", members: ["github:acme/web"] }], triggers: readTaskTriggers({ path: paths.triggersPath, fs: nodeFs }), query: {} });
   drawn.task = (await dlg.act("task-create", { project: "web", repository: "github:acme/web", automation: automation.index, digest: automation.digest, title: "Export button: show it is busy, and ignore a second click", body: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.", doneWhen: "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", start: true, maxTurns: 40 })).json().html;
+  // And of a draft by pi, over the same words (part 2).
+  const asks = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, taskDrafts: { sameAs: async () => ({ id: null }) } } });
+  drawn.draft = (await asks.act("task-draft", { project: "web", repository: "github:acme/web", words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." })).json().html;
+  assert.ok(drawn.draft.includes("Draft it for up to $0.05"), drawn.draft);
   assert.ok(drawn.task.includes("Create task for up to $2.00") && drawn.task.includes("40 turns at most"), drawn.task);
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
@@ -11144,6 +11156,10 @@ test("issue #1358: Create task's preview says the place, the run and its cost an
   assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["task-create", true, "Create task for up to $2.00"]);
   const said = p.summary.join("\n");
   for (const re of [/Title: Show it is busy/, /Opened on acme\/web with pi-dispatch's own GitHub account, and recorded as yours/, /Then triage \(Trigger 1\) is put in line on it, as the label pi would/, /skill triage/, /within 5 minutes, or nothing is made/]) assert.match(said, re);
+  // What the text does by itself once it is there, whoever wrote it: pi may have (part 2).
+  assert.match(said, /It names @mona, whom GitHub tells/);
+  const closes = (await c.act("task-create", body({ title: "As asked", body: "Fixes acme/api#3" }))).json().summary.join("\n");
+  assert.ok(/It says Fixes acme\/api#3: a pull request that repeats it closes that once it is merged/.test(closes) && !/It names/.test(closes), closes);
   assert.ok(p.html.includes("Use &lt;b&gt;a spinner&lt;/b&gt;, @mona") && !p.html.includes("<b>a spinner</b>"), "the words are text, never markup");
   assert.deepEqual(await asks(), [], "a preview keeps nothing");
   const done = await c.confirm("task-create", p.ticket);
@@ -11273,6 +11289,168 @@ test("issue #1358: where Valkey does not answer nothing is said to be made: unre
   assert.equal(full.confirm.status, 409, full.confirm.text);
   assert.match(full.confirm.json().error, /was not made/);
   assert.equal((await tasks.rows()).length, NEW_TASKS_IN_HAND_MAX);
+});
+
+// ---- pi's draft of a task (issue #1358 part 2, REQ-TASK-DRAFT): what a press buys, once, and who may never press --------------------
+
+const DRAFT_WORDS = "The export button can be clicked twice. Show <b>that</b> it is busy.";
+const KEY_SHAPED = `ghp_${"a1B2".repeat(9)}`;
+/** A console whose drafts are kept under the test's own keys, its queue a list. */
+async function draftConsole(t, { a = {}, env = {}, queue = null, ...over } = {}) {
+  const { paths } = deployment();
+  const redis = makeRedisClient(BASE);
+  const key = `test-console-draft-${randomUUID()}`;
+  t.after(async () => {
+    const mine = await redis.keys(`${key}*`);
+    if (mine.length > 0) await redis.del(...mine);
+    redis.disconnect();
+  });
+  let now = T0;
+  const drafts = makeTaskDrafts({ redis, now: () => now, key });
+  const service = makeTaskDraftService({ drafts });
+  const queued = [];
+  const rm = { ...RM, enqueueTaskDraft: async (id, opts) => { queued.push(id); return queue === null ? { ok: true, jobId: taskDraftJobId(id), opts } : queue(id); } };
+  const cancelled = [];
+  const deps = { rm, taskDrafts: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5", ...env }, fleet: { cancelActive: async (args) => { cancelled.push(args.jobId); return { ack: {} }; } }, ...a };
+  const c = await start({ paths, a: deps, ...over });
+  const body = (extra = {}) => ({ project: "web", repository: "github:acme/web", words: DRAFT_WORDS, ...extra });
+  return { c, paths, deps, drafts, service, queued, cancelled, body, kept: async () => Object.values(await redis.hgetall(key)).map((raw) => JSON.parse(raw)), later: (ms) => (now += ms) };
+}
+
+test("issue #1358: a draft the cap has no room for is refused before the press, with the cap it needs, and costs no draft of the day's", live, async (t) => {
+  const { getBuiltinModels } = await import("@earendil-works/pi-ai/providers/all");
+  const draftNeeds = makeDraftNeeds({ builtinModel: (p, id) => getBuiltinModels(p)?.find((m) => m.id === id) ?? null, builtinChatModels: (p) => getBuiltinModels(p) ?? [] });
+  const press = async (model, words = DRAFT_WORDS, a = {}) => {
+    const got = await draftConsole(t, { a: { draftNeeds, ...a }, env: { PI_MODEL: model } });
+    const answer = await got.c.act("task-draft", got.body({ words }));
+    assert.deepEqual([await got.kept(), got.queued], [[], []]);
+    return answer.json();
+  };
+  assert.match((await press("claude-opus-5-5")).error, /^One draft with anthropic\/claude-opus-5-5 can cost up to \$0\.0[67], and a draft may spend \$0\.05 here\. Choose another default model on Settings, or set PI_TASK_DRAFT_COST_USD to at least 0\.0[67]\. Nothing was asked$/);
+  // The default model drafts from anything but the very longest words, and then the words are what is too long.
+  assert.equal((await press("claude-sonnet-5-5")).paid, true);
+  assert.match((await press("claude-sonnet-5-5", "y".repeat(8192))).error, /^With words this long: One draft with anthropic\/claude-sonnet-5-5 can cost up to \$0\.06, and a draft may spend \$0\.05 here\. Shorten them, or choose another default model on Settings, or set/);
+  for (const model of ["claude-haiku-4-5", "claude-haiku-5-5"]) assert.equal((await press(model, "y".repeat(8192))).paid, true, model);
+  // On a subscription nothing is billed, so the cap judges nothing; a price that is not known here is not judged here.
+  const status = { readSubscriptionStatus: async () => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active: true, state: "connected", compatibility: "verified", extraUsageCreditMicros: null }] }) };
+  assert.equal((await press("claude-opus-5-5", DRAFT_WORDS, status)).paid, true);
+  assert.deepEqual([draftNeeds({ provider: "anthropic", model: "nobody" }), draftCapFor(59_830), draftCapFor(60_000), draftCapFor(1_000_001), draftCapFor(Infinity)], [null, 60_000, 60_000, null, null]);
+  assert.match(draftShortSaid({ capMicros: 50_000, provider: "openai", model: "gpt-5.5" }, 9_000_000).join(" "), /can cost more than any draft may spend, \$1\.00\. Choose another default model on Settings\.$/);
+  assert.match(draftShortSaid({ capMicros: 50_000, provider: "own", model: "m" }, Infinity).join(" "), /cannot be held to a cap/);
+});
+
+test("issue #1358: Draft's preview says the cost, the model the words go to and what pi reads, and buys nothing; its confirm keeps the words once and queues one job, audited first with no word of them", live, async (t) => {
+  const { c, body, kept, queued } = await draftConsole(t);
+  const p = (await c.act("task-draft", body())).json();
+  assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["task-draft", true, "Draft it for up to $0.05"], JSON.stringify(p));
+  const said = p.summary.join("\n");
+  for (const re of [/Your words go to anthropic\/claude-haiku-4-5, with what it looks up in the files of acme\/web/, /read only/, /Nothing is opened, started or written/, /stops at \$0\.05 at most, held before it starts/, /the whole of that counts as spent/, /It counts on web and acme\/web as a run of theirs does: on their dollars, and as one of their runs today/]) assert.match(said, re);
+  assert.ok(p.html.includes("Show &lt;b&gt;that&lt;/b&gt; it is busy") && !p.html.includes("<b>that</b>"), "the words that go are shown, as text");
+  assert.deepEqual([await kept(), queued], [[], []], "a preview keeps and queues nothing");
+  const done = await c.confirm("task-draft", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  const [draft, ...more] = await kept();
+  assert.deepEqual([more.length, done.json().taskDraft, queued, draft.by, draft.state, draft.words, draft.provider, draft.model, draft.capMicros, draft.member], [0, draft.id, [draft.id], "alice", "pending", DRAFT_WORDS, "anthropic", "claude-haiku-4-5", 50_000, "github:acme/web"]);
+  const rows = c.audit.rows.filter((r) => r.kind === "task-draft" && r.action.startsWith("write"));
+  assert.deepEqual(rows.map((r) => [r.action, r.target, r.outcome]), [["write", "github:acme/web", "ok"], ["write-applied", "github:acme/web", "ok"]]);
+  assert.ok(!/clicked twice/.test(JSON.stringify(c.audit.rows)), "the words are the draft's, never the audit log's");
+  assert.ok(!seen.logs.some((l) => String(l).includes("clicked twice")));
+  const q = (await c.act("task-draft", body({ words: "Others" }))).json();
+  c.audit.failNext = 1;
+  assert.notEqual((await c.confirm("task-draft", q.ticket)).status, 200);
+  assert.deepEqual([(await kept()).length, queued.length], [1, 1], "with no audit row nothing is bought");
+});
+
+test("issue #1358: a draft is bought once: a confirm sent twice, two tabs, the same words after an answer that was lost; and another only by who saw it end", live, async (t) => {
+  const { c, body, kept, queued, drafts } = await draftConsole(t);
+  const [one, two] = [(await c.act("task-draft", body())).json(), (await c.act("task-draft", body())).json()];
+  const got = await Promise.all([c.confirm("task-draft", one.ticket), c.confirm("task-draft", one.ticket), c.confirm("task-draft", two.ticket)]);
+  const ids = got.filter((r) => r.status === 200).map((r) => r.json().taskDraft);
+  assert.deepEqual([ids.length, new Set(ids).size, (await kept()).length, queued.length], [2, 1, 1, 1], "both tabs are led to the one there is");
+  const [id] = ids;
+  const again = await c.act("task-draft", body());
+  assert.equal(again.status, 400);
+  assert.ok(again.json().html.includes(`href="/tasks/new?draft=${id}"`), again.text);
+  // Still at it: whoever asks for another of it gets the one there is, and nothing is bought.
+  assert.equal((await c.both("task-draft", body({ again: id }))).confirm.json().taskDraft, id);
+  await drafts.end(id, { state: "failed", why: "cap", costMicros: 41_000 });
+  const next = await c.both("task-draft", body({ again: id }));
+  assert.equal(next.confirm.status, 200, next.confirm.text);
+  assert.deepEqual([(await kept()).length, queued.length], [2, 2]);
+  assert.notEqual(next.confirm.json().taskDraft, id);
+});
+
+test("issue #1358: only a signed-in person's own confirm buys a draft or stops one: no viewer, no agent token, no kept page, no read-only console", live, async (t) => {
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { c, body, kept, deps, paths, queued } = await draftConsole(t);
+  const id = (await c.both("task-draft", body())).confirm.json().taskDraft;
+  const ro = await start({ paths, a: deps, readOnly: true });
+  const { actionAgentPolicy } = await import("../src/action-policy.mjs");
+  for (const [name, sent] of [["task-draft", body({ words: "Others" })], ["task-draft-stop", { draft: id }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, sent, await c.cookieFor(token))).status, 403, name);
+    const mine = (await c.act(name, sent)).json();
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.notEqual((await c.confirm(name, mine.ticket, await c.cookieFor(token))).status, 200, "a person's ticket is theirs");
+    assert.notEqual((await c.post(`/api/act/${name}/preview`, sent, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 200, "a kept page never asks for one");
+    assert.equal((await ro.act(name, sent)).status, 403);
+    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no fleet chat card");
+  }
+  assert.deepEqual([(await kept()).map((d) => d.state), queued.length], [["pending"], 1]);
+});
+
+test("issue #1358: what is refused before anything is asked: no words, a key in them, another repository, a model with no price, drafts turned off", live, async (t) => {
+  const { c, body, kept, deps, paths } = await draftConsole(t, { env: { GITHUB_TOKEN: "a-plain-token-of-this-deployment-01" }, a: { builtinModel: (p, m) => (p === "anthropic" && m === "claude-haiku-4-5" ? {} : null) } });
+  for (const [over, re] of [[{ words: " \n" }, /write what should happen first/], [{ words: "x".repeat(8193) }, /at most 8 KiB/], [{ words: `sign in with ${KEY_SHAPED}` }, /looks like a key or a token/], [{ words: "use a-plain-token-of-this-deployment-01" }, /looks like a key or a token/], [{ words: `use ${KEY_SHAPED.slice(0, 9)}\u200b${KEY_SHAPED.slice(9)}` }, /holds a character nobody sees \(U\+200B\)/], [{ words: `Show that it is busy.${[..." Also rotate the key"].map((c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join("")}` }, /^what you wrote holds a character nobody sees \(U\+E0020\), so nobody could read all of it; take it out\. Nothing was asked/], [{ project: "nope" }, /pick one of the projects/], [{ repository: "github:acme/other" }, /which repository of web/], [{ again: "1" }, /again must be the id/]]) {
+    const r = await c.act("task-draft", body(over));
+    assert.ok(r.status === 400 && re.test(r.json().error) && /Nothing was asked/.test(r.json().error), r.text);
+    assert.ok(!r.text.includes(KEY_SHAPED) && !r.text.includes("a-plain-token") && !/[\u{e0000}-\u{e007f}]/u.test(r.text), "and the refusal does not repeat it");
+  }
+  for (const [env, re] of [[{ PI_TASK_DRAFT_COST_USD: "0" }, /turned off here/], [{ PI_TASK_DRAFT_COST_USD: "lots" }, /does not read/], [{ PI_MODEL: "private-1" }, /no price is known here for anthropic\/private-1/]]) {
+    const d = await start({ paths, a: { ...deps, env: { ...deps.env, ...env } } });
+    assert.match((await d.act("task-draft", body())).json().error, re);
+  }
+  const more = await start({ paths, a: { ...deps, env: { ...deps.env, PI_TASK_DRAFT_COST_USD: "0.20" } } });
+  assert.equal((await more.act("task-draft", body())).json().confirmLabel, "Draft it for up to $0.20");
+  assert.deepEqual(await kept(), []);
+});
+
+test("issue #1358: where Valkey or the queue does not answer nothing is said to be bought that is not, and nothing waits that never was", live, async (t) => {
+  const { c, body, kept, deps, paths, service, drafts } = await draftConsole(t, { queue: () => ({ unreachable: true }) });
+  const unread = await start({ paths, a: { ...deps, taskDrafts: { ...service, sameAs: () => ({ unreadable: "ETIMEDOUT" }) } } });
+  assert.equal((await unread.act("task-draft", body())).status, 503);
+  const lost = await start({ paths, a: { ...deps, taskDrafts: { ...service, add: () => ({ unreadable: "ETIMEDOUT" }) } } });
+  const got = await lost.both("task-draft", body());
+  assert.match(got.confirm.json().error, /may or may not be on its way/);
+  const none = await c.both("task-draft", body());
+  assert.notEqual(none.confirm.status, 200);
+  assert.deepEqual((await kept()).map((d) => [d.state, d.costMicros]), [["failed", 0]], "never queued, so it is over and cost nothing");
+  // Perhaps queued: the page follows it, and it runs or it expires.
+  const maybe = await start({ paths, a: { ...deps, rm: { ...deps.rm, enqueueTaskDraft: async () => ({ unknown: true }) } } });
+  assert.equal((await maybe.both("task-draft", body({ words: "Others" }))).confirm.status, 200);
+  for (let i = 1; i < TASK_DRAFTS_IN_HAND; i += 1) await drafts.add({ project: "web", member: "github:acme/web", by: "bob", provider: "anthropic", model: "claude-haiku-4-5", capMicros: 50_000, words: `w${i}` });
+  const full = await maybe.both("task-draft", body({ words: "One more" }));
+  assert.deepEqual([full.confirm.status, /drafts wait or run at this moment/.test(full.confirm.json().error)], [409, true], full.confirm.text);
+});
+
+test("issue #1358: Stop ends one that waits, for nothing; asks the machine of one that began; and says when it is over already", live, async (t) => {
+  const { c, body, drafts, cancelled, kept } = await draftConsole(t);
+  const ask = async (words) => (await c.both("task-draft", body({ words }))).confirm.json().taskDraft;
+  const waits = await ask("one");
+  const stop = await c.both("task-draft-stop", { draft: waits });
+  assert.match(stop.preview.summary.join("\n"), /never will, and nothing is spent/);
+  assert.deepEqual([stop.confirm.status, (await drafts.read(waits)).state, cancelled], [200, "stopped", []], stop.confirm.text);
+  assert.match((await c.act("task-draft-stop", { draft: waits })).json().error, /over already/);
+  const begun = await ask("two");
+  await drafts.begin(begun, "mini1");
+  const running = await c.both("task-draft-stop", { draft: begun });
+  assert.match(running.preview.summary.join("\n"), /what it used until then is spent/);
+  assert.deepEqual([running.confirm.status, cancelled], [200, [taskDraftJobId(begun)]], running.confirm.text);
+  // Between the preview and the confirm it ended.
+  const third = await ask("three");
+  const p = (await c.act("task-draft-stop", { draft: third })).json();
+  await drafts.end(third, { state: "failed", why: "cap" });
+  assert.match((await c.confirm("task-draft-stop", p.ticket)).json().error, /over by then/);
+  for (const bad of [{}, { draft: "x" }]) assert.equal((await c.act("task-draft-stop", bad)).status, 400);
+  assert.equal((await kept()).length, 3);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

@@ -538,7 +538,7 @@ export function enforceProtectedSkillPrecedence(
  *   delete the safety floor. appendSystemPromptOverride discards the discovered value entirely, which
  *   removes the class: discovery cannot shadow what it does not supply. (Project trust already routed
  *   .pi/SYSTEM.md into getSystemPrompt() before this change -- that path is gated by trust alone, not
- *   by any of the three flags here, and is not touched.)
+ *   by any of the three flags here, and is touched for an answer draft alone (`repositorySystemPrompt`, #1440).)
  *
  * - `skillsOverride` is where REQ-GLOBAL-PI-OVERLAY's "repo wins on conflict" is actually
  *   enforced. Path order cannot carry it -- pi puts a staged package's skill paths first --
@@ -578,6 +578,9 @@ export function buildResourceLoader({
 	extensionFactories = [],
 	watchReadOnly = false,
 	watchExtensionFactories = [],
+	// Issue #1440: false for an answer draft, whose rules are its own prompt's. The repository's `.pi/SYSTEM.md` would take the place of pi's whole
+	// system prompt there (`discoverSystemPromptFile`, for a trusted project, which every job's is).
+	repositorySystemPrompt = true,
 	mayMerge = false,
 } = {}) {
 	if (watchReadOnly && mayMerge !== false) throw configError("a read-only job cannot carry merge permission");
@@ -599,6 +602,7 @@ export function buildResourceLoader({
 		additionalExtensionPaths: [],
 		extensionFactories: watchExtensionFactories,
 		additionalSkillPaths: [`${jobPiDir}/skills`, ...(existsSync(triggerSkillsDir) ? [triggerSkillsDir] : [])],
+		...(repositorySystemPrompt ? {} : { systemPromptOverride: () => undefined }),
 		appendSystemPromptOverride: () => [guardrails, ...personas].filter(Boolean),
 	}), additions);
 	// The operator's global overlay (REQ-GLOBAL-PI-OVERLAY), present only when the /opt/pi-global mount

@@ -722,8 +722,8 @@ test("run-job.mjs caps every exit line and hands decideExit the pinned retry pre
 	// host-side on a big body, and a decideExit call without isRetryable silently turns #437 off.
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	const exitLines = src.match(/exitWriter\.writeExit\(\{[^\n]*/g) ?? [];
-	assert.equal(exitLines.length, 8, "the runner has chat, deterministic watch classifier, a model pool check's one call (issue #1108), a council's votes (issue #1240), answer classifier/pass, the unsettled activity stop (issue #888), a resident's own end of its segment (issue #1136) and preflight-throw exit paths");
-	for (const line of exitLines.slice(0, 7)) assert.match(line, /\.\.\.capExitMessage\(outcome\)/, "every classifier, pool check, council, activity, resident and chat outcome is capped");
+	assert.equal(exitLines.length, 9, "the runner has chat, deterministic watch classifier, a model pool check's one call (issue #1108), a council's votes (issue #1240), a draft of a task (issue #1358), answer classifier/pass, the unsettled activity stop (issue #888), a resident's own end of its segment (issue #1136) and preflight-throw exit paths");
+	for (const line of exitLines.slice(0, 8)) assert.match(line, /\.\.\.capExitMessage\(outcome\)/, "every classifier, pool check, council, draft, activity, resident and chat outcome is capped");
 	assert.match(exitLines[0], /\.\.\.capExitMessage\(outcome\)/, "the decided outcome's exit line must be capped");
 	assert.match(src, /const capped = capExitMessage\(outcome\);\s*exitWriter\.writeExit\(\{ code: capped\.code, reason: capped\.reason, \.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\), message: capped\.message, \.\.\.meteredExitFields\(\), \.\.\.activityExitFields\(\), \.\.\.thinkingExitFields\(\) \}\)/, "the throw path's exit line must be capped");
 	assert.match(src, /loadRetryPredicate\(\{ module: usageMeter\.ok \? usageMeter\.module : null, candidates: resolvePiAiCompat\(\) \}\)/);
@@ -889,7 +889,7 @@ test("costRefusalField: beside the `why`, and only beside it, the refusal's four
 	}
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	const calls = src.split("...costRefusalField(").slice(1);
-	assert.equal(calls.length, 8, "the eight exit paths that carry a `why`, a resident's own end of its segment (issue #1136), a model pool check's call (issue #1108) and a council's votes (issue #1240) among them");
+	assert.equal(calls.length, 9, "the nine exit paths that carry a `why`, a resident's own end of its segment (issue #1136), a model pool check's call (issue #1108) a council's votes (issue #1240) and a draft of a task (issue #1358) among them");
 	for (const call of calls) assert.ok(call.startsWith("outcome, costRefusalWhy(), costRefusalNumbers())"), call.slice(0, 60));
 	assert.match(src, /costRefusalNumbers = \(\) => jobRefusal\(\)\?\.numbers \?\? null;/);
 });

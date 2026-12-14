@@ -233,6 +233,15 @@ else
 				[ "$mr_code" = 0 ] && echo "$mr_out" | grep -q '^merge review capability holds$' \
 					|| fail "the image declares 'mergeReview' but its offline merge verdict proof failed (exit $mr_code): $mr_out"
 				;;
+			taskDraft)
+				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
+				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every
+				# way in pi knows (SYSTEM.md among them) and gets none; and a model whose answer alone could pass the cap is never asked.
+				td_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/task-draft-smoke.mjs 2>&1) && td_code=0 || td_code=$?
+				[ "$td_code" = 0 ] && echo "$td_out" | grep -q '^task draft capability holds$' \
+					|| fail "the image declares 'taskDraft' but its offline draft proof failed (exit $td_code): $td_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to
@@ -928,6 +937,17 @@ BEPROBE
 				[ "$ad_code" = 2 ] && echo "$ad_out" | grep -q '"reason":"answer-draft-refused"' \
 					&& ! echo "$ad_out" | grep -q 'ANSWER-DRAFT-EXTENSION-EXECUTED' \
 					|| fail "the image declares answerDraft but invalid inputs did not refuse before executable discovery"
+				# Issue #1440: the repository's own .pi/SYSTEM.md is no system prompt of an answer draft, over the baked loader and pi.
+				ad_sys=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges --entrypoint node "$IMAGE_REF" --input-type=module -e '
+					import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+					import { buildLoadedResourceLoader } from "/app/image/runner/src/loader.mjs";
+					const cwd = mkdtempSync("/tmp/answer-draft-");
+					mkdirSync(`${cwd}/.pi`);
+					writeFileSync(`${cwd}/.pi/SYSTEM.md`, "TREE-SYSTEM");
+					const prompt = async (more) => (await buildLoadedResourceLoader({ cwd, watchReadOnly: true, ...more })).getSystemPrompt();
+					console.log((await prompt({})) === "TREE-SYSTEM" && (await prompt({ repositorySystemPrompt: false })) === undefined ? "answer draft prompt holds" : "it does not");
+				' 2>&1) || true
+				echo "$ad_sys" | grep -q '^answer draft prompt holds$' || fail "the image declares answerDraft but its loader takes the repository's system prompt for one: $ad_sys"
 				;;
 			packageCanary)
 				# Issue #796. The claim is that the runner says whether a canary's candidate really loaded, since a failed load only logs and the job carries on. Proved

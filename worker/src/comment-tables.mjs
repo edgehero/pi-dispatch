@@ -61,6 +61,8 @@ export const TERMINAL_COMMENTS = {
 	"credential-expired": "Stopped: a credential this run uses could not be renewed before it ran out, so its next calls would have failed. Partial work may exist. Not retried.",
 	"operator-cancel": "Stopped: the operator cancelled this run. Partial work may exist. Not retried.",
 	"agent-cancel": "Stopped by a delegated agent. Partial work may exist. Not retried.",
+	// Issue #1358: no draft of a task is on an item, so this is never posted; the table has every reason a runner refuses with.
+	"task-draft-invalid": "Stopped: the queued draft of a task was malformed, or this worker or its job image cannot read it. No call was made. Not retried.",
 	"answer-draft-refused": "Stopped: the restricted draft job refused its configuration or inputs. No answer was sent. Not retried.",
 	"secret-files-unusable": "Stopped: the job could not verify its secret files, their ownership or their private permissions. Check the container mounts and rebuild the image. No agent call was made. Not retried.",
 	"runner-policy": "Stopped: the run ended inside the container before finishing (a turn or token budget, or an in-container configuration refusal). Partial work may exist. Not retried.",

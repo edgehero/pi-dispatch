@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
+import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
+import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
 // New task (issue #1358, the WorkNewTask card) in each of its states: the form on the card's own project; one with every
@@ -45,17 +47,30 @@ const taken = { host: "mini1", takenAt: at(30_000) };
 const made = { ...taken, ref: "github:acme/web#530", madeAt: at(20_000) };
 const settled = { settledAt: at(5_000) };
 
+/** What a draft is made with on this deployment, and one as its worker left it (issue #1358 part 2). */
+export const DRAFTER = Object.freeze({ capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5", needsMicros: 31_300 });
+const DRAFT_ID = "fedcba9876543210";
+export const DRAFT = Object.freeze({ v: 1, id: DRAFT_ID, at: at(40_000), by: "ops", state: "pending", project: "web", member: "github:acme/web", same: "c".repeat(64), provider: "anthropic", model: "claude-sonnet-5-5", capMicros: 50_000, words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." });
+const begun = { host: "mini1", startedAt: at(30_000) };
+/** The automation pi was shown, as the file has it, by its own digest. */
+const suggested = (row, entries = NEW_TASK_TRIGGERS, member = "github:acme/web") => { const { index, digest } = taskAutomationsOf(entries, member).find((a) => a.index === row); return { index, digest }; };
+const done = {
+  ...begun, ...{ endedAt: at(5_000) }, state: "drafted", costMicros: 12_000, title: "Export button: show it is busy, and ignore a second click",
+  body: "src/export/ExportButton.tsx starts a new export on every click, so a double click makes two files. Show that an export runs, and take no click until it ends.",
+  doneWhen: ["The button shows a spinner while an export runs.", "A second click does nothing until the export ends.", "A test covers both."],
+};
+
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, role = "operator", readOnly = false, env = {}, who = { role, readOnly } } = {}) {
+export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, role = "operator", readOnly = false, env = {}, who = { role, readOnly } } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
   const fs = { readFileSync: () => { if (triggers === null) throw Object.assign(new Error("x"), { code: "EACCES" }); return JSON.stringify({ version: triggersFileVersionFor({ triggers }), triggers }); } };
   const deps = {
-    fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
+    fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, taskDrafts: { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
     work: { ofItem: async (item) => ({ none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
-    newTask: async (q) => taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }),
+    newTask: async (q) => ({ drafter, ...taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }) }),
   };
   if (triggers !== null) assert.equal(readTaskTriggers({ path: PATH, fs }).unread, undefined, "the sample triggers file loads");
   return { query: parsed.query, data: await loadPageData("task-new", parsed.query, deps, who) };
@@ -70,6 +85,8 @@ export async function drawNewTask(opts = {}) {
   if (role === "operator") for (const { id, html } of await pagePanels("task-new", ctx)) if (id.startsWith("p-wn")) assert.ok(html === "" || String(page.html).includes(`id="${id}" data-panel>${html}</`), `task-new: panel ${id}`);
   return String(page.html);
 }
+const drafting = (over, more = {}) => () => drawNewTask({ query: `draft=${DRAFT_ID}`, drafted: { ...DRAFT, ...over }, ...more });
+const ended = { ...begun, endedAt: at(5_000) };
 const after = (over, flash = null) => () => drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over }, flash });
 /** The done banner the confirm leaves for the next page, which is this one. */
 const DONE = Object.freeze({ kind: "task-create", target: "github:acme/web", at: TASKS_NOW - 40_000, by: "ops", auditSeq: 14, summary: "Asked a machine to open an issue on github:acme/web and start its run", undo: "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task.", inverse: null });
@@ -109,5 +126,29 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-new-expired.operator": after({ state: "expired", ...settled, why: "no-host" }),
   "task-new-gone.operator": () => drawNewTask({ query: "ask=0123456789abcdef" }),
   "task-new-unread.operator": () => drawNewTask({ query: "ask=0123456789abcdef", asked: "unread" }),
+  // pi's draft (part 2), wherever it can stand, over a form that stays a person's own until the draft is there.
+  "task-draft-pending.operator": drafting({}),
+  "task-draft-running.operator": drafting({ state: "running", ...begun }),
+  "task-draft-done.operator": drafting({ ...done, automation: suggested(1) }),
+  // Two repositories and several automations: the second is pi's pick, and the text would close something and name someone.
+  "task-draft-marked.operator": drafting({ ...done, project: "billing", member: "github:acme/billing", automation: suggested(3, NEW_TASK_MANY, "github:acme/billing"), body: "The button starts two exports. Closes #512, as @mona and @acme/web-team asked.", costMicros: undefined }, { triggers: NEW_TASK_MANY }),
+  // Options set while pi worked, on an automation nobody picked, where pi suggests another; and something like a key was kept from it.
+  "task-draft-options-for.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}&options=2`, triggers: NEW_TASK_MANY, drafted: { ...DRAFT, ...done, project: "billing", member: "github:acme/billing", automation: suggested(3, NEW_TASK_MANY, "github:acme/billing"), heldBack: true } }),
+  "task-draft-none-fits.operator": drafting({ ...done, body: "", doneWhen: [] }),
+  "task-draft-stale.operator": drafting({ ...done, automation: { index: 1, digest: "d".repeat(64) } }),
+  ...Object.fromEntries(TASK_DRAFT_WHY.map((why) => [`task-draft-failed-${why}.operator`, drafting({ ...(["budget", "changed", "secret"].includes(why) ? { endedAt: at(5_000), costMicros: 0 } : { ...ended, ...(why === "stopped" ? {} : { costMicros: ["image", "repository"].includes(why) ? 0 : 41_000 }) }), state: "failed", why })])),
+  "task-draft-stopped.operator": drafting({ state: "stopped", endedAt: at(5_000) }),
+  "task-draft-expired.operator": drafting({ state: "expired", endedAt: at(5_000) }),
+  "task-draft-lost.operator": drafting({ state: "lost", ...ended }),
+  "task-draft-gone.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}` }),
+  "task-draft-unread.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}`, drafted: "unread" }),
+  // Drafts turned off, and a cap that does not read: a task by hand, and no button.
+  "task-draft-off.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: 0 } }),
+  "task-draft-unset.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, capMicros: null } }),
+  // A model no draft fits inside the cap, and a draft whose person picked another repository meanwhile.
+  "task-draft-short.operator": () => drawNewTask({ query: "project=web", drafter: { ...DRAFTER, model: "claude-opus-5-5", needsMicros: 62_535 } }),
+  "task-draft-elsewhere.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}&project=api&repository=github%3Aacme%2Fapi`, drafted: { ...DRAFT, state: "running", ...begun } }),
+  // Its repository left the project since: the person picks another.
+  "task-draft-moved.operator": drafting({ ...done, project: "docs", member: "github:acme/gone" }),
 });
 export const NEW_TASK_PANEL_STATES = Object.freeze(Object.keys(NEW_TASK_DRAW));

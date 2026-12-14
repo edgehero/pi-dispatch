@@ -183,6 +183,7 @@ import { runAnswerDraft } from "./panels/run.mjs";
 import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
+import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
 import { requestOfRun } from "./panels/request.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
@@ -358,8 +359,9 @@ const PAGE_PANELS = Object.freeze({
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
   task: [["p-wt-head", taskHeadEnd], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
-  // Issue #1358: what happens is its one live panel; the form and the board behind it are drawn once (panels/new-task.mjs).
-  "task-new": [["p-wn-next", newTaskNext]],
+  // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
+  // (panels/new-task.mjs, panels/task-draft.mjs).
+  "task-new": [["p-wn-pi", taskDraftPanel], ["p-wn-next", newTaskNext]],
   // Issue #1357: Tasks > Needs you, the WorkRequests card, at the address the Parked inbox had.
   parked: [["p-wrq-needs", needsList], ["p-wrq-council", needsCouncil], ["p-wrq-settled", needsSettled], ["p-wrq-checked", needsChecked], ["p-wrq-how", needsHow], ["p-wrq-states", needsStates]],
   // Issue #1357, the WorkTask card's answer rule and standing answers, which a drafted answer leads to.
@@ -552,8 +554,9 @@ const PAGE_PARAMS = Object.freeze({
   tasks: ["view", "project", "who", "all", "open"],
   // The task, and whether its draft fills the answer (`open`) or the person writes their own (`own`).
   task: ["item", "draft"],
-  // Issue #1358: what the form is for, or the ask whose outcome the page shows.
-  "task-new": ["project", "repository", "automation", "goal", "ask"],
+  // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
+  // set for, which they did not pick.
+  "task-new": ["project", "repository", "automation", "options", "goal", "ask", "draft"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["part"],
   "answer-rules": [],
@@ -927,15 +930,19 @@ export function parsePageQuery(name, searchParams) {
       // and an ask's id; each refused by its rule and never echoed.
       const ask = one("ask");
       if (ask !== null && !/^[a-f0-9]{16}$/.test(ask)) return { refusal: "ask must be a new task's id (16 of 0-9 and a-f)" };
+      const draft = one("draft");
+      if (draft !== null && !/^[a-f0-9]{16}$/.test(draft)) return { refusal: "draft must be the id of a draft (16 of 0-9 and a-f)" };
       const project = one("project");
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
       const repository = one("repository");
       if (repository !== null && !ROADMAP_MEMBER_RE.test(repository)) return { refusal: "repository must be a project's repository, its forge before it (github:acme/web)" };
       const automation = one("automation");
       if (automation !== null && !/^[1-9]\d{0,3}$/.test(automation)) return { refusal: "automation must be a trigger's row, as its page numbers it, from 1" };
+      const options = one("options");
+      if (options !== null && !/^[1-9]\d{0,3}$/.test(options)) return { refusal: "options must be a trigger's row, as its page numbers it, from 1" };
       const goal = one("goal");
       if (goal !== null && goal !== "1") return { refusal: "goal must be 1, or left out" };
-      return { query: Object.freeze({ ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }) }) };
+      return { query: Object.freeze({ ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
       const part = one("part");
@@ -962,8 +969,8 @@ export function pageQueryString(name, query) {
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
   if (name === "task") for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task-new") {
-    for (const k of ["project", "repository", "ask"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
-    if (Number.isSafeInteger(q.automation)) p.set("automation", String(q.automation + 1));
+    for (const k of ["project", "repository", "ask", "draft"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+    for (const k of ["automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
     if (q.goal === true) p.set("goal", "1");
   }
   if (name === "tasks") for (const k of PAGE_PARAMS.tasks) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
@@ -2596,7 +2603,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Not on a read-only console, which shows no task's end and writes nothing: a read may write that an ask is over.
     const ask = who?.readOnly === true ? undefined : query?.ask;
     if (typeof ask === "string") data.newTask = { asked: await askedOr(() => Promise.resolve().then(() => deps.fleet.newTask.read(ask)).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" }) };
-    else data.newTask = await Promise.resolve().then(() => deps.newTask?.(query ?? {}) ?? null).catch(() => null);
+    else {
+      // pi's draft, by its id: the form is for its repository, filled with it once it is done, with the automation it suggests.
+      const id = who?.readOnly === true ? undefined : query?.draft;
+      const drafted = typeof id === "string" ? await askedOr(() => Promise.resolve().then(() => deps.fleet.taskDrafts.read(id)).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" }) : null;
+      const d = drafted?.draft ?? null;
+      // What the person picked while pi is at it stays what they picked: another project or repository, with the draft still named.
+      const own = query?.project !== undefined && query.project !== d?.project ? { project: query.project } : { project: d?.project, repository: query?.repository ?? d?.member };
+      const here = own.repository === d?.member;
+      const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? query ?? {} : { ...query, ...own, ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
+      data.newTask = places === null || drafted === null ? places : { ...places, drafted };
+    }
   };
   // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.
   const startersRead = async () => {
@@ -3045,7 +3062,7 @@ export async function renderPage(name, ctx) {
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
   // Issue #1358: New task is a dialog over the board, which stands in the head's place behind it.
-  const over = name === "task-new" ? { under: newTaskUnder(viewOf(name, ctx)), dialog: (said) => newTaskDialog(viewOf(name, ctx), sections.get("p-wn-next"), said) } : null;
+  const over = name === "task-new" ? { under: newTaskUnder(viewOf(name, ctx)), dialog: (said) => newTaskDialog(viewOf(name, ctx), sections.get("p-wn-next"), sections.get("p-wn-pi"), said) } : null;
   const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }), ...(aside === null ? {} : { aside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = (name === "project" || name === "project-home") && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;

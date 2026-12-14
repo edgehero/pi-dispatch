@@ -159,7 +159,7 @@ export function leftOutOf(job, { allowGlobalExtensions = true, excludedNotHere =
 		tools,
 		packages: job?.packages === false,
 		overlayExtensions: allowGlobalExtensions === false,
-		restricted: Boolean(job?.watch || job?.answerDraft || job?.questionGrouping || job?.council),
+		restricted: Boolean(job?.watch || job?.answerDraft || job?.questionGrouping || job?.council || job?.taskDraft),
 		...(extensions.length > 0 ? { extensions } : {}),
 		...(notHere.length > 0 ? { extensionsNotHere: notHere } : {}),
 		...(extensionTools.length > 0 ? { extensionTools } : {}),

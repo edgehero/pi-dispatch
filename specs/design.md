@@ -7706,7 +7706,8 @@ decision model is still refused under a cap as `unboundable`.
   - the tables are the model's cost, each allowed fallback's cost (anthropic-messages bills a fallback answer
     at the fallback's rates), each tier the input could reach, and a synthetic long-context tier (below);
   - all-zero rates are `0`, so a zero-rated local model runs under a cap of `0`;
-  - input is the UTF-8 byte length of the serialised context plus 8,192, NOT capped by the context window
+  - input is the UTF-8 byte length of the serialised context plus 8,192 (AMENDED 2026-12-14, #1358: plus 1,024 in a draft of a task, on Anthropic's own host for the models it
+    documents, `taskDraftCostBound`, and in no other job), NOT capped by the context window
     (pi does not enforce it, and gpt-5.4 prices a tier above its own listed window). The assumption that one
     token is at least one byte is stated in the code and checked by use: `boundExceeded`;
   - an IMAGE block counts at least a per-image ceiling, not just its base64 bytes (PR #534's review): providers
@@ -9407,10 +9408,68 @@ decision model is still refused under a cap as `unboundable`.
   a new item of a roadmap takes the same maker.
 - **The page is at an address of its own**, drawn over the board: a reload keeps it, N and a link open it, and it works without a
   script but for the preview. Its one live panel is what happens, so no update takes a field a person is writing in. What they write is in the tab's
-  storage, for that person's name, and in no address, where a proxy's log would keep it. REJECTED: a draft kept by the console,
-  a store of people's unsent words for little gain; and a panel opened by the script on any page, which a reload would lose.
+  storage, for that person's name, and in no address, where a proxy's log would keep it. REJECTED: what they write kept by the console,
+  a store of people's unsent words for little gain (the words sent to pi for a draft are another matter, `DES-TASK-DRAFT`); and a panel opened by the script on any page, which a reload would lose.
 - **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
   `CONST-TRIGGER-AUTHOR-GATE`
+
+## DES-TASK-DRAFT
+
+- **Decision** (#1358, its second part): a draft is a job of its own purpose, made as an answer draft and a dispatcher's decision are:
+  the queue holds a reference (`task-draft-ref.mjs`), a worker resolves it at pickup into a restricted local job
+  (`worker/src/task-draft-runtime.mjs`), and the runner hands back one file its signed exit line names (`image/runner/src/task-draft.mjs`).
+  `worker/src/task-draft.mjs` is the store and the one reading of what a person asks and a model writes, which the console shares.
+  REJECTED: the console or the worker calling the model itself. Neither holds a provider call today, and the cap, the turns, the
+  time, the network and the metering are the container's.
+- **The record decides whether it is bought.** `pending` becomes `running` in one compare and set right before the cap is reserved
+  (`begin`, the last free gate), and never goes back, so a job the queue hands out twice, after a worker that died or beside one that is
+  slow, buys once. REJECTED: the queue's own lock, which a paused process outlives; and beginning at pickup, where a held or deferred
+  job would end as lost with nothing bought.
+- **One draft per words, not per press.** The key is the repository and the words, 60 minutes. A person who saw no answer presses
+  again, here or in another tab, and finds the one there is; asking for another names the one they saw end (`again`), so two tabs that
+  both ask get one. REJECTED: an id of the press, which a second tab does not share; and no memory at all, which buys the lost answer twice.
+- **What nobody ends, time does.** A draft no worker took in 10 minutes expired, and its job buys nothing when it comes; one that began and
+  said nothing for 15 is lost, its cap spent. A late end of one called lost still counts, since it was paid for. All by Valkey's clock
+  (`valkeyClock`), written before it is said.
+- **The model is the one the person was told of.** It is the deployment's as it stands at the press, kept on the record and given as the
+  job's only model, with no fallback, no pool and no role, and the cap is the lower of the confirmed one and the worker's own. CHOSEN: no
+  setting for a model of its own; a deployment whose default is dear still holds a draft to its cap.
+- **The repository is a folder of files, read only.** The worker fetches the newest commit with a token that reads that repository, takes
+  the history and the remote out, and the container gets neither. The runner reads it with `repository-reader.mjs`, shared with the answer drafts, and puts
+  what the model asked for in a fence, as data, under rules that say so.
+- **A mode of its own, with no session (CORRECTED 2026-12-13).** The first build ran pi's session with a restricted loader and four tools. Two faults: pi's loader read the
+  repository's `.pi/SYSTEM.md` as the whole system prompt (the answer drafts had it too, #1440), and at the cap a draft ships with no call was ever let through, since the
+  guard weighs a call that thinks by the model's whole output. It is now what a council's votes are: a few calls of the runner's own, with one fixed system prompt, so no file of the
+  repository has a way to be one, and nothing of pi's 10 KB prompt and tools is paid for. REJECTED: an override a file at a time, which a new pi release widens.
+- **The answer is paid for before anything is read.** Each call is weighed before it is made, and the one that writes the draft is kept back, at the most it can cost, before the model is asked
+  which files it wants. So a draft ends with a draft, or is never begun. Each call is a conversation of its own, with no earlier answer and no thinking in it, so the next one's most
+  is known before this one is made. REJECTED: letting it read until the money is gone, which bought nothing at the cap; a larger cap, which the owner set at five cents; and files chosen by
+  the runner alone, which knows no more than the words.
+- **1,024 tokens for what a provider adds, in this job alone.** 8,192 of them are two of the five cents on the default model. Anthropic documents what it adds to a request with tools, 804
+  tokens at most, and nothing to one without, as every request here is. So for the models its page names, on its own host, a draft counts 1,024; every byte of the request is a token as everywhere. If that is ever wrong the call
+  is billed past its bound, the draft ends there and the run says so. Every other job, a council's too, counts what it did.
+- **What cannot fit is refused before the press**, by the runner's own number worked out in the console (`task-draft-cost.mjs`), over the model as the overlay and the catalog compose it, and never for a subscription, whose calls no cap judges.
+- **It counts where a run counts (2026-12-13).** A draft has no folder, so it matched no pause window and no row but the deployment's. It is judged as a job on the repository it reads: its windows, its dollars, its
+  runs a day, and its project's. Neither row's `concurrent` holds it, since a person waits for it and four at once is its own bound. Its end makes no roadmap due: nothing happened to the project.
+- **A key someone committed goes to no provider (2026-12-14).** A run of the repository reads what is in it; a draft is asked for by whoever may press a button, and may go to another model than the repository's
+  own. So the runner's reader is wrapped (`holdingBack`): files that hold secrets by their name are not listed or opened, and a key's shape is taken out of every other text before it is weighed or sent. The draft says that something was held back, so a
+  person who wonders why pi missed a setting knows. The names and the shapes are a copy in the image, each list in one place, held equal to the worker's redactor by a test. REJECTED: cleaning the worker's clone, which reads a whole repository on the host for the few files a draft looks at.
+  It bounds an accident: a key in a shape nobody knows, in a file with an ordinary name, is not seen.
+- **An automation by a key.** The runner is offered `automation-<n>` with the skill's name, and answers with a key or none. The worker
+  turns the key into the entry's place and digest, and the form picks it only where both still hold. Options a person set while pi worked belong to the automation they were set on, which nobody picked: the address says so (`options=`, apart from
+  `automation=`), it stays beside pi's suggestion in those words, and where pi found none the options wait for the one the person picks (2026-12-14). REJECTED: a name in free words, which a
+  repository's file could steer to another automation.
+- **The text is kept a day, in one hash.** The page has to find it after a reload and from another machine, so unlike the words of a task
+  by hand, which stay in the tab (`DES-NEW-TASK`), what is sent to a model is kept with what came back. No log, no run record, no transcript
+  (its live one and its capture are off), no fleet chat and no `/api/state` has any of it.
+- **Beside the form, never in it.** `p-wn-pi` is a live panel above the form that holds no field. The browser script alone knows whether
+  anything was written or set, the start, the options, the automation and the repository among it, so it decides whether the page is drawn anew, and it takes what was set along; a draft that is ready waits in a template for a form that does not
+  show it. The Draft button stands among the words and belongs to a form of its own (`form="wn-ask"`), since it asks for something else.
+- **A closing word is marked, not removed.** In an issue it closes nothing; a pull request or a commit that repeats it does. What the person
+  reads is what is there, so taking it out would show a text no one wrote, and the person may mean it. The mark goes once the phrase is in no field.
+- **An automation nobody chose is not started.** Where pi found none that fits, or the one it found is another by now, the form picks none: the first in the file would be one neither of them chose.
+- **Traces to**: `REQ-TASK-DRAFT`, `INT-TASK-DRAFTS`, `DES-NEW-TASK`, `DES-OPERATOR-CONSOLE`, `CONST-BUDGET-BEFORE-TOKENS`,
+  `CONST-ISSUE-TEXT-IS-DATA`
 
 ## DES-ITEM-CLOSED-AT-PICKUP
 
@@ -26966,3 +27025,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (#1448, what Follow it again says stands now) | **`DES-FOLLOW-UPS` AMENDED**: a run that the roadmap's drive started lifts a stop, as it did already. The rule is unchanged; the console's words over it are `REQ-FOLLOW-UPS`' (`followUpUntold`). |
 | 2026-12-14 (#1242, a flag whose council could not be read) | **`DES-OPERATOR-CONSOLE` AMENDED**, in "A council on the console": the Roadmap tab's requests follow the lanes' rule where the councils could not be read. |
 | 2026-12-13 (#1358, New task) | **`DES-NEW-TASK` NEW**: an ask a worker carries out; the issue, the note of who asked, the job and the label in that order; at most one call to the forge; the queue kept before the job is added; the automation by its digest; four choices that drop the merge permission and every grant; a run given up that stays so; one clock, Valkey's; follow-ups for such an issue by the record's note (REJECTED: for every issue of our account); Azure DevOps from its documents; a page of its own over the board. **`DES-FOLLOW-UPS` AMENDED**: whose author that is. **`DES-OPERATOR-CONSOLE` AMENDED**: three lines that said New task waits, and a change whose own page is at another address lands there as a page read again does. **`DES-DELEGATED-MERGE` AMENDED**: such a task is no subject, and a later run on its issue is asked of the item's record. `DES-WORK-LANES` and `DES-ITEM-CLOSED-AT-PICKUP` UNCHANGED, checked: a task's first run that waits is already In line, and where the new pickup checks sit: our own label's before the closed one, a task's own job's after it. |
+| 2026-12-13 (#1358, pi's draft of a task) | **`DES-TASK-DRAFT` NEW**: a draft is a job of its own purpose, resolved from a reference and held to one file its signed line names; its record decides whether it is bought, in one compare and set before the reserve; one draft per words, not per press; the model the person was told of and no other; a read-only folder with no history, no instruction file and no token; an automation by the worker's key; its text kept a day in one hash; a live panel beside a form no update touches. |
+| 2026-12-14 (#1358, a draft inside its cap) | **`DES-TASK-DRAFT` CORRECTED**: a draft is a mode of its own with no session, loader or tool; the answer is paid for before anything is read; 1,024 tokens for what a provider adds; what cannot fit is refused before the press; it counts on its repository and its project; an automation nobody chose is not started. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: that number, for this job alone. MEASURED over pi's whole catalog: every other bound, a council's too, is what it was, byte for byte (541,760 compared). |
+| 2026-12-14 (#1358, no committed key to a draft's provider) | **`DES-TASK-DRAFT` AMENDED**: what looks like a key in the repository is held back by the runner, and an automation is said to be picked only where a person picked it. **CORRECTED**: a draft counts on its repository's own share of an applied split, and a model on an api the guard does not price is refused before the press. |

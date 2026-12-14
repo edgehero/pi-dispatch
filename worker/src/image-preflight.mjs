@@ -421,6 +421,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_merge_review_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare merge review support (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot record a review's verdict. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1358: a draft of a task runs in a mode of its own (image/runner/src/task-draft.mjs) that loads nothing of the
+	// repository's and hands its draft back signed. An older runner would run an ordinary agent on the prompt.
+	Object.freeze({
+		token: "taskDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => Boolean(job?.taskDraft),
+		result: "taskDraftUnsupported",
+		reason: "job-image-task-draft-unsupported",
+		event: "refused_image_task_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare drafts of a task, which take both \`taskDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not draft one read only and hand it back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 	Object.freeze({
 		token: "resident",
 		also: Object.freeze(["exitAuth"]),

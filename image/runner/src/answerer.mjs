@@ -1,10 +1,11 @@
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
-import { join, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { LAYOUT } from "./layout.mjs";
 import { configError } from "./outcome.mjs";
 import { knownAnswerSecretMatcher } from "./answer-secrets.mjs";
 import { exactArguments } from "./exact-arguments.mjs";
+import { createRepositoryReader } from "./repository-reader.mjs";
 import { responseIdOf } from "./watch-decision.mjs";
 
 const hash = v => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
@@ -166,13 +167,7 @@ export function createAnswerSourceReader(input, { env = process.env, fetch: fetc
 		sources.set(source.id, { ...source, text: checkedText(text) });
 		return { ...source, text };
 	}
-	function repositoryPath(path) {
-		if (typeof path !== "string" || !path || path.length > 512 || /[\u0000-\u001f\u007f]/.test(path) || path.split(/[\\/]/).some(p => !p || p === "." || p === ".." || p === ".git") || path.includes("\\") || path.startsWith("/")) throw new Error("source-unavailable");
-		let current = workspace;
-		for (const part of path.split("/")) { current = join(current, part); if (fs.lstatSync(current).isSymbolicLink()) throw new Error("source-unavailable"); }
-		if (!resolve(current).startsWith(`${resolve(workspace)}${sep}`)) throw new Error("source-unavailable");
-		return current;
-	}
+	const files = createRepositoryReader({ workspace, fs, containsSecret });
 	return {
 		sources,
 		async question() {
@@ -181,23 +176,8 @@ export function createAnswerSourceReader(input, { env = process.env, fetch: fetc
 			return checkedText(c.text);
 		},
 		standing(id) { const a = input.standing.find(a => a.id === id); if (!a) throw new Error("source-unavailable"); return remember("standing", a.title, a.revision, a.text); },
-		repository(path) {
-			const file = repositoryPath(path), before = fs.lstatSync(file);
-			if (!before.isFile() || before.size > 16384) throw new Error("source-oversize");
-			let fd;
-			try {
-				fd = fs.openSync(file, nodeFs.constants.O_RDONLY | (nodeFs.constants.O_NOFOLLOW ?? 0));
-				const stat = fs.fstatSync(fd); if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino || stat.size > 16384) throw new Error("source-unavailable");
-				const bytes = Buffer.alloc(stat.size + 1); const n = fs.readSync(fd, bytes, 0, bytes.length, 0); if (n > stat.size) throw new Error("source-oversize");
-				return remember("repository", path, input.baseSha, bytes.subarray(0, n).toString("utf8"));
-			} finally { if (fd !== undefined) fs.closeSync(fd); }
-		},
-		list(prefix = "") {
-			if (prefix && (typeof prefix !== "string" || prefix.startsWith("/") || prefix.includes("..") || prefix.includes("\\"))) throw new Error("source-unavailable");
-			const found = []; let examined = 0;
-			function walk(dir, stem) { if (++examined > 2000 || found.length >= 200) return; for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { if (++examined > 2000 || found.length >= 200) break; if (entry.name === ".git" || entry.isSymbolicLink()) continue; const p = stem ? `${stem}/${entry.name}` : entry.name; if (!bounded(p, 200) || /[\r\n]/.test(p) || containsSecret(p)) continue; if (entry.isDirectory() && (!prefix || prefix.startsWith(`${p}/`) || p.startsWith(prefix))) walk(join(dir, entry.name), p); else if (entry.isFile() && p.startsWith(prefix)) found.push(p); } }
-			walk(workspace, ""); return { paths: found, partial: examined > 2000 || found.length >= 200 };
-		},
+		repository(path) { return remember("repository", path, input.baseSha, files.read(path)); },
+		list(prefix = "") { return files.list(prefix); },
 		async reply(number, id) {
 			const c = await comment(number, id);
 			if (!Number.isFinite(c.at) || c.at >= s.parkedAt || !Number.isFinite(c.updated) || c.updated > s.parkedAt || !await admitted(c)) throw new Error("source-unavailable");

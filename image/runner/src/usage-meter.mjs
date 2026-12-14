@@ -2501,7 +2501,7 @@ export function callOutputBound(method, model, context, options, env = process.e
 /**
  * A council's own bound (issue #1240, `INT-COUNCIL-JOB`): callCostBound for the calls of a job that is nothing but a council's
  * votes. Most of today's larger models cannot think nothing at all, and step 5 bounds any call that thinks by the model's whole
- * output limit, which no vote's cap can hold. So here, and nowhere else, a call that names its cap is bounded at that cap where
+ * output limit, which no vote's cap can hold. So here, and in a draft of a task (`taskDraftCostBound`), a call that names its cap is bounded at that cap where
  * `thinkingInTheCap` holds. Every other call, any extension's and any other job's, is judged by callCostBound: `createPolicyGuard`
  * is handed this pair only by a job that read a council's input, which loads no extension.
  */
@@ -2511,6 +2511,34 @@ export function councilCostBound(method, model, context, options, env = process.
 /** The output part of councilCostBound, as callOutputBound is callCostBound's. */
 export function councilOutputBound(method, model, context, options, env = process.env, body = undefined) {
 	return costBoundParts(method, model, context, options, env, body, thinkingInTheCap(model)).output;
+}
+
+/**
+ * What Anthropic adds of its own to a request that offers tools, in tokens, by model: the higher number of its row ("any, tool" where
+ * the page gives one, else "auto, none"), as https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview ("Pricing") gave
+ * them on 2026-12-13. A request that offers no tool gets none of it. Only models the page names are here, with the dated ids the catalog has for them.
+ */
+export const ANTHROPIC_ADDED_TOKENS = Object.freeze({
+	"claude-opus-5-5": 286, "claude-opus-5": 406, "claude-opus-4-8": 410, "claude-opus-4-7": 804, "claude-opus-4-6": 589,
+	"claude-opus-4-5": 588, "claude-opus-4-5-20251101": 588, "claude-sonnet-5-5": 286, "claude-sonnet-5": 474, "claude-sonnet-4-6": 589,
+	"claude-haiku-5-5": 406, "claude-haiku-4-5": 588, "claude-haiku-4-5-20251001": 588,
+});
+/** What a draft of a task counts for it instead of BOUND_OVERHEAD_TOKENS: more than any number above. */
+export const TASK_DRAFT_OVERHEAD_TOKENS = 1024;
+/** The tokens a draft of a task counts for what the provider adds: the documented ones where Anthropic itself answers, else every other job's. */
+const taskDraftOverhead = (model) => (anthropicInputTrusted(model) && Object.hasOwn(ANTHROPIC_ADDED_TOKENS, model.id) ? TASK_DRAFT_OVERHEAD_TOKENS : BOUND_OVERHEAD_TOKENS);
+/**
+ * A draft of a task's own bound (issue #1358, `INT-TASK-DRAFTS`): councilCostBound, with the tokens a provider adds around the request
+ * counted as it documents them. Every byte of the request, and the larger of context and body, is counted as it is everywhere. A
+ * draft's cap is five cents, and 8,192 tokens of it would be two of those. Handed to `createPolicyGuard` only by a job that read a
+ * draft's input, which makes its own few calls and loads nothing; a call billed past its bound ends that job's draft (`boundExceeded`).
+ */
+export function taskDraftCostBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body, thinkingInTheCap(model), taskDraftOverhead(model)).bound;
+}
+/** The output part of taskDraftCostBound, as callOutputBound is callCostBound's. */
+export function taskDraftOutputBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body, thinkingInTheCap(model), taskDraftOverhead(model)).output;
 }
 
 /** The hosts, by api, whose provider counts thinking inside the output cap pi sends it: Anthropic's, Google's and OpenAI's own. */
@@ -2539,8 +2567,8 @@ export function thinkingInTheCap(model) {
 
 const UNBOUNDED = Object.freeze({ bound: Infinity, output: Infinity });
 
-/** callCostBound's steps, answering the bound and its output part together (see there). `inTheCap` is a council's (`councilCostBound`). */
-function costBoundParts(method, model, context, options, env, body, inTheCap = false) {
+/** callCostBound's steps, answering the bound and its output part together (see there). `inTheCap` is a council's and a draft of a task's, `overhead` a draft's alone. */
+function costBoundParts(method, model, context, options, env, body, inTheCap = false, overhead = BOUND_OVERHEAD_TOKENS) {
 	// 1.
 	if (!PRICED_APIS.includes(model?.api)) return UNBOUNDED;
 	// 2. The tables before tiers; each must be usable.
@@ -2569,7 +2597,7 @@ function costBoundParts(method, model, context, options, env, body, inTheCap = f
 	}
 	const bytes = (text) => (typeof text === "string" ? Buffer.byteLength(text, "utf8") : 0);
 	const measured = bytes(serialised) + imageAllowance(model, context);
-	const inputBound = (body === undefined ? measured : Math.max(measured, bytes(serialisedBody) + imageAllowance(model, body))) + BOUND_OVERHEAD_TOKENS;
+	const inputBound = (body === undefined ? measured : Math.max(measured, bytes(serialisedBody) + imageAllowance(model, body))) + overhead;
 	// 5.
 	let output;
 	if (method === "classify") {
@@ -4298,14 +4326,15 @@ export function createAllowanceGuard({ allowanceMicros, notional = null, settled
  * whenever an allowance is set, with no notional provider too (it then refuses nothing), so a job whose calls are all
  * billed is not refused as unenforceable. Its snapshot (`allowanceMicros`) comes after `modelRefused`, TOKEN_KEYS' order.
  */
-export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null, bounds = null, council = false }) {
+export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null, bounds = null, council = false, taskDraft = false }) {
 	const model = allowedModels === null ? null : createModelGuard({ allowedModels, log, env, now, subscriptionAdmission, subscriptions, refreshCredentials });
 	const proven = model !== null && typeof subscriptionAdmission === "function" ? notional : null;
 	// `external` (issue #500), its in-flight part and the turn's readers (issue #985) reach the cost guard only: they are
 	// spend, which only a cap judges. The clock and the timer are its waiters' (issue #985), injected by tests. So does
 	// `bounds` (issue #1136), a resident's: the two bounds its snapshot then carries are the cap's. `council` (issue #1240) is a
-	// job that is nothing but a council's votes, whose calls alone are judged by its own bound (councilCostBound).
-	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds, ...(council ? { bound: councilCostBound, outputBound: councilOutputBound } : {}) });
+	// job that is nothing but a council's votes, whose calls alone are judged by its own bound (councilCostBound), and
+	// `taskDraft` (issue #1358) one that is a draft of a task, by its own (taskDraftCostBound).
+	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds, ...(council ? { bound: councilCostBound, outputBound: councilOutputBound } : taskDraft ? { bound: taskDraftCostBound, outputBound: taskDraftOutputBound } : {}) });
 	const allowance = allowanceMicros === null ? null : createAllowanceGuard({ allowanceMicros, notional: proven, settled: settledNotional, log, env });
 	const guards = [model, cost, allowance].filter((guard) => guard !== null);
 	if (guards.length === 0) return null;

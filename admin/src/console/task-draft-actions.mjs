@@ -1,0 +1,157 @@
+/**
+ * pi's draft of a task (issue #1358 part 2, the WorkNewTask card): `task-draft`, which buys one, and `task-draft-stop`, entries of
+ * the console's one action table.
+ *
+ * IT SPENDS MONEY ON A PRESS, so it is previewed and confirmed as every paid action is, and the preview says what no later step can
+ * take back: how much, and to which model the person's words go. Policy `person`: no agent token, no tool, no fleet chat card
+ * and no kept page asks for one. What is confirmed is kept once per words (`makeTaskDrafts`), so a second press, a second tab
+ * and a lost answer lead to the draft there is, and only a person who saw one end buys another (`again`).
+ *
+ * The confirm answers with the draft's id, and the page at that id says the rest: the console makes no draft and reads no
+ * repository.
+ */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, isTaskDraftId, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
+import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
+import { FORGE_WORDS, TaskRefused, projectsRead, readTaskTriggers } from "../new-task-view.mjs";
+import { draftShort, draftShortSaid, draftTermsOf, planTaskDraft } from "../task-draft-view.mjs";
+import { textHtml } from "./confirm-view.mjs";
+import { html } from "./html.mjs";
+import { modelKnown } from "./new-task-actions.mjs";
+import { byOf } from "./roadmap-actions.mjs";
+
+const usd = (micros) => `$${formatMicros(micros)}`;
+const pageOf = (id) => `/tasks/new?draft=${id}`;
+const UNREAD = "the deployment's Valkey did not answer, so whether these words have a draft already is not known. Nothing was asked";
+const FULL = Object.freeze({
+  busy: `${TASK_DRAFTS_IN_HAND} drafts wait or run at this moment, which is the most at once: try again when one is done, or write the task yourself`,
+  day: `${TASK_DRAFTS_DAY} drafts were asked for today, which is the most in a day (UTC): write the task yourself, which is free`,
+  full: "no room is left to keep another draft: try again in a moment",
+});
+
+const termsIn = (ctx) => draftTermsOf({ env: ctx.a.env ?? {}, overlay: ctx.reserveInputs().overlay ?? {} });
+
+/** Why the cap has no room for a draft from these words on the deployment's model, as a refusal, or null where it has. */
+async function shortFor({ fields, place }, ctx) {
+  const read = readTaskTriggers({ path: ctx.a.paths?.triggersPath, fs: ctx.fs });
+  const automations = read.unread ? [] : taskAutomationsOf(read.entries, fields.member).filter((a) => a.not === null).slice(0, 20);
+  const needs = (words) => ctx.a.draftNeeds?.(fields, { repo: place.repo, words, automations }) ?? null;
+  const all = needs(fields.words);
+  if (!draftShort(fields, all) || !draftShort(fields, all, (await ctx.reserveInputsLive()).notional)) return null;
+  const [why, way] = draftShortSaid(fields, all);
+  // The model is fine for a sentence: these words are what is too long for it.
+  return draftShort(fields, needs("")) ? `${why} ${way} Nothing was asked` : `With words this long: ${why} Shorten them, or ${way[0].toLowerCase()}${way.slice(1)} Nothing was asked`;
+}
+
+export const TASK_DRAFT_ACTIONS = [
+  {
+    name: "task-draft",
+    kind: "task-draft",
+    paid: true,
+    bulk: false,
+    needs: Object.freeze(["rm", "paths", "taskDrafts"]),
+    async preview(body, ctx) {
+      let plan;
+      try {
+        const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
+        plan = planTaskDraft(body, { projects: projectsRead(read), termsNow: () => termsIn(ctx), env: ctx.a.env ?? {} });
+      } catch (error) {
+        if (error instanceof TaskRefused) return { refusal: error.message };
+        throw error;
+      }
+      const { fields, again, place } = plan;
+      const model = `${fields.provider}/${fields.model}`;
+      if (modelKnown(ctx, fields.provider, fields.model) === false) return { refusal: `no price is known here for ${model}, the deployment's model, and a draft needs one: pick another on Settings, or write the task yourself. Nothing was asked` };
+      const same = await ctx.a.taskDrafts.sameAs(fields);
+      if (same?.unreadable) return { refusal: UNREAD, status: 503, state: "valkey" };
+      if (same?.id && same.id !== again) return { refusal: `these words have a draft already: see it at ${pageOf(same.id)}, or change them. Nothing was asked`, refusalHtml: html`These words have a draft already: <a class="link" href="${pageOf(same.id)}">see it</a>, or change them. Nothing was asked.` };
+      const short = await shortFor(plan, ctx);
+      if (short !== null) return { refusal: short };
+      const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
+      if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
+      const forge = FORGE_WORDS[place.kind];
+      const lines = [
+        `Your words go to ${model}, with what it looks up in the files of ${place.repo}: its newest commit on ${forge}, read only`,
+        "pi writes a title, a text, what is then true, and picks one of this repository's automations. Nothing is opened, started or written on the forge",
+        `It stops at ${usd(fields.capMicros)} at most, held before it starts. If its machine stops halfway, the whole of that counts as spent`,
+        `It counts on ${fields.project} and ${place.repo} as a run of theirs does: on their dollars, and as one of their runs today and of this deployment's`,
+        "You read the draft, change what you like, and create the task yourself",
+      ];
+      return {
+        target: fields.member,
+        payload: { fields, again },
+        reserve,
+        summary: [`Let pi draft this task, for up to ${usd(fields.capMicros)}`, ...lines],
+        barLines: lines,
+        diff: textHtml(fields.words),
+      };
+    },
+    async apply(entry, ctx) {
+      const { fields, again } = entry.payload;
+      const out = await ctx.a.taskDrafts.add({ ...fields, by: byOf(ctx) }, { again });
+      if (out?.unreadable) return { invalid: "Valkey did not answer keeping these words, so a draft may or may not be on its way: ask again and you are shown the one there is", partial: true };
+      // Pressed twice, in two tabs, or after an answer that was lost: the one there is, and nothing is bought for this one.
+      if (out?.outcome === "same") return { ok: true, taskDraft: out.id };
+      if (Object.hasOwn(FULL, out?.outcome ?? "")) return { invalid: `${FULL[out.outcome]}. Nothing was asked` };
+      if (out?.outcome !== "added") return { invalid: "your words were not kept, so nothing was asked: try again" };
+      const { id } = out.draft;
+      const queued = await ctx.a.rm.enqueueTaskDraft(id, { url: ctx.a.paths.valkeyUrl });
+      if (queued?.unreachable) {
+        await ctx.a.taskDrafts.unqueued(id);
+        return { unreachable: true };
+      }
+      // Queued, or perhaps queued: the page follows it either way, and one that never was expires there with nothing spent.
+      return { ok: true, taskDraft: id, jobId: taskDraftJobId(id) };
+    },
+  },
+  {
+    name: "task-draft-stop",
+    kind: "task-draft-stop",
+    paid: false,
+    bulk: false,
+    needs: Object.freeze(["taskDrafts", "fleet"]),
+    async preview(body, ctx) {
+      const id = body?.draft;
+      if (!isTaskDraftId(id)) return { refusal: "draft must be the id of a draft" };
+      const got = await ctx.a.taskDrafts.read(id);
+      if (got?.unreadable) return { refusal: "the deployment's Valkey did not answer, so where the draft stands is not known", status: 503, state: "valkey" };
+      if (got?.draft?.state !== "pending" && got?.draft?.state !== "running") return { refusal: "this draft is over already: reload the page to see it" };
+      const began = got.draft.state === "running";
+      return {
+        target: taskDraftJobId(id), payload: { id },
+        summary: ["Stop pi's draft", began ? "pi is at it: its machine is asked to stop it, and what it used until then is spent" : "It has not begun, so it never will, and nothing is spent", "Your words stay where they are"],
+      };
+    },
+    async apply(entry, ctx) {
+      const { id } = entry.payload;
+      const got = await ctx.a.taskDrafts.stop(id);
+      if (got?.unreadable) return { unreachable: true };
+      if (got?.stopped === "stopped") return { ok: true, jobId: taskDraftJobId(id) };
+      if (got?.stopped !== "running") return { invalid: "this draft was over by then: reload the page to see it" };
+      const res = await ctx.a.fleet.cancelActive({ jobId: taskDraftJobId(id) });
+      if (res?.note) return { invalid: res.note };
+      if (res?.ack !== undefined) return { ok: true, jobId: taskDraftJobId(id) };
+      return { invalid: "its machine did not answer, so it may still be at it: the page says how it ends" };
+    },
+  },
+];
+
+/** Their write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
+export const taskDraftWriteRules = (paidLabel) => ({
+  "task-draft": {
+    fields: ["project", "repository", "words", "again"],
+    danger: false,
+    undo: () => "What a draft spent is spent. It opens nothing and starts nothing, and it goes from here after a day.",
+    inverse: () => null,
+    confirmLabel: (out) => paidLabel("Draft it", out.reserve),
+    done: (out) => `Asked pi to draft a task for ${out.target}`,
+  },
+  "task-draft-stop": {
+    fields: ["draft"],
+    danger: false,
+    undo: () => "Ask for another draft on New task.",
+    inverse: () => null,
+    confirmLabel: () => "Stop the draft",
+    done: () => "Stopped pi's draft",
+  },
+});

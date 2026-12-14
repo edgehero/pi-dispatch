@@ -48,7 +48,7 @@ export const REDACTED = "[redacted]";
  * (`sk-learn`, `ghp_test`) is left alone, and each is anchored so a prefix inside a longer word (`task-...`,
  * `disk-...`) does not match.
  */
-const TOKEN_SHAPES = [
+export const TOKEN_SHAPES = [
 	/(?<![A-Za-z0-9_])gh[pousr]_[A-Za-z0-9]{16,}/g,
 	/(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{16,}/g,
 	/(?<![A-Za-z0-9_])glpat-[A-Za-z0-9_-]{16,}/g,
@@ -87,6 +87,9 @@ const BEARER = /(\bbearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
  * is never taken, and takes up to the LAST `@` before it, so a password holding a raw `@` goes whole.
  */
 const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'`<>]*@/gi;
+
+/** The header, bearer and address rules, in the order they are applied: what the job image's copy is held equal to (issue #1358). */
+export const HEADER_SHAPES = Object.freeze([AUTHORIZATION_HEADER, AUTHORIZATION_BARE, BEARER, URL_USERINFO]);
 
 /** A string's three spellings that rule 1 matches. */
 function spellingsOf(value) {

@@ -632,7 +632,7 @@ async function renderInChild() {
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,
-      newTask: async (query) => taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }),
+      newTask: async (query) => ({ drafter: { capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5" }, ...taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }) }),
       paths: fleetPaths,
       // Issue #1193: the release's starters, with dev-light applied on this computer from it.
       starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin" }] }),

@@ -77,7 +77,16 @@ const SEEN_OR_HIDDEN_RE = new RegExp(`(${SEEN_BESIDE_RE.source}|\\n)|${HIDDEN_RE
  * `text` without the characters `hiddenCharacter` finds: how words that were stored before anything refused them are READ. A
  * deployment does not stop over them, and no model is given what its person cannot see.
  */
-export const withoutHidden = (text) => String(text).replace(SEEN_OR_HIDDEN_RE, (_, seen) => seen ?? "");
+export function withoutHidden(text) {
+	// Until nothing more goes: what is drawn by what stands beside it has nothing beside it once that was taken out (a joiner after a
+	// variation selector that picked no form). A pass that changes anything takes a character out, so it ends.
+	let left = String(text);
+	for (let before = null; before !== left; ) {
+		before = left;
+		left = before.replace(SEEN_OR_HIDDEN_RE, (_, seen) => seen ?? "");
+	}
+	return left;
+}
 
 /**
  * `text` with its secrets taken out by `redact`, judged as it is read (`asRead`). Where that reading holds a secret, the

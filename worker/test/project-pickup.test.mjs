@@ -149,8 +149,8 @@ test("an operator cancel acknowledged mid-run records the PICKUP project after a
 	assert.equal(seen.records[0].project, "shop", "the catch path carries the pickup id, never a live re-resolution");
 });
 
-/** The one line that names a job's project: a grouping's source, a council's asking run's (issue #1240), else the job's own scope. */
-const PICKUP_PROJECT = "const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(job.data, pickupProjects);";
+/** The one line that names a job's project: a grouping's source, a council's asking run's (issue #1240), else the job's own scope, which for a draft of a task is the repository it reads (issue #1358). */
+const PICKUP_PROJECT = "const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(judged, pickupProjects);";
 
 test("BY SHAPE: below the pickup gate every record goes through the one bound recorder, so no site can drop the project", () => {
 	// The rule is one closure (`recordAfterGate`), not a field each call site has to remember. A bare `recordRun({`
@@ -211,11 +211,12 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	assert.ok(at("await settledRecord(job.id,") < at("const nowMs = now();"));
 	assert.ok(at("earlierFrom(priorAttemptRecord)") < at("const nowMs = now();"));
 	assert.ok(at("const nowMs = now();") < at("const pickupProjects = projects();"));
-	assert.ok(at(PICKUP_PROJECT) < at("const held = pauseHoldNow(job.data, nowMs);"));
+	assert.ok(at("const judged = draftRepository(job.data) ?? job.data;") < at(PICKUP_PROJECT));
+	assert.ok(at(PICKUP_PROJECT) < at("const held = pauseHoldNow(judged, nowMs);"));
 	// Issue #1298: the record names the window that holds the job.
 	assert.match(body, /if \(held && held\.until > nowMs \+ 1000\) await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/);
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.
-	assert.ok(at("const held = pauseHoldNow(job.data, nowMs);") < at("const limits = scopedLimits();"));
+	assert.ok(at("const held = pauseHoldNow(judged, nowMs);") < at("const limits = scopedLimits();"));
 	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"));
 	assert.equal(body.replace(/\/\/[^\n]*/g, "").split("projects()").length - 1, 1, "still one read of the projects ref per pickup");
 });

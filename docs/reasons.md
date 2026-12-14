@@ -644,6 +644,30 @@ What to do: nothing if the work is done. If it is still wanted, ask again (reope
 then add the label or write the comment once more), or re-run it from the console. What is asked for after the close
 starts.
 
+### task-draft-invalid
+
+The queued [draft of a task](work.md#a-draft-by-pi) was malformed, or this worker or its job image cannot read it. No call was
+made and nothing was spent.
+
+What to do: upgrade the worker and the job image together, then ask for the draft again. If it repeats on one release, check
+what writes to the job queue.
+
+### task-draft-not-needed
+
+This [draft of a task](work.md#a-draft-by-pi) was not bought, and nothing was spent. Someone stopped it, it waited longer than
+10 minutes, another worker had begun it already, its repository left the project, drafts were turned off, or its words hold a
+key of this worker's.
+
+What to do: nothing. New task shows what became of the draft, and you can ask for another there.
+
+### task-draft-repository-unread
+
+The worker could not fetch the repository for a [draft of a task](work.md#a-draft-by-pi), so no model was asked and nothing was
+spent.
+
+What to do: check that this worker's account can read the repository (Settings, Connections), then ask for the draft again.
+Writing the task yourself needs none.
+
 ### task-already-started
 
 Not started: pi-dispatch itself put this label on, for a task a person made in the console, and that task's run was started
@@ -797,6 +821,13 @@ The image does not declare councils (issue #1240), so its runner cannot ask a co
 spent, and the request waits for a person, as every request does.
 
 What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+
+### job-image-task-draft-unsupported
+
+The image does not declare [drafts of a task](work.md#a-draft-by-pi) (issue #1358), so its runner would run an ordinary agent on
+the prompt. Nothing was spent, and New task says so.
+
+What to do: rebuild or replace the image with one declaring `taskDraft` and `exitAuth`. See [job images](job-image.md).
 
 ### job-image-replicas-unsupported
 

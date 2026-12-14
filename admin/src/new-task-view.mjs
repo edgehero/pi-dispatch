@@ -86,7 +86,8 @@ const shownAutomation = ({ index, digest, flow, labels, not, entry }) => ({
 
 /**
  * What the page draws the form from: `{ projects, project, repositories, repository, automations, automation }`, the chosen
- * ones being those the address names, else the first that can start something, else the first there is. A project or a
+ * ones being those the address names, else the first that can start something, else the first there is. `optionsFor`: the automation is
+ * the one the person's options are for, and not one they picked. A project or a
  * repository the address names and the deployment does not have is null, never another in its place: the person picks again.
  * `projects` null where
  * projects.json could not be read; `triggersUnread` where the triggers file could not. `reserveOf(run)` is the worker's own
@@ -103,9 +104,20 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const repository = repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
   const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
   const automations = found.map(shownAutomation);
-  const automation = automations.find((a) => a.index === query.automation && a.not === null) ?? automations.find((a) => a.not === null) ?? null;
+  // The one a draft of pi's suggests is picked only where it is still the automation pi was shown, and none else was asked for.
+  const { suggested } = query;
+  const one = (index) => (Number.isSafeInteger(index) ? automations.find((a) => a.index === index && a.not === null) : undefined);
+  const fits = automations.find((a) => a.index === suggested?.index && a.digest === suggested?.digest && a.not === null);
+  const picked = query.automation === undefined ? undefined : one(query.automation);
+  // Where a draft of pi's placed the task with none of them, none is picked for the person either: Create task would start one nobody chose.
+  const unplaced = query.placed === false && query.automation === undefined && fits === undefined && automations.some((a) => a.not === null);
+  // The one the person's options were set for, which they did not pick: it stays, with them, beside pi's suggestion. Where pi has none for the
+  // task the options wait, and nothing is picked.
+  const setFor = query.automation === undefined && !unplaced ? one(query.options) : undefined;
+  const asked = picked ?? setFor ?? (query.automation === undefined ? fits : undefined);
+  const automation = asked ?? (unplaced ? null : automations.find((a) => a.not === null)) ?? null;
   const reserve = automation === null ? null : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
-  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, projects: rows, project, repositories, repository, automations, automation, ...(triggers?.unread === true && { triggersUnread: true }) };
+  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, projects: rows, project, repositories, repository, automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
 }
 
 /** A refusal a plan throws, which the action answers as it is. */

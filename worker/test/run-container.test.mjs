@@ -51,6 +51,34 @@ test("a grouping container receives its two provider credentials but no forwarde
 	assert.ok(recorder.args.includes("/host/folder:/workspace:ro"), "the grouping workspace is bound read-only by the worker");
 });
 
+test("issue #1358: a task draft's container gets its provider's key and nothing forwarded, reads its folder only, and neither its words nor its draft reach a log or a live transcript; its draft is named by the signed line alone", { skip }, async () => {
+	const { createHmac } = await import("node:crypto");
+	const { makeLogSink } = await import("../src/run-history.mjs");
+	const { readdirSync } = await import("node:fs");
+	const logsDir = tempDir("pi-task-draft-private-log-");
+	const digest = "d".repeat(64);
+	const body = JSON.stringify({ event: "exit", jobId: "j1", code: 0, turns: 2, answerDraftDigest: digest });
+	const signed = body.slice(0, -1) + `,"auth":"${createHmac("sha256", MINTED).update(body).digest("hex")}"}`;
+	const draft = { ...JOB, packages: false, purpose: "task-draft", taskDraft: { id: "0123456789abcdef" } };
+	const start = async (job, line) => {
+		const [rec, seen, live] = [{}, [], []];
+		const { prepared } = stagedJob();
+		const hostEnv = { ...HOST, VALKEY_URL: "redis://credential@private-host", GITHUB_TOKEN: "forge-token", PRIVATE_DATABASE: "unrelated" };
+		const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv, forwardEnv: ["PRIVATE_DATABASE"], allowGlobalExtensions: true, onOutput: (chunk) => seen.push(chunk), openLiveTranscript: (args) => { live.push(args); return null; }, mintExitKey: () => MINTED, openJobLog: makeLogSink({ logsDir, enabled: true }), spawnFn: fakeSpawnWithData(rec, { chunks: [Buffer.from(`{"draft":"the person's words"}\n${line}\n`)] }) });
+		await run({ job, prepared, name: "j1", signal: new AbortController().signal, exitAuth: true, jobId: "j1" }).catch((error) => { if (job === draft) throw error; });
+		return { env: containerEnvOf(rec.args, rec.opts), args: rec.args, seen, live, prepared };
+	};
+	const got = await start(draft, signed);
+	assert.equal(got.env.ANTHROPIC_API_KEY, HOST.ANTHROPIC_API_KEY);
+	for (const key of ["VALKEY_URL", "GITHUB_TOKEN", "GH_TOKEN", "PRIVATE_DATABASE"]) assert.equal(got.env[key], undefined, key);
+	assert.equal(got.env.PI_GLOBAL_ALLOW_EXTENSIONS, "0");
+	assert.ok(got.args.includes(`${got.prepared.workspace}:/workspace:ro`), got.args.join(" "));
+	assert.deepEqual([got.seen, got.live, readdirSync(logsDir)], [[], [], []], "no word of it anywhere");
+	assert.equal(got.prepared.answerDraftDigest, digest);
+	assert.equal((await start(draft, body)).prepared.answerDraftDigest, undefined, "a line no key signed names no draft");
+	assert.equal((await start({ ...JOB }, signed)).live.length, 1, "an ordinary job has a live transcript, so the search above looks in the right place");
+});
+
 test("issue #967: the declared main credential's name reaches the env builder, so the job runs on the trigger's key with none on the host", { skip }, async () => {
 	// The host holds no openrouter key and reads no auth.json: without the name passed on, the builder asks the host and
 	// refuses, which is the provider-unconfigured class the gate already admitted this job past.

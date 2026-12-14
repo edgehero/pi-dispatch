@@ -1866,6 +1866,25 @@ test("watch read-only loader never imports workspace, overlay, staged or ordinar
 	} finally { session.dispose(); }
 });
 
+test("an answer draft takes no system prompt from the repository, in any of the files pi reads one from (#1440)", { skip }, async () => {
+	const { PI_TREE_FILES } = await import("./fixtures/task-draft-smoke.mjs");
+	const pi = await import("@earendil-works/pi-coding-agent");
+	const f = fixture();
+	for (const [path, text] of Object.entries(PI_TREE_FILES)) {
+		mkdirSync(dirname(join(f.workspace, path)), { recursive: true });
+		writeFileSync(join(f.workspace, path), text);
+	}
+	const load = (more) => loaderModule.buildLoadedResourceLoader({ cwd: f.workspace, jobPiDir: f.jobPi, guardrailsPath: f.guardrailsPath, watchReadOnly: true, globalPiDir: tempDir("answer-overlay-"), settingsManager: pi.SettingsManager.inMemory({}), ...more });
+	const own = await load({ repositorySystemPrompt: false });
+	assert.equal(own.getSystemPrompt(), undefined, "pi's own prompt stands");
+	const appended = own.getAppendSystemPrompt().join("\n");
+	assert.ok(appended.includes(GUARDRAIL_SENTINEL) && !appended.includes("TREE-"));
+	assert.deepEqual([own.getExtensions().extensions, own.getPrompts().prompts, own.getThemes().themes, own.getSkills().skills.filter((s) => s.name.startsWith("tree"))], [[], [], [], []]);
+	// Without it the file is the whole prompt, which is what an answer draft ran under.
+	assert.match((await load({})).getSystemPrompt(), /^TREE-SYSTEM/);
+	assert.match(readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8"), /watchReadOnly: watchReadOnly \|\| Boolean\(answerDraftInput\),\n\t\trepositorySystemPrompt: !answerDraftInput,/);
+});
+
 test("answer draft profile at the pin imports no executable resources and registry widening cannot obtain a posting tool", { skip }, async () => {
 	const pi = await import("@earendil-works/pi-coding-agent");
 	const { createAnswerDraftTools } = await import("../src/answerer.mjs");

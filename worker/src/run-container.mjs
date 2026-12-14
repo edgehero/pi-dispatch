@@ -321,7 +321,8 @@ export function makeRunContainer({
 		// and armed only when every part exists: the venue mirrors (`transcript: "stdio"`), the image's runner can
 		// (`transcriptStderr`), and there is an exit key to verify the records with. A missing part is a NAMED skip
 		// (`live_transcript_skipped`); the job still runs, with no live transcript and no progress, as before this issue.
-		const liveReadable = typeof openLiveTranscript === "function" && jobId !== null && jobId !== undefined;
+		// Never for a draft of a task (issue #1358): what it reads and writes is the operator's own page's alone.
+		const liveReadable = typeof openLiveTranscript === "function" && jobId !== null && jobId !== undefined && !job?.taskDraft;
 		let liveSkipped = null;
 		if (liveReadable && (transcript === "stdio" || layout !== "mounts")) {
 			if (transcript !== "stdio") liveSkipped = "venue-copies";
@@ -522,7 +523,7 @@ export function makeRunContainer({
 		// Whether a name in run.excludeExtensionTools that no staged package or overlay extension brought stops this job (`exclude-tool-not-loaded`): only one that should have
 		// held every extension it could. A trigger withholding packages or leaving one out, a host with the overlay shut, a chained child (its
 		// parent's list, for a job that may load less) and a restricted run may each lack the tool with the name right, so there it is only said.
-		const excludeToolsStrict = excludedTools.length > 0 && job.packages !== false && excludedNames.length === 0 && allowGlobalExtensions !== false && job.parentJobId === undefined && !(job.watch || job.answerDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council);
+		const excludeToolsStrict = excludedTools.length > 0 && job.packages !== false && excludedNames.length === 0 && allowGlobalExtensions !== false && job.parentJobId === undefined && !(job.watch || job.answerDraft || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.taskDraft);
 		const loadedKnown = {
 			packages: jobPackagePaths.map((p) => (p === canaryPathOf() ? parsePackageCanary(job.packageCanary) : (stagedRows.get(p) ?? null))),
 			overlayExtensions,
@@ -584,12 +585,12 @@ export function makeRunContainer({
 			hostEnv,
 			egress, // REQ-EGRESS-ALLOWLIST: emits HTTPS_PROXY/HTTP_PROXY/NO_PROXY/NODE_USE_ENV_PROXY, or nothing
 			egressProxy,
-			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" ? false : allowGlobalExtensions,
+			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? false : allowGlobalExtensions,
 			// REQ-GLOBAL-PI-OVERLAY: the per-job value comes off `job` (like maxTurns), the staged set off
 			// the closure (like allowGlobalExtensions) -- so a trigger can withhold what the operator staged.
 			packagePaths: jobPackagePaths,
 			packageCanaryPath: canaryPathOf(),
-			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" ? [] : forwardEnv,
+			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : forwardEnv,
 			// REQ-RESUMABLE-SESSION: the fixed container path, emitted only when this job HAS a transcript file, which
 			// since issue #643 is every prepared job (the live file), resume or not. The constant is imported rather than
 			// re-typed so the mount below and this variable name one path -- two literals is how they drift with both
@@ -690,13 +691,13 @@ export function makeRunContainer({
 		const outputRedactor = fileNames.length > 0 ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
 		const captureRedactor = fileNames.length > 0 ? makeOutputRedactor({ values: retainedSecrets, redact }) : null;
 		const displayOutput = (chunk, channel) => {
-			if (job.watch || job.answerDraft) return;
+			if (job.watch || job.answerDraft || job.taskDraft) return;
 			const safe = outputRedactor ? outputRedactor.write(chunk, channel) : chunk;
 			if (safe.length > 0) onOutput(safe);
 		};
 		const finishOutput = () => {
 			const safe = outputRedactor?.end() ?? "";
-			if (safe && !job.watch && !job.answerDraft) onOutput(safe);
+			if (safe && !job.watch && !job.answerDraft && !job.taskDraft) onOutput(safe);
 		};
 		const registerCredentials = (payload) => {
 			for (const value of [payload.forge?.token, ...payload.subscriptions.map((row) => row.token)]) {
@@ -762,7 +763,7 @@ export function makeRunContainer({
 			// that works on a folder in place fails closed rather than relabelling it.
 			workspaceOwned: job?.kind !== "local" && insideDir(prepared.jobDir, prepared.workspace),
 			// Issue #834: a merge review reads the pull request's head and writes only its verdict to the outbox.
-			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review"),
+			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft),
 			// Issue #545: `-i`, so the container's stdin is the pipe the key is written to. Absent otherwise, and the argv is
 			// byte-identical to one built before the signed exit line.
 			...(exitKey !== null ? { extraFlags: ["-i"] } : {}),
@@ -1015,7 +1016,7 @@ export function makeRunContainer({
 		// deletes what the stage made.
 		let sink;
 		try {
-			sink = openJobLog(name, { exitKey, ...(captureRedactor ? { captureRedactor } : {}), ...(job.watch || job.answerDraft ? { suppressCapture: true } : {}) });
+			sink = openJobLog(name, { exitKey, ...(captureRedactor ? { captureRedactor } : {}), ...(job.watch || job.answerDraft || job.taskDraft ? { suppressCapture: true } : {}) });
 		} catch (error) {
 			await teardown();
 			// Issue #918: this path never removed the job's network (the boot reaper takes it); the grant goes now, so it
@@ -1521,7 +1522,8 @@ export function makeRunContainer({
 				}
 				// Spread only when a key was issued, so a run without one resolves the very object it always did.
 				const auth = exitKey !== null ? { exitAuth: exitAuthResult } : {};
-				if (job.answerDraft && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(answerDraftDigest ?? "")) Object.defineProperty(prepared, "answerDraftDigest", { value: answerDraftDigest, configurable: true });
+				// Issue #1358: a task draft's file is taken by the same signed digest.
+				if ((job.answerDraft || job.taskDraft) && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(answerDraftDigest ?? "")) Object.defineProperty(prepared, "answerDraftDigest", { value: answerDraftDigest, configurable: true });
 				if (job.awaitInput && code === 0 && exitReason === "awaiting-input" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(questionRefDigest ?? "")) Object.defineProperty(prepared, "questionRefDigest", { value: questionRefDigest, configurable: true });
 				// Issue #1240: a council's votes, on any ending of its container that wrote a signed line, since a stopped one keeps them.
 				if (job.council && exitKey !== null && exitAuthResult === "verified") {
