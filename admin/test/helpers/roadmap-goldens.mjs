@@ -90,6 +90,8 @@ const LOOKED = Object.freeze({ rows: [{ ...ROADMAP_MOVE().record, project: "web"
 /** A member flagged the first and the goals, and nobody can read what was made of the second. */
 const FLAGGED = Object.freeze({ rows: [{ ...ROADMAP_FLAGGED().record, project: "web" }, { damaged: true, id: "d".repeat(64) }, { ...ROADMAP_FLAGGED().record, project: "web" }] });
 
+const ONE_FLAGGED = Object.freeze({ roadmapsWaiting: { rows: [{ project: "web", requests: 3, proposal: false, goals: true, at: "2026-10-08T14:00:00.000Z", flagged: 1 }] } });
+
 export const ROADMAP_DRAW = Object.freeze({
   // Issue #1294: the Add box, Not on the roadmap, Make a new item, and what was asked of the host, as it stands.
   "roadmap-asks.operator": () => draw({ roadmap: asked() }),
@@ -107,6 +109,9 @@ export const ROADMAP_DRAW = Object.freeze({
   // One a member flagged says so and recommends nothing, and one whose record nobody can read says that.
   "roadmap-flagged.operator": () => draw({ roadmap: asking(), councils: FLAGGED }),
   "roadmap-flagged.viewer": () => draw({ roadmap: asking(), councils: FLAGGED, role: "viewer" }),
+  // The councils did not read, and the snapshot counts a flag: which request it is of is not known, so none gives the flow's reason.
+  "roadmap-flag-unread.operator": () => draw({ roadmap: asking(), councils: { unreachable: true }, live: ONE_FLAGGED }),
+  "roadmap-flag-unread.viewer": () => draw({ roadmap: asking(), councils: { unreachable: true }, live: ONE_FLAGGED, role: "viewer" }),
   // Advise mode: the last update waits whole, with the goals it proposes.
   "roadmap-advise-proposal.operator": () => draw({ mode: "advise", roadmap: kept({ proposal: { basis: ID, roadmap: { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(15)], next: [R(12), R(9)] } }, goalsProposal: "Stable exports first, then the billing launch.", changes: [{ ref: R(15), from: "next", to: "now", kind: "into-now", outcome: "proposed" }, { ref: R(12), from: "now", to: "next", kind: "out-of-now", outcome: "proposed" }], at: "2026-10-08T14:00:00.000Z", jobId: "manual:roadmap-web:1759932000000" } }) }),
   // Drive mode, in shadow: what it would start, and how its choices compared with the starts people made.
