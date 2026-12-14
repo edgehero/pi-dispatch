@@ -1,12 +1,13 @@
 {
   "card": "WorkNeedsYou",
   "pr": 1356,
-  "words": "8c90c0a436ea2da8fe3b0b252d7ece6b25f8191030ca535563ac5a8e0ed86df0",
+  "words": "e8635f88653c09f2096061da19f06bb7f5303ca48f413e807c1fa42db5531df1",
   "elements": [
     {"el":"p-wny-item","kind":"panel","status":"illustrative","reason":"the card's demo of one item part by part; the console draws each item in Home's Needs you (`needs-you.mjs` `needItemHtml`), the parts below"},
     {"el":"p-wny-kinds","kind":"panel","status":"illustrative","reason":"the card's table and rows of each kind; the console draws every kind the elements below name, in Home's Needs you"},
     {"el":"p-wny-preview","kind":"panel","status":"illustrative","reason":"a choice opens the write flow's bar (the WorkConfirm ledger) under the card that asked, as every write's bar opens under its card"},
     {"el":"p-wny-card","kind":"panel","status":"illustrative","reason":"the board's lane card, drawn by `needItemHtml` at size card (the WorkBoard ledger)"},
+    {"el":"p-wny-where","kind":"panel","status":"illustrative","reason":"#1462: every place the item shows and its size there; Home, the sidebar, the board, Tasks > Needs you and a task's page are built, the automation pages wait for #1462 and #1359"},
     {"el":"p-wny-order","kind":"panel","status":"illustrative","reason":"the order's demo; `needsYouOrder` is the rule (the element below)"},
     {"el":"p-wny-roles","kind":"panel","status":"illustrative","reason":"the card's demo of a viewer's, a read-only console's and an older runner's rows; the elements below say how the console draws each"},
     {"el":"p-wny-rules","kind":"panel","status":"illustrative","reason":"the rules the item keeps, which the elements below and the design ledgers hold"},

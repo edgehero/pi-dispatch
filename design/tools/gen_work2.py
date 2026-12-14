@@ -276,9 +276,9 @@ FOLLOW_STOPS = [("After 3 tries", "on one pull request, checks and conflicts tog
 
 def automation_page():
     stages = [("flag", "Plan", "the label pi:frontend, added by a person or the assistant", "41 tasks", True),
-              ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, a model from strong", "41 started · 2 went to you", True),
+              ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, a model from strong", "41 started · <a class=\"link\" href=\"#\">2 went to you</a>", True),
               ("done", "Checks", "the repository&#39;s own", "36 passed first time", True),
-              ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · 1 sent to you", True),
+              ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · <a class=\"link\" href=\"#\">1 sent to you</a>", True),
               ("rerun", "Repair", "follow-ups: at most 3 a pull request", "3 sent · 2 turned green", True),
               ("pr", "Land", "a person merges; merge grant in shadow", "33 merged", True)]
     ch = "".join(f'<li class="ch{"" if on else " ch--off"}">{sm(i)}<b>{n}</b><small>{d}</small><span>{c}</span></li>' for i, n, d, c, on in stages)
@@ -303,10 +303,15 @@ def automation_page():
   <li class="tone-attention"><span class="dot"></span><span><b>normal: the rest of src/**</b><small>checks and the reviewer&#39;s approval · in shadow, 1 more decision to the bar</small></span></li>
   <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
 </ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
+    # Needs you, filtered to this automation (#1462): the item Home and the board draw, as rows, the most urgent first, at
+    # most 3. A task's request has its home on its task; this page draws it as a row. Nothing waits, no card.
+    mine = [t for t in T["you"] if t.get("auto") == "Fix frontend issues"]
+    you = wcard("Needs you", f'<ul class="nys">{"".join(need(t, "row", solid=(i == 0)) for i, t in enumerate(mine[:3]))}</ul>',
+                sub=f"{len(mine)}, from its tasks", id_="p-wa1-you", end='<a class="link" href="#">Its tasks</a>', help_="Needs you")
     stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
     follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out. Each is a run that starts by itself, on the model its task drew: at most 3 runs a pull request, $6.00 paid in all. A start lost to a crash may cost that again.") +
                    props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00 if its run is on OpenRouter; on a plan, no dollars"), ("One task in all", "$6.00 paid"),
-                          ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", "1, after the same checks failed again")]) +
+                          ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", '<span><a class="link" href="#">1</a>, after the same checks failed again</span>')]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
                    acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")) +
                    note("Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first.") +
@@ -319,7 +324,7 @@ def automation_page():
     inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
                   end=f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>{btn("Edit", "", "edit")}') +
              views(["Overview", "Tasks", "Edit", "Merging", "History"], "Overview", "Automation views") +
-             f'<div class="wf-cols"><div class="wf-stack">{chain}{applies_card}{merging}</div>{side}</div>')
+             f'<div class="wf-cols"><div class="wf-stack">{you}{chain}{applies_card}{merging}</div>{side}</div>')
     return wshell("Automations", ["Automations", "Fix frontend issues"], inner)
 
 
@@ -525,6 +530,7 @@ ISSUES = [
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),
     (1456, "No limit: no turn limit and no dollar cap, a mixed pool included", "WorkAutomationEdit (Turns, On OpenRouter, On a plan), WorkConfirm (No limit), WorkNewTask, WorkSettingsEdit (maxTurns)"),
     (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirm, WorkRunActions, WorkHome, WorkBoard, WorkTask, WorkRun"),
+    (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -708,25 +714,28 @@ README2 = {
 
 {FIX} The run gh-4c2e is sample data.
 """,
-"WorkAutomation": f"""One automation: its sentence and switch, its chain, what applies to its jobs, merging by risk, delivered work, follow-ups and what its jobs hold.
+"WorkAutomation": f"""One automation: its sentence and switch, what needs you from it, its chain, what applies to its jobs, merging by risk, delivered work, follow-ups and what its jobs hold.
 
 {P2}
 
 **How a person uses it.**
-- **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. A step that is off, unset or in shadow, so does nothing yet, is dashed. Another automation has another chain.
+- **Needs you** (#1462): first, and only when something waits. The Needs you item Home, the board and a task draw (WorkNeedsYou), filtered to this automation, as rows: the most urgent first, at most 3, then Its tasks for the rest. Here web#415's approval. A task's request has its home on its task, where it shows in full; an automation's own request (a stop after failures, an always-on automation's question) has its home here. Answering here settles it on Home and the board.
+- **Its chain** (#1310): the boxes this automation sets (here plan, build, checks, review, repair, land), each with how it is set and, over 30 days, how many passed it and how many went to a person. Each "went to you" opens Its tasks with those tasks, the waiting ones first. A step that is off, unset or in shadow, so does nothing yet, is dashed. Another automation has another chain.
 - **Inside Build** (#1355): the steps frontend-fix declares under `steps:` in its SKILL.md on acme/web's main, each with its id and the skill it calls. They are the repository's, read at the commit each job pins; Skills in web opens the project's Skills view.
 - **What applies to its jobs** (#1325): every bound in the order pi-dispatch checks it, each linked to where it is changed. The first that would hold a job now is marked; here none.
 - **Merging, by what a change touches** (#1315): risk classes from the changed paths, each with its shadow record.
 - **Delivered** (#1308), **What its jobs hold** (#1311) and the agent with its guarantees (#1320).
 - **Follow-ups** (#1309): on unless the project opts out in its Settings, and what on means for a person who never opened the form: each is a paid run that starts by itself, how many at most and what they come to in all. What they act on (failed checks, merge conflicts), how many tries a pull request gets, what each may cost and what one task may cost in all, what they did in 30 days, and the four reasons they stop and hand the task to a person, each with the word its record keeps. Change opens the Edit tab (WorkAutomationEdit); Put in shadow records what they would send and sends nothing, and Turn off does neither: both apply at once, with an Undo, for they only stop new runs, and the card says which they are. In shadow or off the button is Turn on, which shows what it may cost first. GitHub and Forgejo only: on GitLab and Azure DevOps they stay in shadow until each forge's checks are measured.
 
-**Panels.** `p-wa1-chain`, `p-wa1-applies`, `p-wa1-merge`, `p-wa1-delivered`, `p-wa1-follow`, `p-wa1-hold`.
+**Panels.** `p-wa1-you`, `p-wa1-chain`, `p-wa1-applies`, `p-wa1-merge`, `p-wa1-delivered`, `p-wa1-follow`, `p-wa1-hold`.
 
-**The server provides.** The trigger, its work records and outcomes, the bounds the worker checks (triggers, scoped limits, windows, models, pause windows), the merge grant's classes and shadow record, and which live hosts can run it (#1321).
+**The server provides.** The trigger, the requests that wait from its tasks and on it, its work records and outcomes, the bounds the worker checks (triggers, scoped limits, windows, models, pause windows), the merge grant's classes and shadow record, and which live hosts can run it (#1321).
 
 **Why it works this way.** A person reads an automation as a sentence first, then what it delivers, then what limits it.
 
 **Added for #1309.** The follow-up settings and their stop reasons, from the carry-over list. Follow-ups read On, as the owner decided on 9 Dec; the card drew them in shadow before.
+
+**Added for #1462.** Needs you at the top, and the counts that went to a person as links, as the owner asked on 14 Dec.
 
 {FIX}
 """,

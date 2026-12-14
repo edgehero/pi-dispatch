@@ -104,6 +104,18 @@ def needsyou_page():
         ("clock", "Then the oldest", "by when it was asked or refused"),
         ("home", "Home shows the 5 most urgent", "the card says 5 of 9, and All on Tasks opens the rest"),
         ("issue", "The sidebar counts them all", "Tasks&#39; badge is every item, Home&#39;s or not")]), id_="p-wny-order")
+    # Every place the item shows, and its size there (#1462): one record, one home where it shows in full.
+    where = wcard("Where it shows", wt([("Place", False), ("As", False), ("Which", False)], [
+        ["Home, Needs you", "a row", "the 5 most urgent of all; More from pi folded"],
+        ["The sidebar", "a count", "every item"],
+        ["Tasks, the board", "a lane card", "each task&#39;s; an always-on automation&#39;s question under them"],
+        ["Tasks &gt; Needs you", "a row", "every item, with the council&#39;s lists"],
+        ["A task&#39;s page", "in full", "its own: <b>its home</b>"],
+        ["An automation&#39;s Overview", "a row, 3 at most", "its tasks&#39;, then Its tasks for the rest (#1462)"],
+        ["An always-on automation&#39;s page", "in full", "its question and its problems: <b>their home</b> (#1462)"],
+        ["Automations", "a count", "how many wait on each; never the items (#1462)"]]) +
+        note("One record: answering anywhere settles it everywhere, and no page keeps a list or a state of its own. Each item has one home, where it shows in full: a task&#39;s request on its task, an automation&#39;s own on its page."),
+        id_="p-wny-where")
     preview = wcard("A choice opens its preview", answer_bar() + approve_bar() + answered_banners() +
         note("The preview opens under the item that asked, the same one here, on its task and on its run. Both are yellow: each starts a run that spends. After Confirm the item leaves Needs you and a banner names the change. Withdraw takes the answer back while its run has not started, and the request waits for you again; after that there is no undo."),
         id_="p-wny-preview")
@@ -151,7 +163,7 @@ def needsyou_page():
         state_tile("ready", "All clear", "Nothing needs you. Home&#39;s card says so in one line.", ""),
         state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 9.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
     inner = (head("Needs you", "One request as Home, the board and its task draw it: what pi asks, why it is yours, what pi suggests, what it blocks, and the choices.") +
-             f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{preview}</div><div class="wf-stack">{board}{order}{roles}{rules}</div></div>' + more + states)
+             f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{preview}</div><div class="wf-stack">{board}{where}{order}{roles}{rules}</div></div>' + more + states)
     return wshell("Home", ["Home", "Needs you"], inner)
 
 
@@ -171,13 +183,14 @@ README9 = {
                        "- **As a viewer, read-only, from an older runner**: what it is, how long it has waited and how the council decided (#1240); the item without its choices; the question and its choices, nothing folded.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
                        "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch; and under them the line that says where the words and the images come from, that the images were not scrubbed and that a tall one shows only its top. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
+                       "- **Where it shows** (#1462): every place and its size there. Home a row, the sidebar a count, the board a lane card, Tasks > Needs you a row, its task in full; an automation's Overview its tasks' as rows, 3 at most; an always-on automation's page its own in full; Automations a count each. One record, so answering anywhere settles it everywhere. Each item has one home, where it shows in full: a task's request on its task, an automation's own on its page.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
                        "- **Every state**: with the council, advised by it, flagged by it, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
-                       ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
+                       ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-where", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
                        "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
-                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.", P9),
+                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359).", P9),
 }
 
 CARDS9 = [

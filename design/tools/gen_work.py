@@ -756,11 +756,11 @@ def work_row(t):
 
 
 ACTIVITY = [
-    ("6m ago", "bolt", "<b>inbox-desk</b>, always on, asked a question on its page"),
     ("8m ago", "pr", "pi opened <b>PR #529</b> for web#521, Empty state when an export is empty"),
     ("9m ago", "refused", "Refused: <b>billing#260</b> on build3, whose network proxy is down"),
     ("15m ago", "done", "sam approved <b>PR #523</b>: web#516 is ready to merge"),
     ("19m ago", "parked", "pi asked about <b>docs#88</b>: it could not tell which site"),
+    ("20m ago", "bolt", "<b>triage</b>, always on, asked a question on its page"),
     ("23m ago", "fleet", "A council looked at <b>api#131</b>"),
     ("26m ago", "parked", "pi asked about <b>api#131</b>"),
     ("30m ago", "failed", "2 checks failed on <b>PR #167</b>; pi is fixing them, try 1 of 3"),
@@ -831,11 +831,11 @@ HOME_MORE = [
          fix="<b>Sign in again</b> on Connections; the 3 jobs start once it answers", blocks="3 scheduled jobs, none of them a task", blocks_short="3 jobs",
          spent="nothing: they wait before spend", spent_short="nothing spent",
          btns=[("Open Connections", "chev-r")], after="Signing in happens on Connections.", prio="normal", setup=True),
-    dict(ref="inbox-desk", p="", title="inbox-desk resident asks", mk="ask", kind="Always on asks", quote=False, verb="Asked",
-         ask="Awaiting input.", run="res-inbox", host="mini1", at="15:33", since="6m",
+    dict(ref="triage", p="", title="triage resident asks", mk="ask", kind="Always on asks", quote=False, verb="Asked",
+         ask="Awaiting input.", run="res-triage", host="mini2", at="15:19", since="20m",
          came="an always-on automation asked a person on its page",
          reason="an always-on automation&#39;s question carries no suggestion", blocks="nothing", blocks_short="nothing",
-         spent="$0.08 of its $2.00 day", spent_short="$0.08 of $2.00",
+         spent="$0.84 of its $3.00 day", spent_short="$0.84 of $3.00",
          btns=[("Answer", "comment"), ("Open its page", "chev-r")], after="Answer opens it on Parked, where its question is answered.", prio="normal"),
 ]
 
@@ -843,13 +843,13 @@ HOME_MORE = [
 # automation that runs all the time with its state (its tone and glyph), its questions, one line and its machine; waiting
 # first, then problems, then by name; 6 at most, then how many more in Residents. The line is its state's sentence, or a
 # running one's page words, which are an operator's; a viewer reads the state's sentence.
-ALWAYS = [("inbox-desk", "running", "running", "Running", "1 question", "sorting new support issues", "mini1"),
+ALWAYS = [("triage", "running", "running", "Running", "1 question", "sorting new api and web issues", "mini2"),
           ("ops-desk", "failed", "failed", "Crash loop", "", "Stopped at 15:18 after 5 failures in 10 minutes", "mini1"),
           ("docs-bot", "running", "running", "Running", "", "writing the changelog", "build3"),
+          ("inbox-desk", "running", "running", "Running", "", "sorting new support issues", "mini1"),
           ("lint-desk", "running", "running", "Running", "", "watching web&#39;s pull requests", "mini2"),
           ("release-desk", "attention", "pause", "Paused", "", "Paused by ops at 14:02", "mini1"),
-          ("roadmap-desk", "running", "running", "Running", "", "reading api&#39;s roadmap", "mini2"),
-          ("triage-desk", "running", "running", "Running", "", "labelling issues", "mini2")]
+          ("roadmap-desk", "running", "running", "Running", "", "reading api&#39;s roadmap", "mini2")]
 
 
 def always_on(words=True):
@@ -895,9 +895,14 @@ SUGGEST = [
 ]
 
 
+def suggestion_items(rows):
+    """pi suggests, one item each: what, why, where from, and its preview with Not now."""
+    return "".join(f"""<li class="sg">{sm(i)}<div class="sg__m"><b>{t}</b><p>{w}</p><small>from {src}</small>
+    <div class="tk__acts">{btn(a, "", "")}{btn("Not now", "ghost")}</div></div></li>""" for i, t, w, src, a in rows)
+
+
 def suggests(id_="p-wh-suggest"):
-    li = "".join(f"""<li class="sg">{sm(i)}<div class="sg__m"><b>{t}</b><p>{w}</p><small>from {src}</small>
-    <div class="tk__acts">{btn(a, "", "")}{btn("Not now", "ghost")}</div></div></li>""" for i, t, w, src, a in SUGGEST)
+    li = suggestion_items(SUGGEST)
     return wcard(f'{pi_avatar("sm")}pi suggests', f'<ul class="sgs">{li}</ul><p class="wf-sys__l">From the last 7 days. Each opens a preview; nothing changes until you confirm it.</p>',
                  sub="3", id_=id_)
 
@@ -1015,9 +1020,23 @@ def resident_ask():
     """An always-on automation's question as an operator reads it (panels/parked.mjs, #1166): its own words, quoted, its
     answer and its page. This one names no issue or pull request, so it is no task: the lane counts tasks, and draws it under
     them. One that names an item on a forge is that item's card in the lane (#1461)."""
-    t = dict(next(x for x in HOME_MORE if x["ref"] == "inbox-desk"), always=True, quote=True, by=f'{sm("bolt")} inbox-desk asked on its page',
-             title="inbox-desk asks", ask="Support issue 88 names two products. Which team owns it?")
+    t = dict(next(x for x in HOME_MORE if x["ref"] == "triage"), always=True, quote=True, by=f'{sm("bolt")} triage asked on its page',
+             title="triage asks", ask="New issues about the export page: should I label them for api, or for web?")
     t["btns"] = [("Answer", "comment"), ("Open its page", "chev-r")]
+    t["after"] = "Starts no run and spends nothing: the answer reaches its inbox."
+    return t
+
+
+def resident_ask_full():
+    """triage's question in full, on its own page: its home (#1462). A question block that carries #1238's fields, each
+    optional: its priority, each choice with its effect, its recommendation, a summary. Today a block carries its text and
+    choices only (#1166)."""
+    t = dict(resident_ask(), prio="normal", short="Issues about the export page name the page, but 3 of the last 5 were fixed in api&#39;s export queue, after they went to web first and were moved.",
+             suggest="api", sure="likely", reason="3 of the last 5 export issues were fixed in api",
+             came="an always-on automation asked a person on its page: it does not decide where work goes")
+    t["effects"] = [("api", "it labels new export issues for api, and Fix api issues picks them up"),
+                    ("web", "it labels them for web, and Fix frontend issues picks them up"),
+                    ("Something else", "your words reach its inbox as a message")]
     t["after"] = "Starts no run and spends nothing: the answer reaches its inbox."
     return t
 
@@ -1553,19 +1572,25 @@ AUTOS_W = [
     ("forge", "pr", "Review merge requests", "billing", "When a merge request opens or changes in <b>billing-ui</b>, pi reviews it.", "3 this week · $0.60", "on"),
     ("time", "clock", "Tidy the site folder", "ops", "<b>Every night at 03:00 UTC</b>, pi tidies the site folder on mini1.", "7 this week · $0.35", "on"),
     ("time", "clock", "Weekly report", "ops", "<b>Every Monday at 06:00 UTC</b>, pi writes the week&#39;s report in the pm folder.", "1 this week · $0.40", "on"),
-    ("always", "beat", "triage", "api", "<b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a>", "running 47m · $0.41 today", "on"),
+    ("always", "beat", "triage", "api", "<b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a>", "running 47m · $0.84 today", "on"),
     ("plan", "flag", "web roadmap", "web", "When a <b>Now</b> slot on web&#39;s roadmap frees, pi would start the next item. It starts nothing yet.", "would have started 2", "shadow"),
     ("plan", "fleet", "api council", "api", "Before a question reaches you, <b>3 models</b> vote. Today they would have settled 1 of 2.", "9 of 10 toward its bar", "shadow"),
 ]
 KINDS = [("forge", "When something happens on the forge"), ("time", "On a schedule"), ("always", "Always on"), ("plan", "Learning: in shadow they record; a workflow runs each step as a job")]
 
 
+# What waits on a person, per automation: web#415 (Fix frontend issues), api#131 (Triage new api issues), triage's question.
+AUTO_NEEDS = {"Fix frontend issues": 1, "Triage new api issues": 1, "triage": 1}
+
+
 def auto_row(k, icon, name, p, sentence, stat, state):
+    n = AUTO_NEEDS.get(name)
+    needs = f'<span class="badge tone-parked">{ic("parked")}{n} needs you</span>' if n else ""
     sw = (f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="{name} on"></span>' if state == "on" else
           f'<span class="badge tone-idle">{ic("eye")}shadow</span>')
     return f"""<li class="wf-auto">
   <span class="wf-auto__i">{sm(icon)}</span>
-  <div class="wf-auto__m"><div class="tk__top"><b>{name}</b>{ptag(p)}</div><p>{sentence}</p></div>
+  <div class="wf-auto__m"><div class="tk__top"><b>{name}</b>{ptag(p)}{needs}</div><p>{sentence}</p></div>
   <span class="wf-auto__s">{stat}</span>
   {sw}
 </li>"""
@@ -2132,15 +2157,18 @@ README = {
 **How a person uses it.**
 - **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (in shadow they record what they would start; a workflow dispatcher runs each step as a job).
 - Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
+- **What waits on you** (#1462): a row with something waiting says how many, "1 needs you", and opens that automation's Needs you. The list counts; it never draws the items, which Home and each automation's page draw.
 - **Or say it**: describe one to the assistant.
 - **Start from a template**: the starters, each with what it costs. An applied starter that this release changes says so, with See the change and Upgrade (#1324).
 - **Always on** rows can be messaged from their page (#1266).
 
 **Panels.** `p-wau-list`, `p-wau-ask`, `p-wau-templates`.
 
-**The server provides.** Every trigger, watch rule, dispatcher, resident, roadmap drive and council (Automation's All today), with each one's starts and spend this week; the starters.
+**The server provides.** Every trigger, watch rule, dispatcher, resident, roadmap drive and council (Automation's All today), with each one's starts and spend this week, and how many requests wait on each; the starters.
 
 **Why it works this way.** Triggers, residents, watch rules and dispatchers are kinds of the same thing to a person: a reason pi starts. Their own pages keep their exact words.
+
+**Added for #1462.** A count of what waits on each automation, as the owner asked on 14 Dec.
 
 {FIX}
 """,

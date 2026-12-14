@@ -297,7 +297,7 @@ def requests_page():
     # Every item Home counts, in the same order (Blocking, then High, then the oldest), as rows: Home shows the first 5 of these.
     says = {"api#131": "Export limit: per API key or per account?", "web#415": "Raise the limit from $5.00 to $8.00", "docs#88": "Which site hosts the changelog?",
             "billing#260": "Refused: build3&#39;s network proxy is down", "gh-7c21": "Failed: it stopped on its second attempt", "ops-desk": "In a crash loop: stopped after 5 failures in 10 minutes",
-            "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "inbox-desk": "&#8220;Support issue 88 names two products. Which team owns it?&#8221;"}
+            "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "triage": "&#8220;New issues about the export page: should I label them for api, or for web?&#8221;"}
     items = sorted(T["you"] + HOME_MORE, key=lambda x: ({"blocking": 0, "high": 1}.get(x.get("prio"), 2), -minutes(x["since"])))
 
     def row(n, x):
@@ -306,7 +306,7 @@ def requests_page():
         if re.search(r"#[0-9]+$", x["ref"]):
             kind += '<small><a class="link" href="#">On GitHub</a></small>'
         acts_ = {"api#131": btn("Answer", "answer", "comment"), "web#415": btn("Approve $8.00", "", "spend") + btn("Decline", "ghost"), "docs#88": btn("Answer", "", "comment"),
-                 "inbox-desk": btn("Answer", "", "comment") + btn("Its page", "ghost", "chev-r")}.get(x["ref"]) or btn(x["btns"][0][0], "", x["btns"][0][1])
+                 "triage": btn("Answer", "", "comment") + btn("Its page", "ghost", "chev-r")}.get(x["ref"]) or btn(x["btns"][0][0], "", x["btns"][0][1])
         return [mark(x["mk"]), f'<span class="wt__t"><a class="link" href="#">{x["ref"]}</a> {says[x["ref"]]}{kind}</span>', x["prio"], x["blocks_short"], x["since"], acts_]
     others = wt([("", False), ("Waits", False), ("Holds up", False), ("Waiting", False), ("", False)], [
         [mark("fix"), '<span class="wt__t"><a class="link" href="#">claude-max</a> No reset known, and its retest has passed<small>Used up</small></span>', "2 jobs", "6h 10m", btn("Open Connections", "", "chev-r")],

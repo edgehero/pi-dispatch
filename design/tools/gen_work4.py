@@ -52,13 +52,10 @@ def keptpage_page():
 # ---------------------------------------------------------------- WorkResident
 def resident_page():
     status = say("<b>Live</b> · beat 40s ago · 0 restarts today · $0.84 of its $3.00 day · its own segment on mini2", "ok")
-    page = wcard("Its page", f"""<p class="wf-say"><b>12 issues triaged today.</b> <span class="muted">2 wait on you.</span></p>
-  {stats([("Triaged", "12", "today"), ("Labelled pi:fix", "5", ""), ("Asked a person", "2", "", "parked")])}
-  <h4 class="wf-h4">Waiting on you</h4>
-  <ul class="wf-rows"><li class="rs-q">{mark("ask")}<div><b>api#171: fix it now, or wait for the refactor?</b><small>about the export queue · asked 20m ago</small>
-    <div class="tk__acts">{btn("Fix now", "primary")}{btn("Wait", "")}</div></div></li>
-    <li class="rs-q">{mark("ask")}<div><b>web#529: a bug or a feature request?</b><small>asked 1h ago</small><div class="tk__acts">{btn("Bug", "")}{btn("Feature", "")}</div></div></li></ul>
-  <p class="wf-sys__l">Drawn from the page triage writes. An answer goes to its read-only inbox, as a message reaches a job.</p>""", id_="p-wrs2-page")
+    you = wcard("Needs you", need(resident_ask_full(), "full"), id_="p-wrs2-you", sub="1, its question in full: this page is its home", help_="Needs you")
+    page = wcard("Its page", f"""<p class="wf-say"><b>12 issues triaged today.</b> <span class="muted">1 waits on you.</span></p>
+  {stats([("Triaged", "12", "today"), ("Labelled pi:fix", "5", ""), ("Asked a person", "2", "1 answered", "parked")])}
+  <p class="wf-sys__l">Drawn from the page triage writes. Its question is under Needs you, the item Home and the board draw too; an answer goes to its read-only inbox, as a message reaches a job. Answered today: web#529 is a bug, by ops at 14:52.</p>""", id_="p-wrs2-page")
     pages = wcard("Pages it keeps", nexts([("eye", "decisions.html", "updated 6m ago · pinned to Home"), ("eye", "weekly.html", "updated Monday")]), id_="p-wrs2-pages")
     feed = wcard("What it did", nexts([("issue", "Asked labeler to label api#171 pi:fix", "4m ago"), ("eye", "Read api#171&#39;s text through its worker", "6m ago"), ("comment", "Asked about web#529", "1h ago"), ("done", "Found api-docs#92 a duplicate of api-docs#80", "2h ago")]), id_="p-wrs2-feed")
     gets = wcard("What it gets", props([("Models", code("drex-max") + " decides, " + code("gpt-5") + " writes"), ("Forge read", "acme/api, acme/api-docs, through its worker, marked as from outside · 4 of 30 this hour"), ("Messages", "from people; with labeler, both ways"), ("Memory", "1 GiB, outside the job slots"), ("Its entry", code("residents/triage.json") + ", read-only here")]), id_="p-wrs2-gets")
@@ -89,7 +86,7 @@ def resident_page():
   <p class="wf-sys__l">Each message gets one answer. Both entries name each other in triggers.json, so triage and labeler may message each other. A person&#39;s message is in the console&#39;s audit log; sends, replies and deliveries in mini2&#39;s resident audit. The audit keeps a sha256, never the words.</p>""", sub="1 waits for an answer", id_="p-wrs2-messages")
     spend = wcard("Spend", stats([("Today", "$0.84", "of $3.00"), ("This week", "$4.10", "")]) + '<p class="wf-sys__l">In segments: one per restart, so a crash loop shows as many short ones.</p>', id_="p-wrs2-spend")
     inner = (head("triage", "Always on: sorts new issues in api and web, and asks when it is unsure.", end=btn("Message it", "", "steer") + btn("Pause", "", "pause") + btn("More", "ghost", "more")) + status +
-             f'<div class="wf-cols"><div class="wf-stack">{page}{messages}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{you}{page}{messages}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
     return wshell("Automations", ["Automations", "triage"], inner)
 
 
@@ -103,12 +100,13 @@ def watchlearn_page():
     board = wcard("Its board", f"""{say("A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.")}
   <div class="tk__acts">{btn("Preview adoption", "primary")}{btn("Freeze the board", "")}</div>
   <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>""", id_="p-wwl-board")
-    learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "wait for you", "parked")])}
+    learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "as pi suggests, below")])}
   <h4 class="wf-h4">What it may do</h4>
   {nexts([("eye", "Read", "reviewed inputs and default-branch changes"), ("bolt", "Start", "only triage-incident and db-health, read-only, under its own day cap"), ("flag", "Propose", "a new or tuned watch, for a person to apply, once OQ-057 is decided")])}
-  <h4 class="wf-h4">Proposals, once OQ-057 is decided</h4>
-  {nexts([("flag", "Watch db-health every 10m, not hourly", "it would have caught 2 slow-query incidents earlier"), ("flag", "Raise shop-5xx&#39;s threshold to 2%", "4 findings ignored this week below it")])}
-  <div class="tk__acts">{btn("Preview the first", "primary")}{btn("Dismiss", "ghost")}</div>""", id_="p-wwl-learn")
+  <h4 class="wf-h4">{pi_avatar("sm")}pi suggests, once OQ-057 is decided</h4>
+  <ul class="sgs">{suggestion_items([("clock", "Watch db-health every 10m, not hourly", "It would have caught 2 slow-query incidents earlier.", "infra-dispatch, in shadow", "Preview"),
+                                    ("attention", "Raise shop-5xx&#39;s threshold to 2%", "4 findings were ignored this week below it.", "infra-dispatch, in shadow", "Preview")])}</ul>
+  <p class="wf-sys__l">The part Home draws as pi suggests. Each opens a preview; nothing changes until a person confirms it. Once OQ-057 lets them exist, they show on Home too.</p>""", id_="p-wwl-learn")
     inner = (head("Automations", "A watch, and an automation that learns in shadow.") +
              f'<div class="wf-cols"><div class="wf-stack">{find}{board}</div><div class="wf-stack">{learn}</div></div>')
     return wshell("Automations", ["Automations", "Watch and learning"], inner)
@@ -357,15 +355,15 @@ README4 = {
                        "The kept file from its host through the sealed frame route, pins (8 at most), the closed message shapes, the action previews and their tickets, the audit.",
                        "It keeps ArtifactPage, ArtifactStates and ArtifactButtonPreview whole: the page never confirms; a person does, in the console's own preview.", P4),
     "WorkResident": rd("An always-on automation's own page: its status line, the page it writes with questions waiting on you, messages to and from it, the pages it keeps, what it did, what it gets and its spend.",
-                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Its page**: drawn from the file it writes: its summary, numbers and Waiting on you, one form per answer; an answer goes to its read-only inbox.\n- **Messages** (#1266): Message it opens a box with its own preview; the message reaches its read-only inbox through its worker, as data. The thread shows each message and its state (queued, delivered, answered with the answer under it, withdrawn, refused), and messages to and from another resident when both entries name each other. Each message gets one answer. Withdraw takes a message back while it waits, and after delivery removes its file, which it may have read. A viewer sees counts and states; an agent only counts: a message is a person's.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Forge read** (#1263): a model side holds no forge token; its worker reads an item its feed names (title, body and comments), scrubs it and hands it over marked as text from outside, at most 30 an hour.\n- **Pause** needs no Confirm; **Resume** does.",
-                       ["p-wrs2-page", "p-wrs2-messages", "p-wrs2-feed", "p-wrs2-pages", "p-wrs2-gets", "p-wrs2-spend"],
+                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Needs you** (#1462): first, and only when something waits. Its question in full, as WorkNeedsYou draws it on a task: this page is its home. The same item is a row on Home and a card on the board, and answering on any of them settles all three. Its priority, In short, pi suggests and each choice's effect come with #1462; a question that carries only its text and choices (#1166) still shows, with nothing more.\n- **Its page**: drawn from the file it writes: its summary and numbers, and what was answered today; an answer goes to its read-only inbox.\n- **Messages** (#1266): Message it opens a box with its own preview; the message reaches its read-only inbox through its worker, as data. The thread shows each message and its state (queued, delivered, answered with the answer under it, withdrawn, refused), and messages to and from another resident when both entries name each other. Each message gets one answer. Withdraw takes a message back while it waits, and after delivery removes its file, which it may have read. A viewer sees counts and states; an agent only counts: a message is a person's.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Forge read** (#1263): a model side holds no forge token; its worker reads an item its feed names (title, body and comments), scrubs it and hands it over marked as text from outside, at most 30 an hour.\n- **Pause** needs no Confirm; **Resume** does.",
+                       ["p-wrs2-you", "p-wrs2-page", "p-wrs2-messages", "p-wrs2-feed", "p-wrs2-pages", "p-wrs2-gets", "p-wrs2-spend"],
                        "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), its messages and their thread (#1266), items its worker read for it (#1263), segments and spend, its entry.",
-                       "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.", P4),
+                       "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.\n\n**Added for #1462.** Its question drawn by the Needs you item, in full, in place of rows of its own, as the owner asked on 14 Dec.", P4),
     "WorkWatchLearn": rd("A watch's findings and its board, and a learning automation in shadow with what it may do and its proposals.",
-                         "- **Findings**: each with its decision, probability and result; open one for its source and checks.\n- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.\n- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals, each previewed before it applies.",
+                         "- **Findings**: each with its decision, probability and result; open one for its source and checks.\n- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.\n- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals as pi suggests, the part Home draws (#1462), each previewed before it applies.",
                          ["p-wwl-findings", "p-wwl-board", "p-wwl-learn"],
                          "Watch findings and the board's versions (#735, #743), the dispatcher's record, boundary and proposals (#776).",
-                         "It keeps WatchBoard and the Dispatcher cards whole, as automations of the kinds Watch and Learning.", P4),
+                         "It keeps WatchBoard and the Dispatcher cards whole, as automations of the kinds Watch and Learning.\n\n**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec.", P4),
     "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
                          "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
