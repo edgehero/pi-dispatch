@@ -134,7 +134,7 @@ def needsyou_page():
     states = wcard("The item in every state", tile_row(
         state_tile(None, "With the council", "Not yours yet. Home leaves it out and says so in a line; Tasks &gt; Needs you lists it under With the council, with Decide now. One that has not started keeps it for 10 minutes at most.", ""),
         state_tile(None, "Advised by its council", "The council&#39;s choice is the solid button, and a lane card says both: The council advises Per account, 3 of 3. pi suggests Per API key, likely.", ""),
-        state_tile("fix", "Flagged by the council", "The words stand beside its kind on every size. No choice is marked, since pi&#39;s own suggestion is of the words that were flagged.", ""),
+        state_tile("fix", "Flagged by the council", "The words stand beside its kind on every size. No choice is marked, since pi&#39;s own suggestion is of the words that were flagged. A roadmap with a flagged change says the same, and nothing of the flow&#39;s reason.", ""),
         state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row. Withdraw, until its run starts again, takes the answer back, and the request waits for you again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
         state_tile("ready", "Settled by the council", "Waits for #1241: it never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote. In shadow it reaches you, and Settled counts whether you agreed.", ""),

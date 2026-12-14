@@ -339,7 +339,7 @@ def requests_page():
         state_tile(None, "With the council", "Votes so far and Decide now.", ""),
         state_tile("ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", ""),
         state_tile(None, "Advised", "The council&#39;s vote marks the recommended choice; you decide.", ""),
-        state_tile("fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked.", ""),
+        state_tile("fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked. A roadmap with such a change says so too, without the flow&#39;s reason.", ""),
         state_tile(None, "Too little context", "Fewer than 5 earlier decisions, or no notes.", btn("Write decision notes", "ghost")),
         state_tile(None, "The council did not run", "Its daily cap was spent, so it came straight to you.", ""),
         state_tile("fix", "Parts held back", "A link that is not https, 2 secrets replaced by the redactor.", ""),

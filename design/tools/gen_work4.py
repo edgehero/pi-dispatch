@@ -230,7 +230,8 @@ def council_page():
              ("thin-context", "A member had too little context, or it could not know enough: no decision notes, fewer than 5 earlier decisions, a request too long to read, or no project file."),
              ("flagged", "A member flagged the request, such as for instructions inside it. It comes to you marked."), ("outside-mandate", "Its class or its gate is not in the project&#39;s mandate, or it has no class."),
              ("floor", "Security, money, a gate only a person decides, or an approval with choices of its own."),
-             ("no-class", "Only a roadmap&#39;s request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It comes to you, with the votes there are."), ("cap-reached", "Its own cap, the project&#39;s day or another limit had no room for it. It did not start, and spent nothing."),
+             ("cap-reached", "Its own cap, the project&#39;s day or another limit had no room for it. It did not start, and spent nothing."),
+             ("no-class", "Only a roadmap&#39;s request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It comes to you, with the votes there are."),
              ("failed", "A member gave no vote, its time or money ran out halfway, or the job could not run."), ("taken-over", "A person decided or took it over first, or the request ended; the votes so far stay as advice."),
              ("request-changed", "The request, the council&#39;s settings or the automation it was asked under changed while it voted.")]
     here = ("split", "unsure", "outside-mandate")
