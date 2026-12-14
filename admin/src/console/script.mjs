@@ -1729,7 +1729,8 @@ ${FIT_JS}
     slotGen += 1;
     fillSlot(skeleton);
     var title = inSlot("[data-slot-title]");
-    if (title) title.textContent = "Previewing: " + label;
+    // A run in a folder looks for changes there first, in a time of its own (\`gitDirty\`), and the title says what is waited for.
+    if (title) title.textContent = "Previewing: " + label + (action === "run-enqueue" ? ". It looks for changes in the folder first, which may take half a minute" : "");
     slotDisable("[data-confirm]", true);
     var above = at ? null : closestOf(form, "[data-slot-above]");
     var anchor = at || slotAnchor(form);

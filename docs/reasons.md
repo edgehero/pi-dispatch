@@ -1272,9 +1272,18 @@ What to do: commit once in the folder, then run the job again.
 
 ### local-folder-unreadable-repo
 
-git could not read the folder's repository: its `HEAD`, a branch or an object could not be resolved.
+git could not read the folder's repository: its `HEAD`, a branch or an object could not be resolved. An object the folder does
+not hold counts too: a job reads what is there and fetches nothing for it.
 
-What to do: run `git status` in the folder to see what is wrong, and repair the repository.
+What to do: run `git status` in the folder to see what is wrong, and repair the repository. A job fetches nothing
+for what it reads: in a partial clone that never took its `.pi/`, run `git sparse-checkout add .pi` there first.
+
+### repository-altered
+
+A job takes its instructions from a commit of its repository. What the repository holds is not what that commit says, as on a damaged
+disk, so the job was not started.
+
+What to do: run `git fsck` in the repository to see which object it is, and take the repository anew from its remote.
 
 ### local-folder-escaped
 

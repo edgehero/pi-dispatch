@@ -94,7 +94,7 @@ import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
 import { copySkillTree } from "./copy-tree.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
-import { GIT_READ_FLAGS } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitFolderEnv, gitReadEnv } from "./git-hardening.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { deploymentVenueEnv, sharedShellIgnored } from "./deployment-venue.mjs";
 import { readDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
@@ -3255,7 +3255,7 @@ export async function collectChecks(shellVars, seams) {
 			// false one is every operator learning to scroll past doctor.
 			// A TIMEOUT is silence too, which is the same answer this comment already argues for `null`: exit 1
 			// is the only case that warns, so a git that did not finish cannot cry wolf.
-			const ignoreCode = (await runCmd(spawn, "git", [...GIT_READ_FLAGS, "-C", dirname(keyPath), "check-ignore", "-q", keyPath], runTimeouts.cmd)).code;
+			const ignoreCode = (await runCmd(spawn, "git", [...GIT_READ_FLAGS, "-C", dirname(keyPath), "check-ignore", "-q", keyPath], runTimeouts.cmd, gitReadEnv())).code;
 			if (ignoreCode === 1) {
 				checks.push({
 					ok: false,
@@ -4828,7 +4828,7 @@ export async function collectChecks(shellVars, seams) {
 	if (checkpointsDir) {
 		// The hardening flags lead even here, where no repository is read, because the bolt that pins every host-side git
 		// argv to them (`prepare-local.test.mjs`) is worth more unbroken than one `--version` is without them.
-		const gitRead = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "--version"], { timeoutMs: runTimeouts.cmd, stdoutOnly: true });
+		const gitRead = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "--version"], { timeoutMs: runTimeouts.cmd, stdoutOnly: true, env: gitReadEnv() });
 		checks.push(
 			...checkpointStoreChecks({
 				dir: checkpointsDir,
@@ -6106,10 +6106,10 @@ function aiTriggerNames(dir) {
  */
 async function repoFlowAtHead(spawn, folder, flow) {
 	if (!SKILL_NAME_RE.test(flow)) return "unknown"; // the caller pre-checks; belt against interpolation
-	const head = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"]);
+	const head = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { env: gitFolderEnv(folder) });
 	const sha = head.code === 0 ? head.output.trim() : null;
 	if (!sha || !/^[0-9a-f]{40,64}$/.test(sha)) return "unknown";
-	const tree = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-z", sha, `.pi/skills/${flow}/SKILL.md`]);
+	const tree = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-z", sha, `.pi/skills/${flow}/SKILL.md`], { env: gitFolderEnv(folder) });
 	if (tree.code !== 0) return "unknown";
 	const record = tree.output.split("\0").find((r) => r);
 	if (!record) return "absent"; // valid sha, path absent at that commit
@@ -10353,7 +10353,7 @@ async function envSetupChecks(env, seams, sources) {
 
 		// The #211 question, asked of a different file. Exit 1 is again the ONLY case that speaks: 0 means
 		// ignored, 128 means no work tree, null means git could not be launched, and all three are silence.
-		const ignoreCode = (await runCmd(spawn, "git", [...GIT_READ_FLAGS, "-C", dirname(setup), "check-ignore", "-q", setup], runTimeouts.cmd)).code;
+		const ignoreCode = (await runCmd(spawn, "git", [...GIT_READ_FLAGS, "-C", dirname(setup), "check-ignore", "-q", setup], runTimeouts.cmd, gitReadEnv())).code;
 		if (ignoreCode === 1) {
 			checks.push({
 				ok: false,
@@ -10465,11 +10465,11 @@ export async function githubProtectionPreflight(spawn, repositories, runTimeouts
  * with a running-but-stuck daemon to install Docker, and reading `gh api`'s timeout as a non-zero exit
  * would report a PROTECTED branch as unprotected. Every caller that can tell those apart now does.
  */
-function runCmd(spawn, cmd, args, timeoutMs = RUN_TIMEOUTS.cmd) {
+function runCmd(spawn, cmd, args, timeoutMs = RUN_TIMEOUTS.cmd, env = undefined) {
 	return new Promise((resolve) => {
 		let child;
 		try {
-			child = spawn(cmd, args, { stdio: "ignore" });
+			child = spawn(cmd, args, { stdio: "ignore", ...(env === undefined ? {} : { env }) });
 		} catch {
 			resolve({ code: null, ended: "error" });
 			return;

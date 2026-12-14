@@ -10,7 +10,7 @@ import * as realFs from "node:fs";
 import * as realFsp from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { STORE_GIT_FLAGS, storeGitEnv } from "../src/git-hardening.mjs";
+import { STORE_GIT_FLAGS, STORE_STAYS_HERE, storeGitEnv } from "../src/git-hardening.mjs";
 import { CHECKPOINT_MANIFEST_VERSION, checkpointKey, DEFAULT_CHECKPOINT_LIMITS, defaultSpawnGit, makeWorkspaceCheckpointer } from "../src/workspace-checkpoint.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -738,7 +738,8 @@ test("every git spawn carries STORE_GIT_FLAGS and exactly storeGitEnv; only chec
 	await ck.restore({ runId: "run-1", manifest: snap.manifest, intoWorkspace: freshBase(ck, "run-1", env.baseSha) });
 
 	const run = join(env.storeDir, checkpointKey("run-1"));
-	const expected = storeGitEnv({ gitDir: join(run, "repo.git"), home: join(run, "home") });
+	const expected = { ...storeGitEnv({ gitDir: join(run, "repo.git"), home: join(run, "home") }), ...STORE_STAYS_HERE };
+	assert.deepEqual(STORE_STAYS_HERE, { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "file" });
 	const subcommands = new Set();
 	for (const { argv, env: e } of calls) {
 		assert.deepEqual(argv.slice(0, STORE_GIT_FLAGS.length), [...STORE_GIT_FLAGS], argv.join(" "));

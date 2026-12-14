@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, realpathSync, utimesSync, writeFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 import { GIT_READ_FLAGS } from "../src/git-hardening.mjs";
-import { gitDirty, localRepoProblem } from "../src/git-dirty.mjs";
+import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "../src/git-dirty.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // --- against a REAL git repo: the dirty/clean/not-a-repo contract ---
@@ -25,16 +25,16 @@ function gitRepo({ dirty }) {
 	return dir;
 }
 
-test("a clean working tree -> false", () => {
-	assert.equal(gitDirty(gitRepo({ dirty: false })), false);
+test("a clean working tree -> false", async () => {
+	assert.equal(await gitDirty(gitRepo({ dirty: false })), false);
 });
 
-test("a dirty working tree -> true", () => {
-	assert.equal(gitDirty(gitRepo({ dirty: true })), true);
+test("a dirty working tree -> true", async () => {
+	assert.equal(await gitDirty(gitRepo({ dirty: true })), true);
 });
 
-test("a non-git folder -> null", () => {
-	assert.equal(gitDirty(tempDir("gd-plain-")), null);
+test("a non-git folder -> null", async () => {
+	assert.equal(await gitDirty(tempDir("gd-plain-")), null);
 });
 
 // --- injected exec unit cases: no real git needed ---
@@ -52,25 +52,25 @@ function fakeGit({ status = "", revParse = "/r/.git\n/r/.git\nsha1\n" + "a".repe
 	return { exec, calls };
 }
 
-test("injected exec: nonempty porcelain output -> true", () => {
-	assert.equal(gitDirty("/any", { exec: fakeGit({ status: " M f.txt\n" }).exec }), true);
+test("injected exec: nonempty porcelain output -> true", async () => {
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ status: " M f.txt\n" }).exec }), true);
 });
 
-test("injected exec: empty or whitespace-only output -> false", () => {
-	assert.equal(gitDirty("/any", { exec: fakeGit({ status: "" }).exec }), false);
-	assert.equal(gitDirty("/any", { exec: fakeGit({ status: "   \n" }).exec }), false);
+test("injected exec: empty or whitespace-only output -> false", async () => {
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ status: "" }).exec }), false);
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ status: "   \n" }).exec }), false);
 });
 
-test("injected exec: a throwing rev-parse (not a repo) or status -> null", () => {
-	assert.equal(gitDirty("/any", { exec: fakeGit({ fail: "rev-parse" }).exec }), null);
-	assert.equal(gitDirty("/any", { exec: fakeGit({ fail: "status" }).exec }), null);
-	assert.equal(gitDirty("/any", { exec: fakeGit({ revParse: "relative\n/r/.git\nsha1\n" + "a".repeat(40) + "\n" }).exec }), null, "a path git did not make absolute");
-	assert.equal(gitDirty("/any", { exec: fakeGit({ revParse: "/r/.git\n/r/.git\nsha1\nnot-a-sha\n" }).exec }), null);
+test("injected exec: a throwing rev-parse (not a repo) or status -> null", async () => {
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ fail: "rev-parse" }).exec }), null);
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ fail: "status" }).exec }), null);
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ revParse: "relative\n/r/.git\nsha1\n" + "a".repeat(40) + "\n" }).exec }), null, "a path git did not make absolute");
+	assert.equal(await gitDirty("/any", { exec: fakeGit({ revParse: "/r/.git\n/r/.git\nsha1\nnot-a-sha\n" }).exec }), null);
 });
 
-test("injected exec: the status runs hardened against a scratch GIT_DIR, never with -C on the folder", () => {
+test("injected exec: the status runs hardened against a scratch GIT_DIR, never with -C on the folder", async () => {
 	const { exec, calls } = fakeGit();
-	gitDirty("/some/folder", { exec });
+	await gitDirty("/some/folder", { exec });
 	assert.equal(calls[0].bin, "git");
 	assert.deepEqual(calls[0].args.slice(0, GIT_READ_FLAGS.length + 2), [...GIT_READ_FLAGS, "-C", "/some/folder"], "the reads ride the hardening");
 	const status = calls.find((c) => c.args.includes("status"));
@@ -111,43 +111,43 @@ function hostileRepo(how) {
 }
 
 for (const how of ["config", "process", "include", "fsmonitor"]) {
-	test(`a filter or monitor in the folder's own git config never runs on the host (${how})`, () => {
+	test(`a filter or monitor in the folder's own git config never runs on the host (${how})`, async () => {
 		const { dir, sentinel } = hostileRepo(how);
 		// Stat-dirty with the same bytes is clean; the two that wrote an in-tree .gitattributes are dirty by that untracked file.
-		assert.equal(gitDirty(dir), how === "process" || how === "include", "the answer is still right");
+		assert.equal(await gitDirty(dir), how === "process" || how === "include", "the answer is still right");
 		writeFileSync(join(dir, "f.txt"), "changed\n");
-		assert.equal(gitDirty(dir), true);
+		assert.equal(await gitDirty(dir), true);
 		assert.equal(existsSync(sentinel), false, "the agent-written command never ran");
 	});
 }
 
-test("dirtiness the scratch read must still see: staged, untracked, and an untracked file info/exclude ignores", () => {
+test("dirtiness the scratch read must still see: staged, untracked, and an untracked file info/exclude ignores", async () => {
 	const staged = gitRepo({ dirty: true });
 	execFileSync("git", ["-C", staged, "add", "-A"]);
-	assert.equal(gitDirty(staged), true, "a staged change");
+	assert.equal(await gitDirty(staged), true, "a staged change");
 	const untracked = gitRepo({ dirty: false });
 	writeFileSync(join(untracked, "new.txt"), "x\n");
-	assert.equal(gitDirty(untracked), true, "an untracked file");
+	assert.equal(await gitDirty(untracked), true, "an untracked file");
 	writeFileSync(join(untracked, ".git", "info", "exclude"), "*\n");
-	assert.equal(gitDirty(untracked), true, "an exclude list inside the agent-writable .git cannot hide the operator's untracked work");
+	assert.equal(await gitDirty(untracked), true, "an exclude list inside the agent-writable .git cannot hide the operator's untracked work");
 	writeFileSync(join(untracked, ".gitignore"), "new.txt\n");
-	assert.equal(gitDirty(untracked), true, "a working-tree .gitignore is itself untracked, so still dirty");
+	assert.equal(await gitDirty(untracked), true, "a working-tree .gitignore is itself untracked, so still dirty");
 });
 
-test("a linked worktree is read through its own index, and an unborn HEAD is null", () => {
+test("a linked worktree is read through its own index, and an unborn HEAD is null", async () => {
 	const main = gitRepo({ dirty: false });
 	const wt = join(tempDir("gd-wt-"), "wt");
 	execFileSync("git", ["-C", main, "worktree", "add", "-q", "--detach", wt]);
-	assert.equal(gitDirty(wt), false);
+	assert.equal(await gitDirty(wt), false);
 	writeFileSync(join(wt, "f.txt"), "changed\n");
-	assert.equal(gitDirty(wt), true);
-	assert.equal(gitDirty(main), false, "the main tree is not the worktree");
+	assert.equal(await gitDirty(wt), true);
+	assert.equal(await gitDirty(main), false, "the main tree is not the worktree");
 	const unborn = tempDir("gd-unborn-");
 	execFileSync("git", ["-C", unborn, "init", "-q"]);
-	assert.equal(gitDirty(unborn), null);
+	assert.equal(await gitDirty(unborn), null);
 });
 
-test("the caller's own GIT_DIR or index cannot redirect the read", () => {
+test("the caller's own GIT_DIR or index cannot redirect the read", async () => {
 	const dir = gitRepo({ dirty: true });
 	const other = gitRepo({ dirty: false });
 	const before = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
@@ -157,7 +157,7 @@ test("the caller's own GIT_DIR or index cannot redirect the read", () => {
 		// rev-parse reads with -C, so an inherited GIT_DIR would point it elsewhere; the status env never inherits one.
 		const { exec, calls } = { calls: [], exec: null };
 		const spy = (bin, args, opts) => (calls.push(opts?.env ?? null), execFileSync(bin, args, { ...opts, env: opts?.env ?? withoutGit() }));
-		assert.equal(gitDirty(dir, { exec: spy }), true);
+		assert.equal(await gitDirty(dir, { exec: spy }), true);
 		const statusEnv = calls.find((e) => e && e.GIT_WORK_TREE);
 		assert.ok(statusEnv && !statusEnv.GIT_DIR.startsWith(other));
 		void exec;
@@ -170,32 +170,32 @@ function withoutGit() {
 	return Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
 }
 
-test("an assume-unchanged or skip-worktree bit in the agent-written index cannot hide a change", () => {
+test("an assume-unchanged or skip-worktree bit in the agent-written index cannot hide a change", async () => {
 	for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
 		const dir = gitRepo({ dirty: false });
 		execFileSync("git", ["-C", dir, "update-index", flag, "f.txt"]);
 		writeFileSync(join(dir, "f.txt"), "the operator's uncommitted edit\n");
-		assert.equal(gitDirty(dir), true, flag);
+		assert.equal(await gitDirty(dir), true, flag);
 		assert.match(String(execFileSync("git", ["-C", dir, "ls-files", "-v"])), flag === "--skip-worktree" ? /^S f\.txt/m : /^h f\.txt/m, "only the copy was changed");
 	}
 });
 
-test("a symlinked index is never read through", () => {
+test("a symlinked index is never read through", async () => {
 	const dir = gitRepo({ dirty: false });
 	// An index that is a link to another repository's index: never read, so git answers with no index, which is dirty.
 	const other = gitRepo({ dirty: false });
 	realFs.rmSync(join(dir, ".git", "index"));
 	realFs.symlinkSync(join(other, ".git", "index"), join(dir, ".git", "index"));
-	assert.equal(gitDirty(dir), true, "the linked index was not used");
+	assert.equal(await gitDirty(dir), true, "the linked index was not used");
 });
 
-test("the scratch directory is removed, also when git fails", () => {
+test("the scratch directory is removed, also when git fails", async () => {
 	const made = [];
 	const fs = { ...realFs, mkdtempSync: (p) => { const d = realFs.mkdtempSync(p); made.push(d); return d; } };
-	gitDirty(gitRepo({ dirty: true }), { fs });
-	gitDirty("/nonexistent-folder", { fs });
+	await gitDirty(gitRepo({ dirty: true }), { fs });
+	await gitDirty("/nonexistent-folder", { fs });
 	const { exec } = fakeGit({ fail: "status" });
-	gitDirty("/any", { fs, exec });
+	await gitDirty("/any", { fs, exec });
 	assert.ok(made.length >= 2);
 	for (const d of made) assert.equal(existsSync(d), false, d);
 });
@@ -295,4 +295,55 @@ test("localRepoProblem: a garbage branch ref and a missing commit object read as
 		assert.match(said, /is not a usable git repository/, content);
 		assert.doesNotMatch(said, /no commit yet/);
 	}
+});
+
+// --- the bounds of the check ---
+
+test("all the reads of one check share its time, each is ended and not asked to end, and past it that is what is said", async () => {
+	const { exec, calls } = fakeGit();
+	await gitDirty("/any", { exec: async (...args) => { await new Promise((ok) => setTimeout(ok, 30)); return exec(...args); }, timeoutMs: 500 });
+	assert.ok(calls.length >= 4);
+	const times = calls.map((c) => c.opts.timeout);
+	assert.deepEqual(times, [...times].sort((a, b) => b - a), "what is left grows less");
+	assert.ok(times[0] <= 500 && times.at(-1) <= 420, times.join());
+	for (const { opts } of calls) assert.equal(opts.killSignal, "SIGKILL");
+	assert.equal(await gitDirty("/any", { exec: async () => { await new Promise((ok) => setTimeout(ok, 60)); throw Object.assign(new Error("killed"), { killed: true, code: null }); }, timeoutMs: 50 }), "not-in-time");
+	assert.equal(await gitDirty("/any", { exec: async () => { throw Object.assign(new Error("no"), { code: 128 }); } }), null, "git's own no is one, in time");
+	for (const [word, says] of [["not-in-time", /^looking for changes in \/srv\/app took longer than 30 s, so whether it has any is not known\. Run `git status` there once, .*`pi-dispatch run --force`/], ["index-too-long", /^the index of \/srv\/app is longer than the 64 MiB that are looked through, .*`pi-dispatch run --force`/]]) {
+		assert.match(CHANGES_NOT_KNOWN[word]("/srv/app"), says);
+		assert.doesNotMatch(CHANGES_NOT_KNOWN[word]("/srv/app"), /not a usable/);
+	}
+	assert.deepEqual(Object.keys(CHANGES_NOT_KNOWN), ["not-in-time", "index-too-long"]);
+	// The other one is asked in the caller's own time, which is shorter, and says that it was the time.
+	const asked = [];
+	const late = (_bin, _args, options) => { asked.push(options); throw Object.assign(new Error("late"), { code: "ETIMEDOUT" }); };
+	assert.match(localRepoProblem(gitRepo({ dirty: false }), { exec: late }), /git did not answer for .* in 2 s, so it cannot be checked\. Try again/);
+	for (const options of asked) assert.deepEqual([options.timeout <= 2_000, options.killSignal], [true, "SIGKILL"]);
+});
+
+test("an index longer than is copied, in one part or in all of them, and one of many parts, is said to be that", async () => {
+	const dir = gitRepo({ dirty: false });
+	const part = (i) => join(dir, ".git", `sharedindex.${String(i).padStart(40, "0")}`);
+	/** The files on the disk, of which the parts say they are `mib` long. */
+	const long = (mib) => {
+		const open = new Map();
+		return { ...realFs, openSync: (path, ...args) => { const fd = realFs.openSync(path, ...args); open.set(fd, String(path)); return fd; }, fstatSync: (fd, ...args) => { const st = realFs.fstatSync(fd, ...args); if (/sharedindex/.test(open.get(fd) ?? "")) Object.defineProperty(st, "size", { value: mib * 2 ** 20 }); return st; }, readSync: (fd, bytes, at, length, ...rest) => (/sharedindex/.test(open.get(fd) ?? "") ? length : realFs.readSync(fd, bytes, at, length, ...rest)) };
+	};
+	writeFileSync(part(1), "x");
+	assert.equal(await gitDirty(dir, { fs: long(30) }), false, "one part that fits");
+	assert.equal(await gitDirty(dir, { fs: long(70) }), "index-too-long", "one that does not");
+	writeFileSync(part(2), "x");
+	writeFileSync(part(3), "x");
+	assert.equal(await gitDirty(dir, { fs: long(30) }), "index-too-long", "three that do not fit together");
+	for (let i = 4; i < 40; i += 1) writeFileSync(part(i), "x");
+	assert.equal(await gitDirty(dir), "index-too-long", "more parts than an index has");
+});
+
+test("a folder that has a .git is asked about by that one: another repository's answer is none", async () => {
+	const dir = gitRepo({ dirty: false });
+	const other = gitRepo({ dirty: false });
+	const answers = (gitDir) => fakeGit({ revParse: `${join(gitDir, ".git")}\n${join(gitDir, ".git")}\nsha1\n${"a".repeat(40)}\n` }).exec;
+	assert.equal(await gitDirty(dir, { exec: answers(dir) }), false);
+	assert.equal(await gitDirty(dir, { exec: answers(other) }), null);
+	assert.equal(await gitDirty(tempDir("gd-plain-"), { exec: answers(other) }), false, "one without is a part of where it lies");
 });

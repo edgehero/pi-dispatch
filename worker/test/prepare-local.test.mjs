@@ -256,6 +256,21 @@ test("an unreadable .git/HEAD is retried, never refused for good: git says 128 f
 	}
 });
 
+test("where the instructions do not read, a file of git's that the disk does not answer for now is retried too, and refused for good only where it does", async () => {
+	const folder = committedRepo("pi-instructions-");
+	realFs.mkdirSync(join(folder, ".pi", "skills", "deploy"), { recursive: true });
+	realFs.writeFileSync(join(folder, ".pi", "skills", "deploy", "SKILL.md"), "---\nname: deploy\n---\n");
+	git(folder, ["add", "."]);
+	git(folder, ["commit", "-qm", "two"]);
+	const oid = git(folder, ["rev-parse", "HEAD:.pi/skills/deploy/SKILL.md"]).trim();
+	realFs.renameSync(join(folder, ".git", "objects", oid.slice(0, 2), oid.slice(2)), join(tempDir("j-"), "object"));
+	assert.deepEqual(await prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job") }), { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO });
+	// The disk answers while git is asked for HEAD, and not any more once the instructions did not read.
+	let after = false;
+	const fs = { ...realFs, mkdirSync: (...args) => { after = true; return realFs.mkdirSync(...args); }, openSync: (path, ...args) => { if (after && String(path).endsWith("HEAD")) throw Object.assign(new Error("EIO"), { code: "EIO" }); return realFs.openSync(path, ...args); } };
+	await assert.rejects(prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job"), fs }), (e) => e.piDispatchRetry === true && /EIO/.test(e.message));
+});
+
 test("an unreadable refs/heads is retried too: git says exit 1 for it as for an unborn HEAD (PR #528 review, round 2)", { skip: asRoot }, async () => {
 	const folder = committedRepo("pi-eaccesref-");
 	const heads = join(folder, ".git", "refs", "heads");
@@ -388,7 +403,7 @@ test("a worktree's .git is a FILE, and statSync accepts it exactly as existsSync
 		() => prepareLocalWorkspace({ folder: "/mnt/wt", task: "x", jobDir: "/tmp/x", fs, git: async () => { throw new Error("past the checks"); } }),
 		(e) => /past the checks/.test(e.message),
 	);
-	assert.deepEqual(seen, ["/mnt/wt", "/mnt/wt/.git"], "both paths are statted, in order, and a file is accepted");
+	assert.deepEqual(seen, ["/mnt/wt", "/mnt/wt/.git", "/mnt/wt/.git"], "both paths are statted, in order, and a file is accepted; its own files are looked at once more before git is");
 });
 
 // ── The host-side git argv (issue #286's sweep) ─────────────────────────────────────────────────
@@ -549,4 +564,46 @@ test("a roadmap snapshot lands at /job/roadmap.json read-only beside event.json 
 	const plain = await prepareLocalWorkspace({ folder, task: "keep", jobDir: plainDir });
 	assert.equal("roadmap" in plain, false);
 	assert.equal(existsSync(join(plainDir, "roadmap.json")), false);
+});
+
+test("a folder whose HEAD, settings or branch is no plain file is refused for good before git is asked, and only a HEAD's first line counts", async () => {
+	const folder = committedRepo("pi-plain-");
+	const branch = git(folder, ["symbolic-ref", "HEAD"]).trim();
+	const refused = { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO };
+	for (const name of ["HEAD", "config", branch]) {
+		const asked = [];
+		const opened = new Map();
+		const fs = { ...realFs, openSync: (path, ...args) => { const fd = realFs.openSync(path, ...args); opened.set(fd, String(path)); return fd; }, fstatSync: (fd, ...args) => (opened.get(fd) === join(realFs.realpathSync.native(folder), ".git", name) ? { isFile: () => false, size: 0 } : realFs.fstatSync(fd, ...args)) };
+		assert.deepEqual(await prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job"), fs, git: async (...args) => { asked.push(args); return "x"; } }), refused, name);
+		assert.deepEqual(asked, [], `${name}: git was not asked`);
+	}
+	const opened = [];
+	const sha = git(folder, ["rev-parse", "HEAD"]).trim();
+	realFs.writeFileSync(join(folder, ".git", "HEAD"), `${sha}\nref: refs/heads/other\n`);
+	await prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job"), fs: { ...realFs, openSync: (path, ...args) => { opened.push(String(path)); return realFs.openSync(path, ...args); } } });
+	assert.equal(opened.some((path) => path.endsWith("other")), false);
+});
+
+test("the repository a job's commit is read from is held to be the folder's own", () => {
+	// The seam takes the place of the real git whole, so this is read in the source, as the hardening is above.
+	const src = readFileSync(fileURLToPath(new URL("../src/prepare-local.mjs", import.meta.url)), "utf8");
+	assert.match(src, /if \(git === defaultGit && !isOwnGitDir\(folder, \(await git\(folder, \["rev-parse", "--absolute-git-dir"\]\)\)[^\n]* return \{ outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO \};/);
+});
+
+test("a branch that git keeps in its packed ones is there, whatever empty folder git left at its place", async () => {
+	const folder = committedRepo("pi-packed-");
+	const sha = git(folder, ["rev-parse", "HEAD"]).trim();
+	const branch = git(folder, ["symbolic-ref", "HEAD"]).trim();
+	git(folder, ["pack-refs", "--all"]);
+	realFs.mkdirSync(join(folder, ".git", branch));
+	assert.equal(git(folder, ["status", "--porcelain"]), "", "git has nothing against it");
+	assert.equal((await prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job") })).sha, sha);
+	// At the place of its settings or its HEAD it is no repository, and no git is asked.
+	for (const name of ["config", "HEAD"]) {
+		realFs.renameSync(join(folder, ".git", name), join(folder, ".git", `${name}-away`));
+		realFs.mkdirSync(join(folder, ".git", name));
+		let asked = 0;
+		assert.deepEqual(await prepareLocalWorkspace({ folder, task: "x", jobDir: join(tempDir("j-"), "job"), git: async () => { asked += 1; return ""; } }), { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO }, name);
+		assert.equal(asked, 0, name);
+	}
 });

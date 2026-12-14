@@ -28,6 +28,7 @@
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { readJobFile } from "./job-file.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { projectWatchDecisionState } from "./watch-decision.mjs";
 import { WORKFLOW_PENDING_MAX, WORKFLOW_STEPS_KEPT, workflowIdOf } from "./dispatcher-workflow-store.mjs";
@@ -267,11 +268,10 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			let decided;
 			let bytes = null;
 			try {
-				bytes = prepared?.outboxDir ? fs.readFileSync(join(prepared.outboxDir, WORKFLOW_WAIT_FILE)) : null;
+				bytes = prepared?.outboxDir ? readJobFile(join(prepared.outboxDir, WORKFLOW_WAIT_FILE), { maxBytes: 64 * 1024, fs }) : null;
 			} catch {
 				bytes = null;
 			}
-			if (bytes !== null && bytes.length > 64 * 1024) bytes = null;
 			const proven = bytes !== null && typeof exitFields?.waitDigest === "string" && exitFields.waitDigest === createHash("sha256").update(bytes).digest("hex");
 			if (!completed) decided = { next: "review", reason: "workflow-step-failed" };
 			else if (bytes === null) decided = { next: "finish" };

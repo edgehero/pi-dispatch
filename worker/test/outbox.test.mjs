@@ -642,3 +642,14 @@ test("random outbox children inherit only the parent's reviewed pool, with their
 	assert.equal("modelSelectionGeneration" in args, false, "the queue builder mints the child generation");
 	assert.equal(JSON.stringify(args).includes("MARKER"), false);
 });
+
+test("a flow asked for over a repository that holds something else than its commit says is refused by that, beside a gate that is closed", async () => {
+	for (const [answer, reason] of [[{ gate: "deny" }, "chain-gate-deny"], [{ gate: "deny", altered: true }, "chain-repository-altered"]]) {
+		const said = [];
+		const queued = [];
+		const fs = { readdirSync: () => ["request-1.json"], statSync: () => ({ size: 40 }), lstatSync: () => ({ isFile: () => true }), readFileSync: () => JSON.stringify({ flow: "deploy", task: "go" }) };
+		const collect = makeCollectChain({ queue: {}, enqueue: async (...args) => queued.push(args), readFlowGate: async () => answer, config: { chainDepthMax: 3, chainMaxPerJob: 3 }, log: (event) => said.push(event), fs });
+		await collect({ job: { id: "local-1", data: { kind: "local", folder: "/srv/repo" } }, prepared: { jobDir: "/j", workspace: "/srv/repo", sha: "a".repeat(40) } });
+		assert.deepEqual([queued.length, said], [0, [reason]]);
+	}
+});

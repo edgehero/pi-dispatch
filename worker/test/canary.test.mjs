@@ -265,13 +265,14 @@ test("a canary proxy whose run timed out is removed by name in close(), and it c
 // ---- issue #1293 PR 6c: a canary under a worker stops gracefully ------------------------------------------------------------
 
 /** A retained source and a runtime on fakes, as the replay test above builds them, with an injected signal source. */
-async function signalledRuntime({ onContainer = null, onInspect = null } = {}) {
+async function signalledRuntime({ onContainer = null, onInspect = null, alter = null } = {}) {
 	const { EventEmitter } = await import("node:events");
 	const root = tempDir("canary-signal-"), workspace = join(root, "original"), retained = join(root, "sandboxes", "one"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(workspace); mkdirSync(retained, { recursive: true }); mkdirSync(logs);
 	const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
 	git(["init", "--template=", workspace]); writeFileSync(join(workspace, "file"), "base"); mkdirSync(join(workspace, ".pi", "skills", "edit"), { recursive: true }); writeFileSync(join(workspace, ".pi", "skills", "edit", "SKILL.md"), "---\nname: edit\ndescription: Fixture editing flow\n---\nEdit the repository.\n"); git(["-C", workspace, "add", "."]); git(["-C", workspace, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"]);
 	const sha = git(["-C", workspace, "rev-parse", "HEAD"]);
+	alter?.(workspace, (...args) => git(["-C", workspace, ...args]));
 	const model = builtinChatModels("anthropic").find((m) => new URL(m.baseUrl).hostname === "api.anthropic.com").id;
 	const candidate = `anthropic/${model}`;
 	writeFileSync(join(retained, "manifest.json"), JSON.stringify({ jobId: "one", backend: "local", baseSha: sha, workspace, createdAt: new Date(instant - 1000).toISOString(), retainUntil: new Date(instant + 86400_000).toISOString() }));
@@ -329,4 +330,23 @@ test("issue #1293 PR 6c: a SIGTERM before any replay (choosing its sources) star
 	}
 	assert.equal(w.counters.has(CANARY_LOCK_KEY), false);
 	assert.equal(w.signals.listenerCount("SIGTERM"), 0);
+});
+
+test("a replay's repository is fetched from what was retained, so it holds what its base commit names and nothing else of the store", async () => {
+	let loose = null;
+	const w = await signalledRuntime({ alter: (workspace, git) => { writeFileSync(join(workspace, "left"), "left behind"); loose = git("hash-object", "-w", "left"); } });
+	try {
+		const { prepared } = await w.runtime.inspectSource({ ...original("one"), jobId: "one" });
+		const has = (oid) => { try { execFileSync("git", ["-C", prepared.workspace, "cat-file", "-e", oid], { stdio: "ignore" }); return true; } catch { return false; } };
+		assert.equal(readFileSync(join(prepared.workspace, "file"), "utf8"), "base");
+		assert.match(readFileSync(join(prepared.jobDir, "pi", "skills", "edit", "SKILL.md"), "utf8"), /Edit the repository/);
+		assert.deepEqual([has(prepared.sha), has(loose)], [true, false]);
+		assert.deepEqual(readdirSync(prepared.jobDir).sort(), ["event.json", "pi", "prompt.md", "workspace"], "and the store it came from is not beside it");
+	} finally { await w.runtime.close(); }
+});
+
+test("what a canary says of its base's instructions is which of the two it is: more than a job may have, or not what the commit says", () => {
+	// Nothing altered comes this far any more, so the words are held where they are said.
+	const source = readFileSync(new URL("../src/canary-runtime.mjs", import.meta.url), "utf8");
+	assert.match(source, /materialized\.reason === REPOSITORY_ALTERED \? "canary base repository does not hold what its commit says" : "canary base instructions exceed the materializer limits"/);
 });

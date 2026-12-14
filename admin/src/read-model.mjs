@@ -45,7 +45,7 @@ import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
 import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
+import { GIT_READ_FLAGS, gitFolderEnv, gitReadLimits } from "@edgehero/pi-dispatch/git-hardening";
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -135,7 +135,7 @@ import { makeSkillReads } from "@edgehero/pi-dispatch/skill-asks";
 import { councilFlagged, councilIdOfRow, makeCouncilReads } from "./council-view.mjs";
 import { listedFacts, listSkills } from "@edgehero/pi-dispatch/skill-listing";
 import { readingTime, skillFileOf } from "@edgehero/pi-dispatch/skill-file";
-import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
+import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } from "@edgehero/pi-dispatch/packages";
 // The skill enumeration reuses the worker's OWN listing parsers (issue #54), the same anti-drift rule
 // as parseTriggers/readOverlay above: selectEntries keeps only regular blobs at allowed paths, and
@@ -1005,12 +1005,30 @@ const DISPATCH_RUN_TTL_SECONDS = 2 * 60 * 60;
  */
 const GIT_READ_STDIO = Object.freeze(["ignore", "pipe", "pipe"]);
 
-export function revParseHead(folder, { exec = execFileSync } = {}) {
+/**
+ * The time these reads take of this process, which answers nobody meanwhile: each at most `eachMs`, and all of one page's at most `pageMs`
+ * together. `gitPageTime()` is one page's, shared by every folder it reads; a read past it throws, which each caller says as a folder
+ * that was not read.
+ */
+export function gitPageTime({ eachMs = 2_000, pageMs = 4_000, now = () => performance.now() } = {}) {
+  let left = pageMs;
+  return (exec) => (file, args, options) => {
+    if (left <= 0) throw Object.assign(new Error("the page's time for git is gone"), { code: "ETIMEDOUT" });
+    const from = now();
+    try {
+      return exec(file, args, { ...options, ...gitReadLimits(Math.max(1, Math.ceil(Math.min(eachMs, left)))) });
+    } finally {
+      left -= now() - from;
+    }
+  };
+}
+
+export function revParseHead(folder, { exec = execFileSync, time = gitPageTime() } = {}) {
   try {
     // Hardened like every other host-side read. `rev-parse` does not refresh the index, so it does not
     // invoke fsmonitor and nothing here was reachable -- but "this particular subcommand is harmless" is
     // the reasoning that left `git-dirty.mjs` unhardened while `status` sat one module over.
-    const out = exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { encoding: "utf8", stdio: GIT_READ_STDIO });
+    const out = time(exec)("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { encoding: "utf8", env: gitFolderEnv(folder), stdio: GIT_READ_STDIO, ...gitReadLimits() });
     const sha = out.trim();
     return sha.length > 0 ? sha : null;
   } catch {
@@ -1080,8 +1098,9 @@ export async function checkDispatchRun({
   if (notARepo) return { refused: notARepo };
 
   // 3b. dirty-tree, no force (BOTH paths). A local run edits the folder in place with no undo.
-  const dirty = gitDirtyFn(folder);
+  const dirty = await gitDirtyFn(folder);
   if (dirty === null) return { refused: "not a usable git repository" };
+  if (typeof dirty === "string") return { refused: CHANGES_NOT_KNOWN[dirty](folder) };
   if (dirty) {
     return { refused: "uncommitted changes — commit/stash, or use the CLI `pi-dispatch run --force`" };
   }
@@ -1093,7 +1112,8 @@ export async function checkDispatchRun({
     const notTriggerable = `flow '${flow}' is not AI-triggerable (.pi/skills/${flow}/SKILL.md needs ai-trigger: allow at HEAD)`;
     const sha = revParseHeadFn(folder);
     if (typeof sha !== "string" || sha.trim() === "") return { refused: notTriggerable };
-    const { gate } = await readFlowGateFn({ folder, flow, sha });
+    const { gate, altered } = await readFlowGateFn({ folder, flow, sha });
+    if (altered === true) return { refused: `${folder} holds something else than its commit says, so its flows are not read. Run \`git fsck\` there to see which object it is, and take the repository anew from its remote.` };
     if (gate !== "allow") return { refused: notTriggerable };
   }
 
@@ -3867,7 +3887,8 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
   }
   const folders = [...new Set([folder, ...configured.filter((t) => t.type === "cron" || t.runKind === "local").map((t) => t.folder)].filter((f) => typeof f === "string" && f !== ""))];
   const within = readingTime();
-  const repositories = folders.slice(0, 16).map((folder) => folderSkillsFn({ folder, within }));
+  const time = gitPageTime();
+  const repositories = folders.slice(0, 16).map((folder) => folderSkillsFn({ folder, within, time }));
   const tiers = [
     // The folders come from the file: one that could not be read leaves folders nobody listed, so the tier is not whole.
     { tier: "repository", skills: repositories.flatMap((r) => r.skills ?? []), unreachable: repositories.some((r) => r.unreachable) || folders.length === 0 || triggersRead.unreadable !== undefined, truncated: folders.length > 16 || repositories.some((r) => r.truncated) },
@@ -4826,16 +4847,18 @@ const GRAPH_LS_TREE_MAX_BYTES = 1 << 20;
  * `steps` what such a skill declares, read by the run's own parser: absent for one that declares none or whose list does not
  * read, where the text's mentions are all there is to go by. With `listed` the answer also holds `found`, every file pi loads
  * from there, a nested one too, as `listSkills` takes them; or in its place `over`, the materialiser's reason to refuse every
- * job of the folder. `within` is the time all of it has to read texts in (`readingTime`), shared by the folders of one map.
+ * job of the folder. `within` is the time all of it has to read texts in (`readingTime`), and `time` the time git has (`gitPageTime`),
+ * both shared by the folders of one map.
  *
  * Degrades per folder, never throws: `{ head: null, skills: [], truncated: false, unreachable: <why> }`
  * for a non-repo or failed git; the graph dims the folder as "unverified" rather than inventing
  * dangling-trigger flags from a read that never happened (deny != no-skill, one module up).
  */
-export function readFolderSkills({ folder, exec = execFileSync, listed = false, within = readingTime() } = {}) {
+export function readFolderSkills({ folder, exec: given = execFileSync, listed = false, within = readingTime(), time = gitPageTime() } = {}) {
+  const exec = time(given);
   const empty = { head: null, skills: [], truncated: false };
   if (typeof folder !== "string" || folder === "") return { ...empty, unreachable: "no-folder" };
-  const head = revParseHead(folder, { exec });
+  const head = revParseHead(folder, { exec: given, time });
   if (head === null) return { ...empty, unreachable: "not-a-git-repo" };
   let listing;
   try {
@@ -4845,7 +4868,7 @@ export function readFolderSkills({ folder, exec = execFileSync, listed = false, 
     listing = exec(
       "git",
       [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-r", "-l", "-z", head, ".pi/"],
-      { encoding: "utf8", maxBuffer: GRAPH_LS_TREE_MAX_BYTES, stdio: GIT_READ_STDIO },
+      { encoding: "utf8", maxBuffer: GRAPH_LS_TREE_MAX_BYTES, env: gitFolderEnv(folder), stdio: GIT_READ_STDIO, ...gitReadLimits() },
     );
   } catch {
     return { head, skills: [], truncated: false, unreachable: "ls-tree-failed" };
@@ -4888,7 +4911,7 @@ export function readFolderSkills({ folder, exec = execFileSync, listed = false, 
   for (const path of holders.filter((holder) => loadable.has(holder))) {
     let bytes = null;
     try {
-      bytes = exec("git", [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", (topLevel.get(path) ?? subs.get(path)).oid], { maxBuffer, stdio: GIT_READ_STDIO });
+      bytes = exec("git", [...GIT_READ_FLAGS, "-C", folder, "cat-file", "blob", (topLevel.get(path) ?? subs.get(path)).oid], { maxBuffer, env: gitFolderEnv(folder), stdio: GIT_READ_STDIO, ...gitReadLimits() });
     } catch {}
     const file = skillFileOf(`${path}/SKILL.md`, bytes, { within, look: listedFacts });
     files.set(path, { file, bytes });
@@ -4946,14 +4969,14 @@ const FOLDER_SKILLS_MAX = 32;
  */
 export function makeFolderSkills({ read = readFolderSkills, headOf = revParseHead, now = Date.now } = {}) {
   const kept = new Map();
-  return (folder) => {
+  return (folder, { time = gitPageTime() } = {}) => {
     const held = kept.get(folder);
     const at = now();
     if (held && at - held.at < FOLDER_SKILLS_KEEP_MS && at >= held.at) return held.got;
     let entry = { ...held, at };
-    if (!held?.head || held.busy || headOf(folder) !== held.head) {
+    if (!held?.head || held.busy || headOf(folder, { time }) !== held.head) {
       const within = readingTime();
-      const { found, ...answer } = read({ folder, listed: true, within });
+      const { found, ...answer } = read({ folder, listed: true, within, time });
       entry = { at, head: answer.head, busy: found?.files.some((file) => file.busy) === true, got: found === undefined ? Promise.resolve(answer) : listSkills(found, { within }).then((listed) => ({ ...answer, listed })) };
     }
     kept.delete(folder);
@@ -5109,8 +5132,9 @@ export function collectGraphInputs({
   }
   out.foldersTruncated = folders.length > GRAPH_LIMITS.maxFoldersScanned;
   const within = readingTime();
+  const time = gitPageTime();
   for (const folder of folders.slice(0, GRAPH_LIMITS.maxFoldersScanned)) {
-    out.folderSkills[folder] = readFolder({ folder, within });
+    out.folderSkills[folder] = readFolder({ folder, within, time });
   }
   for (const dir of injectedDirs.slice(0, GRAPH_LIMITS.maxFoldersScanned)) {
     out.injectedSkills[dir] = readInjected({ skillsDir: dir });

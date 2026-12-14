@@ -193,7 +193,7 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 		// is written out empty, so a skill with fifty references costs no fifty processes.
 		const wanted = new Set(listed.filter((record) => record.endsWith("/SKILL.md")).map(oidOf));
 		const read = (cwd, args, { raw = false, maxBuffer = limits.outputBytes } = {}) => (args[0] === "cat-file" && !wanted.has(args[2]) ? Buffer.alloc(0) : run(cwd, args, { raw, maxBuffer: Math.max(maxBuffer, PI_LIMITS.maxFileBytes + 1) }));
-		const got = await materializePiDir({ gitDir, sha: commit, destDir: jobDir, paths: PI_ALLOWED_PATHS, git: read });
+		const got = await materializePiDir({ gitDir, sha: commit, destDir: jobDir, git: read });
 		if (got.outcome === "policy") return { state: "over", ...at, reason: got.reason };
 		const skills = join(jobDir, "pi", "skills");
 		const within = readingTime();
