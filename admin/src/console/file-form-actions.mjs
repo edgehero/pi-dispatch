@@ -16,6 +16,7 @@
  * own `cli.mjs` alone builds, so a tool's context lacks it and `needs` refuses there too, behind the policy's refusal.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { councilsRunning } from "../council-live.mjs";
 import { deploymentCapOf, eachRose, eachUnder, followUpsRunning } from "../follow-up-view.mjs";
 import { FOLLOW_UP_COST_MOVED, followUpCostText, followUpShadowText, followUpsGoOnText } from "../follow-up-words.mjs";
 import { FORGE_LABELS } from "../words.mjs";
@@ -72,6 +73,7 @@ const runSetAction = {
     const out = await ctx.a.fileForms.preview(this.name, pick(this.name, body), who(ctx));
     if (out.afterText === undefined) return out;
     const diff = diffHtmlOf(out.beforeText, out.afterText, { file: out.target });
+    if (out.plan.follows === undefined && body.key === "council" && body.value === false) return councilOff(out, diff, ctx);
     return withFollowUpCost({ ...out, diff }, ctx);
   },
   apply(entry, ctx) {
@@ -83,12 +85,35 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
-    return out.afterText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
+    if (out.afterText === undefined) return out;
+    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) };
   },
   apply(entry, ctx) {
     return ctx.a.fileForms.apply(name, entry, who(ctx));
   },
 }));
+
+/**
+ * The preview of an automation that leaves its project's council out (issue #1242). It only sends a person more, so its switch applies at
+ * once, unless a council waits or votes now, which the change may end (no record says whose request before the vote is in): that is said
+ * and asked first.
+ */
+async function councilOff(out, diff, ctx) {
+  const running = await councilsRunningOf(ctx);
+  const ends = running === 0 ? [] : [`${running === null ? "A council that waits or votes now ends" : running === 1 ? "One council waits or votes now. It ends" : `${running} councils wait or vote now. Each ends`} where its request is this automation's, and that request comes to you`];
+  return { ...out, free: true, diff, summary: [...out.summary, ...ends], extra: { ...out.extra, atOnce: running === 0 } };
+}
+
+/** How many councils wait or vote now over every project the file names; null where the file or a project's councils could not be read. */
+async function councilsRunningOf(ctx) {
+  try {
+    const got = ctx.a.rm.readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
+    if (got.unset || got.missing) return 0;
+    return Array.isArray(got.projects) ? await councilsRunning(ctx.a.fleet, got.projects) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The projects whose Settings turned follow-ups off, or null where the projects file could not be read or does not load. */
 function optedOutOf(ctx) {

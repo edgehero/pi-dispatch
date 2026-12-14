@@ -207,9 +207,12 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     ask(project, fields) {
       return guarded(() => asks.add(project, fields));
     },
-    /** Change the proposal under the lock (`editProposal`), its audit row first. */
-    async editProposal(project, change, row) {
-      const got = await guarded(() => store.editProposal(project, change, { row, now: now() }));
+    /**
+     * Change the proposal under the lock (`editProposal`), its audit row first. `answered` (issue #1242), `{ choice, by }`: what the
+     * person, or an agent, chose for each request this settles, for the project's council.
+     */
+    async editProposal(project, change, row, answered = null) {
+      const got = await guarded(() => store.editProposal(project, change, { row, now: now(), answered }));
       // After the write, so the next page counts what is left of it.
       forgetWaiting();
       return got;

@@ -69,6 +69,10 @@ export const CHAT_DESIGN_CSS = `
  * (`.fc-said`) and an answer card's quote (`.fc-answer`) are the FleetChat cards' own rules now, copied above.
  */
 export const CHAT_TEXT_CSS = `
+/* Issue #1242: a card that says what a change does, a row each; its narrow column holds one beside no other. */
+.fc-card .wf-props { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.fc-card .wf-props dd.fc-said { display: block; font-weight: 400; }
+.fc-card__a { align-items: center; }  /* a word beside its button */
 .fc-chat .banner { margin-bottom: var(--space-4); }
 .fc-chat [data-chat-status] { margin-top: 8px; }
 `;

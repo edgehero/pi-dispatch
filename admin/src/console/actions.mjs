@@ -94,6 +94,7 @@ import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
 import { answerCardDigest } from "../chat-card.mjs";
+import { CHAT_UNDO_ACTION } from "./chat-parts.mjs";
 export { evaluateActionPolicy } from "../action-policy.mjs";
 import { checkAgentRerun, paidStartEnvironment } from "../agent-starts.mjs";
 import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
@@ -109,6 +110,8 @@ import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
+// Issue #1242: a project's council, its settings, its mandate and its notes.
+import { COUNCIL_ACTION_NAMES, COUNCIL_WRITE_RULES, councilActions } from "./council-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
@@ -190,6 +193,13 @@ export const CHAT_CARD_REFUSALS = Object.freeze({
   gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
   sent: "this card's answer was already sent; nothing was previewed",
   notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
+});
+/** The same four for the Undo of what the fleet chat did alone (issue #1242): it stands on the line that says what was done, and is pressed there once. */
+const CHAT_UNDO_REFUSALS = Object.freeze({
+  needsCard: "an Undo through the fleet chat is pressed on the line that says what it did; nothing was previewed",
+  gone: "the fleet chat made no such change in your conversation, or it is too long ago; nothing was previewed",
+  sent: "this change was put back already; nothing was previewed",
+  notThis: "this is not the Undo on the fleet chat's line; press it there; nothing was previewed",
 });
 /**
  * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
@@ -1167,6 +1177,7 @@ const configActions = [
       if (read?.drive?.real) await ctx.a.roadmap.driveSwitch("off", { project, by: typeof ctx.session?.name === "string" ? ctx.session.name : "console", role: ctx.session?.role === "agent" ? "agent" : "person" });
     },
   }),
+  ...councilActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
@@ -3126,6 +3137,7 @@ const WRITE_RULES = {
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
   ...LIST_WRITE_RULES,
+  ...COUNCIL_WRITE_RULES,
   "roadmap-settings": {
     fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     danger: false,
@@ -3381,7 +3393,7 @@ function withRules(a) {
   // bulk act (a bulk confirm asks no rule for its Undo again, `confirmBulk`, so one would keep its preview's in silence).
   const linked = CONFIG_FIX_ACTIONS.includes(a.name);
   const tracked = ["cancel-held", "cancel-all-held", "cancel-queued", "retry-failed", "retry-all-failed", "rerun"].includes(a.name);
-  const wrapped = { ...a, agent: actionAgentPolicy(a.name), fields: Object.freeze([...r.fields, ...(linked ? ["becauseRun"] : [])]), danger: r.danger, atConfirm: r.atConfirm ?? false, undo: r.undo, inverse: r.inverse, confirmLabel: r.confirmLabel, done: r.done,
+  const wrapped = { ...a, agent: actionAgentPolicy(a.name), fields: Object.freeze([...r.fields, ...(linked ? ["becauseRun"] : [])]), danger: r.danger, atConfirm: r.atConfirm ?? false, undo: r.undo, inverse: r.inverse, confirmLabel: r.confirmLabel, bannerLines: r.bannerLines ?? null, done: r.done,
     ...(linked ? {
       async preview(body, ctx) {
         const context = body.becauseRun ? await ctx.a.zeroTouch?.configurationContext(jobIdOf({ jobId: body.becauseRun })) : null;
@@ -3838,7 +3850,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 6b): nor a subscription's sign-in, sign-out, usage read or trial: a page a job wrote never puts a
 // provider's sign-in in front of a person, nor stops or lets through the jobs a connection pays for.
 // Issue #1265: nor any step of the GitHub App's setup: a page a job wrote never creates an App or writes its key.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
+// Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -3966,7 +3979,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null, lines: action.bannerLines === null ? null : action.bannerLines(out).map(String) };
 }
 
 /**
@@ -4000,15 +4013,16 @@ export async function previewAction(ctx, action) {
   // Issue #1292: an answer card. A `chat-card` action asked by the fleet chat is asked from its card alone, with the very
   // body the card binds (`answerCardDigest`), and a card not yet sent; a card's ask reaches no other action.
   const chatCardAction = action.agent?.mode === "chat-card";
+  const cardWords = action.name === CHAT_UNDO_ACTION ? CHAT_UNDO_REFUSALS : CHAT_CARD_REFUSALS;
   if (typeof asked?.card === "string" && !chatCardAction) return refuse(ctx, "preview", 403, CHAT_CARD_REFUSALS.answersOnly);
-  if (chatCardAction && typeof asked?.chat === "string" && typeof asked.card !== "string") return refuse(ctx, "preview", 403, CHAT_CARD_REFUSALS.needsCard);
+  if (chatCardAction && typeof asked?.chat === "string" && typeof asked.card !== "string") return refuse(ctx, "preview", 403, cardWords.needsCard);
   let card = null;
   if (chatCardAction && typeof asked?.card === "string") {
     card = await Promise.resolve().then(() => deps.chat?.answerCard?.(session.name, asked.chat, asked.card) ?? null).catch(() => undefined);
     if (card === undefined) return refuse(ctx, "preview", 503, VALKEY_UNREACHABLE, "valkey");
-    if (card === null) return refuse(ctx, "preview", 404, CHAT_CARD_REFUSALS.gone);
-    if (card.sent) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.sent);
-    if (card.action !== action.name || !plainBody(ctx.body ?? {}) || answerCardDigest(action.name, ctx.body ?? {}) !== card.digest) return refuse(ctx, "preview", 409, CHAT_CARD_REFUSALS.notThis);
+    if (card === null) return refuse(ctx, "preview", 404, cardWords.gone);
+    if (card.sent) return refuse(ctx, "preview", 409, cardWords.sent);
+    if (card.action !== action.name || !plainBody(ctx.body ?? {}) || answerCardDigest(action.name, ctx.body ?? {}) !== card.digest) return refuse(ctx, "preview", 409, cardWords.notThis);
   }
   // Issue #1193: an action that reads who asked gets it (`actx.asked`).
   const body = ctx.body ?? {};
@@ -4098,7 +4112,7 @@ export async function previewAction(ctx, action) {
   // the audit log's name for it last, unless the action says it already (a roadmap or list action adds where else it is
   // logged, and its own line stays the one said).
   const saysAudit = own.some((l) => /^Audited as /.test(String(l)));
-  const lines = [...(asked === null ? [] : [askedLine(asked)]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
+  const lines = [...(asked === null ? [] : [askedLine(asked, { undo: action.name === CHAT_UNDO_ACTION })]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
   return ctx.json(200, {
     ticket: issued.ticket,
     action: action.name,
@@ -4205,13 +4219,15 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
       undo = "Ask an operator to review and restore the previous limit from their configuration history.";
     }
   }
-  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}) };
+  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}), ...(Array.isArray(meta.lines) && ctx.session?.role !== "agent" ? { lines: meta.lines } : {}) };
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;
   if (result?.touchWarning || result?.warning || result?.results?.some((row) => row.touchWarning)) change.summary += " Zero touch accounting is incomplete and waiting to be settled on the Zero touch page. The action succeeded; do not repeat it for its metric.";
+  // Past the bound what it did goes first: the Undo is worth more than words that the page it changed says as well.
+  if (Buffer.byteLength(JSON.stringify(change), "utf8") > FLASH_MAX_BYTES) delete change.lines;
   if (Buffer.byteLength(JSON.stringify(change), "utf8") > FLASH_MAX_BYTES) {
     change.inverse = null;
     change.undo = UNDO_SENTENCES.tooBigAfter;
@@ -4265,8 +4281,9 @@ export async function confirmAction(ctx, action) {
     const claimed = await Promise.resolve().then(() => deps.chat?.claimCard?.({ person: session.name, conv: chatCard.conv, call: chatCard.call, digest: chatCard.digest, ticket: tag }) ?? { refusal: CHAT_CARD_REFUSALS.gone }).catch(() => ({ unreachable: true }));
     if (claimed?.unreachable) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
     if (claimed?.ok !== true) {
-      ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: String(claimed?.refusal ?? "the card was refused"), ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
-      return refuse(ctx, "confirm", 409, String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent"), "changed");
+      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent");
+      ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: why, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
+      return refuse(ctx, "confirm", 409, why, "changed");
     }
   }
   // From here the confirm is a write in flight (issue #842): a stop of the console waits for it, and one still open at

@@ -25,6 +25,9 @@ import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
 import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
+import { COUNCIL_FIXTURE, COUNCIL_SETTINGS_DRAW, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { councilDrawn } from "../../src/council-words.mjs";
+import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
@@ -214,13 +217,17 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, projects = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
   const paths = { settingsFile: join(dir, "settings.json"), pauseWindowsPath: join(dir, "pause-windows.json"), logsDir: join(dir, "logs"), valkeyUrl: "redis://valkey:6379", ...pathsOver };
   nodeFs.writeFileSync(paths.settingsFile, `${JSON.stringify(SETTINGS, null, 2)}\n`);
   nodeFs.writeFileSync(paths.pauseWindowsPath, `${JSON.stringify(SNAPSHOT.pauseWindows, null, 2)}\n`);
+  if (projects !== null) {
+    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: null });
+    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects }, null, 2)}\n`);
+  }
   let seq = 43;
   const rm = {
     ...RM,
@@ -306,6 +313,19 @@ const GETS_POOL_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", fl
 const GETS_ASK_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", awaitInput: true } });
 /** Issue #1141: trigger 3 with an approval gate and a job cap its model's first call fits, for a preview that moves the cap. */
 const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" } });
+
+/** The pipeline over a projects file that holds billing with the council's fixture (or with none), and a fleet whose council agreed on 8 of 9 and does nothing now. */
+const councilWorld = ({ council = COUNCIL_FIXTURE } = {}) => actionWorld({
+  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }],
+  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }) },
+});
+/** The page's form for the fixture's council as the browser sends it, with `over` changed. */
+function councilForm(over = {}) {
+  const members = Object.fromEntries(COUNCIL_FIXTURE.members.flatMap((m, i) => [[`role-${i + 1}`, m.role], [`model-${i + 1}`, m.model], [`looks-${i + 1}`, m.looksFor]]));
+  const may = Object.fromEntries([...COUNCIL_FIXTURE.mandate.classes, ...COUNCIL_FIXTURE.mandate.gates].map((word) => [`may-${word}`, true]));
+  const { mode, maxCostUsd, maxMinutes, notes, decisionModel } = COUNCIL_FIXTURE;
+  return { project: "billing", whole: "1", drawn: councilDrawn(parseCouncilSettings(COUNCIL_FIXTURE, "council", "x")), mode, rounds: "2", maxCostUsd, dayUsd: "3.00", maxMinutes, notes, decisionModel, ...members, ...may, ...over };
+}
 
 // ---- the script's steps, each asserted to apply once -----------------------------------------------------------------
 
@@ -1473,6 +1493,24 @@ const DRAW = {
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
   ...NEEDS_DRAW,
   ...FOLLOW_HOME,
+  ...COUNCIL_SETTINGS_DRAW,
+  // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.
+  "project-council-preview.operator": async () => {
+    const answer = await councilWorld().preview("council-settings", councilForm({ dayUsd: "2.00", "may-roadmap": true }));
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
+  },
+  // A first council, on models the file's caps do not hold: why none starts first and alone, the file's lines folded, the cap that would do it one press.
+  "project-council-first-preview.operator": async () => {
+    const { notes: _notes, decisionModel: _model, ...first } = councilForm({ drawn: "none" });
+    for (const key of Object.keys(first)) if (key.startsWith("may-")) delete first[key];
+    const answer = await councilWorld({ council: null }).preview("council-settings", first);
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-none.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a first council"), here: ["form", "Preview changes"], fold: "Give it a council" });
+  },
+  // A change that only narrows, applied at once: the page as it is read again, its banner saying what the preview would have.
+  "project-council-at-once.operator": async () => {
+    const done = await councilWorld().both("council-settings", councilForm({ dayUsd: "2.00" }));
+    return councilSettingsPage({ council: councilOf({ dayUsd: "2.00" }), flash: done.body.change });
+  },
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

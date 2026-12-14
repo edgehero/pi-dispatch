@@ -298,6 +298,8 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   const totalWeight = Object.values(weights).filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0).reduce((n, v) => n + v, 0);
   return {
     id, state: "ready", project: { id, name: current.name ?? null }, followUps: current.followUps !== false, file: basename(paths.projectsFile ?? "projects.json"), now,
+    // Issue #1242: its council, for the page's own form and for nothing else: an agent's copy is rebuilt below without it.
+    council: current.council ?? null,
     members, memberInput: current.members.some((m) => /^(?:\/|[A-Za-z]:[\\/])/.test(m)) ? "" : current.members.join("\n"),
     historyIncomplete,
     ...(newerSkipped > 0 ? { newerSkipped } : {}),

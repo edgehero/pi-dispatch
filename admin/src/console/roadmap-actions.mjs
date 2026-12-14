@@ -562,7 +562,7 @@ export const ROADMAP_ACTIONS = [
         if (p.request === null) return afterProposalApplied(proposal);
         const at = requestIndexOf(proposal, p.key);
         return at < 0 ? proposal : withoutRequest(proposal, at);
-      }, null);
+      }, null, p.request === null ? null : { choice: "apply", by: roleOf(ctx) });
       if (settled?.unreadable || settled?.outcome === "busy") return { invalid: "the roadmap was written, but its proposal could not be marked settled: dismiss it from the Roadmap tab", partial: true };
       return { ok: true };
     },
@@ -608,7 +608,7 @@ export const ROADMAP_ACTIONS = [
         const at = requestIndexOf(proposal, p.key);
         if (at >= 0 && agent && proposal.requests[at]?.kind === "goals") return proposal;
         return at < 0 ? proposal : withoutRequest(proposal, at);
-      }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: roleOf(ctx), by: byOf(ctx) } });
+      }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: roleOf(ctx), by: byOf(ctx) } }, { choice: "keep", by: roleOf(ctx) });
       if (out?.unreadable) return { invalid: `Valkey did not answer (${out.unreadable}), so the proposal may or may not be dropped: reload the Roadmap tab`, partial: true };
       if (out?.outcome === "busy") return { invalid: "another change to this roadmap was being written; nothing was changed: try again in a moment" };
       if (out?.outcome === "unchanged") return { invalid: "this was settled, or a newer update replaced it, since the preview; nothing was dropped: look at the Roadmap tab again" };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { after, test } from "node:test";
-import { COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
+import { councilId, COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, agentCouncil, councilHas, councilIdOfRow, councilKindWord, councilStands, makeCouncilReads } from "../src/council-view.mjs";
 import { STOPPED, chosenHtml, councilCameText, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, minutesText, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
@@ -224,10 +224,10 @@ test("why a request has no class is not known where its record does not say it, 
 
 test("a request is named by what it is: a roadmap's is no question, and one nobody here knows is its own word", () => {
   assert.deepEqual(["approval", "question", "roadmap", "ballot", undefined].map(councilKindWord), ["Approval", "Question", "Roadmap", "ballot", "Request"]);
-  assert.equal(councilIdOfRow({ roadmap: { requestId: hex("a move") } }), null, "the worker's store names no council by a roadmap's request yet");
+  assert.equal(councilIdOfRow({ roadmap: { requestId: hex("a move") } }), councilId({ kind: "roadmap", id: hex("a move") }), "the worker's own name for that request's council (#1242)");
 });
 
-test("a project's settings read its records and its earlier decisions off the one reader, and the list its council page asked for is not read twice", async () => {
+test("a project's settings count its records off the one reader, and the list its council page asked for is not read twice but by an act that says what runs now", async () => {
   const redis = fakeCouncilRedis();
   const store = makeCouncilStore({ redis, now: () => NOW });
   const damaged = opened({ name: "damaged" });
@@ -239,13 +239,14 @@ test("a project's settings read its records and its earlier decisions off the on
   const counted = new Proxy(redis, { get: (t, key) => (key === "zrevrange" || key === "zrange" ? (...a) => { if (String(a[0]).startsWith("council:p:")) lists += 1; return t[key](...a); } : t[key]) });
   const reads = makeCouncilReads({ redis: counted, now: () => NOW });
   const page = await reads.ofProject("api");
-  const got = await reads.recordsOf("api");
-  assert.deepEqual([got.records.map((r) => r.id).sort(), got.unreadable], [[CARD().record.id, WOULD().record.id].sort(), 1]);
+  const got = await reads.settingsOf("api", null, { texts: true });
+  assert.deepEqual([got.councils, got.unreadable, got.decisions, got.running], [2, 1, 1, 0]);
   assert.deepEqual([page.rows.length, page.unreadable, lists], [2, 1, 1]);
-  assert.deepEqual((await reads.decisionsOf("api")).map((d) => [d.choice, d.by]), [["per-key", "person"]]);
   reads.forget();
-  await reads.recordsOf("api");
+  await reads.settingsOf("api", null);
   assert.equal(lists, 2, "until a person took one over or decided it");
+  await reads.settingsOf("api", null, { fresh: true });
+  assert.equal(lists, 3, "and an act that says which councils wait or vote now asks now");
 });
 
 // ---- one record that cannot be read --------------------------------------------------------------------------------------------------

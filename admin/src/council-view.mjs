@@ -10,8 +10,9 @@
  * outcome's words (`agentCouncil`): a choice's key is a word the asking agent made up, so no agent is handed one.
  */
 import { COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
-import { COUNCIL_DAY_KEPT_MS, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
+import { COUNCIL_DAY_KEPT_MS, COUNCIL_LISTED, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
 import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
+import { countCouncilRecord } from "./council-settings-view.mjs";
 
 /** How many of a project's councils its page lists, the newest. The store names 200 at most, which the tally counts over. */
 export const COUNCILS_SHOWN = 30;
@@ -129,8 +130,8 @@ function alikeOf(decisions, record) {
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
  * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
  * `ofRows(rows)` the records of the parked rows' requests by council id, and `textsOf(ids)` the private halves of councils by id, an
- * operator's read alone. For the settings page (#1242), off the same kept read: `recordsOf(project)` every record its index names,
- * `{ records, unreadable }`, and `decisionsOf(project)` its earlier decisions. Each throws on a client fault, which its callers say.
+ * operator's read alone. `settingsOf(project, council, { texts, fresh })` is what the project's Settings count of them (#1242, `countCouncilRecord`),
+ * off the same kept read, or past it (`fresh`) for an act that says what its councils do now. Each throws on a client fault, which its callers say.
  */
 export function makeCouncilReads({ redis, now = Date.now }) {
   const store = makeCouncilStore({ redis, now });
@@ -142,7 +143,7 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     const t = now();
     const kept = lists.get(project);
     if (kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS) return kept.got;
-    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: 200 }), store.day(project)]);
+    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: COUNCIL_LISTED }), store.day(project)]);
     const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
     const got = { records, unreadable, day, tallies };
     lists.delete(project);
@@ -159,11 +160,11 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     return records.map((r) => councilAhead(r, ages, t));
   };
   return {
-    async recordsOf(project) {
-      const { records, unreadable } = await listOf(project);
-      return { records, unreadable };
+    async settingsOf(project, council, { texts = false, fresh = false } = {}) {
+      if (fresh) lists.delete(project);
+      const [{ records, unreadable }, decisions] = await Promise.all([listOf(project), store.decisions(project)]);
+      return countCouncilRecord({ records, unreadable, decisions, council, now: now(), readText: texts ? (id) => store.readText(id) : null });
     },
-    decisionsOf: (project) => store.decisions(project),
     async settledOf(projects) {
       const since = now() - COUNCIL_SETTLED_MS;
       const read = await Promise.all([...new Set(projects)].map(listOf));

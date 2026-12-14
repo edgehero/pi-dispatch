@@ -32,6 +32,8 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume", dispatch_resident_restart: "resident-restart",
   // Issue #1193: the fleet chat's proposals of a resident's entry (CHAT_ONLY_TOOLS, chat-service.mjs): never a pi tool.
   dispatch_resident_add: "resident-add", dispatch_resident_edit: "resident-edit", dispatch_resident_delete: "resident-delete",
+  // Issue #1242: a project's council. Narrowing is an act of its own, made at once; more to decide, and the notes, a person confirms.
+  dispatch_council_narrow: "council-narrow", dispatch_council_mandate: "council-mandate", dispatch_council_notes: "council-notes",
   dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
   dispatch_merge_stop: "merge-gate-stop",
@@ -102,7 +104,7 @@ async function cancelActionById(fleet, jobId, snapshot) {
 // Issue #1293 (PR 6a): `resumeDeployment` too, the deployment's own resume where two Valkeys disagree: every method an
 // action asks its fleet for is on the adapter, and the action that asks it is a person's (`fleet-resume-deployment`), which
 // no tool runs.
-export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf"]);
+export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf", "councilRecord"]);
 
 /** The tool's vocabulary is translated once; all validation and writes belong to the action. */
 export async function toolActionRequest(name, params = {}, { fleet } = {}) {
@@ -356,7 +358,8 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (result?.invalid === AUDIT_REFUSAL) throw publicToolRefusal(AUDIT_REFUSAL);
     if (result?.partial === true && (action.name === "fleet-pause" || action.name === "fleet-resume")) throw publicToolRefusal(switchPartialRefusal(action.name === "fleet-pause", result.queuesMayBeShort === true, result.sentUnconfirmed === true, result.answeredWithError === true, result.shortCause ?? null, result.answeredCode ?? null, result.queueLists ?? []));
     if (!result?.ok && !(action.name === "priorities-set" && result?.outcome === "refused")) throw new Error(result?.invalid ?? result?.refused ?? "the action could not be applied");
-    return toolWriteResult(result, { action: action.name, out: fresh });
+    // Issue #1242: an action that tells the fleet chat what it did and how it is put back says so from its own plan (`tells`).
+    return { ...toolWriteResult(result, { action: action.name, out: fresh }), ...(forPerson !== null && forPerson !== undefined && typeof action.tells === "function" ? { told: action.tells(fresh.plan) } : {}) };
   } finally {
     if (!injectedFleet) await fleet.dispose();
     if (!injectedResidents) residents?.dispose?.();

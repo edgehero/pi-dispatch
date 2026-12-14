@@ -1,4 +1,5 @@
 /** #750: trigger states outside the fixture deployment, drawn by production renderers. */
+import { councilOf } from "./council-settings-goldens.mjs";
 import assert from "node:assert/strict";
 import { triggerRefusalExamples } from "../../src/console/panels/trigger.mjs";
 import { html } from "../../src/console/html.mjs";
@@ -129,6 +130,8 @@ export const TRIGGER_DRAW = {
     trigger: { type: "pull_request", index: 0, forge: "github", runKind: "local", id: "maintain-prs", action: ["review_submitted"], folder: "/srv/maintenance", command: "maintain-prs", worker: "build1", debounceSeconds: 10, reviewAuthors: ["reviewer-app[bot]"] },
     localEventStatus: { current: { jobId: "event-current", phase: "running", count: 3, dueAt: NOW - 60000 }, next: { jobId: "event-followup", phase: "pending", count: 2, dueAt: NOW + 10000 } },
   }),
+  // Issue #1242: whether the project's council looks at this trigger's requests first, its switch on and off, and as a viewer reads it.
+  ...Object.fromEntries([["trigger-council.operator", {}], ["trigger-council-off.operator", { council: false }]].map(([name, over]) => [name, () => triggerGolden({ pageDigest: "a".repeat(64), projects: [{ id: "api", members: ["github:acme/api"], council: councilOf() }], trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], ...over } })])),
   "trigger-may-merge.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
   // Issue #834: a cron run on a repository with a merge grant in shadow mode, and the gate's decisions on its runs.
   "trigger-merge-grant.operator": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: null }) } }),

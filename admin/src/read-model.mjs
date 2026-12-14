@@ -4325,6 +4325,8 @@ export function normalizeTriggerForDisplay(entry) {
     // Issue #1023: this trigger's runs keep no sandbox (`run.retainSandbox: false`, a local command trigger's, set by
     // hand in the file). Spread only when false, the bundle opt-out's rule: `true` is the default and says nothing.
     ...(run.retainSandbox === false && { retainSandbox: false }),
+    // Issue #1242: this trigger leaves its project's council out (`run.council: false`), shown by the same rule.
+    ...(run.council === false && { council: false }),
     ...(run.mayMerge === true && { mayMerge: true }),
     // Issue #834: a merge grant, as written, every field a word or a number the operator chose and no repository text.
     ...(mergeGrantShown(run.mergeGrant) && { mergeGrant: mergeGrantShown(run.mergeGrant) }),
@@ -6553,6 +6555,8 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
+    councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps

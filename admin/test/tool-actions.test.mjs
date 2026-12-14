@@ -418,6 +418,8 @@ test("the fleet a tool's action is handed has exactly the methods the tool's req
   const asked = new Set();
   for (const m of readFileSync(new URL("../src/console/actions.mjs", import.meta.url), "utf8").matchAll(/\bctx\??\.a\??\.fleet\??\.([A-Za-z]+)/g)) asked.add(m[1]);
   for (const m of readFileSync(new URL("../src/tool-actions.mjs", import.meta.url), "utf8").matchAll(/(?<![\w.`])fleet\??\.([A-Za-z]+)/g)) asked.add(m[1]);
+  // What a change of a council reads first (issue #1242), which its planners' action asks through a module of its own.
+  for (const m of readFileSync(new URL("../src/council-live.mjs", import.meta.url), "utf8").matchAll(/(?<![\w.`])fleet\??\.([A-Za-z]+)/g)) asked.add(m[1]);
   // The adapter's own, which ends the reader it built.
   asked.delete("dispose");
   assert.deepEqual([...asked].sort(), [...TOOL_FLEET_METHODS].sort(), "a method a planner asks its fleet for joins TOOL_FLEET_METHODS, and one nothing asks for leaves it");

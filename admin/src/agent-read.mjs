@@ -205,6 +205,8 @@ export function agentCouncilSettings(c) {
     members: (Array.isArray(c.members) ? c.members : []).slice(0, COUNCIL_MEMBERS_MAX).map((m) => ({ role: COUNCIL_ROLE_RE.test(m?.role ?? "") ? m.role : null, model: typeof m?.model === "string" && splitModelEntry(m.model) !== null ? m.model : null })),
     rounds: count(c.rounds), maxCostUsd: usd(c.maxCostUsd), dayUsd: usd(c.dayUsd), maxMinutes: count(c.maxMinutes),
     mandate: { classes: listed(c.mandate?.classes, COUNCIL_MANDATE_CLASSES), gates: listed(c.mandate?.gates, COUNCIL_MANDATE_GATES) },
+    // Issue #1242: what a mandate does nothing without, so an agent that is asked why a council decides nothing can say it.
+    decisionModel: typeof c.decisionModel === "string" && splitModelEntry(c.decisionModel) !== null ? c.decisionModel : null, hasNotes: typeof c.notes === "string" && c.notes !== "",
   };
 }
 

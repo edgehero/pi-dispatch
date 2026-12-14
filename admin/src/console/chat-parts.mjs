@@ -47,6 +47,9 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_project_add: "Add a project",
   dispatch_project_edit: "Change a project",
   dispatch_project_delete: "Delete a project",
+  dispatch_council_narrow: "Narrow a council",
+  dispatch_council_mandate: "Let a council decide more",
+  dispatch_council_notes: "Drafted your decision notes",
   dispatch_artifact_pin: "Pin to Overview",
   dispatch_artifact_unpin: "Unpin from Overview",
   dispatch_list_move: "Move a list's items",
@@ -152,7 +155,12 @@ export function answerNoteText(proposal) {
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
 /** The line on top of a proposal's card, and what a card says once confirmed, or where it cannot be. */
 export const CHAT_ASKED_LINE = "Asked by the fleet chat";
+/** Why most cards wait. A card of its own rows (issue #1242) says that beside its button, so there only another reason is drawn. */
+export const CHAT_NEEDS_CONFIRM = "this action needs the person's confirm";
 export const CHAT_CONFIRMED_WORDS = "Confirmed in your session.";
+/** Issue #1242: the one act that puts back what the fleet chat made alone, and what its line says once the person did. */
+export const CHAT_UNDO_ACTION = "council-undo";
+export const CHAT_UNDONE_WORDS = "Undone in your session.";
 export const CHAT_READ_ONLY_CARD = "This console takes no changes, so it cannot be confirmed here.";
 /** The states of a tool's row: a write that came back as a proposal is waiting for the person. */
 export const CHAT_TOOL_STATES = Object.freeze(["running", "done", "waiting", "failed"]);
@@ -185,11 +193,31 @@ export function partView(part) {
     outside: out?.outside === true,
     proposal,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
-    done: out?.kind === "done" && typeof out.action === "string" ? { action: out.action } : null,
+    done: out?.kind === "done" && typeof out.action === "string" ? doneOf(name, out) : null,
     ask,
     askRoles,
     error: state === "failed" ? text(part.errorText) || "The tool call failed." : null,
   };
+}
+
+const lineOf = (v, max) => (typeof v === "string" && v.trim() !== "" && v.length <= max ? v : null);
+
+/**
+ * A write the fleet chat made (issue #1242): its action, what it did in the console's words (`said`), and the act that puts it back,
+ * `{ action, body, note }`, which its Undo opens as a preview in the person's own session. One act alone, and only from the tool that
+ * makes the change it undoes: what a stream names besides is no Undo, and the preview is held to the body the console kept for the call.
+ */
+function doneOf(name, out) {
+  const said = (Array.isArray(out.said) ? out.said : []).map((line) => lineOf(line, 600)).filter(Boolean).slice(0, 8);
+  const u = name === "dispatch_council_narrow" && isObject(out.undo) && out.undo.action === CHAT_UNDO_ACTION && isObject(out.undo.body) ? out.undo : null;
+  return { action: out.action, ...(said.length === 0 ? {} : { said, undo: u === null ? null : { action: u.action, body: u.body, note: lineOf(u.note, 200) } }) };
+}
+
+/** A proposal's own card (issue #1242): `{ title, rows: [[name, text]], foot }`, or null for a proposal that is drawn by its action and fields. */
+function cardOf(c) {
+  if (!isObject(c) || lineOf(c.title, 200) === null || !Array.isArray(c.rows)) return null;
+  const rows = c.rows.filter((row) => Array.isArray(row) && row.length === 2 && lineOf(row[0], 40) !== null && lineOf(row[1], 2400) !== null).slice(0, 12).map(([k, v]) => [k, v]);
+  return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200) };
 }
 
 /**
@@ -198,7 +226,8 @@ export function partView(part) {
  */
 function proposalOf(name, out) {
   const body = isObject(out.body) ? out.body : {};
-  const base = { action: out.action, body, why: text(out.why) };
+  const card = cardOf(out.card);
+  const base = { action: out.action, body, why: card !== null && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };

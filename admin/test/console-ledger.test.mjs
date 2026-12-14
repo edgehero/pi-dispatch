@@ -78,9 +78,11 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
-  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each the one
-  // built panel of its card until #1359 and #1363 redraw the pages.
+  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
+  // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   WorkAutomation: 1309, WorkAutomationEdit: 1309, WorkProjectSettings: 1309, WorkProject: 1309,
+  // Issue #1242: the chat's changes of a council, the card's one built panel until #1364.
+  WorkAssistant: 1242,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
   WorkSkills: 1355,
   // Issue #1240: a project's council and its latest ones.

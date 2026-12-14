@@ -1124,7 +1124,7 @@ export function currentProject(paths, id, fs = nodeFs) {
  * hands it on, are the members follow-ups are on again for (issue #1309): the action in front of it says so, with the cost, and
  * no tool may confirm it (`evaluateAgentAction`).
  */
-function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
+export function projectPlan({ paths, env, mutate, planned, title, message, extra, optOutEnds = [], fs }) {
   return {
     plan: {
       ...extra,
@@ -1139,7 +1139,7 @@ function projectPlan({ paths, env, mutate, planned, title, message, extra, optOu
 }
 
 /** `planProjectsWrite` for a projects change, judged before the confirm: the plan, or the refusal. */
-function projectsPlanned(paths, env, mutate, fs) {
+export function projectsPlanned(paths, env, mutate, fs) {
   const planned = planProjectsWrite({ projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath ?? null, mutate, envelope: envelopeGuard(paths, env, fs), fs });
   return planned.invalid ? { refusal: `rejected: ${escapeInterpreted(planned.invalid)}`, ...(planned.blocker ? { blocker: planned.blocker } : {}) } : { planned };
 }

@@ -14,7 +14,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, answerAskedBy, answerChoiceWords, answerNoteText, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 import { answerNodes } from "./chat-markdown-dom.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
@@ -114,7 +114,7 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
       node.append(row);
       if (part.error) node.append(el("p", "fc-note", part.error));
       if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
-      if (part.done) node.append(el("p", "fc-note", `Done: ${part.done.action}`));
+      if (part.done) node.append(...doneNodes(part.done, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, post }));
       if (part.proposal?.answer) node.append(answerCardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
       else if (part.proposal) node.append(cardNode(part.proposal, { conv, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
       else if (part.ask || part.askRoles) node.append(askCardNode(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm, onAnswer }));
@@ -183,6 +183,54 @@ export function setDockState(state, doc = typeof document === "undefined" ? null
 }
 
 /**
+ * A write the fleet chat made alone, as `panels/chat.mjs` `doneHtml` draws it (issue #1242): what it did, and an Undo that opens the
+ * console's own preview in the person's session, asked by this very call (`chat=<conv>&card=<call>`), whose body the console kept. Confirmed, it says so, here and in the conversation's note.
+ */
+function doneNodes(done, { conv, call, key, confirmed, canConfirm, post }) {
+  if (!done.said) return [el("p", "fc-note", `Done: ${done.action}`)];
+  const said = el("p", "fc-note");
+  said.append(el("b", null, "Done."), document.createTextNode(` ${done.said.join("; ")}`));
+  const undone = confirmed.has(key);
+  const asked = answerAskedBy(conv, call);
+  if (done.undo === null || ((!canConfirm || asked === null) && !undone)) return [said];
+  const row = el("div", "fc-card__a");
+  row.setAttribute("data-chat-ask", "");
+  row.setAttribute("data-chat-undo-of", key);
+  if (asked) row.setAttribute("data-asked-by", asked);
+  const over = () => { const text = el("span", "fc-card__s", CHAT_UNDONE_WORDS); text.setAttribute("data-chat-confirmed", ""); row.replaceChildren(text); };
+  if (undone) {
+    over();
+    return [said, row];
+  }
+  const undo = el("button", "btn btn--sm", "Undo");
+  undo.type = "button";
+  undo.setAttribute("data-chat-undo", "");
+  undo.addEventListener("click", () => {
+    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(row, done.undo.action, done.undo.body);
+  });
+  row.append(undo);
+  if (done.undo.note) row.append(el("span", "fc-card__s", done.undo.note));
+  row.addEventListener("pi-dispatch-confirmed", () => {
+    if (confirmed.has(key)) return;
+    confirmed.add(key);
+    over();
+    if (conv) void post("/api/chat/note", { conv, key, text: `You undid ${done.action}.` });
+  });
+  return [said, row];
+}
+
+/** A card's title and its rows, as `panels/chat.mjs` `cardRowsHtml` draws them (issue #1242). */
+function cardRowsNodes(card) {
+  const rows = el("dl", "wf-props");
+  for (const [name, text] of card.rows) {
+    const row = el("div");
+    row.append(el("dt", null, name), el("dd", "fc-said", text));
+    rows.append(row);
+  }
+  return [el("p", "fc-card__h", card.title), rows];
+}
+
+/**
  * A proposal's card: the action, why it waits, and the button that opens the console's own preview. Confirmed (by a
  * note in the conversation, or here), it says so and has no button; on a console that takes no changes, it says why.
  */
@@ -195,7 +243,7 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
   const what = el("span");
   what.append(el("b", null, proposal.action), document.createTextNode(` ${proposalLine(proposal.body)}`));
   head.append(what);
-  card.append(el("p", "fc-appr__h", CHAT_ASKED_LINE), head);
+  card.append(el("p", "fc-appr__h", CHAT_ASKED_LINE), ...(proposal.card ? cardRowsNodes(proposal.card) : [head]));
   if (proposal.why) card.append(el("p", "fc-card__s", proposal.why));
   const said = el("p", "fc-card__s");
   said.setAttribute("data-chat-confirmed", "");
@@ -209,6 +257,7 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
   review.type = "button";
   review.setAttribute("data-chat-review", "");
   actions.append(review);
+  if (proposal.card?.foot) actions.append(el("span", "fc-card__s", proposal.card.foot));
   said.hidden = true;
   card.append(actions, said);
   review.addEventListener("click", () => {
@@ -222,7 +271,7 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
     actions.hidden = true;
     said.hidden = false;
     said.textContent = CHAT_CONFIRMED_WORDS;
-    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposalLine(proposal.body)}.` })).then((got) => setDockWaiting(got?.body?.waiting));
+    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposal.card ? String(proposal.body.project ?? "") : proposalLine(proposal.body)}.` })).then((got) => setDockWaiting(got?.body?.waiting));
     onConfirmed(key);
   });
   return card;
@@ -712,7 +761,8 @@ async function refreshList(list, convOf, request) {
  * The fleet chat in the dock on every page (`chat-dock.mjs`, the FleetChatSidebar card): `dock` the shell's frame. Its
  * body is drawn here, as the chat page's conversation is (the same log, status line, box and Stop), on the person's
  * latest conversation, with the page it is docked on as context (`About: <page>`, removable); New conversation starts
- * an empty one. The page's address never changes for it. Returns `{ mounted }`, a promise of the chat.
+ * an empty one. The page's address never changes for it. Returns `{ mounted, focus, say }`: a promise of the chat, the keyboard into
+ * its box, and words put there for the person to read, change and send (issue #1242).
  */
 export function mountDock({ dock, person = null, personHeader = null, onAuth = () => {} }) {
   const body = dock.querySelector("[data-chat-dock-body]");
@@ -819,7 +869,16 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     if (startNew) box.focus();
     return current;
   };
-  return { mounted: draw(false), focus: () => body.querySelector("textarea:not([disabled])")?.focus() };
+  const say = (text) => {
+    const box = body.querySelector("textarea");
+    if (!box || typeof text !== "string" || text === "") return;
+    // What the person had typed there stays, with the question under it; a second press asks it no second time.
+    if (!box.value.includes(text)) box.value = box.value.trim() === "" ? text : `${box.value.trimEnd()}\n${text}`;
+    if (box.disabled) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  };
+  return { mounted: draw(false), focus: () => body.querySelector("textarea:not([disabled])")?.focus(), say };
 }
 
 if (typeof window !== "undefined") {
