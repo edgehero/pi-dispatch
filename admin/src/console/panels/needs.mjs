@@ -21,7 +21,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
-import { DECIDE_NOW_TEXT, ENDED, councilFactHtml, councilHref, councilOutcomeText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
+import { DECIDE_NOW_TEXT, ENDED, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -383,7 +383,7 @@ export function needsSettled(view) {
     if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
     const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
     const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
-    const ref = record.request.item === null ? "a run's request" : shortRef(record.request.item);
+    const ref = councilRefText(record.request);
     const href = record.request.item === null ? null : hrefTo(view, "task", { item: record.request.item });
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;

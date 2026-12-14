@@ -9,8 +9,9 @@ import { COUNCIL_DEFAULTS, COUNCIL_LOOKS_FOR_MAX, COUNCIL_MINUTES_MAX, COUNCIL_N
 import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { COUNCIL_RECORD_DAYS, councilSettingsView } from "../../council-settings-view.mjs";
 import { COUNCIL_KINDS, COUNCIL_MODE_WORDS, minutesOf, usdOf } from "../../council-words.mjs";
-import { listed, shortRef } from "../../words.mjs";
+import { listed } from "../../words.mjs";
 import { councilKindField, councilMemberField } from "../council-actions.mjs";
+import { councilHref, councilRefText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { markHtml } from "../needs-you.mjs";
@@ -140,7 +141,7 @@ function recordHtml(r, v, person) {
   const why = r.why.map((word) => SENT_WORDS[word] ?? word);
   const floor = r.atLeast ? "at least " : "";
   const stat = (label, value, small) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b><small>${small}</small></div>`;
-  const miss = (x) => html`${x.item === null ? "a run's request" : html`<b>${shortRef(x.item)}</b>`}${x.would !== null && x.chose !== null ? `. It would have chosen "${x.would}"; ${person} chose "${x.chose}"` : ""}`;
+  const miss = (x) => html`<a class="link" href="${councilHref(v.data.projectView.id, x.id)}">${councilRefText(x)}</a>${x.would !== null && x.chose !== null ? `. It would have chosen "${x.would}"; ${person} chose "${x.chose}"` : ""}`;
   return fold(W.record, html`${plural(would, "request")} it would have settled, ${agreed} agreed; ${moneyHtml(r.costMicros)} in ${COUNCIL_RECORD_DAYS} days`, html`<div class="wf-stats">${stat("Agreed", `${agreed} of ${would}`, `${person} chose what it would have`)}${stat(`Came to ${person}`, r.sent, why.length > 0 ? why.join(", ") : "none on its own merits")}${stat("Councils", `${floor}${r.councils}`, html`${COUNCIL_RECORD_DAYS} days, ${moneyHtml(r.costMicros)}`)}</div><p class="wf-sys__l">${W.counts}</p>${misses.length === 0 ? null : html`<p>${misses.length + more === 1 ? "The miss" : `The ${misses.length + more} misses`}: ${misses.map((x, i) => html`${i === 0 ? "" : "; "}${miss(x)}`)}${more > 0 ? `; and ${more} more` : ""}.</p>`}${r.unreadable > 0 ? html`<p>${plural(r.unreadable, "record")} could not be read, or a later release wrote ${r.unreadable === 1 ? "it" : "them"}.</p>` : null}`, would > 0);
 }
 

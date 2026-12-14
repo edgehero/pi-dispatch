@@ -9987,7 +9987,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   by the council's name for it), and one whose votes came in without a class ends `no-class`. It is named by what it would change, so the next
   update's same request is the same one and is not bought twice. It has ONE more council, its last, where the first ended for a reason that
   is gone: `request-changed`, or a `thin-context` nobody was asked under, once what was short is there. The members read the item as it was when it was asked about and the project's files at the newest commit. What
-  became of it is what a PERSON chose on the roadmap; an agent's answer, and a request a later update dropped, count neither way. A
+  became of it is what a PERSON chose on the roadmap, where each such request says what its council came to; an agent's answer, and a request a later update dropped, count neither way. A
   project whose mandate does not name it has no council for them, and neither has an update a person applies whole (the roadmap's own
   `advise` mode).
 - **The shadow record is shown against its bar (ADDED 2026-12-13, #1242)**: of the requests this council would have settled and a person

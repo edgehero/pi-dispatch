@@ -48,7 +48,7 @@ export async function countCouncilRecord({ records, unreadable, decisions, counc
     councils: recent.length, unreadable, atLeast: records.length >= COUNCIL_LISTED,
     costMicros: recent.reduce((sum, r) => sum + (r.costMicros ?? 0), 0),
     sent: sent.length, why: [...why.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word),
-    tally: { would: tally.would, agreed: tally.agreed, more: Math.max(0, tally.misses.length - COUNCIL_MISSES_SHOWN), misses: misses.map((r, i) => ({ id: r.id, item: r.request.item, runId: r.request.runId, would: wordsOf(said[i], r.would), chose: wordsOf(said[i], r.person?.choice ?? null) })) },
+    tally: { would: tally.would, agreed: tally.agreed, more: Math.max(0, tally.misses.length - COUNCIL_MISSES_SHOWN), misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: wordsOf(said[i], r.would), chose: wordsOf(said[i], r.person?.choice ?? null) })) },
     decisions: distinctDecisions(decisions).filter((d) => d.choice !== null).length,
   };
 }

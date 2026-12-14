@@ -58,7 +58,7 @@ a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
 A pinned item never moves, whatever the mode.
 
 In keep and drive mode a project's [council](council.md#the-roadmaps-requests) can look at what waits for you first, where its
-settings name the roadmap. You still settle each request here.
+settings name the roadmap. Each request then says what the council came to, and you still settle it here.
 
 ## What an update becomes
 

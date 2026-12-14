@@ -19192,6 +19192,10 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a person can clear); a lane of its own on the board (a person may still decide it, so it stays where they look); a count in
     the badge that differs from the list's; telling an agent a choice's key; and naming who chose before on the council's
     page (the store keeps a digest, and a name is the audit log's).
+    **AMENDED 2026-12-14 (#1242):** a roadmap's request is no parked row, so what became of its council is read by the Roadmap tab's own
+    load, by the id its request has (`councilIdOfRow`, its second council before its first), and said there on the request in the same
+    words; a council's page sends its person to that tab. An agent's copy of it is `agentCouncil`'s. The project's Settings count the records
+    through the same reader (`settingsOf`), so a page of councils and the shadow record beside the settings cannot differ.
   - **A task's page (NEW 2026-12-13, #1357, #1239).** `/tasks/<item>` is the WorkTask card, and the one place every way to
     answer stands. The request is one function, `panels/request.mjs` `requestFull`, over the Needs you item in full: the
     task's page draws it for each request `requestsOf(snapshot, item)` finds, and the run page for the request its own data

@@ -59,8 +59,8 @@ export const CARD_REASONS = Object.freeze([
 export const agreed = (choice, sure = "sure") => [1, 2].flatMap((round) => [0, 1, 2].map((member) => vote(member, round, choice, sure, [15_000, 9000, 2000][member])));
 
 /** A council's record as its worker opened it, before anyone voted. `name` its request's, or `requestId` one's own, `over` any field. */
-export function opened({ name = "api-131", requestId = hex(name), kind = "question", generation = 1, item = "github:acme/api#131", runId = "gh-2f6a", gate = null, raiseMicros = null, choices = ["per-key", "per-account"], counts = { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, council = API_COUNCIL, project = "api", at = ago(26 * MIN), knows = {}, ...over } = {}) {
-  const request = { kind, id: requestId, generation: kind === "approval" ? 0 : generation, runId, item, gate, raiseMicros, declaredMicros: raiseMicros, choices, counts };
+export function opened({ name = "api-131", requestId = hex(name), kind = "question", generation = 1, item = "github:acme/api#131", runId = "gh-2f6a", gate = null, raiseMicros = null, choices = ["per-key", "per-account"], counts = { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, council = API_COUNCIL, project = "api", at = ago(26 * MIN), knows = {}, change = null, ...over } = {}) {
+  const request = { kind, id: requestId, generation: kind === "approval" ? 0 : generation, runId, item, gate, raiseMicros, declaredMicros: raiseMicros, choices, counts, ...(change === null ? {} : { change }) };
   const id = councilId(request);
   const micros = (usd) => Math.round(Number(usd) * 1e6);
   return {
@@ -104,6 +104,20 @@ const ODD = () => ({
   record: ended(voting(opened({ council: parseCouncilSettings({ ...API_COUNCIL, mode: "advise" }, "council", "/p.json") }), { asked: false, read: { ...READ, files: [READ.files[0], { name: "README.md", bytes: 12, cut: false, missing: "link" }], standing: 0, since: 2, images: 2, item: "cut", classed: "commented" } }), { votes: agreed("per-key", "likely") }),
   text: { ...ASK, summary: "Two ways to count. Both are in the issue.", choices: ASK.choices.map((c) => ({ ...c, effect: null })), reasons: [] },
 });
+/** A council that may decide the roadmap's requests (#1242), and two of those: a move into Now, and new goals, which are about no item. */
+export const ROADMAP_COUNCIL = Object.freeze(parseCouncilSettings({ ...API_COUNCIL, mandate: { classes: ["convention", "roadmap"], gates: [] } }, "council", "/p.json"));
+export const ROADMAP_WAITS = Object.freeze({ roadmapsWaiting: { rows: [{ project: "api", at: ago(26 * MIN), proposal: false, requests: 2, goals: true }] } });
+const MOVE = Object.freeze({ kind: "roadmap", generation: 0, item: "github:acme/api#170", runId: "repeat:roadmap-api:1", choices: ["apply", "keep"], change: { kind: "into-now", ref: "github:acme/api#170", from: "next", to: "now" }, counts: { priority: "normal", blocks: 0, choices: 2, details: 0, links: 0 } });
+export const ROADMAP_MOVE = (over = {}) => ({
+  record: ended(voting(opened({ name: "a move", council: ROADMAP_COUNCIL, ...MOVE }), { read: { ...READ, comments: 0 } }), { votes: agreed("apply", "likely"), classed: classed("product", 0.7, { scope: 0.2 }), ...over }),
+  text: { ask: "Move this item from Next to Now?", summary: "Two issues in Now wait for it.", choices: [{ key: "apply", label: "Move it to Now", effect: "it is worked on next" }, { key: "keep", label: "Keep it in Next", effect: null }], reasons: [] },
+});
+export const ROADMAP_GOALS = () => ({
+  record: ended(voting(opened({ name: "new goals", council: ROADMAP_COUNCIL, ...MOVE, item: null, change: { kind: "goals", goals: hex("new goals") } }), { read: { ...READ, item: "unread", comments: 0, classed: "elsewhere" } }), { votes: agreed("keep", "likely"), classed: null }),
+  text: { ask: "Change the goals of this project's roadmap to the new ones here?", summary: "Exports by March, see https://example.com/plan.", choices: [{ key: "apply", label: "Take the new goals", effect: "every later update steers by them" }, { key: "keep", label: "Keep the goals as they are", effect: null }], reasons: [] },
+});
+/** Nobody was asked: the decision model the council names is none its worker can ask. */
+export const NO_MODEL = () => ({ record: ended(opened({ name: "a move", council: ROADMAP_COUNCIL, ...MOVE }), { stop: "unasked", why: "council-no-class" }), text: { ...ROADMAP_MOVE().text } });
 const TAKEN = () => ({ record: voting(opened({ at: ago(MIN) }), { voted: 4, taken: { at: ago(5000) } }), text: { ...ASK, reasons: [] } });
 const OVERTAKEN = () => ({ record: ended({ ...voting(opened()), person: person("per-account") }, { votes: CARD_VOTES.slice(0, 4), classed: PRODUCT, stop: "lost", took: 70_000 }), text: { ...ASK, reasons: CARD_REASONS.slice(0, 4) } });
 const W = "W".repeat(40);
@@ -127,7 +141,7 @@ export const parkedOf = (record) => ({
 
 const USERS = Object.freeze({ operator: "ops", viewer: "watcher", agent: "agent-1" });
 /** The page's data and its deps for `councils` (each `{ record, text }`), read by the page's own load. */
-export async function councilData({ councils = [CARD()], council = API_COUNCIL, run = councils[0]?.record.id ?? null, role = "operator", project = "api", day = { spent: 410_000, held: 0 }, decisions = DECISIONS, waits = councils.filter(({ record }) => record.person === null).map(({ record }) => parkedOf(record)), snapshot = {}, redis = fakeCouncilRedis(), who = {}, over = {} } = {}) {
+export async function councilData({ councils = [CARD()], council = API_COUNCIL, run = councils[0]?.record.id ?? null, role = "operator", project = "api", day = { spent: 410_000, held: 0 }, decisions = DECISIONS, waits = councils.filter(({ record }) => record.person === null && record.request.kind !== "roadmap").map(({ record }) => parkedOf(record)), snapshot = {}, redis = fakeCouncilRedis(), who = {}, over = {} } = {}) {
   const store = makeCouncilStore({ redis, now: () => COUNCIL_NOW });
   for (const { record, text } of councils) assert.equal(await store.open(record, text), true);
   redis.hashes.set(`council:day:${project}:2026-12-13`, new Map([["spent", String(day.spent)], ["held", String(day.held)], ["councils", "4"]]));
@@ -176,6 +190,11 @@ const CARD_STATES = Object.freeze({
   // An approval all three agreed on, in shadow, before and after the person decided.
   "council-would.operator": () => drawCouncil({ councils: [WOULD()] }),
   "council-agreed.operator": () => { const got = WOULD(); return drawCouncil({ councils: [{ ...got, record: { ...got.record, person: person("approve", { agreed: true }) } }] }); },
+  // A roadmap's request (#1242): of its own kind, and decided on the project's Roadmap tab. New goals are about no item, and these
+  // point at an address, so no model could say what kind they are.
+  "council-roadmap.operator": () => drawCouncil({ councils: [ROADMAP_MOVE()], council: ROADMAP_COUNCIL, snapshot: ROADMAP_WAITS }),
+  "council-no-class.operator": () => drawCouncil({ councils: [NO_MODEL()], council: ROADMAP_COUNCIL, snapshot: ROADMAP_WAITS }),
+  "council-roadmap-goals.operator": () => drawCouncil({ councils: [ROADMAP_GOALS()], council: ROADMAP_COUNCIL, snapshot: ROADMAP_WAITS }),
   // No class, what was held back from the members, and settings that changed since.
   "council-odd.operator": () => drawCouncil({ councils: [ODD()] }),
   "council-long.operator": () => { const { council, ...got } = LONG(); return drawCouncil({ councils: [got], council }); },

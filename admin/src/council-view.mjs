@@ -40,6 +40,7 @@ const OUTCOMES = Object.freeze({
   flagged: ["flagged", "A member flagged the request, such as for instructions inside it. It comes to you marked.", "A member flagged the request, such as for instructions inside it. It goes to a person marked."],
   "outside-mandate": ["outside the mandate", "Its class or its gate is not in the project's mandate, or it has no class."],
   floor: ["the floor", "Security, money, a gate only a person decides, or an approval with choices of its own."],
+  "no-class": ["its kind is not known", "Only a roadmap's request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It comes to you, with the votes there are.", "Only a roadmap's request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It goes to a person, with the votes there are."],
   "cap-reached": ["past a cap", "Its own cap, the project's day or another limit had no room for it. It did not start, and spent nothing."],
   failed: ["failed", "A member gave no vote, its time or money ran out halfway, or the job could not run."],
   "taken-over": ["a person was first", "A person decided or took it over first, or the request ended; the votes so far stay as advice."],
@@ -57,11 +58,11 @@ export const councilKindWord = (kind) => (Object.hasOwn(KINDS, kind ?? "") ? KIN
 
 /**
  * The council a waiting row's request has or would have, or null: a row of the snapshot names its request, never its council. A
- * roadmap's request (#1242) is named by its row's `roadmap.requestId`, and has a council once the worker's store knows that kind.
+ * roadmap's request (#1242) is named by its row's `roadmap.requestId`, `generation` 1 for its second council, its last.
  */
 export function councilIdOfRow(row) {
   if (row === null || typeof row !== "object") return null;
-  if (typeof row.roadmap?.requestId === "string") return councilId({ kind: "roadmap", id: row.roadmap.requestId });
+  if (typeof row.roadmap?.requestId === "string") return councilId({ kind: "roadmap", id: row.roadmap.requestId, generation: row.roadmap.generation ?? 0 });
   if (row.reason === "awaiting-approval") return councilId({ kind: "approval", id: row.approval?.requestId });
   return Number.isSafeInteger(row.question?.generation) ? councilId({ kind: "question", id: row.question.id, generation: row.question.generation }) : null;
 }
@@ -116,9 +117,15 @@ export function councilHas(record, now) {
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
 
+/**
+ * What kind of thing a request is, by which earlier ones like it are found: the class its three readings agree on, and for a roadmap's
+ * request `roadmap`, whatever its words read like (the worker keeps its decisions so). Null where it has none.
+ */
+export const councilKindOf = (record) => (record.request.kind === "roadmap" ? "roadmap" : councilClass(record.classed));
+
 /** The earlier choices on requests like `record`'s, made before it was asked: on the same gate, or of the same class. */
 function alikeOf(decisions, record) {
-  const category = councilClass(record.classed);
+  const category = councilKindOf(record);
   const like = (d) => (record.request.gate !== null ? d.gate === record.request.gate : category !== null && d.class === category && d.gate === null);
   const rows = decisions.filter((d) => d.at < record.at && d.choice !== null && like(d));
   return { rows: rows.slice(0, COUNCIL_ALIKE_SHOWN), more: Math.max(0, rows.length - COUNCIL_ALIKE_SHOWN) };

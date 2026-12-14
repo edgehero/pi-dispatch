@@ -4473,7 +4473,8 @@ council came to, what a person then chose and what it cost. Choose one to read i
   it chose that is folded under the table.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
-  before on requests like this one, and your decision notes. The issue's text is gone once a council ended.
+  before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
+  [Settings](council.md#change-it-in-the-console). The issue's text is gone once a council ended.
 - **The job**: its run, its machine, how long it took, its cost and its caps.
 
 **Decide now** takes the request over while its council waits or votes. It has a preview and a Confirm, costs nothing and is in
@@ -4481,6 +4482,10 @@ the audit log under your name. One that votes is stopped, and the votes it had s
 not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
 first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
 while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's solid button.
+
+One of the [roadmap's requests](council.md#the-roadmaps-requests) is named by its issue, or as the roadmap's goals, and its button leads
+to the project's Roadmap tab, where a person decides it. There each request a council looked at says what it came to, with the
+way to its votes.
 
 The council's own run, on Runs, leads to its votes. It changed no file, so there is nothing to open, to try, to run again or to fork.
 

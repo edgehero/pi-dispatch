@@ -78,6 +78,8 @@ test("each role reads its part: no note and nothing a member looks for reaches a
   assert.ok(textOf(readOnly).includes(COUNCIL_FIXTURE.notes), "an operator reads the notes where nothing can be changed");
   assert.ok(textOf(readOnly).includes(`, for ${COUNCIL_FIXTURE.members[0].looksFor}`) && !said.includes(", for "), "and what each member looks for, which a viewer is not given");
   for (const [name, markup] of [["viewer", panelOf(viewer)], ["read-only", readOnly]]) assert.doesNotMatch(markup, /<form|<input|<button|<textarea|type="checkbox"/, name);
+  // A miss opens the council it is of, for each role that may read that page.
+  for (const html of [operator, viewer]) assert.ok(panelOf(html).includes(`<a class="link" href="/projects/billing/council?run=${COUNCIL_RECORDS[8].id}">billing#122</a>`));
   // An agent's copy of a project has no council in it, so its page draws no card, and the copy itself holds none of the words.
   assert.equal(projectCouncil({ role: "agent", data: { projectView: { id: "billing", state: "ready", council: councilOf() } } }), null);
   const copy = JSON.stringify(agentReadProjection({ projectView: { id: "billing", state: "ready", council: councilOf() }, councilRecord: { tally: { misses: [{ would: "Keep the v1 client" }] } } }));
@@ -104,7 +106,7 @@ test("the counts are counts of records: thirty days of councils and their cost, 
   assert.deepEqual(got.why, ["outside-mandate", "split", "thin-context"]);
   assert.deepEqual([got.bar, got.running], [{ requests: 9, agreed: 8, met: false }, 0]);
   assert.equal(got.costMicros, COUNCIL_RECORDS.reduce((sum, r) => sum + (r.costMicros ?? 0), 0));
-  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, would: "Keep the v1 client", chose: "Drop it" }]);
+  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, kind: "question", item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, would: "Keep the v1 client", chose: "Drop it" }]);
   // Past thirty days a council is no part of the counts; another council's is counted as a council and never as agreement.
   const old = councilRecord(40, { outcome: "would-settle", agreed: true, hours: 31 * 24 });
   const other = councilRecord(41, { outcome: "would-settle", agreed: true, hours: 5, setup: councilSetupDigest(councilOf({ rounds: 1 })) });

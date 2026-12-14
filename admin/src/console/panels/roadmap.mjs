@@ -13,6 +13,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
@@ -127,7 +128,7 @@ export function roadmapModel(view) {
   const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
   const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref) && (repo === null || i.member === repo));
   const asks = !unreadable && Array.isArray(read?.asks) ? read.asks.map((a) => (a && typeof a === "object" ? tidied(a, now) : null)).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : [];
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks };
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils: view?.data?.roadmapCouncils ?? null };
   if (view) models.set(view, model);
   return model;
 }
@@ -707,6 +708,18 @@ function listsTableHtml(lists) {
   });
 }
 
+/**
+ * What the project's council made of a waiting request, with the way to its votes (#1242), in the words every request has; nothing
+ * where it has none. Its two choices are this page's own buttons, so they are said by their names; a viewer reads neither.
+ */
+const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
+function councilHtml(m, n) {
+  const record = n === null ? null : m.councils?.rows?.[n] ?? null;
+  const said = record === null ? null : m.operator ? councilWhy(record, { labelOf: (key) => ANSWERS[key] ?? null, now: m.now }) : councilViewerText(record, m.now)?.replace(/\.$/, "") ?? null;
+  if (said === null) return null;
+  return html`<p class="rm-why">${said}. <a class="link" href="${councilHref(m.id, record.id)}">The council's own page</a></p>`;
+}
+
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */
 function requestHtml(m, request, n) {
   const number = String(n + 1);
@@ -717,13 +730,13 @@ function requestHtml(m, request, n) {
     // Goals already saved (Use these goals writes projects.json, not this request): only Keep as is is left to clear it.
     const saved = typeof request.text === "string" && request.text === m.settings?.goals;
     const acts = m.act ? html`<div class="rm-acts">${saved ? null : ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["goals", String(request.text ?? "")]], label: "Use these goals", kind: ["sm"] })}${keep}</div>` : null;
-    return html`<li class="rm-req"><p class="rm-req__t">${saved ? "These are your goals now" : "The flow proposes new goals"}</p>${text}${saved && n !== null ? html`<p class="muted">Keep as is clears this request.</p>` : null}${acts}</li>`;
+    return html`<li class="rm-req"><p class="rm-req__t">${saved ? "These are your goals now" : "The flow proposes new goals"}</p>${text}${saved && n !== null ? html`<p class="muted">Keep as is clears this request.</p>` : null}${councilHtml(m, n)}${acts}</li>`;
   }
   const what = `${request.ref}: ${laneLabel(request.from)} to ${laneLabel(request.to)}`;
   const choices = html`<ul class="rm-choices"><li><b>Apply</b>: ${request.ref} moves to ${laneLabel(request.to)}</li><li><b>Keep as is</b>: it stays in ${laneLabel(request.from)}</li></ul>`;
   const why = m.operator && typeof request.why === "string" ? html`<p class="rm-why">The flow recommends applying it: ${request.why}</p>` : null;
   const acts = m.act ? html`<div class="rm-acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: ["sm", "ghost"] })}</div>` : null;
-  return html`<li class="rm-req"><p class="rm-req__t">${what}</p>${choices}${why}${acts}</li>`;
+  return html`<li class="rm-req"><p class="rm-req__t">${what}</p>${choices}${why}${councilHtml(m, n)}${acts}</li>`;
 }
 
 /** `p-roadmap-waiting`: an advise-mode proposal to apply whole, or a keep-mode update's requests one by one. */
@@ -741,7 +754,7 @@ export function roadmapWaiting(view) {
     if (typeof p.goalsProposal === "string") parts.push(html`<ol class="rm-reqs">${requestHtml(m, { kind: "goals", text: p.goalsProposal }, null)}</ol>`);
   }
   const requests = Array.isArray(p.requests) ? p.requests : [];
-  if (requests.length > 0) parts.push(html`<ol class="rm-reqs">${requests.map((r, n) => requestHtml(m, r, n))}</ol>`);
+  if (requests.length > 0) parts.push(html`<ol class="rm-reqs">${requests.map((r, n) => requestHtml(m, r, n))}</ol>${m.councils?.unreachable ? html`<p class="muted">What the project's council made of them could not be read.</p>` : null}`);
   return ui.card({ title: "Waiting for you", sub, body: html`${parts}<p class="muted">The flow may not make these alone; each is judged again against the roadmap as it is when you answer.</p>` });
 }
 

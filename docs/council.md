@@ -114,7 +114,7 @@ roadmap's run is the run that asked.
 - That last rule needs the decision model. Without one no roadmap council starts, since none could ever settle anything. One whose
   kind cannot be said ends as `no-class`, for example where the reason is a link or names another issue.
 - You still apply a request or keep the roadmap as it is on the project's Roadmap tab, and that is what the shadow record
-  compares with. An answer an agent gave counts neither way.
+  compares with. Each request there says what its council came to, with the way to its votes. An answer an agent gave counts neither way.
 - The next update often asks the same thing again. That is the same request: it is not voted on, or paid for, a second time.
 - It is asked once more, and then never again, where its first council ended for a reason that is gone: the request or the council's
   settings changed under it (`request-changed`), or nobody was asked because too little was known (`thin-context`) and that is there
