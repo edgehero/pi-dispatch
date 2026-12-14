@@ -5,6 +5,7 @@ import { recordReasonOf } from "./record-reason.mjs";
 import { REASONS } from "./reason-catalog.mjs";
 import { SILENT_REFUSALS } from "./refusal-net.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
+import { OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
 
 /**
  * The binding both receipts share (`INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`): an ORIGINAL GitHub polling
@@ -78,6 +79,9 @@ export function endedReceipt({ job, result = null, error = null } = {}) {
 		if (SILENT_DATED_ENDS.has(result.reason)) return null;
 		// Issue #1309 part 4: and a job dropped because its item closed posts nothing on that closed item, this included.
 		if (result.reason === ITEM_CLOSED_REASON) return null;
+		// Issue #1358: nor the second job of one press, whose label nobody is to take off and put on again, nor one whose task was
+		// given up before it came.
+		if (result.reason === OWN_LABEL_REASON || result.reason === TASK_NOT_STARTED_REASON) return null;
 		if (result.budgetReserved === false) end = "refused";
 		else if (result.budgetReserved === true) end = "stopped";
 		else return null;

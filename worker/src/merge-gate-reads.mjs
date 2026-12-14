@@ -225,6 +225,18 @@ export async function issueAuthorCanWrite({ request, repo, number }) {
 	}
 }
 
+/** The id of the account that opened an issue, or null where the forge did not say (issue #1358). */
+export async function issueAuthorIdOf({ request, repo, number }) {
+	const [owner, name] = split(repo);
+	try {
+		const { data } = await request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number, ...bounded() });
+		return Number.isSafeInteger(data?.user?.id) ? data.user.id : null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** A pull request's state for the agreement reads: `{ merged, closed, head }`, or null. */
 export async function pullRequestStateOf({ request, repo, number }) {
 	const [owner, name] = split(repo);

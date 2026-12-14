@@ -15,7 +15,7 @@
  *     merge request a LABEL matched on a `pull_request` rule is reported as `matched.type: "label"`
  *     (`receiver/src/filter-gitlab.mjs`, `routeMergeRequest`) and reads as `pull_request`;
  *   - it dispatches the job's lane: the same command for a command job; for a flow job no command, and either the same
- *     flow or a `comment` entry whose `<phrase> <flow>` override named another trigger's flow. The receiver lets a comment
+ *     flow (the automation's, for a task a person gave another skill: `laneFlowOf`) or a `comment` entry whose `<phrase> <flow>` override named another trigger's flow. The receiver lets a comment
  *     summon only a flow in `knownFlows`, and copies the COMMENT entry's own `run` fields onto such a job, so the comment
  *     entry is the one whose fields the job carries. `routableFlows` is that set, one derivation for both services;
  *   - it still holds what the job matched: the action, the label (in `on.any` or `on.all`) and the phrase.
@@ -29,6 +29,7 @@
  * loader reads it, which is as no trigger's flow.
  */
 import { targetSeparator } from "./forges.mjs";
+import { laneFlowOf } from "./new-task-job.mjs";
 import { DISARMED_TYPE } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -111,7 +112,7 @@ export function forgeTriggerMismatch(entries, entry, job) {
 	if (typeof matched.phrase === "string" && on.phrase !== matched.phrase) return "phrase";
 	const sameLane = job.command !== undefined
 		? run.command === job.command
-		: run.command === undefined && (run.flow === job.flow || (on.type === "comment" && typeof job.flow === "string" && routableFlows(entries).has(job.flow)));
+		: run.command === undefined && (run.flow === laneFlowOf(job) || (on.type === "comment" && typeof job.flow === "string" && routableFlows(entries).has(job.flow)));
 	return sameLane ? null : "lane";
 }
 

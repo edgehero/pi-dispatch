@@ -2886,7 +2886,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 16 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
+		assert.equal(captured.extraClosers.length, 17 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3340,7 +3340,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 11 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 12 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3367,7 +3367,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 12 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 13 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3551,7 +3551,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 11 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
+	assert.equal(second.captured.extraClosers.length, 12 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -9034,4 +9034,83 @@ test("issue #1309: the closed item check asks this worker's own work records fir
 			assert.equal((await deps.readItem(job(14))).state, "closed", "the dated request's read is the same one");
 		},
 	});
+});
+
+test("issue #1358: a booted worker takes a new task for a repository of its own projects on a forge it can reach: the issue, the job on the shared queue, the label, and its own label's event, its own run and the merge of its pull request each told by its own record", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { createServer } = await import("node:http");
+	const { NEW_TASKS_KEY, automationDigest, makeNewTasks, newTaskDeliveryId, newTaskSameKey } = await import("../src/new-task.mjs");
+	const { workFactsKey, workRecordKey, workTitleKey } = await import("../src/work-record.mjs");
+	const { gateSubjectOf } = await import("../src/merge-gate.mjs");
+	const dir = tempDir("pi-new-task-");
+	const runId = `fj-later-${process.pid}`;
+	const name = `task-${process.pid}`;
+	const [triggers, projects] = [join(dir, "triggers.json"), join(dir, "projects.json")];
+	const file = { triggers: [{ on: { type: "label", any: ["go"] }, run: { kind: "forgejo", flow: "fix", maxTurns: 9, mergeGrant: { from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 50, review: { flow: "review" } } } }] };
+	writeFileSync(triggers, JSON.stringify(file));
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: "web", members: [`forgejo:acme/${name}`] }] }));
+	const calls = [];
+	const server = createServer((req, res) => {
+		let body = "";
+		req.on("data", (c) => { body += c; });
+		req.on("end", () => {
+			const path = req.url.replace("/api/v1", "");
+			if (req.method === "POST") calls.push([path, JSON.parse(body), req.headers.authorization]);
+			const answer = path === "/user" ? { id: 2, login: "pibot" } : path.endsWith("/issues") ? { number: 5, user: { id: 2 } } : path.includes("/labels?") && path.endsWith("page=1") ? [{ id: 8, name: "go" }] : [];
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(answer));
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const item = `forgejo:acme/${name}#5`;
+	// The forge's own auth reads its token from the process, never from what a boot was handed.
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok";
+	try {
+		await runStart({
+			env: { PI_TRIGGERS_FILE: triggers, PI_PROJECTS_FILE: projects, FORGEJO_URL: `http://127.0.0.1:${server.address().port}`, FORGEJO_TOKEN: "fj-tok", FORGEJO_WEBHOOK_SECRET: "y" },
+			whileRunning: async ({ deps, captured }) => {
+				const { redis } = captured;
+				const queue = captured.extraClosers[0];
+				const tasks = makeNewTasks({ redis });
+				const { ask } = await tasks.add({ project: "web", member: `forgejo:acme/${name}`, by: "ops", mode: "start", automation: { index: 0, digest: automationDigest(parseTriggers(JSON.stringify(file), triggers)[0]), flow: "fix", labels: ["go"] }, options: { maxTurns: 5 }, title: "T", body: "B" });
+				const jobId = `fj-${newTaskDeliveryId(ask.id)}`;
+				try {
+					let got = ask;
+					for (let i = 0; i < 100 && got.state !== "started"; i += 1) { await new Promise((r) => setTimeout(r, 100)); got = await tasks.read(ask.id); }
+					assert.deepEqual([got.state, got.ref, got.jobId, got.why], ["started", item, jobId, undefined]);
+					assert.deepEqual(calls, [[`/repos/acme/${name}/issues`, { title: "T", body: "B" }, "token fj-tok"], [`/repos/acme/${name}/issues/5/labels`, { labels: [8] }, "token fj-tok"]]);
+					const job = await queue.getJob(jobId);
+					assert.deepEqual([job.queueName, job.data.flow, job.data.maxTurns, job.data.newTask], ["pi-jobs", "fix", 5, { project: "web", by: "ops", options: ["maxTurns"] }]);
+					const label = (id) => ({ ...job.data, startedBy: undefined, newTask: undefined, trigger: { matched: { index: 0, type: "label", label: "go" }, sender: { id } } });
+					assert.deepEqual([await deps.checkOwnLabel(label(2)), await deps.checkOwnLabel(label(3)), await deps.checkOwnLabel(job.data), await deps.checkOwnLabel({ ...label(2), target: { type: "issue", number: 6 } })], [true, false, false, false]);
+					// The gate of a later run on this issue, and the review it would pay for, ask the same record.
+					const later = { data: { ...label(3), kind: "forgejo" } };
+					const subject = gateSubjectOf(later, { jobId: runId, endedAt: new Date().toISOString() });
+					await deps.mergeGate.check(subject);
+					const decided = JSON.parse(await redis.get(`merge-gate:run:${runId}`));
+					assert.deepEqual([decided.outcome, decided.facts.options], ["left", "own"]);
+					const review = { kind: "merge-review", mergeReview: { subject: { ...subject, runId: `${runId}-r`, head: "c".repeat(40) }, head: "c".repeat(40), base: "b".repeat(40), pullRequest: 5 } };
+					assert.equal((await deps.mergeReview.resolve(review)).result?.reason, "merge-review-not-needed");
+					// The run starts while the record says it is the one, and not once the task was given up, nor where that is not known.
+					assert.equal(await deps.checkTaskStart(job.data), true);
+					const record = JSON.parse(await redis.get(workRecordKey(item)));
+					await redis.set(workRecordKey(item), JSON.stringify({ ...record, openedFor: { ...record.openedFor, jobId: undefined } }), "PX", 60_000);
+					assert.equal(await deps.checkTaskStart(job.data), false);
+					await redis.set(workRecordKey(item), JSON.stringify({ v: 99, item }), "PX", 60_000);
+					assert.equal(await deps.checkOwnLabel(label(2)), false, "a newer release's record names no one here");
+					await assert.rejects(deps.checkTaskStart(job.data), /was not written/);
+				} finally {
+					await (await queue.getJob(jobId))?.remove();
+					await queue.removeDeduplicationKey(`acme/${name}#5:fix`);
+					await redis.hdel(NEW_TASKS_KEY, ask.id);
+					await redis.del(newTaskSameKey(ask.same), workRecordKey(item), workFactsKey(item), workTitleKey(item), `merge-gate:run:${runId}`, `merge-gate:review:${runId}-r`, `wait:asked:${jobId}`);
+					await redis.zrem("merge-gate:trigger:rule:0", runId);
+				}
+			},
+		});
+	} finally {
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+		server.close();
+	}
 });

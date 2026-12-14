@@ -37,6 +37,7 @@ import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.m
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { recordedSkillSteps } from "./skill-steps.mjs";
+import { NEW_TASK_STARTED_BY, newTaskOfJob } from "./new-task-job.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -1533,6 +1534,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1254: a run drive's real starts queued says so, with its project and the roadmap it started from. Absent on
 		// every other run, so their records are what they were.
 		...(data.startedBy === "roadmap-drive" && typeof data.roadmapDrive?.project === "string" && { startedBy: "roadmap-drive", roadmapDrive: { project: data.roadmapDrive.project, roadmap: typeof data.roadmapDrive.roadmap === "string" ? data.roadmapDrive.roadmap : null } }),
+		// Issue #1358: a run a person started by making its task in the console: for which project, which console token confirmed
+		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words. Absent
+		// on every other run.
+		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob(data.newTask) }),
 		// Issue #1309 part 3: a run the worker sent back to its own pull request: which try of how many, and for what. Two
 		// integers and a closed word; no check, no commit, no branch. Absent on every other run.
 		...(recordedFollowUp(data.followUp) ? { followUp: recordedFollowUp(data.followUp) } : {}),

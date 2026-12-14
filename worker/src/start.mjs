@@ -99,9 +99,9 @@ import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
-import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapMaker, githubRoadmapReader } from "./roadmap-items-github.mjs";
-import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapMaker, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
-import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapMaker, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
+import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
+import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "./roadmap-items-gitlab.mjs";
+import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
 import { azureRoadmapDoneReader, azureRoadmapItemReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
 import { ROADMAP_MAKE_GITHUB_PERMISSIONS, makeRoadmapAskTaker, makeRoadmapAsks } from "./roadmap-asks.mjs";
 import { makeRoadmapAudit, makeRoadmapListStore, makeRoadmapStore } from "./roadmap-store.mjs";
@@ -190,7 +190,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -212,7 +212,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeWorkGateNote, makeWorkRecorder, makeWorkStore, makeWorkTitleNote } from "./work-record.mjs";
+import { makeWorkGateNote, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
@@ -223,6 +223,10 @@ import { makeRoadmapRequests } from "./council-roadmap.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
+import { makeNewTasks } from "./new-task.mjs";
+import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck, taskQueueOf } from "./new-task-taker.mjs";
+import { ITEM_LABELERS, ITEM_MAKERS } from "./new-task-forges.mjs";
+import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -2278,6 +2282,17 @@ export async function startWorker(
 	// Issue #1357: an item's title is the one text a stranger chose that it keeps, in a key of its own, cleaned with this
 	// host's own secrets and every token shape taken out (`publishRedactor`, the doctor results' rule).
 	const workStore = makeWorkStore({ redis, now, redact: publishRedactor(secretValuesIn(env)) });
+	// Issue #1358: the record of the item a job or a merge gate's subject is on, or null where it has none. A record that was not
+	// read throws: what asks for it decides whether a run may start or a pull request may be merged. So does one a newer release
+	// wrote, unless `older` says what is asked has an answer without it.
+	const itemRecordOf = async (job, { older = false } = {}) => {
+		const item = workItemOf(job.kind, job.repo, job.target);
+		if (item === null) return null;
+		const got = await workStore.read(item);
+		if (got.error !== undefined || (got.newer === true && !older)) throw Object.assign(new Error("the item's work record could not be read"), { code: got.error ?? "newer" });
+		return got.record ?? null;
+	};
+	const ownOptionsOn = async (subject) => ownOptionsOf(await itemRecordOf(subject));
 	// Issue #1309 part 3: what a run pushed is noted on its item's record as the run ends, before the look that judges it.
 	// Built with the merge gate's reads below; a run that ends before that (none can) notes nothing.
 	let followUps = null;
@@ -2629,6 +2644,7 @@ export async function startWorker(
 		// Issue #1231: the subject's forge. Forgejo has no narrower token than the jobs' own, which stays on the host.
 		mint: (repo, kind = "github") => readTokenFor(repo, kind, "the merge review"),
 		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
+		ownOptions: ownOptionsOn,
 		now, log,
 	});
 	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
@@ -2725,6 +2741,7 @@ export async function startWorker(
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
+		ownOptions: ownOptionsOn,
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		now, log,
 	});
@@ -2861,28 +2878,35 @@ export async function startWorker(
 	// token minted with Issues write for that one repository, the other forges' job tokens), never from the console.
 	const ROADMAP_ITEM_READERS = { github: githubRoadmapItemReader, forgejo: forgejoRoadmapItemReader, gitlab: gitlabRoadmapItemReader, azure: azureRoadmapItemReader };
 	const readRoadmapItemNow = (member, ref) => readRoadmapItem({ member, ref, readerFor: (kind) => (kind === "github" || config[kind] ? async (repo, target) => ROADMAP_ITEM_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, target) : null) });
-	const ROADMAP_MAKERS = { github: githubRoadmapMaker, forgejo: forgejoRoadmapMaker, gitlab: gitlabRoadmapMaker };
-	const makeRoadmapItemNow = async (member, fields) => {
-		const m = memberRepo(member);
-		// Nothing is sent before a request with a credential exists: a make refused here was never made.
-		let request;
+	// What writes on a forge for a person (issues #1294 and #1358): a new issue, and a new task's labels. Nothing is sent before a
+	// request with a credential exists, so a write refused here was never made.
+	const forgeWriteRequest = async (kind, repo) => {
 		try {
-			if (m === null || !ROADMAP_MAKERS[m.kind] || (m.kind !== "github" && !config[m.kind])) throw new Error("no maker for this forge");
-			const auth = await ensureAuth(m.kind);
-			if (!auth) throw new Error(`${m.kind} auth is unavailable`);
-			if (m.kind === "github") {
-				const octokit = new Octokit({ auth: await auth.mintToken({ kind: m.kind, repo: m.repo, permissions: { ...ROADMAP_MAKE_GITHUB_PERMISSIONS } }), ...octokitLogOptions(log) }).request;
-				request = (route, params = {}) => octokit(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
-			} else {
-				const token = await auth.mintToken({ kind: m.kind, repo: m.repo });
-				request = m.kind === "forgejo" ? makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS }) : makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			if (kind !== "github" && !config[kind]) throw new Error("no credential for this forge");
+			const auth = await ensureAuth(kind);
+			if (!auth) throw new Error(`${kind} auth is unavailable`);
+			if (kind === "github") {
+				const octokit = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { ...ROADMAP_MAKE_GITHUB_PERMISSIONS } }), ...octokitLogOptions(log) }).request;
+				return (route, params = {}) => octokit(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
 			}
+			const token = await auth.mintToken({ kind, repo });
+			if (kind === "forgejo") return makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			if (kind === "gitlab") return makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
 		} catch (error) {
-			throw Object.assign(new Error("the roadmap's forge identity is unavailable"), { notSent: true, code: typeof error?.code === "string" ? error.code : "no-auth" });
+			throw Object.assign(new Error("the worker's forge identity is unavailable"), { notSent: true, code: typeof error?.code === "string" ? error.code : "no-auth" });
 		}
-		return ROADMAP_MAKERS[m.kind]({ request })(m.repo, fields);
 	};
-	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeRoadmapItemNow, host: config.workerName ?? "worker", now, log });
+	const makeItemNow = async (member, fields) => {
+		const m = memberRepo(member);
+		if (m === null || !Object.hasOwn(ITEM_MAKERS, m.kind)) throw Object.assign(new Error("no maker for this forge"), { notSent: true, code: "no-auth" });
+		return ITEM_MAKERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, fields);
+	};
+	const labelItemNow = async (member, number, labels) => {
+		const m = memberRepo(member);
+		return ITEM_LABELERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, number, labels);
+	};
+	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
@@ -2902,6 +2926,11 @@ export async function startWorker(
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
 	const driveSwitch = makeDriveSwitch({ redis });
+	// GitLab's numeric project id, which its jobs name a project by, from its path.
+	const gitlabProjectIdOf = async (path) => {
+		const got = await (await forgeRoadmapRequest("gitlab", path))("GET", `/projects/${encodeURIComponent(path)}`);
+		return Number.isSafeInteger(got?.id) ? got.id : null;
+	};
 	const driveStarter = makeDriveStarter({
 		redis,
 		store: roadmapStore,
@@ -2913,10 +2942,7 @@ export async function startWorker(
 			if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
 			return await ready.forge.host.readItem(item, item.target, await ready.auth.mintToken(item));
 		},
-		projectIdOf: async (path) => {
-			const got = await (await forgeRoadmapRequest("gitlab", path))("GET", `/projects/${encodeURIComponent(path)}`);
-			return Number.isSafeInteger(got?.id) ? got.id : null;
-		},
+		projectIdOf: gitlabProjectIdOf,
 		// No semantic window: a drive job neither swallows a person's later label job nor is swallowed by an earlier one;
 		// the claim's delivery id is the guard against a second.
 		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
@@ -3734,6 +3760,26 @@ export async function startWorker(
 			try { skillsDirs = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers.map((trigger) => trigger?.run?.skillsDir).filter((dir) => typeof dir === "string" && isAbsolute(dir)); } catch {}
 			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
 		},
+	}).start());
+	// Issue #1358: the console's asks for a new task (new-task-taker.mjs), which a host that holds the repository's credential
+	// takes: the issue with its own forge identity, then the automation's job on the queue its label's would go on, and the
+	// label last. Beside the processor and never in it: the job it queues passes every gate there.
+	const newTaskQueue = {
+		queueFor: taskQueueOf({ readHosts: async () => (await readLiveHosts(redis, { now, prune: false })).hosts, now }),
+		enqueue: (kind, fields, queue) => enqueueForgeJob(queueNamed(queue), kind, fields, { now }),
+	};
+	const labelJob = makeLabelJob({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }), ...newTaskQueue });
+	extraClosers.push(makeNewTaskTaker({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
+		...newTaskQueue, asks: makeAskTimes({ redis, now }),
+		// No clock of this host's: every age of an ask is judged by Valkey's (new-task.mjs `valkeyClock`).
+		tasks: makeNewTasks({ redis }), host: config.workerName ?? "worker", now, log,
+		projects: () => projects.current,
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		makeItem: makeItemNow,
+		labelItem: labelItemNow,
+		projectIdOf: gitlabProjectIdOf,
+		work: workStore,
+		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 	}).start());
 	if (subscriptions) {
 		const publish = () => publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime).catch(() => log("subscription_status_unavailable", {}));
@@ -4670,6 +4716,14 @@ export async function startWorker(
 			// Issue #1309 part 3: a follow-up's own checks, all read again at pickup, before any spend (follow-up-start.mjs).
 			checkFollowUp: (job, facts) => followUps.checkPickup(job, facts),
 			noteFollowUpStart: (job, facts) => followUps.noteStarted(job, facts),
+			// Issue #1358: pi-dispatch's own label on a task whose run was started already, told by the item's work record.
+			checkOwnLabel: async (job) => {
+				if (job?.trigger?.matched?.type !== "label" || job.startedBy !== undefined) return false;
+				// Lenient for a newer record: every label job of a fleet in the middle of an upgrade would wait on it.
+				return ownLabelStart(job, await itemRecordOf(job, { older: true }));
+			},
+			// And a task's own job, whose item must still say that this run was started for it (new-task-taker.mjs).
+			checkTaskStart: makeTaskStartCheck({ store: workStore, asks: makeAskTimes({ redis, now }), labelJob, log }),
 			// Issue #1309 part 4: a waiting job whose item closed is dropped at pickup, free: the item's work record may say it is
 			// open, else the dated request's one read of the item decides (below).
 			checkItemClosed: makeItemClosedCheck({ store: workStore, asks: makeAskTimes({ redis, now }), readItem: readItemNow, now, log }),

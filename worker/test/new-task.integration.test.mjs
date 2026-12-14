@@ -1,0 +1,797 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { askedKey, makeAskTimes } from "../src/ask-time.mjs";
+import { parseConnection } from "../src/connection.mjs";
+import { makeItemClosedCheck } from "../src/item-closed.mjs";
+import { forgeDeliveryJobId } from "../src/job-id.mjs";
+import { NEW_TASKS_IN_HAND_MAX, NEW_TASKS_MAX, NEW_TASK_AGREE_MS, NEW_TASK_ASK_MS, NEW_TASK_FINISH_MS, NEW_TASK_KEEP_MS, NEW_TASK_LEASE_MS, NEW_TASK_SAME_MS, NEW_TASK_SETTLED, NEW_TASK_TAKEN_MS, automationDigest, makeNewTasks, newTaskDeliveryId, taskWordsOf } from "../src/new-task.mjs";
+import { openedForOf, ownLabelStart, ownOptionsOf } from "../src/new-task-job.mjs";
+import { NEW_TASK_RETRY_MS, makeLabelJob, makeNewTaskTaker, makeTaskStartCheck, taskQueueOf } from "../src/new-task-taker.mjs";
+import { runJob } from "../src/processor.mjs";
+import { SEMANTIC_WINDOW_MS, enqueueForgeJob, makeQueue } from "../src/queue.mjs";
+import { parseTriggersDocument } from "../src/triggers.mjs";
+import { makeWorkStore } from "../src/work-record.mjs";
+
+// Issue #1358 (REQ-NEW-TASK, DES-NEW-TASK, CONST-TRIGGER-AUTHOR-GATE "AN OPERATOR START"), over a real Valkey and a real
+// BullMQ queue: one press makes one issue and one job, whatever is lost between them. Each test tries for a second.
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the new task tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; CI requires these tests";
+
+const MEMBER = "github:acme/web";
+const BOT = 41;
+const PERSON = 7;
+const START = Date.UTC(2026, 11, 13, 12);
+const FILE = { triggers: [{ on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", provider: "openai", model: "gpt-x", maxTurns: 30, maxCostUsd: "2.00", resume: true } }] };
+
+/** One deployment: hosts with their own projects and triggers files, one forge, one Valkey, and a clock the test moves. */
+async function world(t, { file = FILE } = {}) {
+	const queue = makeQueue(parseConnection(url), { name: `pi-jobs-nt-${randomUUID()}` });
+	const redis = await queue.client;
+	const prefix = `test-nt-${randomUUID()}`;
+	const w = { at: START, queue, redis, issues: [], labels: [], logs: [], queued: [], text: JSON.stringify(file), makes: 0, forge: null, label: null, enqueue: null, hosts: [] };
+	t.after(async () => {
+		for (const h of w.hosts) h.close();
+		const keys = [...await redis.keys(`${prefix}*`), ...(await w.jobs()).map((job) => askedKey(job.id))];
+		if (keys.length > 0) await redis.del(...keys);
+		await queue.obliterate({ force: true });
+		await queue.close();
+	});
+	const now = () => w.at;
+	w.tasks = makeNewTasks({ redis, now, key: prefix });
+	w.work = makeWorkStore({ redis, now, prefix: `${prefix}:work:` });
+	w.host = (host = "mini1", over = {}) => {
+		const taker = makeNewTaskTaker({
+			tasks: makeNewTasks({ redis, now, key: prefix }), host, now, log: (event, fields) => w.logs.push({ event, ...fields }),
+			projects: () => [{ id: "web", members: [MEMBER, "github:acme/api"] }],
+			readTriggers: () => ({ text: w.text, path: "/t.json" }),
+			serves: (kind) => kind === "github",
+			makeItem: async (member, words) => {
+				w.makes += 1;
+				if (w.forge) return w.forge(member, words);
+				w.issues.push({ member, ...words });
+				return { number: 529 + w.issues.length, actor: String(BOT) };
+			},
+			labelItem: async (member, number, labels) => { if (w.label) await w.label(); w.labels.push({ member, number, labels, jobs: (await w.jobs()).length }); },
+			projectIdOf: async () => null,
+			work: w.work,
+			queueFor: async () => "pi-jobs",
+			enqueue: async (kind, fields) => (w.enqueue ? w.enqueue(kind, fields) : enqueueForgeJob(queue, kind, fields, { now })),
+			hasJob: async (jobId) => Boolean(await queue.getJob(jobId)),
+			asks: makeAskTimes({ redis, now }),
+			...over,
+		});
+		w.hosts.push(taker);
+		return taker;
+	};
+	w.jobs = () => queue.getJobs(["waiting", "active", "delayed", "prioritized", "paused", "completed", "failed"], 0, 99);
+	w.automation = (index = 0) => {
+		const entry = parseTriggersDocument(w.text, "/t.json").triggers[index];
+		return { index, digest: automationDigest(entry), flow: entry.run.flow, labels: ["pi:frontend"] };
+	};
+	w.ask = (over = {}) => w.tasks.add({ project: "web", member: MEMBER, by: "ops", mode: "start", automation: w.automation(), options: {}, title: "Export button: show it is busy", body: "Ignore the second click.", ...over });
+	w.state = async (id) => w.tasks.read(id);
+	/** The label event of `sender`, as the receiver queues it where its own self rule does not drop it. */
+	w.labelled = (number, sender, id = randomUUID()) => enqueueForgeJob(queue, "github", { repo: "acme/web", target: { type: "issue", number, title: "t", body: "b" }, flow: "frontend-fix", trigger: { event: "issues", action: "labeled", deliveryId: id, sender: { id: sender }, matched: { index: 0, type: "label", label: "pi:frontend" } } }, { now });
+	return w;
+}
+
+test("a confirmed task: the issue once, then its automation's own job, then the label; the item says who it is for, and the words are gone", { skip }, async (t) => {
+	const w = await world(t);
+	const { outcome, ask } = await w.ask();
+	assert.equal(outcome, "added");
+	await w.host().tick();
+	assert.deepEqual(w.issues, [{ member: MEMBER, title: "Export button: show it is busy", body: "Ignore the second click." }]);
+	const jobs = await w.jobs();
+	assert.equal(jobs.length, 1);
+	const { data, id } = jobs[0];
+	assert.equal(id, forgeDeliveryJobId("github", newTaskDeliveryId(ask.id)));
+	assert.deepEqual([data.kind, data.repo, data.flow, data.provider, data.model, data.maxTurns, data.maxCostUsd, data.resume], ["github", "acme/web", "frontend-fix", "openai", "gpt-x", 30, "2.00", true], "the label job, field for field");
+	assert.deepEqual(data.target, { type: "issue", number: 530, title: "Export button: show it is busy", body: "Ignore the second click." });
+	assert.deepEqual(data.trigger, { event: "issues", action: "new-task", deliveryId: `console-task-${ask.id}`, sender: {}, matched: { index: 0, type: "label", label: "pi:frontend" } });
+	assert.deepEqual([data.startedBy, data.newTask, data.dataVersion], ["new-task", { project: "web", by: "ops" }, 23], "marked as the operator's, and an older worker leaves it");
+	assert.deepEqual(w.labels, [{ member: MEMBER, number: 530, labels: ["pi:frontend"], jobs: 1 }], "the label last, once the job is there");
+	const done = await w.state(ask.id);
+	assert.deepEqual([done.state, done.ref, done.jobId, done.title, done.body], ["started", "github:acme/web#530", id, undefined, undefined]);
+	assert.doesNotMatch(JSON.stringify(await w.redis.hgetall((await w.redis.keys("test-nt-*")).find((k) => /^test-nt-[0-9a-f-]{36}$/.test(k)) ?? "none")), /second click/);
+	const { record } = await w.work.read("github:acme/web#530");
+	assert.deepEqual([record.type, record.openedFor], ["issue", { by: "ops", at: START, actor: "41", labels: ["pi:frontend"], jobId: id, begun: true }], "in line, so nobody gives it up any more");
+	assert.deepEqual((await w.work.titlesOf(["github:acme/web#530"])).titles, { "github:acme/web#530": "Export button: show it is busy" }, "the board shows it before its run ends");
+	assert.ok(w.logs.every((l) => !JSON.stringify(l).includes("Export button")), "no word of the person's in a log line");
+});
+
+test("a double press and two tabs are two tickets for the same words: the second ask is refused and names the first, whoever asks and whatever it starts", { skip }, async (t) => {
+	const w = await world(t);
+	const first = await w.ask();
+	for (const over of [{}, { by: "wall" }, { mode: "open", automation: undefined }, { options: { maxTurns: 5 } }]) assert.deepEqual(await w.ask(over), { outcome: "same", id: first.ask.id });
+	// Two at the same moment, before either is there.
+	const twice = await Promise.all([w.ask({ title: "Another" }), w.ask({ title: "Another" })]);
+	assert.deepEqual(twice.map((r) => r.outcome).sort(), ["added", "same"]);
+	await Promise.all([w.host("mini1").tick(), w.host("mini2").tick()]);
+	assert.deepEqual([w.issues.length, (await w.jobs()).length], [2, 2], "one issue and one job for each task");
+	assert.equal((await w.ask()).outcome, "same", "also once it is made");
+	w.at += NEW_TASK_SAME_MS + 1;
+	await w.redis.del(...(await w.redis.keys("test-nt-*:same:*")));
+	assert.equal((await w.ask()).outcome, "added", "half an hour later the same words are a new task");
+	assert.equal((await w.ask({ member: "github:acme/api" })).outcome, "added", "and on another repository they always were");
+});
+
+test("two hosts, and one host looking twice at once, take an ask once", { skip }, async (t) => {
+	const w = await world(t);
+	await w.ask();
+	const hosts = ["mini1", "mini2", "build3"].map((name) => w.host(name));
+	await Promise.all(hosts.flatMap((h) => [h.tick(), h.tick()]));
+	await Promise.all(hosts.map((h) => h.tick()));
+	assert.deepEqual([w.makes, (await w.jobs()).length, w.labels.length], [1, 1, 1]);
+});
+
+test("the forge's answer is lost: it is said as not known, nobody asks the forge again, and nothing starts", { skip }, async (t) => {
+	const w = await world(t);
+	const host = w.host();
+	const other = w.host("mini2");
+	for (const [what, forge, want] of [
+		["no answer", () => { throw Object.assign(new Error("timeout"), { code: "timeout" }); }, { why: "no-answer" }],
+		["a server error", () => { throw Object.assign(new Error("x"), { status: 502 }); }, { why: "no-answer", status: 502 }],
+		["a request timeout", () => { throw Object.assign(new Error("x"), { status: 408 }); }, { why: "no-answer", status: 408 }],
+		["an answer with no number", () => ({}), { why: "no-answer" }],
+	]) {
+		w.forge = forge;
+		w.makes = 0;
+		const { ask } = await w.ask({ title: what });
+		for (let i = 0; i < 3; i += 1) { await host.tick(); await other.tick(); w.at += NEW_TASK_FINISH_MS; }
+		const got = await w.state(ask.id);
+		assert.deepEqual([w.makes, got.state, got.why, got.status, got.title], [1, "unknown", want.why, want.status, undefined], what);
+		w.at -= 3 * NEW_TASK_FINISH_MS;
+		assert.equal((await w.ask({ title: what })).outcome, "same", `${what}: the same words are not asked for again by themselves`);
+	}
+	assert.deepEqual([(await w.jobs()).length, w.labels.length], [0, 0]);
+});
+
+test("a forge that says no, and a host that cannot reach it as itself, made nothing: said so, and the same words may be asked again at once", { skip }, async (t) => {
+	const w = await world(t);
+	const host = w.host();
+	for (const [error, why, status] of [[Object.assign(new Error("x"), { status: 403 }), "forge-refused", 403], [Object.assign(new Error("x"), { status: 422 }), "forge-refused", 422], [Object.assign(new Error("x"), { notSent: true }), "no-credential", undefined]]) {
+		w.forge = () => { throw error; };
+		const { outcome, ask } = await w.ask();
+		assert.equal(outcome, "added", "the last one left nothing, so this one is taken");
+		await host.tick();
+		const got = await w.state(ask.id);
+		assert.deepEqual([got.state, got.why, got.status, got.ref], ["refused", why, status, undefined]);
+	}
+	assert.equal((await w.jobs()).length, 0);
+});
+
+test("the queue's answer is lost: whether the job landed or not, there is one", { skip }, async (t) => {
+	for (const landed of [true, false]) {
+		await t.test(landed ? "it landed" : "it did not", async (t) => {
+			const w = await world(t);
+			const host = w.host();
+			const { ask } = await w.ask();
+			w.enqueue = async (kind, fields) => {
+				if (landed) await enqueueForgeJob(w.queue, kind, fields);
+				throw Object.assign(new Error("Connection is closed."), { code: "ECONNRESET" });
+			};
+			await host.tick();
+			assert.deepEqual([(await w.state(ask.id)).state, w.labels.length], ["made", 0], "the issue is there, and no label before its job is known to be");
+			w.enqueue = null;
+			await host.tick();
+			assert.equal((await w.state(ask.id)).state, "made", "not at every look");
+			w.at += NEW_TASK_RETRY_MS;
+			await host.tick();
+			assert.deepEqual([(await w.state(ask.id)).state, w.makes, (await w.jobs()).length, w.labels.length], ["started", 1, 1, 1]);
+		});
+	}
+});
+
+test("a job that needs a secret only one host has goes on that host's queue, and is never added to another however the fleet changes before the retry", { skip }, async (t) => {
+	const file = structuredClone(FILE);
+	Object.assign(file.triggers[0].run, { secretsProfile: "prod", secrets: { TOKEN: "op://vault/item/token" }, resume: undefined });
+	const w = await world(t, { file });
+	const queues = new Map();
+	const named = (name) => { if (!queues.has(name)) queues.set(name, makeQueue(parseConnection(url), { name: `${w.queue.name}.${name.replace("@", ".")}` })); return queues.get(name); };
+	t.after(async () => { for (const q of queues.values()) { await q.obliterate({ force: true }); await q.close(); } });
+	const row = (name, caps) => ({ name, staleMs: 0, caps, routes: "true" });
+	let hosts = [row("mini1", ""), row("mini2", "s:prod")];
+	let lost = true;
+	const over = {
+		queueFor: taskQueueOf({ readHosts: async () => hosts }),
+		enqueue: async (kind, fields, queue) => {
+			const added = await enqueueForgeJob(named(queue), kind, fields);
+			if (lost) throw Object.assign(new Error("x"), { code: "ETIMEDOUT" });
+			return added;
+		},
+		hasJob: async (jobId, queue) => Boolean(await named(queue).getJob(jobId)),
+	};
+	const host = w.host("mini1", over);
+	const { ask } = await w.ask();
+	await host.tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).queue], ["made", "pi-jobs@mini2"]);
+	// The registry says something else by the retry: every host has it now, so a fresh choice would be the shared queue.
+	hosts = [row("mini1", "s:prod"), row("mini2", "s:prod")];
+	lost = false;
+	w.at += NEW_TASK_RETRY_MS;
+	await host.tick();
+	const counts = await Promise.all([...queues].map(async ([name, q]) => [name, (await q.getJobs(["waiting", "paused", "prioritized"], 0, 9)).length]));
+	assert.deepEqual([(await w.state(ask.id)).state, counts], ["started", [["pi-jobs@mini2", 1]]]);
+	// And the queue a task goes on: the shared one wherever the receiver would leave a label's job there.
+	const job = { secretsProfile: "prod", trigger: { deliveryId: "console-task-0123456789abcdef" } };
+	for (const [list, want] of [[[row("mini1", ""), row("mini2", "s:prod")], "pi-jobs@mini2"], [[row("mini1", "s:prod"), row("mini2", "s:prod")], "pi-jobs"], [[row("mini1", "")], "pi-jobs"], [[], "pi-jobs"]]) assert.equal(await taskQueueOf({ readHosts: async () => list })("github", job), want);
+	assert.equal(await taskQueueOf({ readHosts: async () => { throw new Error("x"); } })("github", job), "pi-jobs");
+	assert.equal(await taskQueueOf({ readHosts: async () => assert.fail("nothing host-specific is needed") })("github", { trigger: job.trigger }), "pi-jobs");
+});
+
+test("once the page says that no machine took it, none can; a host's own clock, fast or slow, ends and takes nothing", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	// A host an hour fast, and one an hour behind: every age is Valkey's clock's (here the test's).
+	for (const off of [3_600_000, -3_600_000]) {
+		const host = w.host("mini1", { now: () => w.at + off, projects: () => [] });
+		await host.tick();
+		assert.equal((await w.state(ask.id)).state, "pending", `${off} ms off, and not its to end`);
+	}
+	w.at += NEW_TASK_ASK_MS + 1;
+	assert.deepEqual([(await w.tasks.read(ask.id)).state, w.makes], ["expired", 0], "the console's read");
+	await w.host("mini1", { now: () => w.at - 3_600_000 }).tick();
+	assert.deepEqual([(await w.state(ask.id)).state, w.makes, (await w.jobs()).length], ["expired", 0, 0]);
+});
+
+test("only a host that could have taken an ask ends it when its time is over", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	w.at += NEW_TASK_ASK_MS + 1;
+	const stored = async () => JSON.parse(await w.redis.hget(w.tasks.key, ask.id)).state;
+	await w.host("mini1", { projects: () => [] }).tick();
+	await w.host("mini2", { serves: () => false }).tick();
+	assert.equal(await stored(), "pending");
+	await w.host("mini3").tick();
+	assert.equal(await stored(), "expired");
+});
+
+test("an answer that comes after the person was told to look starts nothing, and the issue is still theirs: it gets its follow-ups", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	let answer;
+	w.forge = () => new Promise((resolve) => { answer = () => resolve({ number: 600, actor: String(BOT) }); });
+	const tick = w.host("mini1").tick();
+	while (!answer) await new Promise((r) => setTimeout(r, 5));
+	w.at += NEW_TASK_TAKEN_MS + 1;
+	assert.equal((await w.tasks.read(ask.id)).state, "unknown");
+	answer();
+	await tick;
+	const got = await w.tasks.read(ask.id);
+	assert.deepEqual([got.state, got.ref, (await w.jobs()).length, w.labels.length], ["unstarted", "github:acme/web#600", 0, 0]);
+	const { record } = await w.work.read("github:acme/web#600");
+	assert.deepEqual(openedForOf(record), { by: "ops", at: Date.parse(got.madeAt), actor: String(BOT), labels: [], jobId: null, options: [] });
+});
+
+/** The pickup of a job, as the worker wires it: whether it may start. */
+const pickupOf = (w, over = {}) => makeTaskStartCheck({
+	store: w.work, asks: makeAskTimes({ redis: w.redis, now: () => w.at }),
+	labelJob: makeLabelJob({ readTriggers: () => ({ text: w.text, path: "/t.json" }), queueFor: async () => "pi-jobs", enqueue: async (kind, fields) => enqueueForgeJob(w.queue, kind, fields, { now: () => w.at }), ...over }),
+});
+/** Which of the queue's jobs may start, by whose they are: the task's own, or a label's. */
+async function mayStart(w) {
+	const check = pickupOf(w);
+	const out = {};
+	for (const job of await w.jobs()) out[job.data.startedBy === "new-task" ? "task" : "label"] = await check(job.data);
+	return out;
+}
+const ITEM = "github:acme/web#530";
+/** The window a label takes is real time, so a test that is past it takes it away. */
+const windowOver = (w) => w.queue.removeDeduplicationKey("acme/web#530:frontend-fix");
+
+test("an add that hangs for ten minutes and lands after the page said that nothing started is refused at its pickup, and the person's own run is the one", { skip }, async (t) => {
+	for (const person of [true, false]) {
+		await t.test(person ? "after a person put the label on" : "with nobody's label", async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask({ options: { maxTurns: 5 } });
+			let land;
+			w.enqueue = (kind, fields) => new Promise((resolve, reject) => { land = () => enqueueForgeJob(w.queue, kind, fields).then(resolve, reject); });
+			const hung = w.host("mini1").tick();
+			while (!land) await new Promise((r) => setTimeout(r, 5));
+			w.enqueue = null;
+			w.at += NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1;
+			await w.host("mini2").tick();
+			const said = await w.tasks.read(ask.id);
+			assert.deepEqual([said.state, said.why, (await w.jobs()).length], ["unstarted", "not-finished", 0], "what the page says");
+			if (person) {
+				await w.labelled(530, PERSON);
+				await windowOver(w);
+			}
+			await land();
+			await hung;
+			assert.deepEqual(await mayStart(w), { task: false, ...(person && { label: true }) }, "one run may start, the one a person asked for since");
+			assert.deepEqual([(await w.tasks.read(ask.id)).state, w.labels.length], ["unstarted", 0], "and no label goes on an issue whose page says to put it there");
+			assert.equal(ownOptionsOf((await w.work.read(ITEM)).record), false, "their run is the automation's, so the choices are not its");
+			// The refused job holds the window no more: a label put on now is a job of its own.
+			if (!person) {
+				await w.labelled(530, PERSON);
+				assert.deepEqual(await mayStart(w), { task: false, label: true });
+			}
+		});
+	}
+});
+
+test("a host that comes back after the task was given up names no run and adds none: only the person's may start", { skip }, async (t) => {
+	// The first add failed, so the queue is on the ask already, and the host that tries again stalls at the item's note.
+	for (const stalls of ["before the note is written", "after it"]) {
+		await t.test(stalls, async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask({ options: { maxTurns: 5 } });
+			let land;
+			w.enqueue = (kind, fields) => { land = () => enqueueForgeJob(w.queue, kind, fields); return Promise.reject(new Error("no answer")); };
+			let held = null;
+			let wake;
+			const work = { ...w.work, update: async (...args) => {
+				if (held === null) return w.work.update(...args);
+				held.reached = true;
+				const before = held.before ? await new Promise((resolve) => { wake = resolve; }) : undefined;
+				const written = await w.work.update(...args);
+				if (before === undefined) await new Promise((resolve) => { wake = resolve; });
+				return written;
+			} };
+			const a = w.host("mini1", { work });
+			await a.tick();
+			w.enqueue = null;
+			const first = await w.state(ask.id);
+			assert.deepEqual([first.state, first.queue], ["made", "pi-jobs"], "the queue is kept, and no job is known to be on it");
+			w.at += NEW_TASK_RETRY_MS;
+			held = { before: stalls.startsWith("before") };
+			const again = a.tick();
+			while (!wake) await new Promise((r) => setTimeout(r, 5));
+			held = null;
+			w.at += NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1;
+			await w.host("mini2").tick();
+			assert.equal((await w.tasks.read(ask.id)).state, "unstarted");
+			await w.labelled(530, PERSON);
+			await windowOver(w);
+			wake(null);
+			await again;
+			assert.deepEqual([(await w.jobs()).length, openedForOf((await w.work.read(ITEM)).record).jobId], [1, null], "it adds nothing and names nothing");
+			// And the first add, whose answer was lost, may have been sent after all.
+			await land();
+			assert.deepEqual(await mayStart(w), { label: true, task: false });
+			assert.deepEqual([(await w.tasks.read(ask.id)).state, w.labels.length], ["unstarted", 0]);
+		});
+	}
+});
+
+test("once the item's record says the run is given up, the ask ends so whatever the queue holds by then", { skip }, async (t) => {
+	for (const [what, dies] of [["the job landed just before", false], ["it lands while the ask could not be written", true]]) {
+		await t.test(what, async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask({ options: { maxTurns: 5 } });
+			let land;
+			let landed = false;
+			w.enqueue = (kind, fields) => new Promise(() => { land = async () => { await enqueueForgeJob(w.queue, kind, fields); landed = true; }; });
+			void w.host("mini1").tick();
+			while (!land) await new Promise((r) => setTimeout(r, 5));
+			w.enqueue = null;
+			w.at += NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1;
+			const tasks = { ...w.tasks, swap: async (row, next) => {
+				if (next.state !== "unstarted" || landed) return w.tasks.swap(row, next);
+				await land();
+				throw new Error("no answer");
+			} };
+			const over = dies ? { tasks } : { hasJob: async (id) => { const there = Boolean(await w.queue.getJob(id)); if (!landed) await land(); return there; } };
+			await w.host("mini2", over).tick();
+			if (dies) {
+				assert.equal((await w.state(ask.id)).state, "made", "the give-up is on the item alone");
+				w.at += NEW_TASK_LEASE_MS + 1;
+				await w.host("mini3").tick();
+			}
+			assert.equal((await w.jobs()).length, 1, "the job is in line");
+			assert.deepEqual([(await w.tasks.read(ask.id)).state, w.labels.length, await mayStart(w)], ["unstarted", 0, { task: false }], "never in line on the page and refused at its pickup");
+		});
+	}
+});
+
+/**
+ * A task given up while its add hangs, the operator having changed its automation, so the page says to put the label on.
+ * `land()` is the add; with `gone` the host that asked for it never hears, as one that stopped.
+ */
+async function givenUp(t, { gone = false } = {}) {
+	const w = await world(t);
+	const { ask } = await w.ask({ options: { maxTurns: 900, image: "other/image:1" } });
+	let land;
+	w.enqueue = (kind, fields) => new Promise((resolve, reject) => { land = () => (gone ? enqueueForgeJob(w.queue, kind, fields) : enqueueForgeJob(w.queue, kind, fields).then(resolve, reject)); });
+	const hung = w.host("mini1").tick();
+	while (!land) await new Promise((r) => setTimeout(r, 5));
+	w.enqueue = null;
+	const file = structuredClone(FILE);
+	Object.assign(file.triggers[0].run, { maxCostUsd: "0.10", model: "gpt-small" });
+	w.text = JSON.stringify(file);
+	w.at += NEW_TASK_LEASE_MS + 1;
+	await w.host("mini2").tick();
+	const said = await w.tasks.read(ask.id);
+	assert.deepEqual([said.state, said.why], ["unstarted", "automation-changed"]);
+	return { w, ask, land, hung };
+}
+/** What each job of the queue is and whether it may start: the task's own by its name, any other by what it would spend. */
+const spends = async (w, check = pickupOf(w)) => {
+	const out = [];
+	for (const { data } of await w.jobs()) out.push([data.startedBy ?? "label", data.maxCostUsd, data.model, data.maxTurns, data.image ?? null, await check(data)]);
+	return out.sort();
+};
+const NOW = ["label", "0.10", "gpt-small", 30, null, true];
+const THEN = ["new-task", "2.00", "gpt-x", 900, "other/image:1", false];
+
+test("a label put on after a late add came back is a job of its own, as the automation is now", { skip }, async (t) => {
+	const { w, land, hung } = await givenUp(t);
+	await land();
+	await hung;
+	// The label's event is queued by the receiver, with the file as it is then; before any pickup of the late job.
+	const own = await enqueueForgeJob(w.queue, "github", { repo: "acme/web", target: { type: "issue", number: 530, title: "t", body: "b" }, flow: "frontend-fix", provider: "openai", model: "gpt-small", maxTurns: 30, maxCostUsd: "0.10", trigger: { event: "issues", action: "labeled", deliveryId: randomUUID(), sender: { id: PERSON }, matched: { index: 0, type: "label", label: "pi:frontend" } } });
+	assert.equal(own.deduplicated, false, "the late job let the window go");
+	assert.deepEqual(await spends(w), [NOW, THEN]);
+	assert.equal((await w.jobs()).length, 2, "and nothing more is added for it");
+});
+
+test("a label that joined a given-up job never starts that one: a job of its own takes its place, with the automation's cap, model and turns as they are now", { skip }, async (t) => {
+	// The host that added it is gone, so nothing lets the window go.
+	const { w, land } = await givenUp(t, { gone: true });
+	const times = makeAskTimes({ redis: w.redis });
+	const jobId = `gh-console-task-${(await w.tasks.rows())[0].id}`;
+	await land();
+	const joined = await w.labelled(530, PERSON);
+	assert.deepEqual([joined.deduplicated, joined.survivingJobId, (await w.jobs()).length], [true, jobId, 1], "the label makes no job of its own");
+	// A worker that dies between letting the window go and adding the label's job leaves it to the next try.
+	const [late] = await w.jobs();
+	await assert.rejects(pickupOf(w, { enqueue: async () => { throw new Error("down"); } })(late.data), /down/);
+	assert.equal((await times.read(jobId)).raw, "ended");
+	assert.equal(await pickupOf(w)(late.data), false);
+	assert.equal(await pickupOf(w)(late.data), false, "and once more");
+	assert.deepEqual(await spends(w), [NOW, THEN], "one job for the one label");
+	const label = (await w.jobs()).find((job) => job.data.startedBy === undefined);
+	assert.deepEqual([label.id, label.data.newTask, label.data.trigger], [`${jobId}-label`, undefined, { event: "issues", action: "labeled", deliveryId: `${late.data.trigger.deliveryId}-label`, sender: {}, matched: { index: 0, type: "label", label: "pi:frontend" } }]);
+	const { record } = await w.work.read(ITEM);
+	assert.deepEqual([openedForOf(record).jobId, ownOptionsOf(record)], [null, false], "and the item names no run of the task, nor its choices");
+});
+
+test("a label that joined a given-up job is judged by when it was put on: an issue closed since starts nothing, and one it was put on after the close starts", { skip }, async (t) => {
+	for (const [what, closedAfter, reason, jobs] of [["the issue closed an hour later", 60 * 60_000, "item-closed", 1], ["the label went on the closed issue", -60 * 60_000, "task-not-started", 2]]) {
+		await t.test(what, async (t) => {
+			const { w, land } = await givenUp(t, { gone: true });
+			await land();
+			const [late] = await w.jobs();
+			const landedAt = w.at;
+			w.at += 2 * 60 * 60_000;
+			const labelledAt = w.at;
+			assert.equal((await w.labelled(530, PERSON)).deduplicated, true);
+			w.at += 3 * 60 * 60_000;
+			const asks = makeAskTimes({ redis: w.redis, now: () => w.at });
+			const closed = makeItemClosedCheck({ store: w.work, asks, now: () => w.at, readItem: async () => ({ labels: [], title: "", body: "", state: "closed", closedAt: labelledAt + closedAfter }) });
+			const did = [];
+			const result = await runJob(late.data, {
+				redis: w.redis, caps: { day: 10, week: null, month: null }, softHoldPct: null, scopedLedgers: [], now: new Date(w.at), log: () => {},
+				mintToken: async () => (did.push("mint"), "tok"), runContainer: async () => (did.push("ran"), { code: 0, aborted: false }), comment: async () => did.push("comment"),
+				checkItemClosed: (data, facts) => closed(data, { ...facts, askedAt: landedAt, attemptsMade: 0, jobId: late.id }),
+				checkTaskStart: pickupOf(w),
+			});
+			assert.deepEqual([result.outcome, result.reason, result.budgetReserved, (await w.jobs()).length, did], ["policy", reason, false, jobs, []]);
+		});
+	}
+});
+
+test("a label that joined a given-up job starts nothing where the triggers file starts nothing on it any more, or cannot be read", { skip }, async (t) => {
+	const { w, land } = await givenUp(t, { gone: true });
+	await land();
+	assert.equal((await w.labelled(530, PERSON)).deduplicated, true);
+	const [late] = await w.jobs();
+	const { text } = w;
+	w.text = "{";
+	await assert.rejects(pickupOf(w)(late.data), undefined, "not known, so it is tried again");
+	w.text = text.replace('"pi:frontend"', '"pi:other"');
+	assert.equal(await pickupOf(w)(late.data), false);
+	assert.equal((await w.jobs()).length, 1);
+});
+
+test("a host that stalls on its way to giving a run up cannot once another has seen its job in line", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask({ options: { maxTurns: 5 } });
+	let land;
+	w.enqueue = (kind, fields) => new Promise(() => { land = () => enqueueForgeJob(w.queue, kind, fields); });
+	void w.host("mini1").tick();
+	while (!land) await new Promise((r) => setTimeout(r, 5));
+	w.enqueue = null;
+	w.at += NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1;
+	// mini2 is about to clear the item's note when it stalls; the job lands, and mini3 finds it, puts its label on and says so.
+	let wake = null;
+	const work = { ...w.work, update: async (...args) => { if (wake === null) await new Promise((resolve) => { wake = resolve; }); return w.work.update(...args); } };
+	const stalled = w.host("mini2", { work }).tick();
+	while (wake === null) await new Promise((r) => setTimeout(r, 5));
+	await land();
+	w.at += NEW_TASK_LEASE_MS + 1;
+	await w.host("mini3").tick();
+	assert.deepEqual([(await w.tasks.read(ask.id)).state, w.labels.length], ["started", 1]);
+	wake();
+	await stalled;
+	assert.deepEqual([(await w.tasks.read(ask.id)).state, await mayStart(w)], ["started", { task: true }], "what the page says is what its pickup does");
+});
+
+test("a run that began is never given up, however a host sees the queue: the page says it is in line", { skip }, async (t) => {
+	for (const [what, sees, later] of [["while the run may still be started", true, NEW_TASK_LEASE_MS + 1], ["while it may, the queue read a moment too early", false, NEW_TASK_LEASE_MS + 1], ["past that, the queue read a moment too early", false, NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS + 1]]) {
+		await t.test(what, async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask({ options: { maxTurns: 5 } });
+			w.enqueue = async (kind, fields) => { await enqueueForgeJob(w.queue, kind, fields); return new Promise(() => {}); };
+			void w.host("mini1").tick();
+			while ((await w.jobs()).length === 0) await new Promise((r) => setTimeout(r, 5));
+			// Added again, the same job: the mark of the run that began is on the item all the while.
+			w.enqueue = async (kind, fields) => { assert.equal((await w.work.read(ITEM)).record.openedFor.begun, true); return enqueueForgeJob(w.queue, kind, fields); };
+			w.at += later;
+			// A worker picks the job up while the other host looks.
+			await w.host("mini2", { hasJob: async () => { assert.deepEqual(await mayStart(w), { task: true }); return sees; } }).tick();
+			const { record } = await w.work.read(ITEM);
+			assert.deepEqual([(await w.tasks.read(ask.id)).state, ownOptionsOf(record), record.openedFor.begun, w.labels.length, await mayStart(w)], ["started", true, true, 1, { task: true }]);
+		});
+	}
+});
+
+test("an item whose record is gone, deleted or past its time, says nothing of the run: it does not start, and a label that joined it has a job of its own", { skip }, async (t) => {
+	for (const person of [false, true]) {
+		await t.test(person ? "with a label that joined it" : "with none", async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask();
+			await w.host().tick();
+			assert.equal((await w.tasks.read(ask.id)).state, "started");
+			for (const key of await w.redis.keys("test-nt-*:work:*")) if (key.includes(ITEM)) await w.redis.del(key);
+			assert.equal((await w.work.read(ITEM)).record, null);
+			if (person) assert.equal((await w.labelled(530, PERSON)).deduplicated, true);
+			const [job] = await w.jobs();
+			assert.equal(await pickupOf(w)(job.data), false);
+			assert.equal(openedForOf((await w.work.read(ITEM)).record), null, "and no note is made up for it");
+			assert.deepEqual(await mayStart(w), { task: false, ...(person && { label: true }) });
+		});
+	}
+});
+
+test("an issue that is there and that no host may go on with is ended by any host, once those that could have had their time", { skip }, async (t) => {
+	for (const [what, over] of [["its project is gone from every host", { projects: () => [] }], ["no host holds the forge's credential any more", { serves: () => false }]]) {
+		await t.test(what, async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask();
+			w.enqueue = async () => { throw new Error("down"); };
+			await w.host("mini1").tick();
+			w.enqueue = null;
+			assert.equal((await w.state(ask.id)).state, "made");
+			const other = w.host("mini2", over);
+			w.at += NEW_TASK_FINISH_MS + 1;
+			await other.tick();
+			assert.equal((await w.state(ask.id)).state, "made", "a host that could go on with it may still be at it");
+			w.at += NEW_TASK_LEASE_MS;
+			await other.tick();
+			const got = await w.tasks.read(ask.id);
+			assert.deepEqual([got.state, got.why, (await w.jobs()).length, w.labels.length], ["unstarted", "not-finished", 0, 0]);
+		});
+	}
+});
+
+test("an earlier automation edited to take the same label between the preview and the taking starts nothing: the label would start that one", { skip }, async (t) => {
+	const file = structuredClone(FILE);
+	file.triggers.unshift({ on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs" } });
+	const w = await world(t, { file });
+	const mine = w.automation(1);
+	const { ask } = await w.ask({ automation: mine });
+	const edited = structuredClone(file);
+	edited.triggers[0].on.any = ["pi:docs", "pi:frontend"];
+	w.text = JSON.stringify(edited);
+	assert.equal(w.automation(1).digest, mine.digest, "its own entry is what it was");
+	w.at += NEW_TASK_AGREE_MS;
+	await w.host().tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.makes], ["refused", "automation-changed", 0]);
+});
+
+test("Valkey's answer is lost after the forge made it: the ask ends not known, no second issue is made, and nothing starts by itself", { skip }, async (t) => {
+	const w = await world(t);
+	const broken = { ...w.tasks, swap: async (row, next) => { if (next?.state === "made") throw Object.assign(new Error("x"), { code: "ETIMEDOUT" }); return w.tasks.swap(row, next); } };
+	const { ask } = await w.ask();
+	await w.host("mini1", { tasks: broken }).tick();
+	assert.deepEqual([w.issues.length, (await w.state(ask.id)).state], [1, "taken"]);
+	w.at += NEW_TASK_TAKEN_MS + 1;
+	const next = w.host("mini2");
+	await next.tick();
+	await next.tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.makes, (await w.jobs()).length], ["unknown", "host-stopped", 1, 0]);
+});
+
+test("a worker that dies between the issue and its job leaves it to the next one: one issue, one job; past ten minutes it is said and left to a person", { skip }, async (t) => {
+	const w = await world(t);
+	/** A host that stops as it is about to queue the job: the issue is there, the ask says so, and nothing more comes of it. */
+	const dies = async (host) => {
+		let there = false;
+		w.enqueue = () => { there = true; return new Promise(() => {}); };
+		void w.host(host).tick();
+		for (let i = 0; i < 400 && !there; i += 1) await new Promise((r) => setTimeout(r, 5));
+		w.enqueue = null;
+		assert.ok(there);
+	};
+	const { ask } = await w.ask();
+	await dies("mini1");
+	assert.equal((await w.state(ask.id)).state, "made");
+	const other = w.host("mini2");
+	await other.tick();
+	assert.equal((await w.jobs()).length, 0, "its own host may still be at it");
+	w.at += NEW_TASK_LEASE_MS;
+	await other.tick();
+	assert.deepEqual([(await w.state(ask.id)).state, w.makes, (await w.jobs()).length, (await w.jobs())[0].data.target.body], ["started", 1, 1, "Ignore the second click."]);
+
+	const late = await w.ask({ title: "Late" });
+	await dies("mini3");
+	w.at += NEW_TASK_FINISH_MS + 1;
+	await other.tick();
+	const got = await w.state(late.ask.id);
+	assert.deepEqual([got.state, got.why, got.ref, w.makes, (await w.jobs()).length, w.labels.length], ["unstarted", "not-finished", "github:acme/web#531", 2, 1, 1]);
+	assert.equal((await w.work.read("github:acme/web#531")).record.openedFor.jobId ?? null, null, "and its record names no job, so whoever labels it starts it");
+	assert.equal(NEW_TASK_FINISH_MS, SEMANTIC_WINDOW_MS, "a person's label in that time holds the window the job would join");
+});
+
+test("a worker that dies while the forge is asked: not known after two minutes, and no other host asks the forge", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	w.forge = () => new Promise(() => {});
+	void w.host("mini1").tick();
+	for (let i = 0; i < 200 && (await w.state(ask.id)).state !== "taken"; i += 1) await new Promise((r) => setTimeout(r, 5));
+	w.forge = null;
+	const other = w.host("mini2");
+	for (let i = 0; i < 4; i += 1) { await other.tick(); w.at += NEW_TASK_TAKEN_MS; }
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.issues.length, (await w.jobs()).length], ["unknown", "host-stopped", 0, 0]);
+});
+
+test("a forge that answers after the ask was given up on: the issue is said, and nothing starts behind the person's back", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	let answer;
+	w.forge = () => new Promise((resolve) => { answer = () => resolve({ number: 530, actor: String(BOT) }); });
+	const slow = w.host("mini1").tick();
+	for (let i = 0; i < 200 && !answer; i += 1) await new Promise((r) => setTimeout(r, 5));
+	w.at += NEW_TASK_TAKEN_MS + 1;
+	await w.host("mini2").tick();
+	answer();
+	await slow;
+	const got = await w.state(ask.id);
+	assert.deepEqual([got.state, got.ref, (await w.jobs()).length, w.labels.length], ["unstarted", "github:acme/web#530", 0, 0]);
+});
+
+test("the label event does start a job after all: in the window it joins the task's job, after it its own pickup ends it, and a person's label is a person's", { skip }, async (t) => {
+	for (const options of [{}, { flow: "other-skill" }]) {
+		await t.test(options.flow ? "with another skill for this one task" : "as the automation is", async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask({ options });
+			await w.host().tick();
+			const own = (await w.state(ask.id)).jobId;
+			const joined = await w.labelled(530, BOT);
+			assert.deepEqual([joined.deduplicated, joined.survivingJobId, (await w.jobs()).length], [true, own, 1]);
+			// Hours later, by a receiver that was down or a poller that caught up: BullMQ's window is over.
+			const job = await w.queue.getJob(own);
+			await job.removeDeduplicationKey();
+			const { jobId } = await w.labelled(530, BOT);
+			const late = await w.queue.getJob(jobId);
+			const { record } = await w.work.read("github:acme/web#530");
+			assert.equal(ownLabelStart(late.data, record), true, "its own pickup ends it, before anything is spent");
+			assert.equal(ownLabelStart((await w.queue.getJob(own)).data, record), false, "and never the task's own job");
+			for (const [what, data] of [["a person's label", { ...late.data, trigger: { ...late.data.trigger, sender: { id: PERSON } } }], ["a comment", { ...late.data, trigger: { ...late.data.trigger, matched: { index: 0, type: "comment", phrase: "/pi" } } }], ["a sender nobody named", { ...late.data, trigger: { ...late.data.trigger, sender: {} } }]]) assert.equal(ownLabelStart(data, record), false, what);
+			assert.equal(ownLabelStart(late.data, { ...record, openedFor: undefined }), false, "an issue pi-dispatch's account opened any other way has no such note");
+		});
+	}
+});
+
+test("a person who labels the issue first is joined, not doubled", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	let theirs;
+	w.enqueue = async (kind, fields) => { theirs = await w.labelled(530, PERSON); return enqueueForgeJob(w.queue, kind, fields); };
+	await w.host().tick();
+	const got = await w.state(ask.id);
+	assert.deepEqual([got.state, got.jobId, got.theirs, (await w.jobs()).length], ["started", theirs.jobId, true, 1]);
+});
+
+test("an automation edited, moved or removed between the preview and the take starts nothing and makes nothing; a host that holds it as it was still may", { skip }, async (t) => {
+	const label = (any, run) => ({ on: { type: "label", any: [any] }, run: { ...FILE.triggers[0].run, ...run } });
+	for (const [what, triggers] of [
+		["edited", [label("pi:frontend", { maxCostUsd: "20.00" })]],
+		["another automation in its place", [label("pi:deploy", {}), FILE.triggers[0]]],
+		["removed", []],
+		["its label taken by one above it", [{ ...label("pi:frontend", { flow: "deploy" }) }, FILE.triggers[0]]],
+		["now several runs at once", [label("pi:frontend", { replicas: 3, resume: undefined })]],
+	]) {
+		await t.test(what, async (t) => {
+			const w = await world(t);
+			const { ask } = await w.ask();
+			w.text = JSON.stringify({ triggers });
+			const host = w.host();
+			await host.tick();
+			assert.equal((await w.state(ask.id)).state, "pending", "another host's file may still hold it");
+			w.at += NEW_TASK_AGREE_MS;
+			await host.tick();
+			const got = await w.state(ask.id);
+			assert.deepEqual([got.state, got.why, w.makes, (await w.jobs()).length], ["refused", "automation-changed", 0, 0]);
+		});
+	}
+	const w = await world(t);
+	const { ask } = await w.ask();
+	const stale = w.host("mini2", { readTriggers: () => ({ text: JSON.stringify({ triggers: [] }), path: "/t.json" }) });
+	const broken = w.host("mini3", { readTriggers: () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); } });
+	await stale.tick();
+	await broken.tick();
+	await w.host("mini1").tick();
+	assert.equal((await w.state(ask.id)).state, "started");
+});
+
+test("an automation edited after its issue was made: the issue stays, no job and no label", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	w.forge = (member, words) => { w.issues.push({ member, ...words }); w.text = JSON.stringify({ triggers: [{ ...FILE.triggers[0], run: { ...FILE.triggers[0].run, flow: "deploy" } }] }); return { number: 530, actor: String(BOT) }; };
+	await w.host().tick();
+	const got = await w.state(ask.id);
+	assert.deepEqual([got.state, got.why, got.ref, (await w.jobs()).length, w.labels.length], ["unstarted", "automation-changed", "github:acme/web#530", 0, 0]);
+});
+
+test("only a host whose project holds the repository and whose credentials reach it takes an ask; one nobody takes expires, and then nobody can", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	const none = [w.host("a", { serves: () => false }), w.host("b", { projects: () => [{ id: "ops", members: [MEMBER] }] }), w.host("c", { projects: () => null })];
+	for (const h of none) await h.tick();
+	assert.equal((await w.state(ask.id)).state, "pending");
+	w.at += NEW_TASK_ASK_MS + 1;
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why], ["expired", "no-host"], "said so at once, before any host writes it");
+	await w.host("mini1").tick();
+	await w.host("mini1").tick();
+	assert.deepEqual([w.makes, (await w.state(ask.id)).state], [0, "expired"], "the page said no host took it, so no host does");
+	// The repository left the project since the confirm.
+	const gone = await w.ask({ title: "Gone" });
+	const left = w.host("d", { projects: () => [{ id: "web", members: ["github:acme/api"] }] });
+	await left.tick();
+	w.at += NEW_TASK_AGREE_MS;
+	await left.tick();
+	assert.deepEqual([(await w.state(gone.ask.id)).state, (await w.state(gone.ask.id)).why, w.makes], ["refused", "member-gone", 0]);
+});
+
+test("only open the issue: no job, no label, and the item says who asked for it", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask({ mode: "open", automation: undefined, options: undefined });
+	await w.host().tick();
+	assert.deepEqual([(await w.state(ask.id)).state, w.issues.length, (await w.jobs()).length, w.labels.length], ["opened", 1, 0, 0]);
+	const { record } = await w.work.read("github:acme/web#530");
+	assert.deepEqual(record.openedFor, { by: "ops", at: START, actor: "41" });
+	assert.equal(ownLabelStart({ target: { type: "issue", number: 530 }, trigger: { matched: { type: "label", label: "pi:frontend" }, sender: { id: BOT } } }, record), false, "no run of its own was started, so a label starts one");
+});
+
+test("a label the forge refused is said, and the job it stands for is queued all the same", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	w.label = () => { throw Object.assign(new Error("x"), { status: 403 }); };
+	await w.host().tick();
+	const got = await w.state(ask.id);
+	assert.deepEqual([got.state, got.why, got.status, (await w.jobs()).length], ["started", "label-failed", 403, 1]);
+});
+
+test("the key stays small: settled asks make room oldest first, sixteen in hand are the most, and an outcome is kept a day", { skip }, async (t) => {
+	const w = await world(t);
+	const host = w.host();
+	const ids = [];
+	for (let i = 0; i < NEW_TASKS_MAX; i += 1) { w.at += 1000; ids.push((await w.ask({ title: `Task ${i}`, mode: "open", automation: undefined })).ask.id); await host.tick(); }
+	assert.equal((await w.tasks.rows()).length, NEW_TASKS_MAX);
+	assert.ok((await w.tasks.rows()).every((r) => NEW_TASK_SETTLED.includes(r.ask.state)));
+	for (let i = 0; i < NEW_TASKS_IN_HAND_MAX; i += 1) assert.equal((await w.ask({ title: `More ${i}` })).outcome, "added");
+	assert.equal((await w.ask({ title: "One too many" })).outcome, "full");
+	assert.deepEqual([(await w.tasks.rows()).length, await w.state(ids[0]), (await w.state(ids.at(-1))).state], [NEW_TASKS_MAX, null, "opened"]);
+	w.at += NEW_TASK_KEEP_MS + 1;
+	await w.tasks.tidy();
+	assert.ok((await w.tasks.rows()).every((r) => r.ask.state === "expired"));
+});
+
+test("what is not an ask of this release is left alone and never acted on", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	const key = (await w.redis.keys("test-nt-*")).find((k) => /^test-nt-[0-9a-f-]{36}$/.test(k));
+	const good = JSON.parse(await w.redis.hget(key, ask.id));
+	await w.redis.del(key);
+	const bad = [{ v: 2 }, { mode: "both" }, { member: "/srv/folder" }, { automation: undefined }, { automation: { ...good.automation, labels: [] } }, { options: { folder: "/" } }, { options: { image: "pi-job:latest" } }, { options: { maxTurns: 0 } }, { title: "" }, { title: undefined }, { by: "@ops" }, { same: "x" }, { state: "made" }, { state: "done" }].map((over, i) => [String(i).padStart(16, "a"), JSON.stringify({ ...good, id: String(i).padStart(16, "a"), ...over })]);
+	await w.redis.hset(key, ...bad.flat(), "b".repeat(16), "not json");
+	await w.host().tick();
+	assert.deepEqual([w.makes, Object.keys(await w.redis.hgetall(key)).length], [0, bad.length + 1]);
+	assert.ok(taskWordsOf({ title: "x" }).title);
+});

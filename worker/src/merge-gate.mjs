@@ -22,13 +22,14 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { issueBranch, scheduleBranch } from "./branch.mjs";
 import { branchWord, githubGateAdapter } from "./merge-gate-forges.mjs";
+import { hasOwnOptions } from "./new-task-job.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** Every reason word the gate records, in the order it checks. `would-merge` is the outcome when none applies. */
 export const MERGE_GATE_REASONS = Object.freeze([
-	"grant-changed", "author-not-writer", "job-not-clean", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
+	"grant-changed", "author-not-writer", "job-not-clean", "task-options", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "too-many-files",
 	"too-many-lines", "review-rejected", "review-missing", "merge-identity-missing", "branch-not-ready", "checks-pending", "checks-failed",
 	"checks-none", "stop-switch", "merge-refused", "unknown",
@@ -69,6 +70,9 @@ export function gateSubjectOf(job, record) {
 	const data = job?.data;
 	// A fork (issue #1228's check) pushes to a branch of its own and is a person's experiment: no grant covers it.
 	if (!MERGE_GATE_FORGES.includes(data?.kind) || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined) return null;
+	// Issue #1358: a task a person gave an option of its own (another skill, model, image or number of turns) is not the run
+	// the file's grant was reviewed for, so no grant covers it: its pull request is a person's to merge.
+	if (hasOwnOptions(data)) return null;
 	const runId = record?.jobId;
 	if (typeof runId !== "string" || runId === "") return null;
 	const cronId = cronJobId(data);
@@ -116,7 +120,8 @@ export function grantEntryOf(entries, subject) {
 /**
  * The gate. `reads(repo)` answers `{ request, token }` for one installation of the run's repository (a throw is retried);
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
- * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity.
+ * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity. `ownOptions(subject)`
+ * says whether the item's task was started with an option of a person's own (issue #1358), null or a throw for not known.
  */
 /** How long the gate waits for a review to settle before its deadline look leaves the pull request (issue #834). */
 export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
@@ -124,7 +129,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, now = () => Date.now(), log = () => {} }) {
 	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
 	// after the gate's own store has it. Never awaited past the record, never able to fail the step.
@@ -215,6 +220,12 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		} else facts.author = "file";
 		facts.clean = subject.clean === true ? "clean" : subject.clean === false ? "not-clean" : "unknown";
 		if (subject.clean === false) reasons.push("job-not-clean"); else if (subject.clean !== true) unknown();
+		// Issue #1358: the branch is the item's, so what a later run on it is judged by may be what a task with options of its own
+		// pushed. Asked of the item's record, before the merge identity and before a review is paid for.
+		if (subject.type !== "cron") {
+			const own = await Promise.resolve().then(() => ownOptions(subject)).catch(() => null);
+			if (own !== false) { facts.options = own === true ? "own" : "unknown"; if (own === true) reasons.push("task-options"); else unknown(); }
+		}
 		const branch = branchOfSubject(subject);
 		const defaultBranch = await f.read.defaultBranchOf({ request, repo: subject.repo });
 		const pr = await f.read.findJobPullRequest({ request, repo: subject.repo, branch });
@@ -238,7 +249,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// checks it names, no code owner's review; a classic rule read with the identity's Administration read). Before the
 		// review, so nothing is spent where the deployment could not merge. Shadow records the branch and decides nothing.
 		let access = null;
-		if (grant.mode === "merge") {
+		if (grant.mode === "merge" && facts.options === undefined) {
 			access = await f.mergeAccess(subject.repo);
 			facts.identity = access === null ? "missing" : "held";
 			if (access === null) reasons.push("merge-identity-missing");

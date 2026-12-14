@@ -1,6 +1,8 @@
 import { makeApprovalStore } from "./approval-state.mjs";
 import { validateFork } from "./fork-job.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
+import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
+import { DRIVE_STARTED_BY } from "./roadmap-drive.mjs";
 import { withModelSelectionGeneration } from "./model-selection-generation.mjs";
 import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
@@ -605,7 +607,7 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 // Coalesces rapid re-label spam; the GUID jobId + its retention (`FORGE_JOB_RETENTION_S`) handle exact redelivery, so
 // this window only needs to absorb burst re-labels, not the full redelivery window. A Forgejo replay is the exception:
 // it carries a new delivery id, so this window is the only layer that coalesces one, and only inside it.
-const SEMANTIC_WINDOW_MS = 10 * 60 * 1000;
+export const SEMANTIC_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * Close a terminal run's semantic window (#899, REQ-DEDUP-BY-DELIVERY-GUID). Never throws.
@@ -896,13 +898,18 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
 	// trigger's `mayMerge`, as that trigger's label job does: merging is the merge exceptions' alone (the owner, 8 Dec).
-	if ((startedBy === undefined) !== (roadmapDrive === undefined)) throw new TypeError("roadmap-drive-invalid");
-	if (startedBy !== undefined && (startedBy !== "roadmap-drive" || roadmapDrive === null || typeof roadmapDrive !== "object" || Array.isArray(roadmapDrive) || Object.keys(roadmapDrive).sort().join(",") !== "project,roadmap" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(roadmapDrive.project ?? "") || !/^[a-f0-9]{16,64}$/.test(roadmapDrive.roadmap ?? "") || (replicas !== undefined && replicas !== 1) || replica !== undefined)) throw new TypeError("roadmap-drive-invalid");
+	if ((startedBy === DRIVE_STARTED_BY) !== (roadmapDrive !== undefined)) throw new TypeError("roadmap-drive-invalid");
+	if (startedBy === DRIVE_STARTED_BY && (roadmapDrive === null || typeof roadmapDrive !== "object" || Array.isArray(roadmapDrive) || Object.keys(roadmapDrive).sort().join(",") !== "project,roadmap" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(roadmapDrive.project ?? "") || !/^[a-f0-9]{16,64}$/.test(roadmapDrive.roadmap ?? "") || (replicas !== undefined && replicas !== 1) || replica !== undefined)) throw new TypeError("roadmap-drive-invalid");
+	// Issue #1358: a task a person made in the console, marked as theirs (`newTaskOfJob`): who confirmed it and for which project.
+	// On an issue and in an automation's flow, one run: never a fan-out, a command or a fork.
+	const tasked = newTask === undefined ? null : newTaskOfJob(newTask);
+	if ((startedBy === NEW_TASK_STARTED_BY) !== (newTask !== undefined) || (startedBy !== undefined && startedBy !== DRIVE_STARTED_BY && startedBy !== NEW_TASK_STARTED_BY)) throw new TypeError("new-task-invalid");
+	if (newTask !== undefined && (tasked === null || target?.type !== "issue" || command !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("new-task-invalid");
 	// Issue #1309 part 3: a follow-up, rebuilt from its closed fields (`followUpOfJob`), so nothing else rides into durable job
 	// data: on an issue alone, continuing its session, never a fan-out, a fork, or a job that may land its own change.
 	const followed = followUp === undefined ? null : followUpOfJob(followUp);
@@ -1057,7 +1064,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// worker's business. NAMED here, never collected: this builder keeps only the fields it lists, so a field left out
 		// would be dropped silently and the job would run now. It asks for version 14, so an older worker defers it.
 		...(deferredStart !== undefined && { deferredStart }),
-		...(startedBy !== undefined && { startedBy, roadmapDrive: { project: roadmapDrive.project, roadmap: roadmapDrive.roadmap } }),
+		...(roadmapDrive !== undefined && { startedBy, roadmapDrive: { project: roadmapDrive.project, roadmap: roadmapDrive.roadmap } }),
+		// Issue #1358: that a person's confirm in the console started it, at JOB level for `console`'s reason: a forge payload can
+		// never say it. Each asks for version 23, so an older worker defers it.
+		...(tasked !== null && { startedBy, newTask: tasked }),
 		// Issue #1309 part 3: what the follow-up is for, at JOB level and NAMED here; the preparer writes it to event.json and
 		// the prompt itself. It asks for version 21, so an older worker defers it.
 		...(followed !== null && { followUp: followed }),
@@ -1086,7 +1096,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	// tables say "one word each so far"). If that type ever grows a non-close action, this test must
 	// narrow to the matched action word, like the PR half already does.
 	const isCloseJob = matched?.type === "issue" || (matched?.type === "pull_request" && PR_CLOSE_WORDS.has(matched?.action));
-	const flowSlot = `${isCloseJob ? "closed:" : ""}${command !== undefined ? `cmd:${command}` : flow}`;
+	// A task run with another skill than its automation's (issue #1358) keeps the automation's own window: the window is the
+	// label's, and the label's own event, were it to start a job, would name the automation's flow.
+	const flowSlot = `${isCloseJob ? "closed:" : ""}${command !== undefined ? `cmd:${command}` : laneFlowOf({ startedBy, newTask: tasked, flow })}`;
 	// A command job (issue #189) fills the semantic key's flow slot with `cmd:<command>`: a command
 	// trigger carries no flow, so the slot would otherwise read `undefined` for every command and one
 	// command's 10-minute window would swallow a different command's delivery on the same target. The
