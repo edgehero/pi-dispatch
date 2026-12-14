@@ -92,7 +92,7 @@ test("an agent reads the request's priority, how much it holds and the outcome, 
   const row = { ...parkedOf(CARD().record), council: CARD().record };
   const snapshot = { parked: [row, { ...parkedOf(WAITING().record), jobId: "gh-x", council: undefined }] };
   const copy = agentReadProjection(snapshot).parked[0];
-  assert.deepEqual(copy.council, { id: row.council.id, state: "finished", outcomes: ["split", "unsure", "outside-mandate"], request: { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, at: row.council.at, startedAt: row.council.startedAt, endedAt: row.council.endedAt, deadlineAt: row.council.deadlineAt, taken: null });
+  assert.deepEqual(copy.council, { id: row.council.id, state: "finished", outcomes: ["split", "unsure", "outside-mandate"], request: { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, at: row.council.at, startedAt: row.council.startedAt, endedAt: row.council.endedAt, deadlineAt: row.council.deadlineAt, taken: null, person: null });
   for (const role of ["viewer", "operator", "agent"]) {
     const [first, second] = stateOf(snapshot, role, { now: COUNCIL_NOW }).parked;
     assert.deepEqual([first.council.state, first.council.outcomes, second.council], ["finished", ["split", "unsure", "outside-mandate"], undefined], role);

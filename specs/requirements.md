@@ -2079,7 +2079,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   read for no other role's load; a live load several roles share draws a viewer's panels without them, and a load made for the
   fleet chat reads none. On a request a viewer reads one sentence off the outcome's closed words ("The council split, so a person
   decides this."), with no choice, member or reason. An agent token reads the request's priority and counts, where its council
-  stands and the outcome's words, and no choice's key, since the asking agent made that word up: on the council's pages, on a waiting
+  stands, when a person took the request over or decided it and the outcome's words, and no choice's key, since the asking agent made that word up: on the council's pages, on a waiting
   request, in `/api/state` and in the tools. On a read-only console nobody reads a choice of a request that waits: Why you says what came of it, no
   vote is drawn, and on the council's page the votes stand as keys with no label or effect in the load. Tests:
   `admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs` (each role, the shared live load, the fleet

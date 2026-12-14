@@ -211,8 +211,10 @@ export function agentCouncil(record) {
     id: record.id, ...(councilStateOf(record) ?? { state: null, outcomes: [] }),
     request: requestRecordOf(record.request?.counts ?? record.request),
     at: at(record.at), startedAt: at(record.startedAt), endedAt: at(record.endedAt), deadlineAt: at(record.deadlineAt),
-    // When a person took the request over, so that a copy's lists hold what a person's do.
+    // When a person took the request over, and when it was decided or ended, so that a copy's lists and its count hold what a
+    // person's do (`councilStands`): the time alone, never who or which choice.
     taken: Number.isSafeInteger(record.taken?.at) ? { at: record.taken.at } : null,
+    person: record.person ? { at: at(record.person.at) } : null,
     ...(Number.isSafeInteger(record.aheadMs) ? { aheadMs: record.aheadMs } : {}),
   };
 }

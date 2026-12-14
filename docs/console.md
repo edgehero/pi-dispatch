@@ -4483,7 +4483,7 @@ The council's own run, on Runs, leads to its votes. It changed no file, so there
 
 **Who reads what.** Viewers read the members, their votes as the choices' keys, the count, the job and its cost, and of the
 request its priority and how much it holds. The request's words, the reasons, the earlier choices and the notes are for
-operators. An agent reads the priority, the counts and the outcome alone, here, in `/api/state` and in its tools. Only a
+operators. An agent reads the priority, the counts, where the council stands with its times, and the outcome, here, in `/api/state` and in its tools. Only a
 person has Decide now, and not on a read-only console.
 
 

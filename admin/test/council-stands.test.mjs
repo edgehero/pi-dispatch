@@ -102,6 +102,7 @@ test("one whose worker is gone, or whose request a person took, votes nowhere: n
   assert.equal(councilOutcomeText(agentCouncil(dead()), NOW), "did not finish in its time, so it went to a person");
   assert.equal(councilViewerText(agentCouncil(taken), NOW), "A person took this over from the council.");
   assert.equal(standsText(agentCouncil(votes()), NOW), "It votes now");
+  assert.deepEqual([agentCouncil({ ...decided, person: { ...decided.person, choice: "per-key" } }).person, agentCouncil(votes({ person: { by: null, at: null, ended: "expired" } })).person, councilStands(agentCouncil(decided), NOW)], [{ at: NOW }, { at: null }, "decided"], "when it was decided, and never which choice, who or how it ended");
   // A vote that runs over says that, and one whose times nobody here can read says no time.
   assert.equal(votedText(votes({ startedAt: NOW - 6 * MIN, deadlineAt: NOW - MIN }), NOW), "Round 1: 2 of 3 voted, past its 5 minutes");
   assert.equal(votedText(votes({ startedAt: NOW + 5 * MIN, deadlineAt: NOW + 9 * MIN }), NOW), "Round 1: 2 of 3 voted");

@@ -545,6 +545,28 @@ test("an agent's copy of a waiting request says what its council came to in clos
   assert.equal(navParkedCount({ snapshot: copy, now: NOW }).count, needsCountOf(needsOf(copy, { now: NOW, held: true })).count - 1, "nor does its count");
 });
 
+test("an agent reads the same number as a person, whatever its council does with a request: waits, votes, is gone, was taken over, was decided first or ended", async () => {
+  const lane = (html) => text(/<section class="ln ln--you".*?<p class="ln__hint">.*?<\/p>/s.exec(html)[0]);
+  const strip = (html) => text(/<a class="fl__s tone-parked fl__s--you".*?<\/a>/s.exec(html)[0]);
+  const seen = new Map();
+  const CASES = {
+    waiting: ["waiting"], late: ["waiting", { at: NOW - COUNCIL_LINE_MS }], voting: ["voting"], unclear: ["voting", { startedAt: NOW + 5 * MIN, deadlineAt: NOW + 10 * MIN }],
+    overdue: ["voting", { deadlineAt: NOW - COUNCIL_OVERDUE_MS - 1 }], taken: ["taken"], decided: ["voting", { person: { choice: null, by: "person", at: NOW - MIN, ended: null, agreed: null } }], split: ["split"],
+  };
+  for (const [what, [came, over]] of Object.entries(CASES)) {
+    const world = await councilWorld({ came: { "gh-2f6a": came }, over: over === undefined ? {} : { "gh-2f6a": over } });
+    const of = async (role) => {
+      const [home, board] = [await drawWith("overview", "", { world, role }), await drawWith("tasks", "", { world, role })];
+      return { home: navParkedCount(home.data), board: navParkedCount(board.data), strip: strip(home.html), lane: lane(board.html) };
+    };
+    const person = await of("operator");
+    assert.deepEqual(await of("agent"), person, what);
+    assert.deepEqual(person.home, person.board, what);
+    seen.set(what, person.home.count);
+  }
+  assert.deepEqual(Object.fromEntries(seen), { waiting: 9, late: 10, voting: 9, unclear: 10, overdue: 10, taken: 10, decided: 10, split: 10 });
+});
+
 test("no page says any more that a council waits for #1240, and what still waits for #1241 is named", () => {
   const all = JSON.stringify([NEED_STATES, REQUEST_PARTS, ANSWER_JOURNEY, JOURNEY_OTHERS]);
   assert.ok(!all.includes("#1240"));
