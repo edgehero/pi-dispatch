@@ -2017,6 +2017,15 @@ ${FIT_JS}
       if (mine === slotGen) slotSays("The console could not be reached, so nothing was previewed or changed.");
     });
   }
+  // A preview's own suggestion (data-put, issue #1242: the cap that holds every vote): the value goes into the field of the form that asked, where
+  // the person sees it, and the form is previewed again. Nothing is written but by that preview's Confirm.
+  function putInForm(button) {
+    var name = button.getAttribute("data-put");
+    var field = slotForm && !slotAsk && /^[A-Za-z]{1,40}$/.test(String(name)) && typeof slotForm.querySelector === "function" ? slotForm.querySelector('input[name="' + name + '"]') : null;
+    if (!field) return;
+    field.value = button.getAttribute("data-put-value") || "";
+    preview(slotForm, slotAction, slotLabel, slotOpener, true);
+  }
   function confirmNow() {
     if (slotTicket === null) return;
     // Single use: the ticket leaves this closure as it is sent, so nothing can send it twice.
@@ -2102,9 +2111,10 @@ ${FIT_JS}
     });
   }
   if (slot && typeof slot.addEventListener === "function") slot.addEventListener("click", function (e) {
-    var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload]") : null;
+    var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload], [data-put]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
+    else if (t.hasAttribute("data-put")) putInForm(t);
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
@@ -4028,6 +4038,15 @@ ${FIT_JS}
       if (dockApi && dockApi.mounted && typeof dockApi.mounted.then === "function") { dockApi.mounted.then(function () { if (typeof dockApi.focus === "function") dockApi.focus(); }); return; }
       dockWantsFocus = true;
     };
+    // A page's button that asks the fleet chat something (data-chat-say, issue #1242): the chat opens beside the page with the
+    // question in its box, for the person to read, change and send. The page stays, and with it whatever is typed in its forms.
+    var dockWords = null;
+    var dockTell = function () {
+      if (dockWords === null || !dockApi || !dockApi.mounted || typeof dockApi.mounted.then !== "function") return;
+      var words = dockWords;
+      dockWords = null;
+      dockApi.mounted.then(function () { if (typeof dockApi.say === "function") dockApi.say(words); });
+    };
     var startDock = function () {
       if (dockStarted) return;
       dockStarted = true;
@@ -4036,6 +4055,7 @@ ${FIT_JS}
         try {
           dockApi = window.piDispatchChatDock({ dock: chatDock, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } });
           if (dockWantsFocus) { dockWantsFocus = false; dockFocus(); }
+          dockTell();
         }
         catch (e) { said("The fleet chat could not start in this browser; reload the page."); }
       };
@@ -4078,6 +4098,18 @@ ${FIT_JS}
       if (want === "open" || want === "overlay") { dockShown(true); setTimeout(dockFocus, 0); }
       // Closed: the keyboard goes to the button that opens it again.
       if (want === "closed") { var rail = chatDock.querySelector(".fc-dockbar__rail button"); if (rail) setTimeout(function () { rail.focus(); }, 0); }
+    });
+    document.addEventListener("click", function (e) {
+      var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-say]") : null;
+      // A press that asks for another tab is the link's own.
+      if (!t || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      dockWords = t.getAttribute("data-chat-say");
+      if (chatDock.getAttribute("data-mode") === "closed") dockMode("open");
+      dockOpener = t;
+      dockShown(true);
+      startDock();
+      dockTell();
     });
     document.addEventListener("keydown", function (e) {
       if (!e || e.key !== "Escape") return;

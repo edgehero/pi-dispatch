@@ -27,7 +27,7 @@
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
-import { agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
+import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { needsYouOrder } from "./console/needs-you.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
@@ -345,7 +345,7 @@ export async function parkedForChat(_input, d, who) {
     more: count(s.parkedQuestionsMore) ?? 0,
     ...(s.councilsUnreachable ? { councilsUnread: true } : {}),
     items,
-    roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
+    roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, ...(count(r.flagged) > 0 ? { flagged: count(r.flagged) } : {}), page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),
     page: "/parked",
   };
@@ -475,6 +475,8 @@ export async function projectsForChat(_input, d, who) {
       inLine: waitingRead ? list(s.waiting.rows).filter((w) => w?.project === p.id).length : null,
       ...(waitingRead && (s.waiting.truncated === true || count(s.waiting.more) > 0) ? { inLineAtLeast: true } : {}),
       roadmap: word(["off", "advise", "keep", "drive"], p.roadmap?.mode) ?? "off",
+      // Issue #1242: its council, never the notes nor what a member looks for (`agentCouncilSettings`).
+      council: agentCouncilSettings(p.council ?? null) ?? null,
       now: nowRows === null ? null : list(nowRows.find((r) => r.project === p.id)?.now).map(id).filter(Boolean),
       spend,
       page: `/projects/${encodeURIComponent(p.id)}`,

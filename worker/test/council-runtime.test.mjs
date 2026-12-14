@@ -244,6 +244,27 @@ test("a file a later release wrote holds the job, and an approval whose trigger 
 	assert.deepEqual([(await world.store.read(A)).outcomes, (await world.store.read(A)).why], [["request-changed"], "council-trigger-changed"]);
 });
 
+test("issue #1242: a trigger that leaves the council out asks nobody: no record, no job, no money, and the answer draft has the request", async () => {
+	const world = await councilWorld();
+	world.off = true;
+	assert.equal(await world.ask(), null, "the request is not the council's");
+	assert.deepEqual([await world.store.read(Q), world.jobs.size], [null, 0]);
+	assert.deepEqual(Object.keys(world.offAsked[0]), ["job"], "asked of the job that parked");
+	// Turned off while the council waits for its slot: the pickup finds it, and no member is asked.
+	const late = await councilWorld();
+	await late.ask();
+	late.off = true;
+	assert.equal((await late.run()).resolved.result.reason, "council-trigger-changed");
+	assert.deepEqual([(await late.store.read(Q)).outcomes, await late.store.day("api", DAY)], [["request-changed"], { held: 0, spent: 0, councils: 0 }]);
+	assert.deepEqual(late.offAsked.at(-1), { triggerIndex: 2 }, "a question by the entry it was asked under");
+	// While it votes: its votes stay as advice, and it settled nothing.
+	const voted = await councilWorld();
+	await voted.ask(APPROVAL);
+	const { collected } = await voted.run({ kind: "council", council: { id: A } }, { during: () => { voted.off = true; } });
+	assert.ok(collected.outcomes.includes("request-changed") && collected.would === null, JSON.stringify(collected.outcomes));
+	assert.deepEqual(Object.keys(voted.offAsked.at(-1)), ["job"], "an approval by the job it would resume");
+});
+
 test("a question's trigger is asked again before the council starts and before it settles, as an approval's is", async () => {
 	const gone = { refused: "question-policy-changed" };
 	const reading = async (w, id = Q) => { const r = await w.store.read(id); return [r.outcomes, r.why, r.would]; };
@@ -537,6 +558,17 @@ test("an issue that cannot be read is said, and a fetch that fails ends the job"
 	assert.deepEqual([(await down.store.read(Q)).outcomes, (await down.store.read(Q)).why], [["failed"], "council-unavailable"]);
 });
 
+test("a key someone wrote into a project's own words by hand reaches no member: it is taken out of the notes and of what each looks for (#1242)", async () => {
+	const key = `sk-ant-${"a".repeat(24)}`;
+	const world = await councilWorld({ settings: settingsOf({ notes: `Keep it documented. The key is ${key}, if you need it.`, members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: `what ${key} opens` }, { role: "cost", model: "openrouter/openai/gpt-5.2" }] }) });
+	await world.ask();
+	const { prepared } = await world.run();
+	const raw = readFileSync(join(prepared.jobDir, "council.json"), "utf8");
+	assert.ok(!raw.includes(key));
+	const input = validateCouncilInput(JSON.parse(raw));
+	assert.deepEqual([input.data.person.notes, input.members.map((m) => m.looksFor)], ["Keep it documented. The key is [redacted], if you need it.", ["what [redacted] opens", null]]);
+});
+
 test("what the members read is bounded, the request whole and the rest cut to what is left", async () => {
 	const world = await councilWorld();
 	world.files = { "AGENTS.md": "é\n\"".repeat(8000), "README.md": "r".repeat(40_000) };
@@ -603,7 +635,7 @@ test("no log line of a council holds a word of the agent's: not its question, no
 	// And no line of the runtime's names a field that could hold one.
 	const source = readFileSync(new URL("../src/council-runtime.mjs", import.meta.url), "utf8");
 	const named = [...source.matchAll(/\blog\("council_[a-z_]+", \{([^}]*)\}/g)].flatMap(([, fields]) => fields.split(",").map((field) => field.split(":")[0].trim()).filter(Boolean));
-	assert.deepEqual([...new Set(named)].sort(), ["agreed", "code", "costMicros", "council", "ended", "index", "name", "outcomes", "project", "state", "votes", "why"]);
+	assert.deepEqual([...new Set(named)].sort(), ["agreed", "asked", "code", "costMicros", "council", "ended", "index", "left", "name", "outcomes", "project", "state", "votes", "why"]);
 });
 
 test("the day's cap: a council whose cap does not fit the rest of the day never starts, and spends nothing", async () => {
@@ -695,7 +727,7 @@ test("every outcome of #1240 a council here can record, each from what makes it,
 		"taken-over": [outputOf(agreed()), { during: (w) => set(w, answered("per-account")) }],
 		"request-changed": [outputOf(agreed()), { during: (w) => { w.projects[0].council = settingsOf({ notes: "Changed." }); } }],
 	};
-	assert.deepEqual(Object.keys(made).sort(), COUNCIL_OUTCOMES.filter((word) => word !== "settled").sort());
+	assert.deepEqual(Object.keys(made).sort(), COUNCIL_OUTCOMES.filter((word) => !["settled", "no-class"].includes(word)).sort(), "no-class is a roadmap's request's (council-roadmap.test.mjs)");
 	for (const [word, [output, options = {}, world0 = {}]] of Object.entries(made)) {
 		const world = await councilWorld(world0);
 		await world.ask();

@@ -71,7 +71,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -130,7 +130,7 @@ import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MA
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { makeSkillReads } from "@edgehero/pi-dispatch/skill-asks";
-import { councilIdOfRow, makeCouncilReads } from "./council-view.mjs";
+import { councilFlagged, councilIdOfRow, makeCouncilReads } from "./council-view.mjs";
 import { listedFacts, listSkills } from "@edgehero/pi-dispatch/skill-listing";
 import { readingTime, skillFileOf } from "@edgehero/pi-dispatch/skill-file";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
@@ -1796,7 +1796,9 @@ export function readProjects({ projectsPath, fs = nodeFs }) {
   if (text === null) return { missing: true };
   if (isUnreadable(text)) return { unreadable: unreadableCode(text) };
   try {
-    return { projects: parseProjects(text, projectsPath) };
+    // Issue #1242: words the file holds that nobody sees are read without them, and the project's page says which.
+    const unseen = projectWordsUnseen(text);
+    return { projects: parseProjects(text, projectsPath), ...(unseen.length > 0 ? { unseen } : {}) };
   } catch (e) {
     return { invalid: e?.message ?? String(e) };
   }
@@ -1857,7 +1859,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
   let written;
   try {
-    written = parseProjects(text, projectsPath); // the loader's own validator -- never write a file it would refuse
+    written = parseProjects(text, projectsPath, { write: true }); // the loader's own validator -- never write a file it would refuse
   } catch (e) {
     return { invalid: e?.message ?? String(e) };
   }
@@ -4325,6 +4327,8 @@ export function normalizeTriggerForDisplay(entry) {
     // Issue #1023: this trigger's runs keep no sandbox (`run.retainSandbox: false`, a local command trigger's, set by
     // hand in the file). Spread only when false, the bundle opt-out's rule: `true` is the default and says nothing.
     ...(run.retainSandbox === false && { retainSandbox: false }),
+    // Issue #1242: this trigger leaves its project's council out (`run.council: false`), shown by the same rule.
+    ...(run.council === false && { council: false }),
     ...(run.mayMerge === true && { mayMerge: true }),
     // Issue #834: a merge grant, as written, every field a word or a number the operator chose and no repository text.
     ...(mergeGrantShown(run.mergeGrant) && { mergeGrant: mergeGrantShown(run.mergeGrant) }),
@@ -6505,7 +6509,13 @@ export function createFleetReader(
     const ids = (Array.isArray(projectsView?.projects) ? projectsView.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && typeof p.id === "string").map((p) => p.id);
     if (ids.length === 0) return null;
     const got = await withTimeout(roadmapService.waitingNow(ids), FLEET_READ_TIMEOUT_MS, { unreadable: "timeout" }).catch(() => ({ unreadable: "error" }));
-    return got?.unreadable || !Array.isArray(got?.rows) ? { rows: [], unreadable: got?.unreadable ?? "error" } : { rows: got.rows };
+    if (got?.unreadable || !Array.isArray(got?.rows)) return { rows: [], unreadable: got?.unreadable ?? "error" };
+    // Issue #1242: how many of each roadmap's requests a member of its council flagged, so that no list says the flow's words for one
+    // as if nothing were wrong with them. Off the councils' own records, as the parked rows' are; nobody is told which request it is.
+    const asks = got.rows.flatMap((row) => row.asks ?? []);
+    const told = asks.length === 0 ? new Map() : await withTimeout(councilReads.ofRoadmap(asks), FLEET_READ_TIMEOUT_MS, null).catch(() => null);
+    const rows = got.rows.map(({ asks: own = [], ...row }) => { const flagged = told === null ? 0 : own.filter((id) => councilFlagged(told.get(id))).length; return flagged > 0 ? { ...row, flagged } : row; });
+    return { rows, ...(told === null ? { councilsUnread: true } : {}) };
   };
 
   return {
@@ -6553,6 +6563,8 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
+    councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
@@ -6981,12 +6993,12 @@ export function createFleetReader(
       const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
-      const roadmapsWaiting = await roadmapsRead;
+      const { councilsUnread: roadmapCouncilsUnread = false, ...roadmapsWaiting } = (await roadmapsRead) ?? { none: true };
       return {
         // Issue #1357: the roadmaps that wait for a person, by project, counts and a time (`roadmapsWaitingOf`): Needs you's
         // rows on Home and Tasks, and the badge beside Tasks on every page. Never what a roadmap asks in words, which an
         // operator's page reads for itself. Absent where no project keeps a roadmap.
-        ...(roadmapsWaiting !== null ? { roadmapsWaiting } : {}),
+        ...(roadmapsWaiting.none !== true ? { roadmapsWaiting } : {}),
         // Issue #1309 part 2: `{ read, lanes, items }` (work-view.mjs `readWorkLanes`), only on a call that asked.
         ...(workBlock !== null ? { work: workBlock } : {}),
         defaultSize: resolveJobSize({ env: dollarEnvFn() ?? {} }),
@@ -7104,7 +7116,7 @@ export function createFleetReader(
         parked: fold.parked,
         parkedUnreachable: fold.parkedUnreachable,
         // Issue #1240: true where the councils of the rows above could not be read. Absent where they were.
-        ...(councilsOf === null ? { councilsUnreachable: true } : {}),
+        ...(councilsOf === null || roadmapCouncilsUnread ? { councilsUnreachable: true } : {}),
         parkedQuestionsMore: fold.parkedQuestionsMore ?? 0,
         // Issue #1357: `[{ jobId, kind, target, at }]`, the approval requests a person ended while their records are kept;
         // absent where there is none, so a deployment without one reads the snapshot it did.

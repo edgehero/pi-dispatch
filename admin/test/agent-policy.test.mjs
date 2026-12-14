@@ -13,7 +13,8 @@ test("every action has an explicit policy with a reason and non-person actions h
     assert.ok(Object.hasOwn(ACTION_AGENT_POLICIES, action.name), action.name);
     assert.deepEqual(action.agent, actionAgentPolicy(action.name));
     assert.ok(action.agent.reason.length > 15);
-    if (action.agent.mode !== "person") assert.ok(action.agent.tools.length, action.name);
+    // The Undo of what the fleet chat did is a person's press on the chat's line: no tool names it (issue #1242).
+    if (action.agent.mode !== "person" && action.name !== "council-undo") assert.ok(action.agent.tools.length, action.name);
   }
   assert.throws(() => actionAgentPolicy("new-action-without-review"), /no explicit/);
 });
@@ -127,8 +128,11 @@ test("parked-answer and question-answer are chat-card: a person's, at the consol
       assert.equal(got.ok, false, `${name}: ${who.role} on ${surface} ${JSON.stringify(extra)}`);
     }
   }
-  // Only these two are chat-card: no other action moved, and a person-only action stays one on every surface.
-  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["parked-answer", "question-answer"]);
+  // The Undo of what the fleet chat did (issue #1242) is a person's on its line, has no tool, and no other surface takes it either.
+  assert.deepEqual([actionAgentPolicy("council-undo").mode, actionAgentPolicy("council-undo").tools], ["chat-card", []]);
+  for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [{ role: "viewer" }, "api", {}]]) assert.equal(authorizeTransition({ actor: who, action: "council-undo", surface, ...extra }).ok, false, `${who.role} on ${surface}`);
+  // Only these are chat-card: no other action moved, and a person-only action stays one on every surface.
+  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["council-undo", "parked-answer", "question-answer"]);
   assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "question-withdraw", surface: "tool", interactive: true }).ok, false);
   // The fleet chat's card tool names the action; a question record's id makes it question-answer, and its reason is
   // the card's alone, never the action's.

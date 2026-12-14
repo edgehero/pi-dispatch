@@ -37,7 +37,7 @@ REPLACED_BY = {
     "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkTimeline", "the whole page"), "RoadmapLists": ("WorkLists", "the whole page"),
     "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProjectSettings", "the whole page"), "ProjectLoads": ("WorkProjectSettings", "What its runs load"),
     "RoadmapPage": ("WorkRoadmap", "the lanes; an item and Not on the roadmap on WorkRoadmapItem"), "RoadmapGantt": ("WorkRoadmap", "the timeline"), "RoadmapSettings": ("WorkRoadmap", "how it is kept"),
-    "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"), "ProjectCouncil": ("WorkProjectSettings", "Council"),
+    "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"),
     # Automation
     "AutomationScreen": ("WorkAutomations", "the whole page"), "TriggersScreen": ("WorkAutomations", "the list; Which rule would run on WorkEventCheck"), "TriggersViewer": ("WorkAutomations", "as a viewer"),
     "TriggerDetail": ("WorkAutomationHistory", "Fire now, its runs, other kinds"), "TriggerEnvironment": ("WorkAutomationHistory", "What its jobs get, on each machine"),

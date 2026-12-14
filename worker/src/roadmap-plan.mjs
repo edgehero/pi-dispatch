@@ -25,6 +25,7 @@
  */
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./priorities.mjs";
+import { outOfSight } from "./unseen.mjs";
 
 export const ROADMAP_VERSION = 1;
 export const ROADMAP_LANES = Object.freeze(["now", "next", "later", "notPlanned"]);
@@ -70,7 +71,7 @@ export const ROADMAP_REF_RE = /^(github|gitlab|forgejo|azure):[^#!\p{Cc}\p{Cf}]{
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuse = (field, rule) => ({ ok: false, reason: ROADMAP_PLAN_INVALID, field, rule });
-const oneLine = (text, max) => typeof text === "string" && text.trim() !== "" && text.length <= max && !REASON_REFUSED.test(text);
+const oneLine = (text, max) => typeof text === "string" && text.trim() !== "" && text.length <= max && !REASON_REFUSED.test(text) && outOfSight(text) === null;
 
 /** Whether `ref` may not be the mirror: the roadmap holds it, a person pinned it, or the update places it. */
 export function mirrorClashes(ref, { current = null, pins = {}, placed = new Set() } = {}) {
@@ -232,7 +233,7 @@ export function parseRoadmapPlan(text, { project, items, current = null, pins = 
 	if (hasCycle(edges)) return refuse("dependsOn", "cycle");
 	let goalsProposal = null;
 	if (raw.goalsProposal !== undefined && raw.goalsProposal !== null) {
-		if (typeof raw.goalsProposal !== "string" || raw.goalsProposal.trim() === "" || raw.goalsProposal.length > ROADMAP_GOALS_MAX || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u.test(raw.goalsProposal.replace(/\n/g, ""))) return refuse("goalsProposal", "text");
+		if (typeof raw.goalsProposal !== "string" || raw.goalsProposal.trim() === "" || raw.goalsProposal.length > ROADMAP_GOALS_MAX || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u.test(raw.goalsProposal.replace(/\n/g, "")) || outOfSight(raw.goalsProposal) !== null) return refuse("goalsProposal", "text");
 		goalsProposal = raw.goalsProposal;
 	}
 	let mirror = null;

@@ -20,4 +20,6 @@ A new automation: the sentence, the fields pi fills from it, its chain, what its
 
 **Added for #1309 and #1242.** Follow-up settings and the council switch, from the carry-over list. Repair no longer starts in shadow: follow-ups are on unless the project opts out, as the owner decided on 9 Dec.
 
+**Built ahead of it (#1242)**: When it asks, on today's trigger page.
+
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

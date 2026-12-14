@@ -79,6 +79,11 @@ export function builtinClassifier(provider, id) {
 	return getAllBuiltinModels(provider).find((m) => m?.type === "classifier" && m.id === id) ?? null;
 }
 
+/** Every decision model of the builtin catalog, `provider/id`, for a form that offers them (issue #1242). */
+export function builtinClassifierRefs() {
+	return getBuiltinProviders().flatMap((provider) => getAllBuiltinModels(provider).filter((m) => m?.type === "classifier").map((m) => `${provider}/${m.id}`));
+}
+
 /**
  * The builtin catalog's CHAT models of `provider` (the ones pi applies an overlay's provider `compat` and `modelOverrides`
  * to), or [] for a provider the catalog does not know (issue #571: doctor's no-usage check reads their api, compat and

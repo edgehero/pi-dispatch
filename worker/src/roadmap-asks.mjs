@@ -26,6 +26,7 @@ import { itemRef, memberRepo } from "./roadmap-items.mjs";
 import { planPersonMove } from "./roadmap-person.mjs";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "./roadmap-plan.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
+import { hiddenCharacter } from "./unseen.mjs";
 
 /** How long a host has to take an ask; past it the ask is `expired`: no host took it. */
 export const ROADMAP_ASK_MS = 15 * 60_000;
@@ -167,9 +168,15 @@ export function itemsNamed(text, members, { repository = null } = {}) {
 
 /**
  * A new item's title and description as a person wrote them, held to what the host writes (issue #1294): `{ title, body }`
- * (the title trimmed, the body's line ends as `\n`, null for none) or `{ refusal }`.
+ * (the title trimmed, the body's line ends as `\n`, null for none) or `{ refusal }`. Neither holds a character the person cannot see,
+ * since every run on the item reads them (issue #1242); gaps stay, which a code block is made of. `stored`: an ask that was taken before
+ * that was refused is still carried out.
  */
-export function makeFieldsOf({ title, body }) {
+export function makeFieldsOf({ title, body }, { stored = false } = {}) {
+	for (const [field, words] of stored ? [] : [["title", title], ["body", typeof body === "string" ? body.replace(/[\r\t]/g, "") : body]]) {
+		const character = typeof words === "string" ? hiddenCharacter(words) : null;
+		if (character !== null && !/^U\+00[01789]/.test(character)) return { refusal: `${field} holds a character nobody sees (${character}), so nobody could read all of it; take it out` };
+	}
 	if (typeof title !== "string") return { refusal: "title must be the new item's title, one line of 1 to 256 characters" };
 	const t = title.trim();
 	if (t === "" || [...t].length > ROADMAP_ASK_TITLE_MAX || /\p{Cc}/u.test(t)) return { refusal: "title must be the new item's title, one line of 1 to 256 characters" };
@@ -196,7 +203,7 @@ export function askOf(text) {
 	if (places.length > 1 || (a.position !== null && a.position !== undefined && (!Number.isSafeInteger(a.position) || a.position < 1))) return null;
 	if ([a.above, a.below].some((r) => r !== null && r !== undefined && !ROADMAP_REF_RE.test(r))) return null;
 	if (a.kind === "add" && !ROADMAP_REF_RE.test(a.ref ?? "")) return null;
-	if (a.kind === "make" && a.state === "pending" && makeFieldsOf({ title: a.title, body: a.body }).refusal) return null;
+	if (a.kind === "make" && a.state === "pending" && makeFieldsOf({ title: a.title, body: a.body }, { stored: true }).refusal) return null;
 	return a;
 }
 

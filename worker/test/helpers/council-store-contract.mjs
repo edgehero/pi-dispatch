@@ -152,6 +152,11 @@ export function councilStoreContract(test, where, connect) {
 		const got = await store.readMany([one.id, hex("none"), two.id, one.id, "../x", null]);
 		assert.deepEqual([...got].map(([id, r]) => [id, r.state]), [[one.id, "queued"], [two.id, "finished"]]);
 		assert.equal((await store.readMany([])).size, 0);
+		// A damaged one is left out as one that is not there is, unless the reader asks which of the two it is.
+		const key = `${prefix}r:${two.id}`;
+		if (redis.set) await redis.set(key, "{damaged"); else redis.strings.set(key, "{damaged");
+		assert.deepEqual([...(await store.readMany([one.id, two.id, hex("none")])).keys()], [one.id]);
+		assert.deepEqual((await store.readMany([two.id, hex("none")], { damaged: true })), new Map([[two.id, { damaged: true, id: two.id }]]));
 	});
 
 	on("how long ago a request was put to its council, by the store's own clock, and nothing of one whose life nobody can tell", async (store, redis, prefix) => {

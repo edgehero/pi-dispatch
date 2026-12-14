@@ -1409,6 +1409,7 @@ def assistant_panel():
     widen = f"""<div class="as-card" id="p-wa-mandate" data-panel>
   <div class="as-card__h">{sm("shield")}<b>Let api&#39;s council decide more</b><span class="badge tone-idle">preview</span></div>
   {props([("Adds", "Roadmap: a move into or out of Now, dropping an item, new goals"), ("From", "the next request. It is in shadow, so you still decide each one"),
+          ("Also", "Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council&#39;s"),
           ("Never", "security, and money over a cap: no tool adds those"), ("Writes", "api&#39;s mandate, as council-mandate, with your name")])}
   <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Not now", "")}<span class="muted">Widening waits for you.</span></div>
 </div>"""
@@ -2019,10 +2020,12 @@ README = {
 
 {P} The assistant is the fleet chat (#1191, #1292), renamed.
 
+**Built ahead of it (#1242)**, in today's fleet chat: a council's changes, `p-wa-mandate`. There the button reads Review and confirm, since the chat's one preview opens on a page.
+
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
 - **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. **Confirm** writes it; **Change** edits it.
-- **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap.
+- **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap. "Write down for api that I decide anything customers pay for" drafts the person's decision notes on the same card, with the text in full; they are theirs once confirmed.
 - **Try** suggests questions. The foot says each change is a preview first, and that one that only sends the person more applies at once.
 
 **Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`, `p-wa-mandate`.

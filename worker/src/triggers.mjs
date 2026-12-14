@@ -410,7 +410,9 @@ export const TRIGGERS_FILE_VERSION = 20;
  *
  * NOT here: `followUp` (issue #1309 part 3). Every older loader drops it and has no follow-ups to send, so the absence it
  * reads is the truth for it, and every writer carries an entry's raw `run` keys whole. What an older worker must not touch
- * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`).
+ * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`). Nor `council` (issue #1242): an older
+ * worker has no council to leave out, and the worker that has one asks the file itself (`makeCheckCouncilOff`), so a receiver
+ * of any age drops nothing that counts.
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20 });
 
@@ -710,6 +712,7 @@ function normalizeTrigger(entry, index, path, state) {
 	try { validateFollowUp(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
+	validateCouncilSwitch(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
 	if (!localEvent) {
 		for (const key of ["forge", "debounceSeconds", "reviewAuthors", "closeActors"]) {
@@ -1517,6 +1520,25 @@ function validateRetainSandbox(run, onType, at, path) {
 	if (run.kind !== "local" || run.command === undefined) {
 		throw configError(`${at}: run.retainSandbox is only available on a local command trigger (run.kind "local" with run.command, on a cron trigger or a forge event): a kept sandbox is what lets a flow's run or a forge job be reopened and continued, and only a local command run has nothing there to come back to: ${path}`);
 	}
+}
+
+/**
+ * `run.council` (issue #1242, optional boolean): `false` leaves the project's council out of this trigger's runs, so each of their
+ * requests goes straight to a person. `true` and absent are the same thing: the project's settings say whether there is a
+ * council, and no trigger starts one. Strictly boolean, `run.github`'s rule: a truthy `"false"` would send what a person kept from
+ * the members' providers to them.
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the worker asks its own triggers file when a run parks and again
+ * before the council starts (triggers-file.mjs `makeCheckCouncilOff`), so no receiver, poller or job builder needs the field and
+ * none can drop it. No version row (`TRIGGER_RUN_FIELD_VERSIONS`): an older loader drops the key, and an older worker has no
+ * council to hold, so the absence it reads is the truth for it. A watch rule refuses it, as every older loader does (a closed
+ * set of `run` keys), and so does a command, whose run asks no person anything.
+ */
+function validateCouncilSwitch(run, onType, at, path) {
+	if (run.council === undefined) return;
+	if (typeof run.council !== "boolean") throw configError(`${at}: run.council must be true or false: ${path}`);
+	if (onType === "watch") throw configError(`${at}: run.council is not available on a watch rule: ${path}`);
+	if (run.command !== undefined) throw configError(`${at}: run.council is not available with run.command: a command asks no person anything, so no council has a request of its to look at: ${path}`);
 }
 
 /**

@@ -205,6 +205,8 @@ export function agentCouncilSettings(c) {
     members: (Array.isArray(c.members) ? c.members : []).slice(0, COUNCIL_MEMBERS_MAX).map((m) => ({ role: COUNCIL_ROLE_RE.test(m?.role ?? "") ? m.role : null, model: typeof m?.model === "string" && splitModelEntry(m.model) !== null ? m.model : null })),
     rounds: count(c.rounds), maxCostUsd: usd(c.maxCostUsd), dayUsd: usd(c.dayUsd), maxMinutes: count(c.maxMinutes),
     mandate: { classes: listed(c.mandate?.classes, COUNCIL_MANDATE_CLASSES), gates: listed(c.mandate?.gates, COUNCIL_MANDATE_GATES) },
+    // Issue #1242: what a mandate does nothing without, so an agent that is asked why a council decides nothing can say it.
+    decisionModel: typeof c.decisionModel === "string" && splitModelEntry(c.decisionModel) !== null ? c.decisionModel : null, hasNotes: typeof c.notes === "string" && c.notes !== "",
   };
 }
 
@@ -260,6 +262,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     return "outcomes" in value ? ("id" in value ? agentCouncil(value) : councilStateOf(value) ?? undefined) : "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
   }
+  // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.
+  if (key === "roadmapCouncils") return value?.unreachable === true ? { unreachable: true } : { rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).map((record) => agentCouncil(record) ?? null) };
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed
   // words, a number and amounts: by the rules below its causes were dropped, and an agent read that it goes back for nothing.
   if (key === "followUp" && value !== null && typeof value === "object" && !Array.isArray(value) && ("mode" in value || value.invalid === true)) return agentFollowUpSettings(value);

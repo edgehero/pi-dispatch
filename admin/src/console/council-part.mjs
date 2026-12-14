@@ -9,7 +9,7 @@
  */
 import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, councilClass } from "@edgehero/pi-dispatch/council-count";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
-import { listed } from "../words.mjs";
+import { listed, shortRef } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -17,6 +17,10 @@ import { count, durText, moneyHtml, plural } from "./panels/common.mjs";
 
 /** The address of one council, and of its project's latest. */
 export const councilHref = (project, id = null) => hrefOf("council", { id: project, run: id });
+/** Where a project's council is set: its Settings, on that panel (#1242); null for what is no project's id. */
+export const councilSettingsHref = (project) => { const href = hrefOf("project", { id: project }); return href === null ? null : `${href}#p-proj-council`; };
+/** A request by name, `{ kind, item }`: its issue or pull request, a roadmap's new goals, which are about no item, or the run that asked. */
+export const councilRefText = ({ kind, item }) => (item !== null ? shortRef(item) : kind === "roadmap" ? "the roadmap's goals" : "a run's request");
 
 export const codeOf = (text) => html`<span class="code">${text}</span>`;
 export const roleOf = (record, member) => record.members[member]?.role ?? `member ${member + 1}`;
@@ -127,6 +131,8 @@ export const FLOOR = Object.freeze({
 export function mandateText(record, ok) {
   const may = (yes) => `${record.project}'s council ${yes ? "may" : "may not"} decide those`;
   if (ok === null) return "it never started";
+  // A roadmap's request is of its own kind, whatever its words read like: the mandate names it or it does not.
+  if (record.request.kind === "roadmap") return `a change of the roadmap; ${may(ok)}`;
   if (record.request.kind === "approval" && !record.mandate.gates.includes(record.request.gate)) return html`approvals of ${codeOf(record.request.gate)}; ${may(false)}`;
   if (record.classed === null) return `it has no class, so it is in no mandate: ${noClassText(record)}`;
   const one = councilClass(record.classed);
@@ -175,7 +181,7 @@ const ofAll = (record, key) => `${count(lastVotes(record).filter((v) => v.choice
 export const councilAdvice = (record, labelOf) => html`<b>${keyWords(record.would, labelOf)}</b>, ${ofAll(record, record.would)}`;
 
 /** Which of a record's outcomes says most of why a person decides: the first of these it holds, else whatever it does. */
-const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "floor", "outside-mandate"]);
+const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "no-class", "floor", "outside-mandate"]);
 export const councilLead = (record) => LEADS.find((word) => record?.outcomes?.includes(word)) ?? record?.outcomes?.[0] ?? null;
 
 /**
@@ -209,6 +215,7 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
     case "split": return choices ? html`${whose} split: ${chosenHtml(record, labelOf)}` : `${whose} split`;
     case "unsure": return choices ? html`${whose} was not sure: ${chosenHtml(record, labelOf)}` : `${whose} was not sure`;
     case "thin-context": return `${whose} had too little to go on: ${shortText(record)}`;
+    case "no-class": return `${whose} could not say what kind of request it is, so it may be about security or money`;
     case "floor": return `${whose} may not decide it: ${FLOOR[conditionOf(record, "floor")?.why] ?? "no setting lets a council decide it"}`;
     case "outside-mandate": return html`it is outside the council's mandate: ${mandateText(record, false)}`;
     default: return lead === null ? `${whose} looked at it` : `${whose} recorded ${councilOutcomeWords(lead).short}`;
@@ -219,8 +226,10 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
 const VIEWER_SAYS = Object.freeze({
   flagged: "A member of the council flagged it, so a person decides this.", "cap-reached": "The council did not run, so a person decides this.", failed: "The council failed, so a person decides this.",
   "request-changed": "It changed while the council looked at it, so a person decides this.", "taken-over": "A person took this over from the council.", "would-settle": "The council is in shadow, so a person decides this.", advised: "The council advises, and a person decides this.",
-  split: "The council split, so a person decides this.", unsure: "The council was not sure, so a person decides this.", "thin-context": "The council had too little to go on, so a person decides this.", floor: "The council may not decide this, so a person does.", "outside-mandate": "The council may not decide this, so a person does.",
+  split: "The council split, so a person decides this.", unsure: "The council was not sure, so a person decides this.", "thin-context": "The council had too little to go on, so a person decides this.", "no-class": "The council could not say what kind of request it is, so a person decides this.", floor: "The council may not decide this, so a person does.", "outside-mandate": "The council may not decide this, so a person does.",
 });
+/** What anyone but an operator reads of a flagged request, where no record is at hand: a roadmap's row, which counts them. */
+export const FLAGGED_VIEWER_TEXT = VIEWER_SAYS.flagged;
 export function councilViewerText(record, now) {
   const state = councilStands(record ?? null, now);
   // One a later release wrote, or no record at all: it says nothing this build can read.

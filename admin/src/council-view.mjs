@@ -10,8 +10,9 @@
  * outcome's words (`agentCouncil`): a choice's key is a word the asking agent made up, so no agent is handed one.
  */
 import { COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
-import { COUNCIL_DAY_KEPT_MS, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
+import { COUNCIL_DAY_KEPT_MS, COUNCIL_LISTED, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
 import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
+import { countCouncilRecord } from "./council-settings-view.mjs";
 
 /** How many of a project's councils its page lists, the newest. The store names 200 at most, which the tally counts over. */
 export const COUNCILS_SHOWN = 30;
@@ -39,6 +40,7 @@ const OUTCOMES = Object.freeze({
   flagged: ["flagged", "A member flagged the request, such as for instructions inside it. It comes to you marked.", "A member flagged the request, such as for instructions inside it. It goes to a person marked."],
   "outside-mandate": ["outside the mandate", "Its class or its gate is not in the project's mandate, or it has no class."],
   floor: ["the floor", "Security, money, a gate only a person decides, or an approval with choices of its own."],
+  "no-class": ["its kind is not known", "Only a roadmap's request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It comes to you, with the votes there are.", "Only a roadmap's request: the decision model could not say what kind it is, so nobody knows whether it is about security or money. It goes to a person, with the votes there are."],
   "cap-reached": ["past a cap", "Its own cap, the project's day or another limit had no room for it. It did not start, and spent nothing."],
   failed: ["failed", "A member gave no vote, its time or money ran out halfway, or the job could not run."],
   "taken-over": ["a person was first", "A person decided or took it over first, or the request ended; the votes so far stay as advice."],
@@ -56,11 +58,11 @@ export const councilKindWord = (kind) => (Object.hasOwn(KINDS, kind ?? "") ? KIN
 
 /**
  * The council a waiting row's request has or would have, or null: a row of the snapshot names its request, never its council. A
- * roadmap's request (#1242) is named by its row's `roadmap.requestId`, and has a council once the worker's store knows that kind.
+ * roadmap's request (#1242) is named by its row's `roadmap.requestId`, `generation` 1 for its second council, its last.
  */
 export function councilIdOfRow(row) {
   if (row === null || typeof row !== "object") return null;
-  if (typeof row.roadmap?.requestId === "string") return councilId({ kind: "roadmap", id: row.roadmap.requestId });
+  if (typeof row.roadmap?.requestId === "string") return councilId({ kind: "roadmap", id: row.roadmap.requestId, generation: row.roadmap.generation ?? 0 });
   if (row.reason === "awaiting-approval") return councilId({ kind: "approval", id: row.approval?.requestId });
   return Number.isSafeInteger(row.question?.generation) ? councilId({ kind: "question", id: row.question.id, generation: row.question.generation }) : null;
 }
@@ -112,12 +114,21 @@ export function councilHas(record, now) {
   return inLine && (stands === "voting" || (stands === "unclear" && record.state === "voting" && councilClock(record, now) >= record.at - COUNCIL_CLOCK_MS));
 }
 
+/** Whether a member flagged the request this is a council of, off its outcomes' words alone, so off an agent's copy too. */
+export const councilFlagged = (record) => Array.isArray(record?.outcomes) && record.outcomes.includes("flagged");
+
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
 
+/**
+ * What kind of thing a request is, by which earlier ones like it are found: the class its three readings agree on, and for a roadmap's
+ * request `roadmap`, whatever its words read like (the worker keeps its decisions so). Null where it has none.
+ */
+export const councilKindOf = (record) => (record.request.kind === "roadmap" ? "roadmap" : councilClass(record.classed));
+
 /** The earlier choices on requests like `record`'s, made before it was asked: on the same gate, or of the same class. */
 function alikeOf(decisions, record) {
-  const category = councilClass(record.classed);
+  const category = councilKindOf(record);
   const like = (d) => (record.request.gate !== null ? d.gate === record.request.gate : category !== null && d.class === category && d.gate === null);
   const rows = decisions.filter((d) => d.at < record.at && d.choice !== null && like(d));
   return { rows: rows.slice(0, COUNCIL_ALIKE_SHOWN), more: Math.max(0, rows.length - COUNCIL_ALIKE_SHOWN) };
@@ -128,9 +139,10 @@ function alikeOf(decisions, record) {
  * had, by its setup's digest, would have settled a request and the person chose the same; `one(project, id, { texts })` `{ council, day, text, alike }`, or
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
  * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
- * `ofRows(rows)` the records of the parked rows' requests by council id, and `textsOf(ids)` the private halves of councils by id, an
- * operator's read alone. For the settings page (#1242), off the same kept read: `recordsOf(project)` every record its index names,
- * `{ records, unreadable }`, and `decisionsOf(project)` its earlier decisions. Each throws on a client fault, which its callers say.
+ * `ofRows(rows)` the records of the parked rows' requests by council id, `ofRoadmap(ids)` the same for a roadmap's requests by their own ids,
+ * the last one's where a request had two, and `{ damaged, id }` for one nobody can read, and `textsOf(ids)` the private halves of councils by id, an
+ * operator's read alone. `settingsOf(project, council, { texts, fresh })` is what the project's Settings count of them (#1242, `countCouncilRecord`),
+ * off the same kept read, or past it (`fresh`) for an act that says what its councils do now. Each throws on a client fault, which its callers say.
  */
 export function makeCouncilReads({ redis, now = Date.now }) {
   const store = makeCouncilStore({ redis, now });
@@ -142,7 +154,7 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     const t = now();
     const kept = lists.get(project);
     if (kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS) return kept.got;
-    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: 200 }), store.day(project)]);
+    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: COUNCIL_LISTED }), store.day(project)]);
     const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
     const got = { records, unreadable, day, tallies };
     lists.delete(project);
@@ -152,18 +164,18 @@ export function makeCouncilReads({ redis, now = Date.now }) {
   };
   /** The same records, each that is not over with how far its worker's clock is ahead of this one; without that where nobody can say. */
   const clocked = async (records) => {
-    const open = records.filter((r) => r && r.newer !== true && r.state !== "finished" && !r.taken);
+    const open = records.filter((r) => r && r.newer !== true && r.damaged !== true && r.state !== "finished" && !r.taken);
     if (open.length === 0) return records;
     const ages = await Promise.resolve().then(() => store.ages(open.map((r) => r.id))).catch(() => new Map());
     const t = now();
     return records.map((r) => councilAhead(r, ages, t));
   };
   return {
-    async recordsOf(project) {
-      const { records, unreadable } = await listOf(project);
-      return { records, unreadable };
+    async settingsOf(project, council, { texts = false, fresh = false } = {}) {
+      if (fresh) lists.delete(project);
+      const [{ records, unreadable }, decisions] = await Promise.all([listOf(project), store.decisions(project)]);
+      return countCouncilRecord({ records, unreadable, decisions, council, now: now(), readText: texts ? (id) => store.readText(id) : null });
     },
-    decisionsOf: (project) => store.decisions(project),
     async settledOf(projects) {
       const since = now() - COUNCIL_SETTLED_MS;
       const read = await Promise.all([...new Set(projects)].map(listOf));
@@ -193,6 +205,13 @@ export function makeCouncilReads({ redis, now = Date.now }) {
       const records = await store.readMany(ids);
       const told = await clocked([...records.values()]);
       return new Map([...records.keys()].map((id, i) => [id, told[i]]));
+    },
+    async ofRoadmap(ids) {
+      const two = (id) => [1, 0].map((generation) => ({ roadmap: { requestId: id, generation } }));
+      const got = await store.readMany(ids.flatMap(two).map(councilIdOfRow), { damaged: true });
+      const told = await clocked([...got.values()]);
+      for (const [i, id] of [...got.keys()].entries()) got.set(id, told[i]);
+      return new Map(ids.flatMap((id) => { const record = two(id).map((row) => got.get(councilIdOfRow(row))).find((r) => r !== undefined); return record === undefined ? [] : [[id, record]]; }));
     },
     async textsOf(ids) {
       const all = [...new Set(ids)];

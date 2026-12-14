@@ -1,0 +1,19 @@
+{
+  "card": "WorkAssistant",
+  "pr": 1242,
+  "words": "e5f803e800db5391be8c1217d6720ce174a62db30c85dc1a016ce27aa4a0bc2f",
+  "elements": [
+    {"el":"p-wa-mandate","kind":"panel","status":"new","as":"p-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator","panels/chat-council-read-only.operator"],"reason":"built in today's fleet chat (#1242), whose one panel holds every card; #1364 draws the chat beside the board"},
+    {"el":"p-wa-board","kind":"panel","status":"illustrative","reason":"the assistant beside the board is #1364's"},
+    {"el":"p-wa-chat","kind":"panel","status":"illustrative","reason":"today's fleet chat (the FleetChat ledger); beside the board it is #1364's"},
+    {"el":"p-wa-preview","kind":"panel","status":"illustrative","reason":"an automation drafted from a sentence is #1364's, with #1359's page"},
+    {"el":"Let the council decide more: what it adds, from when, what no tool adds, what it writes, and Confirm","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator"],"shows":["Let api's council decide more","Roadmap: a move into or out of Now, dropping an item, a change of goals","security, and money over a cap: no tool adds those","api's mandate, as council-mandate, with your name","Review and confirm","Widening waits for you."],"reason":"the card's Confirm is today's Review and confirm, since the chat's one preview opens on the page; it has no Not now: a card that is not confirmed does nothing"},
+    {"el":"A narrowing applies at once, and says so, with Undo, which opens a preview","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/council-chat.mjs#councilNarrowed","golden":["panels/chat-council.operator"],"shows":["web's council: it no longer decides budget raise requests, they come to you","Undo widens it again, so it opens a preview."]},
+    {"el":"Undone, in the person's own session","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/console/chat-parts.mjs#partView","golden":["panels/chat-council.operator"],"shows":"Undone in your session."},
+    {"el":"The person's decision notes drafted, the text in full","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator"],"shows":["Your decision notes for api","Keep the public API stable and documented.","They are yours once you confirm them."]},
+    {"el":"What is going on?, an automation from a sentence, Try, and the foot's line","kind":"readme","status":"illustrative","reason":"#1364's"},
+    {"el":"The console's actions it writes through, each with its preview","kind":"provides","status":"new","source":"admin/src/chat-service.mjs#CHAT_TOOLS","holds":"dispatch_council_mandate"},
+    {"el":"The page in view, and every section it reads","kind":"provides","status":"illustrative","reason":"#1292 built them (the FleetChatSidebar ledger); beside the board they are #1364's"},
+    {"el":"The December story, trigger 13, the times and costs of each answer","kind":"sample","status":"illustrative","reason":"sample data"}
+  ]
+}

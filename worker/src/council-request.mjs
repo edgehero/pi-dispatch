@@ -1,7 +1,7 @@
 /**
- * A request a council may be asked about (issue #1240), read out of the store it waits in: an approval (approval-state.mjs)
- * or a question (question-record.mjs) as one shape, and what has become of it. Pure: the runtime reads, this says what it
- * read.
+ * A request a council may be asked about (issue #1240), read out of the store it waits in: an approval (approval-state.mjs),
+ * a question (question-record.mjs) or a roadmap's request (council-roadmap.mjs) as one shape, and what has become of it. Pure:
+ * the runtime reads, this says what it read.
  */
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { semanticItemOf } from "./forges.mjs";
@@ -10,6 +10,7 @@ import { REQUEST_APPROVAL_OWN } from "./request-contract.mjs";
 import { QUESTION_PAGE_MODE, questionItemOf, questionRequestOf } from "./question-record.mjs";
 import { approvalChoicesOf } from "./approval-state.mjs";
 import { COUNCIL_PERSON } from "./council-count.mjs";
+import { councilRoadmapOutcome, councilRoadmapRequestOf } from "./council-roadmap.mjs";
 
 const micros = (v) => { try { return parseUsdMicros(v, "cap"); } catch { return null; } };
 
@@ -30,6 +31,7 @@ function itemOf(record) {
  * `pointersHeld` how many links and references were held back from it for a secret in them.
  */
 export function councilRequestOf(kind, record) {
+	if (kind === "roadmap") return councilRoadmapRequestOf(record);
 	if (record === null || typeof record !== "object" || record.newer === true) return null;
 	const source = questionItemOf(record);
 	if (!source) return null;
@@ -135,10 +137,11 @@ export function pointsElsewhere(view) {
 
 /**
  * Everything a council judges of a request, as one digest: a request whose words, choices or gate moved is another request.
+ * Which update asks a roadmap's request is no part of it, since the next one asks the same thing again, nor which of its two turns it is.
  * Over sorted keys: both stores re-encode a whole record in Lua on every transition and every 30-minute check, and Lua keeps no
  * key order, so a digest of the JSON as read would call an untouched request changed.
  */
-export const councilRequestDigest = (view) => fingerprintWhole([view.kind, view.id, view.generation, view.runId, view.gate, view.raiseMicros, view.choices, view.ask, view.fields]);
+export const councilRequestDigest = (view) => fingerprintWhole([view.kind, view.id, ...(view.kind === "roadmap" ? [null, null] : [view.generation, view.runId]), view.gate, view.raiseMicros, view.choices, view.ask, view.fields]);
 
 /**
  * What became of a request since `generation` of it was asked: null while it still waits for its person, `{ person: { choice,
@@ -151,6 +154,7 @@ export const councilRequestDigest = (view) => fingerprintWhole([view.kind, view.
  * null, replied: true }`: what the reply said is the resuming run's to tell (`council-runtime.mjs decided`).
  */
 export function councilRequestOutcome(kind, record, { generation, now = null }) {
+	if (kind === "roadmap") return councilRoadmapOutcome(record);
 	if (record === null || typeof record !== "object" || record.newer === true) return { ended: "gone", at: null };
 	const waiting = () => (now !== null && Number.isSafeInteger(record.expiresAt) && !(now < record.expiresAt) ? { ended: "expired", at: record.expiresAt } : null);
 	if (kind === "approval") {

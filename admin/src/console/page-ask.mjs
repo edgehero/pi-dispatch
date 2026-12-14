@@ -29,6 +29,10 @@ const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
 export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
+/** A kept page's ask for an action that no page a job wrote may open (`PAGE_ASKABLE_ACTIONS`). */
+export const PAGE_ASK_NOT_THIS = "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed";
+/** Issue #1441: a fleet chat card's ask for an action that is a person's alone. */
+export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card of the fleet chat opens it: make it on the console's own page; nothing was changed";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
 export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>, and card=<call> for an answer card); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";
@@ -76,7 +80,9 @@ export function askedByOf(raw) {
 }
 
 /** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
-export function askedLine(asked) {
+export function askedLine(asked, { undo = false } = {}) {
+  // Issue #1242: the Undo of what the fleet chat did alone, whose body the console kept itself.
+  if (undo && typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Undo of what <b>the fleet chat</b> did, in your conversation. Nothing else is put back.</span></span>`;
   // Issue #1292: an answer card's preview says the fleet chat drafted the answer, and that it is sent as the person's.
   if (typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is sent as your answer, given through the fleet chat: check it is what you mean.</span></span>`;
   if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the fleet chat</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;

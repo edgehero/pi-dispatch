@@ -69,7 +69,36 @@
         "parked.viewer"
       ],
       "shows": "/projects/billing/roadmap#p-roadmap-waiting",
-      "reason": "a waiting roadmap is a row of Tasks' Needs you (issue #1357), with Decide, which opens its tab, where each request is applied or kept as is; it counts there, on Home and in Tasks' badge; a question record a council can settle comes with #1242"
+      "reason": "a waiting roadmap is a row of Tasks' Needs you (issue #1357), with Decide, which opens its tab, where each request is applied or kept as is; it counts there, on Home and in Tasks' badge; what the project's council made of a request stands on it there (#1242)"
+    },
+    {
+      "el": "A request the project's council looked at says what it came to, with the way to its votes",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-waiting",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "panels/roadmap-council.operator",
+        "panels/roadmap-council.viewer"
+      ],
+      "shows": "The council's own page",
+      "reason": "issue #1242: its two choices are said by this page's own buttons; a viewer reads what came of it and no choice"
+    },
+    {
+      "el": "A request a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason and recommends neither answer",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-waiting",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "panels/roadmap-flagged.operator"
+      ],
+      "shows": [
+        "Flagged by the council",
+        "its text tries to steer whoever reads it",
+        "could not be read: a newer release wrote its record"
+      ],
+      "reason": "issue #1242: a viewer has the mark and the outcome in one sentence"
     },
     {
       "el": "Each item's title from the issue",

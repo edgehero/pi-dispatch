@@ -2953,7 +2953,10 @@ preview with what it may cost.
 | Residents, a resident's page | Add, Change, Delete | A resident's entry in the triggers file (#1193), each previewed as the `residents` block will be, with an Undo. The console fills what the form leaves out: the image by the digest its host's worker published, that worker, venue `local`, a folder beside the deployment folder and the models' provider hosts as `egress`. The fleet chat may propose one as a card, never a field that widens what the resident reaches or runs and never its own entry ([residents](residents.md#the-entry)). |
 | Starters, a starter's page | Add the starter, Undo | Applies one to four starters in one Confirm, or takes one back out ([starters](starters.md)). The preview shows a diff of each file it writes: the triggers and desks, the project, its cap and the starter's files. Undo removes only what is still as the starter added it, and its own Undo applies a built-in starter again. The fleet chat may propose a built-in starter as a card; a folder or a repository is a person's alone. |
 | Setup | Switch on the fleet chat | Adds the fleet chat's entry (`fleet-chat-declare`) with the model you chose and a $2 day hold; a person's alone. Its Undo deletes the entry. |
+| A project's Settings | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
+| The fleet chat | Review and confirm, Undo, on a council's card | What a project's council may decide, or your decision notes as the chat drafted them (`council-mandate`, `council-notes`), confirmed in your session; and the Undo (`council-undo`) of a narrowing the chat made at once (`council-narrow`) ([fleet chat](fleet-chat.md#what-it-changes)). |
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
+| A trigger's page | When it asks | Whether the project's council looks at this automation's requests first (`trigger-run-set`, `run.council`): off applies at once, on opens a preview ([councils](council.md#leave-it-out-of-one-automation)). |
 | A project's Roadmap | Add, Undo | The Add box under the lanes takes an item's reference (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589`) or its address on the forge, a lane and where in it, and Not on the roadmap has Add to Now, Next and Later for each open item no lane holds: each applies at once, as a move does, and its Undo takes the item off the lanes again. An item the last read does not hold is read by the host that keeps the roadmap, which then places it; its line under the board says it is being added, then where it went, with its Undo ([roadmaps](roadmaps.md#adding-and-making-items)). |
 | A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. Not on Azure DevOps yet. The fleet chat proposes one as a card. |
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
@@ -4470,7 +4473,8 @@ council came to, what a person then chose and what it cost. Choose one to read i
   it chose that is folded under the table.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
-  before on requests like this one, and your decision notes. The issue's text is gone once a council ended.
+  before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
+  [Settings](council.md#change-it-in-the-console). The issue's text is gone once a council ended.
 - **The job**: its run, its machine, how long it took, its cost and its caps.
 
 **Decide now** takes the request over while its council waits or votes. It has a preview and a Confirm, costs nothing and is in
@@ -4478,6 +4482,10 @@ the audit log under your name. One that votes is stopped, and the votes it had s
 not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
 first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
 while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's solid button.
+
+One of the [roadmap's requests](council.md#the-roadmaps-requests) is named by its issue, or as the roadmap's goals, and its button leads
+to the project's Roadmap tab, where a person decides it. There each request a council looked at says what it came to, with the
+way to its votes.
 
 The council's own run, on Runs, leads to its votes. It changed no file, so there is nothing to open, to try, to run again or to fork.
 

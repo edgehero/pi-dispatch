@@ -13,6 +13,9 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
+import { councilFlagged, councilStands } from "../../council-view.mjs";
+import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
 import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
@@ -94,9 +97,15 @@ export function roadmapModel(view) {
   // The open pull request that closes each item, as the last read says (GitHub's closing links, a pi/issue-<n> branch elsewhere).
   const pullOf = new Map();
   for (const i of facts?.items ?? []) if (i.kind === "pr") for (const c of Array.isArray(i.closes) ? i.closes : []) if (!pullOf.has(c)) pullOf.set(c, i.ref);
+  // Issue #1242: the items whose waiting request a member of the council flagged. An update keeps one reason for the request and for the
+  // item, so what was flagged would stand on the item's lane and on its bar too, with nothing beside it: it is left out there as well.
+  // Every project's timeline reads no council of its own and knows how many were flagged: there no item that waits says its reason.
+  const councils = view?.data?.roadmapCouncils ?? null;
+  const someFlagged = (Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows : []).some((r) => r?.project === id && r.flagged > 0);
+  const flagged = new Set((Array.isArray(proposal?.requests) ? proposal.requests : []).filter((r, n) => typeof r?.ref === "string" && (Array.isArray(councils?.rows) ? councilFlagged(councils.rows[n]) : someFlagged)).map((r) => r.ref));
   const lanes = {};
   for (const lane of ROADMAP_LANE_ORDER) {
-    const list = (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? { ref: e.ref, why: e.why } : { ref: e, why: roadmap?.why?.[e] ?? null }));
+    const list = (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? { ref: e.ref, why: e.why } : { ref: e, why: roadmap?.why?.[e] ?? null })).map((e) => (flagged.has(e.ref) ? { ...e, why: null } : e));
     lanes[lane] = list.filter((e) => repo === null || memberOf(e.ref) === repo).map((e) => {
       const fact = factOf.get(e.ref) ?? null;
       const blockers = (fact?.blockedBy ?? []).filter((b) => factOf.has(b));
@@ -127,7 +136,7 @@ export function roadmapModel(view) {
   const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
   const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref) && (repo === null || i.member === repo));
   const asks = !unreadable && Array.isArray(read?.asks) ? read.asks.map((a) => (a && typeof a === "object" ? tidied(a, now) : null)).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : [];
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks };
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils };
   if (view) models.set(view, model);
   return model;
 }
@@ -707,23 +716,48 @@ function listsTableHtml(lists) {
   });
 }
 
+/** The council the waiting request `n` was put to, its last; null where none was, or none can have been. */
+const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
+/**
+ * What the project's council made of a waiting request, with the way to its votes (#1242), in the words every request has; nothing
+ * where it has none. Its two choices are this page's own buttons, so they are said by their names; a viewer reads neither. A record
+ * this release cannot read is said to be there: silence would read as a request no council looked at.
+ */
+const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
+const COUNCIL_UNREAD = "A council was asked about it, and what it came to could not be read: a newer release wrote its record, or the record is damaged.";
+function councilHtml(m, record) {
+  if (record === null) return null;
+  if (councilStands(record, m.now) === null) return html`<p class="rm-why">${COUNCIL_UNREAD}</p>`;
+  const said = m.operator ? html`<b>Why you</b>: ${councilWhy(record, { labelOf: (key) => ANSWERS[key] ?? null, now: m.now })}.` : councilViewerText(record, m.now);
+  return html`<p class="rm-why">${said} <a class="link" href="${councilHref(m.id, record.id)}">The council's own page</a></p>`;
+}
+/**
+ * A waiting request's first line. One a member of the council flagged has the triangle every flagged request has, and to an operator
+ * the same words beside it; nothing then recommends an answer, the flow's reason least of all, and both buttons weigh the same: what
+ * asks is what was flagged. Its own council's page quotes it whole.
+ */
+const askedLine = (m, words, flagged) => html`<p class="rm-req__t">${flagged ? html`${itemMark({ flagged })} ` : null}${words}${flagged && m.operator ? html` <span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}</p>`;
+
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */
 function requestHtml(m, request, n) {
   const number = String(n + 1);
+  const council = councilAt(m, n);
+  const flagged = councilFlagged(council);
+  const weight = flagged ? ["sm"] : ["sm", "ghost"];
   if (request.kind === "goals") {
     const text = m.operator ? html`<p class="rm-goals">${request.text}</p>` : html`<p class="muted">New goals, shown to operators.</p>`;
     // An advise-mode proposal's goals (`n` null) are kept as they are with the whole proposal's Keep as is.
-    const keep = n === null ? null : ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: ["sm", "ghost"] });
+    const keep = n === null ? null : ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight });
     // Goals already saved (Use these goals writes projects.json, not this request): only Keep as is is left to clear it.
     const saved = typeof request.text === "string" && request.text === m.settings?.goals;
     const acts = m.act ? html`<div class="rm-acts">${saved ? null : ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["goals", String(request.text ?? "")]], label: "Use these goals", kind: ["sm"] })}${keep}</div>` : null;
-    return html`<li class="rm-req"><p class="rm-req__t">${saved ? "These are your goals now" : "The flow proposes new goals"}</p>${text}${saved && n !== null ? html`<p class="muted">Keep as is clears this request.</p>` : null}${acts}</li>`;
+    return html`<li class="rm-req">${askedLine(m, saved ? "These are your goals now" : "The flow proposes new goals", flagged)}${text}${saved && n !== null ? html`<p class="muted">Keep as is clears this request.</p>` : null}${councilHtml(m, council)}${acts}</li>`;
   }
   const what = `${request.ref}: ${laneLabel(request.from)} to ${laneLabel(request.to)}`;
   const choices = html`<ul class="rm-choices"><li><b>Apply</b>: ${request.ref} moves to ${laneLabel(request.to)}</li><li><b>Keep as is</b>: it stays in ${laneLabel(request.from)}</li></ul>`;
-  const why = m.operator && typeof request.why === "string" ? html`<p class="rm-why">The flow recommends applying it: ${request.why}</p>` : null;
-  const acts = m.act ? html`<div class="rm-acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: ["sm", "ghost"] })}</div>` : null;
-  return html`<li class="rm-req"><p class="rm-req__t">${what}</p>${choices}${why}${acts}</li>`;
+  const why = m.operator && !flagged && typeof request.why === "string" ? html`<p class="rm-why">The flow recommends applying it: ${request.why}</p>` : null;
+  const acts = m.act ? html`<div class="rm-acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight })}</div>` : null;
+  return html`<li class="rm-req">${askedLine(m, what, flagged)}${choices}${why}${councilHtml(m, council)}${acts}</li>`;
 }
 
 /** `p-roadmap-waiting`: an advise-mode proposal to apply whole, or a keep-mode update's requests one by one. */
@@ -741,7 +775,7 @@ export function roadmapWaiting(view) {
     if (typeof p.goalsProposal === "string") parts.push(html`<ol class="rm-reqs">${requestHtml(m, { kind: "goals", text: p.goalsProposal }, null)}</ol>`);
   }
   const requests = Array.isArray(p.requests) ? p.requests : [];
-  if (requests.length > 0) parts.push(html`<ol class="rm-reqs">${requests.map((r, n) => requestHtml(m, r, n))}</ol>`);
+  if (requests.length > 0) parts.push(html`<ol class="rm-reqs">${requests.map((r, n) => requestHtml(m, r, n))}</ol>${m.councils?.unreachable ? html`<p class="muted">What the project's council made of them could not be read.</p>` : null}`);
   return ui.card({ title: "Waiting for you", sub, body: html`${parts}<p class="muted">The flow may not make these alone; each is judged again against the roadmap as it is when you answer.</p>` });
 }
 

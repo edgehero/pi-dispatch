@@ -145,6 +145,11 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
     assert.deepEqual(answer.items.map((i) => i.page), ["/run?id=gh-q1", "/run?id=gh-a1", "/automation/residents/triage"]);
     assert.deepEqual(answer.items[1].approval, { action: "deploy" });
     assert.deepEqual(answer.roadmaps, [{ project: "web", requests: 1, proposal: false, goals: false, page: "/projects/web/roadmap" }]);
+    // Issue #1242: how many of its requests a member of its council flagged, a count alone, for every role.
+    const d = fixture();
+    const was = await d.pageDeps.fleet.snapshot();
+    d.pageDeps.fleet.snapshot = async () => ({ ...structuredClone(was), roadmapsWaiting: { rows: [{ ...was.roadmapsWaiting.rows[0], flagged: 1 }] } });
+    assert.equal((await parkedForChat({}, d, { role })).roadmaps[0].flagged, 1);
     assert.match(text, /web's roadmap \(\/projects\/web\/roadmap#p-roadmap-waiting\) It waits with 1 request/, `${role}: the roadmap that waits is a row of the same list`);
   }
 });

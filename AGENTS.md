@@ -332,7 +332,10 @@ Two consequences worth internalising before you design anything:
     bound trusts, `THINKING_IN_THE_CAP`, against pi's catalog and the request pi builds, with every other job's bound held
     over the same catalog (`image/runner/test/council-guard.test.mjs`). The reasons against `COUNCIL_REASONS`, and the closed words in `docs/council.md`,
     `docs/upgrading.md`, `REQ-PROJECT-COUNCIL` and `INT-COUNCIL-RECORD` against their lists (`worker/test/council-docs.test.mjs`,
-    `council-runtime.test.mjs`).
+    `council-runtime.test.mjs`). What its settings' preview says a council may cost (#1242), the worker's `council-cost.mjs`, against the runner's
+    own bound over pi's whole catalog (`image/runner/test/council-cost.test.mjs`) and against the models pi composes over an overlay
+    (`worker/test/council-cost.test.mjs`); what narrows a council against the count itself (`worker/test/council-change.test.mjs`); and the
+    kinds of request the page draws against the words a mandate takes (`admin/test/council-plans.test.mjs`).
   - The comments pi-dispatch writes on an item by itself, `isOwnComment` (`own-comments.mjs`), against every place in
     `worker/src` that posts one, read out of the source (`worker/test/own-comments.test.mjs`): a new writer, a new wording or a
     third way to a forge fails there until its words are known, or it is named as one that holds a person's.

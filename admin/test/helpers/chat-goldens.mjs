@@ -7,6 +7,8 @@
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { answerCardDigest } from "../../src/chat-card.mjs";
+import { councilNarrowed, councilProposal } from "../../src/council-chat.mjs";
+import { planCouncilNarrow } from "../../src/council-plans.mjs";
 
 const OPERATOR = Object.freeze({ id: "s-chat-goldens-operator", name: "ops", role: "operator" });
 const VIEWER = Object.freeze({ id: "s-chat-goldens-viewer", name: "watcher", role: "viewer" });
@@ -118,6 +120,35 @@ export const CHAT_ANSWER_CONV = Object.freeze({
 /** The card the console kept under each call (`chat:card:*`), which a card's ask is held to. */
 export const CHAT_ANSWER_CARDS = Object.freeze(Object.fromEntries(Object.entries(ANSWER_CARDS).map(([call, c]) => [call, { action: c.action, body: c.body, digest: answerCardDigest(c.action, c.body), sent: call === "call_1" }])));
 
+/**
+ * Issue #1242, the WorkAssistant card: the council's two changes, each as the console's own planner words it over a projects file of this
+ * golden's: one that widens waits on its card, one that narrows was made at once with its Undo, and one whose Undo was confirmed.
+ */
+function councilConversation() {
+  const council = (over) => ({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "Ask me about prices.", decisionModel: "openrouter/typesafe/jev-1.13", ...over });
+  // Held in memory: the browser check of the chat draws these too, and a directory of a test's is only a test's.
+  const held = JSON.stringify({ version: 4, projects: ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], council: council() })) });
+  const fs = { readFileSync: (path) => { if (path === "/srv/pi/projects.json") return held; throw Object.assign(new Error("no such file"), { code: "ENOENT" }); } };
+  const at = { paths: { projectsFile: "/srv/pi/projects.json", scopedLimitsPath: null, triggersPath: null, globalPiDir: null }, env: {}, fs };
+  const proposed = (action, body) => ({ kind: "proposal", action, body, why: "this action needs the person's confirm", card: councilProposal(action, body, { ...at, live: { running: 0, counted: 9, agreed: 8 } }).card });
+  const narrowed = (params) => ({ kind: "done", action: "council-narrow", result: { applied: true }, ...councilNarrowed(planCouncilNarrow({ params, ...at, live: { running: 0, counted: 0, agreed: 0 } }).plan) });
+  const part = (tool, call, input, output) => ({ type: `tool-${tool}`, toolCallId: call, state: "output-available", input, output });
+  const [raises, day] = [{ project: "web", remove: ["budget-raise"] }, { project: "web", dayUsd: "1.00" }];
+  return {
+    id: "c6d1f3a5b7c9e1d3f5a7", title: "let the council decide roadmap moves on api", outsideSince: null,
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "let the council decide roadmap moves on api" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "That widens what it may decide, so it needs your Confirm." }, part("dispatch_council_mandate", "call_1", { project: "api", add: ["roadmap"] }, proposed("council-mandate", { project: "api", add: ["roadmap"] }))] },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "and stop it deciding raises on web, and spend less there" }] },
+      { id: "a2", role: "assistant", parts: [part("dispatch_council_narrow", "call_2", raises, narrowed(raises)), part("dispatch_council_narrow", "call_3", day, narrowed(day)), { type: "text", text: "Done. web's council no longer decides raises; they come to you." }] },
+      { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You undid council-narrow.", key: "a2:call_3" } }] },
+      { id: "u3", role: "user", parts: [{ type: "text", text: "write down for api that I decide anything customers pay for" }] },
+      { id: "a3", role: "assistant", parts: [part("dispatch_council_notes", "call_4", {}, proposed("council-notes", { project: "api", notes: "I decide anything customers pay for.\nKeep the public API stable and documented." }))] },
+    ],
+  };
+}
+export const CHAT_COUNCIL_CONV = councilConversation();
+
 const CONVERSATIONS = Object.freeze([
   { id: CHAT_CONV.id, title: CHAT_CONV.title, at: NOW - 3 * MIN, outsideSince: CHAT_CONV.outsideSince },
   { id: CHAT_ALONE_CONV.id, title: CHAT_ALONE_CONV.title, at: NOW - 95 * MIN, outsideSince: null },
@@ -125,7 +156,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -162,6 +193,9 @@ export const CHAT_DRAW = Object.freeze({
   // waiting; a viewer gets no chat.
   "chat-answer.operator": () => draw(`conv=${CHAT_ANSWER_CONV.id}`),
   "chat-answer.viewer": () => draw(`conv=${CHAT_ANSWER_CONV.id}`, { role: "viewer" }),
+  // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.
+  "chat-council.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`),
+  "chat-council-read-only.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`, { readOnly: true }),
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
   // FleetChatStates: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.

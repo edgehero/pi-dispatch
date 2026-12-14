@@ -206,12 +206,12 @@ No report found a gap on WorkNewTask.
 - [ ] **Member edit diff.** WorkProjectSettings: the projects-file diff in the member Edit preview. Source: ProjectDetail.
 - [ ] **Runs and triggers here.** WorkProjectSettings: the triggers that ran here, and the 24-hour runs card naming the worst run. Source: `panels/project.mjs` p-proj-*, ProjectDetail.
 - [ ] **Loads in full.** WorkProjectSettings: Used skills over 7 days, Open build3 on the line where hosts differ, and the incomplete, same and none states. Source: ProjectLoads.
-- [ ] **Council notes, shadow record, Back to shadow.** WorkProjectSettings: the decision notes editor with preview and Draft them with the fleet chat; the full shadow record (what it would have settled against what the person chose, misses, sent on anyway, council cost); the danger preview of Let the council decide, closed below the bar with how far to go; Back to shadow as its undo. Source: ProjectCouncil, #1241, #1242.
+- [ ] **Council notes, shadow record, Back to shadow.** WorkProjectSettings: the decision notes editor with preview and Draft them with the fleet chat; the full shadow record (what it would have settled against what the person chose, misses, sent on anyway, council cost); the danger preview of Let the council decide, closed below the bar with how far to go; Back to shadow as its undo. Built by #1242: the editor, its draft, the shadow record and how far there is to go; the danger preview and Back to shadow wait for #1241. Source: #1241, #1242.
 - [ ] **Roadmap settings as controls.** WorkRoadmap: How it is kept is sentences. Draw the "may change alone" checkboxes (reorder, move between Next and Later, add to Later, into or out of Now, drop to Not planned); Drive gated by its shadow bar (4 of 10; 10 starts with at least 9 the same); the flow's folder and model and the trigger drive starts runs with; the goals editor with Save and Draft with the fleet chat; Preview changes (narrowing at once, widening with Confirm); the fleet chat panel; the Never, in any mode list. Source: RoadmapSettings.
 - [ ] **Lanes and controls.** WorkRoadmap: the folded Not planned lane, drag and the Move menu on a project roadmap, the drive stop and resume controls, and the repository filter. Source: `panels/roadmap.mjs` p-roadmap-lanes (roadmap-move, roadmap-drive-*), RoadmapPage.
 - [ ] **Item marks and facts.** WorkRoadmap, WorkRoadmapItem: the three authorship marks (issue, flow, pi-dispatch), an item's spend so far, and the roadmap requests the council settled when roadmap is in its mandate. Source: RoadmapPage.
 - [ ] **Done and person waits.** WorkRoadmap, WorkTimeline: items closed in the last 14 days as done bars (a check, or a cross for not planned), and waits for a person (a resident's question naming an item, the flow's waitsFor such as a PR awaiting review) drawn from when the wait began. Source: RoadmapGantt, ProjectsTimeline.
-- [ ] **Projects as a viewer.** WorkRoadmap, WorkLists, WorkProject, WorkProjectSettings: viewers see refs, lanes, statuses and facts, not titles, reasons or goals; council notes hidden; project settings with no forms or Delete; no Open build3. Source: RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapLists, ProjectCouncil, ProjectDetail, ProjectLoads.
+- [ ] **Projects as a viewer.** WorkRoadmap, WorkLists, WorkProject, WorkProjectSettings: viewers see refs, lanes, statuses and facts, not titles, reasons or goals; council notes hidden; project settings with no forms or Delete; no Open build3. Source: RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapLists, ProjectDetail, ProjectLoads.
 - [ ] **Roadmap states and Update now.** WorkRoadmapRun: draw first update running, advise's Review and apply (audited roadmap-apply), clamped, stale plan (plan-stale), no plan (plan-absent), drive holding on a spent allocation, item closed on the forge, as a viewer, and the paid preview of Update now. Source: RoadmapStates, RoadmapPage.
 - [ ] **Roadmap checks.** WorkRoadmapRun: "pinned items stay" and "what happened since the last update". Source: RoadmapUpdate.
 - [ ] **Roadmap flow contract.** WorkRoadmapRun: the snapshot `/job/roadmap.json` and the plan `/outbox/roadmap.json` (lanes as refs, reasons, forecasts, proposed dependencies, basis, goals proposal), the refusal rules (unknown keys, stale basis), and the outcome words. Source: RoadmapContract.
@@ -254,8 +254,8 @@ No report found a gap on WorkNewTask.
 
 ### #1242: council settings
 
-- [ ] **Mandate changes from the chat.** WorkAssistant: a chat card where narrowing the council's mandate applies at once with Undo and widening waits for a Confirm. Source: #1242.
-- [ ] **Council off for one automation.** WorkAutomationEdit: the switch that turns the project's council off for this automation's runs. Source: #1242.
+- [x] **Mandate changes from the chat.** WorkAssistant: a chat card where narrowing the council's mandate applies at once with Undo and widening waits for a Confirm. Source: #1242.
+- [x] **Council off for one automation.** WorkAutomationEdit: the switch that turns the project's council off for this automation's runs. Source: #1242.
 
 ### #1263: a desk's read-only forge view
 

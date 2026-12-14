@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
+import { roadmapAskOf, roadmapRequestId } from "../src/roadmap-request.mjs";
 import { makeRoadmapStore, roadmapKeys } from "../src/roadmap-store.mjs";
 
 // Issue #1254: the roadmap's store against a real Valkey: the compare-and-set is a Lua script and the lock SET NX PX, so
@@ -153,4 +154,37 @@ test("who put each item of Now there is its own hash, written in the compare and
 	await store.write(p, { roadmap: lanes([]), expectedId: roadmapId(without2), writer: { kind: "resident", name: "r" }, row: {}, now });
 	assert.deepEqual((await store.current(p)).placed, {});
 	assert.deepEqual(await redis.hgetall(roadmapKeys(p).claims), {});
+});
+
+test("what was chosen for each request a change settles is kept beside the roadmap, by a role and no name, and goes after 35 days (#1242, live Valkey)", { skip, timeout: 30_000 }, async (t) => {
+  const { makeRedisClient } = await import("../src/connection.mjs");
+  const p = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const a = makeRedisClient(url, {});
+  t.after(async () => {
+    await a.del(...Object.values(roadmapKeys(p)).filter((key) => typeof key === "string"));
+    a.disconnect();
+  });
+  const store = makeRoadmapStore({ redis: a, audit: { append: () => {} }, host: "a" });
+  const request = (n) => ({ kind: "into-now", ref: `github:acme/web#${n}`, from: "next", to: "now", why: "a private reason" });
+  const id = (n) => roadmapRequestId(p, roadmapAskOf(request(n)));
+  const without = (n) => (held) => { const requests = held.requests.filter((r) => r.ref !== `github:acme/web#${n}`); return requests.length > 0 ? { ...held, requests } : null; };
+  const now = Date.parse("2026-12-13T12:00:00Z");
+  await store.setProposal(p, { basis: "b", roadmap: null, requests: [1, 2, 3].map(request) });
+  assert.deepEqual(await store.answers(p), []);
+  await store.editProposal(p, without(1), { now, answered: { choice: "apply", by: "person" } });
+  await store.editProposal(p, without(2), { now: now + 1, answered: { choice: "keep", by: "agent" } });
+  // A change that says nothing of who chose (the flow's own next update), and one that settled nothing, leave no word.
+  await store.setProposal(p, { basis: "b", roadmap: null, requests: [request(3), request(4)] });
+  await store.editProposal(p, (held) => ({ ...held, at: "x" }), { now: now + 2, answered: { choice: "keep", by: "person" } });
+  assert.deepEqual(await store.answers(p), [{ id: id(2), choice: "keep", by: "agent", at: now + 1 }, { id: id(1), choice: "apply", by: "person", at: now }]);
+  await store.editProposal(p, () => null, { now: now + 3, answered: { choice: "keep", by: "person" } });
+  assert.deepEqual((await store.answers(p)).filter((row) => row.at === now + 3).map((row) => row.id).sort(), [id(3), id(4)].sort(), "the whole of it dropped is each of them kept as it was");
+  assert.ok(!(await a.zrange(roadmapKeys(p).answers, 0, -1)).join().includes("private"), "no reason and no reference");
+  assert.ok((await a.pttl(roadmapKeys(p).answers)) > 34 * 86_400_000);
+  // A word it does not know is no answer, and one past its time goes with the next.
+  await store.setProposal(p, { basis: "b", roadmap: null, requests: [request(5), request(6)] });
+  await store.editProposal(p, without(5), { now: now + 4, answered: { choice: "perhaps", by: "person" } });
+  assert.equal((await store.answers(p)).length, 4);
+  await store.editProposal(p, without(6), { now: now + 36 * 86_400_000, answered: { choice: "apply", by: "person" } });
+  assert.deepEqual((await store.answers(p)).map((row) => row.id), [id(6)]);
 });

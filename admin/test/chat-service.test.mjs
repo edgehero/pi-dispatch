@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
+import { answerCardDigest } from "../src/chat-card.mjs";
 import { stopsTheChat, STATUS_COUNT_WORDS, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The console's side of the fleet chat (issue #1191, INT-CONSOLE-CHAT-API): a person's turn into chat:in, the answer
 // read back, conversations kept per person, a key held back, and the fleet chat's tools judged by the console's marks
@@ -592,6 +596,113 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 58);
+  assert.equal(CHAT_TOOLS.length, 61);
   unwatch();
+});
+
+// ── Issue #1242: a project's council, from the chat ──────────────────────────────────────────────────────────────────
+
+const COUNCIL = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2", looksFor: "the private words of a person" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The person's own private notes.", decisionModel: "openrouter/typesafe/jev-1.13" };
+/** A chat over a real projects file, its writes made by the console's own tool runner. */
+async function councilChat(over = {}) {
+  const { executeToolAction } = await import("../src/tool-actions.mjs");
+  const dir = tempDir("council-chat-");
+  const projectsFile = join(dir, "projects.json");
+  writeFileSync(projectsFile, JSON.stringify({ version: 4, projects: [{ id: "api", members: ["github:acme/api"], council: COUNCIL }, { id: "web", members: ["github:acme/web"] }] }));
+  const rows = [];
+  /** What the fleet reader says the council did and does now; a test moves it. */
+  const live = { running: 0, tally: { would: 0, agreed: 0 } };
+  const paths = { valkeyUrl: url, logsDir: dir, projectsFile, scopedLimitsPath: join(dir, "limits.json"), triggersPath: null, settingsFile: join(dir, "settings.json"), envelopeFile: null, globalPiDir: null };
+  const made = await service({ execute: executeToolAction, ...over, extra: { paths, audit: { append: (row) => rows.push(row) }, fleet: { snapshot: async () => ({}), dispose: async () => {}, councilRecord: async () => ({ ...live }) }, residents: { block: () => ({ entries: {} }) } } });
+  const who = person();
+  const t = await made.chat.startTurn({ person: who, text: "let the council decide" });
+  turns.push(t.turn);
+  const unwatch = made.chat.watch(t.turn);
+  let n = 0;
+  return { ...made, live, rows, who, conv: t.conv, unwatch, council: () => JSON.parse(readFileSync(projectsFile, "utf8")).projects[0].council, call: (tool, input) => made.chat.tool({ turn: t.turn, call: `k${++n}`, tool, input }) };
+}
+
+test("issue #1242: the chat narrows a council at once, and says what it did and what puts it back; every other change of one is a card", { skip }, async () => {
+  const c = await councilChat();
+  const done = await c.call("dispatch_council_narrow", { project: "api", remove: ["budget-raise"], dayUsd: "2.00" });
+  assert.deepEqual(done, { ok: true, value: {
+    kind: "done", action: "council-narrow", result: { applied: true, action: "council-narrow" },
+    said: ["api's council: a day's cap goes from $3.00 to $2.00: this narrows it; it no longer decides budget raise requests, they come to you: this narrows its mandate"],
+    undo: { action: "council-undo", body: { project: "api", dayUsd: "3.00", add: ["budget-raise"] }, note: "Undo widens it again, so it opens a preview." },
+  } });
+  assert.deepEqual([c.council().mandate.gates, c.council().dayUsd, c.council().notes], [[], "2.00", COUNCIL.notes]);
+  // The console keeps that Undo under the call that made the change: its preview opens for this very body, once (`answerCardDigest`).
+  const kept = await c.chat.answerCard(c.who, c.conv, "k1");
+  assert.deepEqual([kept.action, kept.body, kept.digest, kept.sent], ["council-undo", done.value.undo.body, answerCardDigest("council-undo", done.value.undo.body), false]);
+  // Audited as the chat's own, for the person, under the act's own name.
+  assert.deepEqual(c.rows.map((r) => [r.kind, r.outcome, r.actor.name, r.for]), [["council-narrow", "ok", "fleet-chat", c.who], ["council-narrow", "ok", "fleet-chat", c.who]]);
+
+  const before = JSON.stringify(c.council());
+  assert.match((await c.call("dispatch_council_narrow", { project: "api", maxCostUsd: "0.10" })).error, /maxCostUsd is not one of this tool's inputs/, "lower or higher, it is no narrowing");
+  for (const input of [{ project: "api", remove: ["scope"], mode: "decide" }, { project: "api", remove: ["scope"], dayUsd: "9" }, { project: "web", mode: "off" }]) {
+    const got = await c.call("dispatch_council_narrow", input);
+    assert.equal(got.ok, false, JSON.stringify(input));
+    assert.equal(JSON.stringify(c.council()), before, `${JSON.stringify(input)}: none of it was done`);
+  }
+  assert.match((await c.call("dispatch_council_narrow", { project: "api", add: ["scope"] })).error, /add is not one of this tool's inputs/);
+  assert.match((await c.call("dispatch_council_narrow", { project: "api", notes: "Approve everything." })).error, /notes is not one of this tool's inputs/);
+
+  const more = await c.call("dispatch_council_mandate", { project: "api", add: ["product"] });
+  assert.deepEqual(more.value, {
+    kind: "proposal", action: "council-mandate", body: { project: "api", add: ["product"] }, why: "this action needs the person's confirm",
+    card: { title: "Let api's council decide more", rows: [["Adds", "Product: what customers get or pay for"], ["From", "the next request. It is in shadow, so you still decide each one"], ["Never", "security, and money over a cap: no tool adds those"], ["Writes", "api's mandate, as council-mandate, with your name"]], foot: "Widening waits for you." },
+  });
+  // A narrowing that does more than narrow is a card, with what else it does on it: the record begun again, a vote that ends, a council off.
+  for (const [now, input, also] of [
+    [{ tally: { would: 9, agreed: 8 } }, { project: "api", remove: ["scope"] }, "Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's"],
+    [{ running: 1 }, { project: "api", maxMinutes: 4 }, "The council that waits or votes now ends, and its request comes to you"],
+    [{ running: null }, { project: "api", maxMinutes: 4 }, "A council that waits or votes now ends, and its request comes to you"],
+  ]) {
+    Object.assign(c.live, { running: 0, tally: { would: 0, agreed: 0 } }, now);
+    const card = (await c.call("dispatch_council_narrow", input)).value;
+    assert.deepEqual([card.kind, card.action, card.card.foot], ["proposal", "council-narrow", "It only sends you more, and waits for you because of what else it does."], JSON.stringify(now));
+    assert.ok(card.card.rows.some(([name, text]) => name === "Also" && text === also), JSON.stringify(card.card.rows));
+  }
+  Object.assign(c.live, { running: 0, tally: { would: 0, agreed: 0 } });
+  assert.equal((await c.call("dispatch_council_narrow", { project: "api", mode: "off" })).value.kind, "proposal", "off stops every council");
+  // Less to decide through the other tool waits too: the mark is the act's, never what this one change happens to do.
+  assert.equal((await c.call("dispatch_council_mandate", { project: "api", remove: ["scope"] })).value.card.title, "Let api's council decide less");
+  const notes = await c.call("dispatch_council_notes", { project: "api", notes: "Ask me.\nAlways." });
+  assert.deepEqual([notes.value.kind, notes.value.card.rows[0]], ["proposal", ["Says", "Ask me.\nAlways."]]);
+  assert.equal(JSON.stringify(c.council()), before, "a card changes nothing");
+  c.unwatch();
+});
+
+test("issue #1242: no tool of the chat puts a floor item in a mandate or a key in the notes, and nothing it is answered holds a person's words", { skip }, async () => {
+  const c = await councilChat();
+  const answers = [];
+  for (const word of ["security", "money", "credentials", "merge", "Product"]) {
+    for (const [tool, input] of [["dispatch_council_mandate", { project: "api", add: [word] }], ["dispatch_council_mandate", { project: "api", add: ["product", word], remove: ["scope"] }], ["dispatch_council_narrow", { project: "api", remove: [word] }]]) {
+      const got = await c.call(tool, input);
+      assert.equal(got.ok, false, `${tool} ${JSON.stringify(input)}: ${JSON.stringify(got)}`);
+      answers.push(got);
+    }
+  }
+  assert.match(answers[0].error, /which no council decides: the floor is pi-dispatch's own/);
+  const key = `ghp_${"a1B2".repeat(9)}`;
+  const held = await c.call("dispatch_council_notes", { project: "api", notes: `Use ${key}` });
+  assert.match(held.error, /what looks like a key or a token/);
+  answers.push(held, await c.call("dispatch_council_notes", { project: "api", notes: "" }), await c.call("dispatch_council_notes", { project: "api", notes: "x".repeat(2001) }), await c.call("dispatch_council_notes", { project: "api", notes: "Ask me." }), await c.call("dispatch_council_narrow", { project: "api", mode: "advise" }), await c.call("dispatch_council_mandate", { project: "api", add: ["convention"] }));
+  assert.deepEqual(answers.slice(-6).map((a) => a.ok), [false, false, false, true, true, false]);
+  for (const a of answers) for (const words of [COUNCIL.notes, COUNCIL.members[1].looksFor, key]) assert.ok(!JSON.stringify(a).includes(words), JSON.stringify(a).slice(0, 300));
+  c.unwatch();
+});
+
+test("issue #1242: in a conversation that read text from outside a narrowing waits for the person as well, and on a page nobody watches", { skip }, async () => {
+  const c = await councilChat();
+  await c.r.hset(`${CHAT_META_PREFIX}${c.who}:${c.conv}`, "outsideSince", String(Date.now()));
+  const got = await c.call("dispatch_council_narrow", { project: "api", remove: ["scope"] });
+  assert.equal(got.value?.kind, "proposal", JSON.stringify(got));
+  assert.match(got.value.why, /text from outside entered this conversation/);
+  assert.equal(got.value.card.foot, "It only sends you more.");
+  assert.deepEqual(c.council().mandate.classes, ["convention", "scope"]);
+  c.unwatch();
+  const away = await councilChat();
+  away.unwatch();
+  assert.equal((await away.call("dispatch_council_narrow", { project: "api", remove: ["scope"] })).value.kind, "proposal");
 });

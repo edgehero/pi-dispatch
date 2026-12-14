@@ -1018,8 +1018,20 @@ export function makeCheckQuotaReserve({ triggersPath, fs = nodeFs } = {}) {
  * length, with the time put back) is not seen by this worker until a later edit changes one of them, or it restarts.
  */
 function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
+	const entriesOf = makeLiveEntries({ triggersPath, fs });
+	return function liveTriggerEntry(job) {
+		const trigger = job?.trigger;
+		if (trigger === null || typeof trigger !== "object") return null;
+		const entries = entriesOf();
+		if (entries === null) return null;
+		return rawEntryOfJob(entries, job);
+	};
+}
+
+/** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */
+function makeLiveEntries({ triggersPath, fs = nodeFs } = {}) {
 	let cache = null; // { mtimeMs, size, entries }
-	const entriesOf = () => {
+	return () => {
 		if (typeof triggersPath !== "string" || triggersPath === "") return null;
 		try {
 			const st = fs.statSync?.(triggersPath) ?? null;
@@ -1035,12 +1047,30 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 			return null;
 		}
 	};
-	return function liveTriggerEntry(job) {
-		const trigger = job?.trigger;
-		if (trigger === null || typeof trigger !== "object") return null;
+}
+
+/**
+ * Issue #1242: `({ job, triggerIndex, roadmap }) => boolean`, whether the trigger a request came from leaves its project's council
+ * out (`run.council: false`) in the LIVE triggers file. Asked when a run parks, of its `job`, and again before the council starts, of
+ * the job the request would resume, of the entry a question names by its index, or of the trigger that keeps the roadmap of the
+ * project `roadmap`, so a switch turned off while a council waits ends it. Never throws.
+ *
+ * BY THE ENTRY'S PLACE OR ITS CRON ID, not by the job's whole identity, so that a run a trigger's run started counts as the
+ * trigger's: it runs a flow of its own, and would find no entry. Where the file was reordered since the job was queued, another
+ * entry answers for it, as it does for what an approval and a question still ask of their trigger at the same moment.
+ *
+ * False on every other doubt: no path and no file (a fleet host whose jobs come from the queue may have neither), a job with no
+ * trigger, no such entry. The host that picks the council up asks again, and it reads that file to judge the request at all.
+ */
+export function makeCheckCouncilOff({ triggersPath, fs = nodeFs } = {}) {
+	const entriesOf = makeLiveEntries({ triggersPath, fs });
+	return function councilOff({ job = null, triggerIndex = null, roadmap = null } = {}) {
 		const entries = entriesOf();
-		if (entries === null) return null;
-		return rawEntryOfJob(entries, job);
+		if (entries === null) return false;
+		if (roadmap !== null) return entries.some((t) => t?.run?.roadmap?.project === roadmap && t.run.council === false);
+		const index = triggerIndex ?? job?.trigger?.matched?.index;
+		const entry = Number.isSafeInteger(index) ? entries[index] : entries.find((t) => t?.on?.type === "cron" && typeof t.on.id === "string" && t.on.id === job?.trigger?.id);
+		return entry?.run?.council === false;
 	};
 }
 

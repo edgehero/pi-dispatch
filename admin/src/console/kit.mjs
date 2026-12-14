@@ -991,8 +991,9 @@ export function sumStrip(items, { label }) {
  * (confirm, confirm-paid, confirm-danger), ghost is quiet, sm and lg size it, round makes it an icon alone whose
  * `label` is its accessible name. A disabled link has no `href` and says `aria-disabled`. `scripted` is a submit that works
  * only once the script has armed it (`data-answerer-control`): without one a form that holds a person's words sends nothing.
+ * `say` on a link to the fleet chat opens the chat beside this page instead, with those words in its box and nothing sent.
  */
-export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null }) {
+export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null, say = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.btn: unknown kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = classes("btn", ...kinds.map((k) => `btn--${k}`));
@@ -1001,7 +1002,7 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
   const content = round ? icon(glyph, { size: "sm" }) : html`${glyph === null ? null : icon(glyph, { size: "sm" })}${label}`;
   const named = html`${id === null ? null : html` id="${idOf(id, "btn")}"`}${round ? html` aria-label="${label}"` : null}`;
   if (href !== null) {
-    return disabled ? html`<a class="${cls}"${named} aria-disabled="true">${content}</a>` : html`<a class="${cls}" href="${hrefOf(href, "btn")}"${named}>${content}</a>`;
+    return disabled ? html`<a class="${cls}"${named} aria-disabled="true">${content}</a>` : html`<a class="${cls}" href="${hrefOf(href, "btn")}"${named}${say === null ? null : html` data-chat-say="${say}"`}>${content}</a>`;
   }
   if (!BUTTON_TYPES.has(type)) throw new RangeError(`kit.btn: unknown type ${JSON.stringify(type)}`);
   return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;

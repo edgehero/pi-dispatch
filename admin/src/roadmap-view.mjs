@@ -10,6 +10,7 @@
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
+import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { makeListsService } from "./list-view.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
@@ -70,9 +71,10 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      * goals, at }] }` for each project with a proposal stored, in the order asked: counts, marks and a time, for every role.
      * Every project asked about is read, `ROADMAP_WAITING_MAX` at a time: one left out would say nothing waits on it.
      * `words` (issue #1357), an operator's read alone, adds the first thing each asks, `first`: `{ ref, from, to, why }` for a
-     * move, with the flow's own reason, or `{ changes }` for a proposal to apply whole.
+     * move, with the flow's own reason, or `{ changes }` for a proposal to apply whole. `ids` adds `asks`, what each request is known
+     * by (roadmap-request.mjs), a digest each, for whoever asks what the project's council made of them (#1242).
      */
-    waiting(projects, { words = false } = {}) {
+    waiting(projects, { words = false, ids: named = false } = {}) {
       return guarded(async () => {
         const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
         const got = [];
@@ -84,7 +86,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
             const requests = Array.isArray(p.requests) ? p.requests.length : 0;
             const whole = p.roadmap ? 1 : 0;
             const first = words ? firstAskOf(p) : null;
-            return requests + whole + (typeof p.goalsProposal === "string" ? 1 : 0) > 0 ? [{ project, requests, proposal: whole === 1, goals: typeof p.goalsProposal === "string", at: typeof p.at === "string" ? p.at : null, ...(first === null ? {} : { first }) }] : [];
+            return requests + whole + (typeof p.goalsProposal === "string" ? 1 : 0) > 0 ? [{ project, requests, proposal: whole === 1, goals: typeof p.goalsProposal === "string", at: typeof p.at === "string" ? p.at : null, ...(first === null ? {} : { first }), ...(named ? { asks: (Array.isArray(p.requests) ? p.requests : []).map(roadmapAskOf).filter((ask) => ask !== null).map((ask) => roadmapRequestId(project, ask)) } : {}) }] : [];
           }),
         };
       });
@@ -101,7 +103,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       const at = now();
       if (waitingKept && waitingKept.key === key && at >= waitingKept.at && at - waitingKept.at < ROADMAP_NOW_KEEP_MS) return waitingKept.value;
       const epoch = waitingEpoch;
-      const value = await this.waiting(ids);
+      const value = await this.waiting(ids, { ids: true });
       if (!value.unreadable && epoch === waitingEpoch) waitingKept = { key, at, value };
       return value;
     },
@@ -207,9 +209,12 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     ask(project, fields) {
       return guarded(() => asks.add(project, fields));
     },
-    /** Change the proposal under the lock (`editProposal`), its audit row first. */
-    async editProposal(project, change, row) {
-      const got = await guarded(() => store.editProposal(project, change, { row, now: now() }));
+    /**
+     * Change the proposal under the lock (`editProposal`), its audit row first. `answered` (issue #1242), `{ choice, by }`: what the
+     * person, or an agent, chose for each request this settles, for the project's council.
+     */
+    async editProposal(project, change, row, answered = null) {
+      const got = await guarded(() => store.editProposal(project, change, { row, now: now(), answered }));
       // After the write, so the next page counts what is left of it.
       forgetWaiting();
       return got;

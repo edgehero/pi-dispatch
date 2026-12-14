@@ -179,7 +179,7 @@ From the fixture: gh-2f6a, acme/api#131, triage on mini1, local, trigger 7 (inde
 # ======================================================================
 # 3. Approval request (#649)
 # 4. Fork a run (#648)
-#1232 designs a richer request that explains itself: its priority, what it blocks, named choices with what each does and the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. #1238 to #1242 build it. See WorkRequests, RequestAnatomy and ProjectCouncil.
+#1232 designs a richer request that explains itself: its priority, what it blocks, named choices with what each does and the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. #1238 to #1242 build it. See WorkRequests, RequestAnatomy and WorkProjectSettings.
 # 4. Fork a run (#648)
 # ======================================================================
 def fork_run():

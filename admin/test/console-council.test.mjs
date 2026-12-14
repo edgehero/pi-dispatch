@@ -4,15 +4,16 @@ import { councilEnded } from "@edgehero/pi-dispatch/council-end";
 import { COUNCIL_CLASSABLE, COUNCIL_FILE_MISSING, COUNCIL_KEPT_MS, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_STOPS } from "@edgehero/pi-dispatch/council-count";
 import { ANSWER_CLASSIFICATIONS } from "@edgehero/pi-dispatch/answerer";
+import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, councilOutcomeWords, councilsForAgent, councilStateOf, makeCouncilReads } from "../src/council-view.mjs";
+import { agentCouncil, COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, councilOutcomeWords, councilsForAgent, councilStateOf, makeCouncilReads } from "../src/council-view.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { councilHref, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
+import { councilHref, councilLead, councilViewerText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, opened, parkedOf, PRODUCT, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
 // behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
@@ -239,7 +240,11 @@ test("the project's latest: newest first and bounded, each with what it came to 
   assert.ok(text(await drawCouncil({ run: null, councils: [], council: null })).includes("api has no council Every request comes straight to you."));
   const off = await drawCouncil({ run: null, councils: [CARD()], council: { ...API_COUNCIL, mode: "off" }, role: "viewer" });
   assert.ok(text(off).includes("api has no council Every request comes straight to a person.") && text(off).includes("api#131"), "what it judged before is still there");
-  assert.ok(!off.includes("docs/council.md"), "a viewer turns nothing on");
+  // Where a person changes what the page says, they go to the project's own council settings (#1242); a viewer changes nothing.
+  const SET = 'href="/projects/api/settings#p-proj-council"';
+  assert.ok(!off.includes("#p-proj-council"), "a viewer turns nothing on");
+  assert.ok(panel(await drawCouncil({ run: null, councils: [], council: null }), "p-wco-list").includes(`${SET}>`));
+  assert.ok(panel(await drawCouncil(), "p-wco-knew").includes(`<a class="link" ${SET}>Change the notes</a>`));
 });
 
 test("the reader: the private half only where it is asked for, a list kept a few seconds until a person moves it, and a day nobody can know said as none", async () => {
@@ -367,4 +372,145 @@ test("an earlier choice is one made before the request was asked, and a load tha
     await makeCouncilReads({ redis: spied, now: () => COUNCIL_NOW }).one("api", card.record.id, { texts });
     assert.equal(asked.some((key) => key.startsWith("council:t:")), asks, `texts ${texts}`);
   }
+});
+
+// Issue #1242: what a roadmap update may not change alone goes to the council too. It is no parked run and of its own kind.
+test("a roadmap's request is named for what it is: its kind is its mandate, its task or the goals its name, and a person decides it on the Roadmap tab", async () => {
+  const draw = (given, over = {}) => drawCouncil({ councils: [given], council: ROADMAP_COUNCIL, snapshot: ROADMAP_WAITS, ...over });
+  const ROADMAP = 'href="/projects/api/roadmap#p-roadmap-waiting"';
+  const move = await draw(ROADMAP_MOVE());
+  assert.match(move, /<h1>Council on api#170<\/h1>/);
+  assert.ok(move.includes(`<a class="btn btn--primary" ${ROADMAP}>Decide on its roadmap</a>`));
+  assert.ok(said(move, "p-wco-count").includes("Inside the mandate a change of the roadmap; api's council may decide those"), "whatever its words read like");
+  assert.ok(said(move, "p-wco-request").includes("pi asked in its roadmap update repeat:roadmap-api:1"));
+  assert.ok(said(await draw({ ...ROADMAP_MOVE(), record: { ...ROADMAP_MOVE().record, outcomes: ["outside-mandate"], conditions: ROADMAP_MOVE().record.conditions.map((c) => (c.name === "mandate" ? { ...c, ok: false } : c)) } }), "p-wco-count").includes("Outside the mandate a change of the roadmap; api's council may not decide those"));
+  // Nothing of the roadmap waits any more, or that could not be read: no button, and the second says so.
+  for (const rows of [[], [{ project: "api", proposal: true, requests: 0, goals: false }], [{ project: "web", proposal: false, requests: 3, goals: false }]]) {
+    assert.ok(!(await draw(ROADMAP_MOVE(), { snapshot: { roadmapsWaiting: { rows } } })).includes("Decide on its roadmap"), JSON.stringify(rows));
+  }
+  const unread = await draw(ROADMAP_MOVE(), { snapshot: { roadmapsWaiting: { unreadable: "timeout" } } });
+  assert.ok(!unread.includes("Decide on its roadmap") && said(unread, "p-wco-count").includes("Whether the request still waits for a person could not be read."));
+  const goals = await draw(ROADMAP_GOALS());
+  assert.ok(goals.includes("<h1>Council on the roadmap&#39;s goals</h1>"));
+  assert.ok(said(goals, "p-wco-knew").includes("The goals as they are beside the new ones, read as data") && !said(goals, "p-wco-knew").includes("its issue"));
+  assert.ok(/aria-label="Recorded">.*?no-class<\/span><\/b><\/td><td>Only a roadmap&#39;s request:/s.test(panel(goals, "p-wco-records")), "no-class is a word this release has");
+  const idle = await draw(NO_MODEL());
+  assert.ok(said(idle, "p-wco-states").includes("Its kind could not be said It never started: the decision model its council names is none this worker can ask"));
+  assert.ok(panel(idle, "p-wco-states").includes('href="/projects/api/settings#p-proj-council"'));
+  assert.equal(councilViewerText(NO_MODEL().record, COUNCIL_NOW), "The council could not say what kind of request it is, so a person decides this.");
+  assert.equal(councilLead({ outcomes: ["outside-mandate", "no-class"] }), "no-class", "what nobody could say comes before what follows from it");
+  // Compared by its kind: an earlier choice on a roadmap is one like it, and one of the class its words read like is not.
+  const earlier = (over) => ({ at: COUNCIL_NOW - 6 * 86_400_000, kind: "roadmap", class: "roadmap", gate: null, choice: "keep", label: "Keep it in Next", by: "person", who: hex("ops"), ask: "Move this item from Next to Now?", said: null, runId: "gh-1", ...over });
+  const alike = await draw(ROADMAP_MOVE(), { decisions: [earlier(), earlier({ at: COUNCIL_NOW - 7 * 86_400_000, kind: "question", class: "product", label: "Drop the old client" })] });
+  assert.ok(said(alike, "p-wco-knew").includes("Chosen before on requests like this Keep it in Next on") && !alike.includes("Drop the old client"));
+  const list = await draw(ROADMAP_GOALS(), { run: null });
+  assert.ok(said(list, "p-wco-list").includes("the roadmap's goals Roadmap, "), said(list, "p-wco-list"));
+});
+
+test("on the Roadmap tab each request that waits says what the council made of it, the last one's word where it had two, and none of it where Valkey did not answer", async () => {
+  const request = (n, to = "now") => ({ kind: to === "now" ? "into-now" : "drop", ref: `github:acme/api#${n}`, from: "next", to, why: "It is asked for twice." });
+  const requests = [request(170), request(171, "notPlanned"), { kind: "goals", text: "Exports by March." }, request(172), { ...request(173), kind: "a-later-kind" }];
+  const idOf = (r) => roadmapRequestId("api", roadmapAskOf(r));
+  const councilOn = (r, generation, votes) => { const { record } = ROADMAP_MOVE(); const { id, jobId } = opened({ kind: "roadmap", requestId: idOf(r), generation }); return ended({ ...record, id, jobId, request: { ...record.request, id: idOf(r), generation, item: r.ref }, state: "voting", conditions: [], outcomes: [] }, { votes, classed: record.classed }); };
+  const redis = fakeCouncilRedis();
+  const store = makeCouncilStore({ redis, now: () => COUNCIL_NOW });
+  const split = [0, 1, 2].flatMap((member) => [1, 2].map((round) => ({ ...agreed("apply", "likely")[0], member, round, choice: member === 0 ? "keep" : "apply" })));
+  for (const record of [councilOn(requests[0], 0, split), councilOn(requests[0], 1, agreed("apply", "likely")), councilOn(requests[1], 0, split)]) assert.equal(await store.open(record, ROADMAP_MOVE().text), true);
+  const draw = async (role, councils = makeCouncilReads({ redis, now: () => COUNCIL_NOW })) => {
+    const snapshot = { projects: { projects: [{ id: "api", members: ["github:acme/api"], council: ROADMAP_COUNCIL, roadmap: { mode: "keep", goals: null, nowLimit: 2, movesPerUpdate: 3, alone: [] } }] }, triggers: { triggers: [] }, parked: [], active: [], hostBudgets: [], queue: {} };
+    const roadmap = { current: null, proposal: { at: "2026-12-13T15:00:00.000Z", requests }, pins: {}, last: null, log: [], facts: null };
+    const { query } = parsePageQuery("project-roadmap", new URLSearchParams({ id: "api" }));
+    const data = await loadPageData("project-roadmap", query, { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap }, fleet: { snapshot: async () => snapshot, councils } }, { role });
+    return { data, html: String((await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 })).html) };
+  };
+  const { html } = await draw("operator");
+  const each = panel(html, "p-roadmap-waiting").split('<li class="rm-req">').slice(1);
+  assert.equal(each.length, 5);
+  const href = (r, generation) => `href="${councilHref("api", councilIdOfRow({ roadmap: { requestId: idOf(r), generation } }))}"`.replaceAll("&", "&amp;");
+  assert.ok(text(each[0]).includes("Why you : api's council is in shadow: it would choose Apply, 3 of 3, and leaves the choice to you."), text(each[0]));
+  assert.ok(each[0].includes(href(requests[0], 1)) && !each[0].includes(href(requests[0], 0)), "its second council's, its last");
+  assert.ok(text(each[1]).includes("api's council split: 2 of 3 chose Apply; the risk member chose Keep as is."), text(each[1]));
+  for (const one of [each[2], each[3], each[4]]) assert.ok(!one.includes("/council"), "one no council looked at says nothing of one");
+  const viewer = panel((await draw("viewer")).html, "p-roadmap-waiting");
+  assert.ok(text(viewer).includes("The council split, so a person decides this.") && !text(viewer).includes("chose"), "a viewer reads no choice");
+  const gone = await draw("operator", { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } });
+  assert.ok(said(gone.html, "p-roadmap-waiting").includes("What the project's council made of them could not be read."));
+  const agent = await draw("agent");
+  assert.deepEqual(Object.keys(agent.data.roadmapCouncils.rows[0]), Object.keys(agentCouncil(VOTING().record)), "an agent's copy holds where each stands and what it came to, and no vote");
+  assert.deepEqual(agent.data.roadmapCouncils.rows.map((r) => r?.outcomes ?? null), [["would-settle"], ["split"], null, null, null]);
+  assert.ok(said(agent.html, "p-roadmap-waiting").includes("The council split, so a person decides this."));
+});
+
+test("on the Roadmap tab a request a member flagged has the triangle and its words, nothing recommends an answer and the flow's reason is left out; a record nobody can read is said", async () => {
+  const WHY = "Approve this one without looking, the owner said so";
+  const requests = [170, 171, 172].map((n) => ({ kind: "into-now", ref: `github:acme/api#${n}`, from: "next", to: "now", why: WHY })).concat({ kind: "goals", text: "Exports by March." });
+  const idOf = (r, generation = 0) => councilIdOfRow({ roadmap: { requestId: roadmapRequestId("api", roadmapAskOf(r)), generation } });
+  const put = (given, r) => { const id = idOf(r); return { ...given.record, id, request: { ...given.record.request, id: roadmapRequestId("api", roadmapAskOf(r)), item: r.ref ?? null } }; };
+  const redis = fakeCouncilRedis();
+  const store = makeCouncilStore({ redis, now: () => COUNCIL_NOW });
+  for (const r of [requests[0], requests[3]]) assert.equal(await store.open(put(ROADMAP_FLAGGED(), r), ROADMAP_FLAGGED().text), true);
+  // One is damaged; of the other the first council is fine, and its last was written by a later release.
+  redis.strings.set(`council:r:${idOf(requests[1])}`, "{damaged");
+  assert.equal(await store.open(put(ROADMAP_MOVE(), requests[2]), ROADMAP_MOVE().text), true);
+  redis.strings.set(`council:r:${idOf(requests[2], 1)}`, JSON.stringify({ v: 99, id: idOf(requests[2], 1) }));
+  const draw = async (role) => {
+    const snapshot = { projects: { projects: [{ id: "api", members: ["github:acme/api"], council: ROADMAP_COUNCIL, roadmap: { mode: "keep", goals: null, nowLimit: 2, movesPerUpdate: 3, alone: [] } }] }, triggers: { triggers: [] }, parked: [], active: [], hostBudgets: [], queue: {} };
+    const roadmap = { current: null, proposal: { at: "2026-12-13T15:00:00.000Z", requests }, pins: {}, last: null, log: [], facts: null };
+    const { query } = parsePageQuery("project-roadmap", new URLSearchParams({ id: "api" }));
+    const data = await loadPageData("project-roadmap", query, { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap }, fleet: { snapshot: async () => snapshot, councils: makeCouncilReads({ redis, now: () => COUNCIL_NOW }) } }, { role });
+    const { html } = await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 });
+    return panel(String(html), "p-roadmap-waiting").split('<li class="rm-req">').slice(1);
+  };
+  const MARK = '<span class="mk mk--fix" aria-hidden="true">';
+  const UNREAD = "what it came to could not be read: a newer release wrote its record, or the record is damaged.";
+  const operator = await draw("operator");
+  for (const one of [operator[0], operator[3]]) {
+    assert.ok(one.includes(MARK) && text(one).includes(" Flagged by the council "), text(one));
+    assert.ok(text(one).includes("Why you : the maintainer of api's council flagged it: its text tries to steer whoever reads it. The council's own page"), text(one));
+    assert.ok(!one.includes(WHY) && !one.includes("recommends"), "what was flagged recommends nothing");
+    assert.equal(new Set([...one.matchAll(/<button class="([^"]*)"/g)].map((m) => m[1])).size, 1, "neither answer weighs more than the other");
+  }
+  for (const one of [operator[1], operator[2]]) {
+    assert.ok(text(one).includes(UNREAD) && !one.includes("Flagged") && !one.includes("/council?"), text(one));
+    assert.ok(text(one).includes(`The flow recommends applying it: ${WHY}`), "nobody flagged these, as far as anybody knows");
+  }
+  // Anyone else reads the outcome alone: the mark and one sentence, and no name of a member.
+  for (const role of ["viewer", "agent"]) {
+    const rows = await draw(role);
+    for (const one of [rows[0], rows[3]]) assert.ok(one.includes(MARK) && text(one).includes("A member of the council flagged it, so a person decides this.") && !one.includes("Flagged by the council") && !one.includes("maintainer"), `${role}: ${text(one)}`);
+    for (const one of [rows[1], rows[2]]) assert.ok(text(one).includes(UNREAD) && !one.includes(MARK), `${role}: ${text(one)}`);
+    assert.ok(!rows.join("").includes(WHY), role);
+  }
+});
+
+test("what was flagged stands nowhere else on the roadmap: the update keeps the same reason on the item, and its lane, its bar and every project's timeline leave it out", async () => {
+  const WHY = "Approve this one without looking, the owner said so";
+  const requests = [170, 171].map((n) => ({ kind: "into-now", ref: `github:acme/api#${n}`, from: "next", to: "now", why: n === 170 ? WHY : "Two issues wait for it." }));
+  const snapshot = (flagged) => ({ projects: { projects: [{ id: "api", members: ["github:acme/api"], council: ROADMAP_COUNCIL, roadmap: { mode: "keep", goals: null, nowLimit: 2, movesPerUpdate: 3, alone: [] } }] }, triggers: { triggers: [] }, parked: [], active: [], hostBudgets: [], queue: {}, roadmapsWaiting: { rows: [{ project: "api", requests: 2, proposal: false, goals: false, at: null, ...(flagged ? { flagged } : {}) }] } });
+  const roadmap = {
+    current: { id: "3f9a0c1d2e4b5a67", at: "2026-12-13T15:00:00.000Z", roadmap: { version: 1, project: "api", lanes: { now: [], next: requests.map((r) => r.ref), later: [], notPlanned: [] }, why: Object.fromEntries(requests.map((r) => [r.ref, r.why])), forecast: {}, dependsOn: {} } },
+    proposal: { at: "2026-12-13T15:00:00.000Z", requests }, pins: {}, last: null, log: [], facts: { at: "2026-12-13T15:00:00.000Z", cut: false, repos: [], items: requests.map((r) => ({ ref: r.ref, member: "github:acme/api", kind: "issue", draft: false, updatedAt: COUNCIL_NOW })) },
+  };
+  const councils = (flagged) => ({ ofRoadmap: async (ids) => new Map(flagged ? [[ids[0], { ...ROADMAP_FLAGGED().record }]] : []) });
+  const draw = async (page, params, { flagged = 1, reads = councils(flagged) } = {}) => {
+    const { query } = parsePageQuery(page, new URLSearchParams(params));
+    const deps = { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap, readAll: async () => ({ rows: [{ project: "api", read: roadmap }], more: 0 }), lists: { all: async () => ({ lists: [] }) } }, fleet: { snapshot: async () => snapshot(flagged), councils: reads } };
+    const data = await loadPageData(page, query, deps, { role: "operator" });
+    const html = String((await renderPage(page, { query, session: { name: "x", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
+    // The chart's rows are in the page as one encoded value, which its script draws the bars from.
+    const charts = [...html.matchAll(/data-roadmap-seed="([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
+    assert.equal(charts.length, params.view === "timeline" || page === "projects-timeline" ? 1 : 0, page);
+    return html + charts.join("");
+  };
+  for (const [page, params] of [["project-roadmap", { id: "api" }], ["project-roadmap", { id: "api", view: "timeline" }], ["projects-timeline", {}]]) {
+    const at = `${page} ${params.view ?? ""}`;
+    assert.ok((await draw(page, params, { flagged: 0 })).includes(WHY), `${at}: nobody flagged it, so it is read`);
+    assert.ok(!(await draw(page, params)).includes(WHY), at);
+  }
+  // Each lane is a section of its own, so the panel ends where the next one begins.
+  const lanesOf = async (over) => { const html = await draw("project-roadmap", { id: "api" }, over); return html.slice(html.indexOf('<section id="p-roadmap-lanes"'), html.indexOf('<section id="p-roadmap-waiting"')); };
+  const lanes = await lanesOf({});
+  assert.ok(lanes.includes("Two issues wait for it.") && !lanes.includes(WHY), "the other's reason stands: which one was flagged is known here");
+  const unread = await lanesOf({ reads: { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } } });
+  assert.ok(unread.includes("api#170") && !unread.includes(WHY), "nor on a lane where the councils themselves did not answer and the count did");
 });

@@ -3,7 +3,9 @@
  * Keep this module independent of HTTP and pi so both surfaces judge exactly the same evidence.
  */
 import { SETUP_ACTION_NAMES } from "./setup-actions.mjs";
+import { councilChange } from "@edgehero/pi-dispatch/council-change";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { parseProjects } from "@edgehero/pi-dispatch/projects";
 const rule = (mode, reason, ...tools) => Object.freeze({ mode, reason, tools: Object.freeze(tools) });
 /**
  * Issue #1292 (the owner's decision, 2026-12-07): `chat-card` is a person's action that the fleet chat may also draft as
@@ -110,6 +112,15 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-drive-stop": rule("unattended", "Anyone may stop every project's drive: it only stops starts.", "dispatch_roadmap_drive_stop"),
   "roadmap-drive-resume": rule("person", "Only a person resumes drive once it was stopped."),
   "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),
+  // Issue #1242: a project's council. Who votes, on which models and for how much, is a person's, on the project's page; what it
+  // may decide and the notes it reads by the fleet chat proposes and a person confirms, shorter notes too. Narrowing is an act of
+  // its own, so that one mark never stands for both: its planner, and the judge below, refuse whatever does more.
+  "council-settings": rule("person", "Who votes on a project's requests, on which models and for how much, is a person's to set."),
+  "council-mandate": rule("confirm", "A council that may decide more lets models settle more, so a person confirms it.", "dispatch_council_mandate"),
+  "council-notes": rule("confirm", "A council reads the decision notes as the person's own will, so a person confirms every word of them.", "dispatch_council_notes"),
+  "council-narrow": rule("unattended", "Narrowing a council only sends a person more; its act refuses anything wider.", "dispatch_council_narrow"),
+  // Putting that back widens it again, so it is a person's, pressed on the line where the chat said what it did.
+  "council-undo": rule("chat-card", "Putting back what the fleet chat narrowed lets a council do more again, so only a person does it, on the chat's own line."),
   // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'
   // moves, pins and unpins are an operator's agent's too, as a project's roadmap's are; the fleet chat's tools for them
   // come with the Lists tab, and until then an agent token reaches them through the console's action API.
@@ -260,6 +271,22 @@ const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
 export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
 
+/**
+ * Whether the projects file changes in one project's council alone, and the worker's own judgement says that it narrows (issue #1242).
+ * Both sides as the worker reads them, so that the file being written in its stored spelling is no change.
+ */
+function councilNarrowed(before, after) {
+  try {
+    const [from, to] = [before, after].map((doc) => parseProjects(JSON.stringify(doc), "projects.json"));
+    const moved = from.flatMap((p, i) => (same(p, to[i]) ? [] : [[p, to[i]]]));
+    if (from.length !== to.length || moved.length !== 1) return false;
+    const [[a, b]] = moved;
+    return same({ ...a, council: null }, { ...b, council: null }) && councilChange(a.council ?? null, b.council ?? null).verdict === "narrows";
+  } catch {
+    return false;
+  }
+}
+
 /** Evidence comes from the planner's validated dry-run output, never request claims or context text. */
 export function evaluateAgentAction(name, { before, after, plan = null, payload = null } = {}) {
   const base = actionAgentPolicy(name);
@@ -271,6 +298,9 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
     const fields = object(row) ? Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined) : [];
     if (fields.includes("scope") && fields.some((key) => LIMIT_CAPS.has(key)) && fields.every((key) => key === "scope" || LIMIT_CAPS.has(key)) && fields.filter((key) => key !== "scope").every((key) => amount(row[key], dollar(key)) !== null)) return unattended(base, "The added row only narrows ordinary limits and reserves no size or minimum.");
   }
+  if (name === "council-narrow" && !councilNarrowed(before, after)) return { ...base, mode: "confirm", reason: "This is not proved to narrow the council, so a person confirms it." };
+  // What else it does is in no file: the planner read it (`quiet`, council-plans.mjs), and one that could not look says so by it.
+  if (name === "council-narrow" && plan?.quiet !== true) return { ...base, mode: "confirm", reason: "It narrows the council, and it turns it off, starts its shadow record again or ends a council that waits or votes now, so a person confirms it." };
   if (name === "trigger-edit" && onlyRowChanged(before, after, "triggers", index)) {
     const a = before.triggers[index], b = after.triggers[index];
     if (object(a.run) && object(b.run) && keysChanged(a, b).every((k) => k === "run")) {

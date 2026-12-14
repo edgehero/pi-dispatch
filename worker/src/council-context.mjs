@@ -17,34 +17,18 @@
  * there by then. What the forge shows now only says whether it is still the same. Where anything moved, or cannot be told, the
  * members are told so and the request has no class, which no mandate holds: a council then advises and settles nothing.
  */
+import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_QUESTION_MAX, COUNCIL_REQUEST_MAX_BYTES, COUNCIL_SHARE, distinctDecisions } from "./council-bounds.mjs";
 import { pointsElsewhere } from "./council-request.mjs";
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { isOwnComment } from "./own-comments.mjs";
 import { residentItemFields } from "./resident-forge-read.mjs";
 
-/** The most the members' data may hold, the earlier decisions with it, and the most of it the request may take. */
-export const COUNCIL_CONTEXT_MAX_BYTES = 20 * 1024;
-export const COUNCIL_REQUEST_MAX_BYTES = 10 * 1024;
-/**
- * The room kept for earlier decisions, and the most one of them takes, so that five always fit. Which ones go in is the
- * runner's to say, once the request has its class (image/runner/src/council.mjs, its numbers held equal by a test).
- */
-export const COUNCIL_EARLIER_BYTES = 3 * 1024;
-export const COUNCIL_EARLIER_ROW_BYTES = Math.floor((COUNCIL_EARLIER_BYTES - 2) / 5) - 1;
-/**
- * The longest question a class is asked of, in characters, and the longest its choices may be together, labels and effects. The
- * question alone is what keeps a class from being diluted by all that stands around it, so it must not be long enough to
- * dilute itself.
- */
-export const COUNCIL_QUESTION_MAX = 600;
-/** Each other source's own share. */
-const SHARE = Object.freeze({ item: 6 * 1024, "AGENTS.md": 4 * 1024, standing: 3 * 1024, "README.md": 2 * 1024 });
+export { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_QUESTION_MAX, COUNCIL_REQUEST_MAX_BYTES, distinctDecisions };
+
 /** Room the issue leaves the project's files, so that a long one does not push them out: with none of them a council is not held. */
 const FILES_KEPT = 1024;
 /** Room no text may take, so that what was cut or left out is always said, however long the request and the notes are. */
 const MARKS = 256;
-/** The most the decision model is handed in one call: the whole request and the whole issue, or nothing. */
-export const COUNCIL_CLASS_MAX_BYTES = COUNCIL_REQUEST_MAX_BYTES + SHARE.item + 1024;
 
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 /** `text` cut to `max` UTF-8 bytes as JSON writes them, on whole characters: `{ text, cut }`. */
@@ -109,19 +93,6 @@ export function earlierRow(d) {
 	return row(asked.text, said.text, said.cut || asked.cut || label.cut);
 }
 
-/**
- * A person's earlier decisions with each question once, its newest answer: an agent that asked the same thing five times and was
- * told the same five times has learned one thing. A question is the same by its words and its gate, whatever run asked it.
- */
-export function distinctDecisions(decisions) {
-	const seen = new Set();
-	return decisions.filter((d) => {
-		if (d?.by !== "person") return false;
-		const asked = JSON.stringify([d.kind ?? null, d.gate ?? null, String(d.ask ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()]);
-		return !seen.has(asked) && seen.add(asked);
-	});
-}
-
 const ENTITY = Object.freeze({ nbsp: " ", lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" });
 const entityOf = (whole, name) => { const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : name.startsWith("#") ? Number(name.slice(1)) : null; return code === null ? ENTITY[name.toLowerCase()] ?? whole : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole; };
 /**
@@ -153,7 +124,7 @@ const itemDigest = (fields, on) => fingerprintWhole([fields.title, comparable(fi
 export function councilGiven(target, { redact = (text) => text, on = {} } = {}) {
 	if (typeof target?.title !== "string" || (on.kind === "azure" && typeof target.body !== "string")) return null;
 	const fields = residentItemFields({ title: target.title, body: typeof target.body === "string" ? target.body : "", comments: [], older: 0 }, { redact });
-	const body = cutTo(fields.body, SHARE.item);
+	const body = cutTo(fields.body, COUNCIL_SHARE.item);
 	return { title: fields.title, body: body.text, cut: fields.cut || body.cut, digest: itemDigest(fields, on) };
 }
 
@@ -201,9 +172,12 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 	const earlier = distinctDecisions(decisions).map(earlierRow).filter(Boolean);
 	const read = { base, files: [], standing: 0, decisions: 0, comments: 0, since: item?.since ?? 0, images: view.images, notes: typeof notes === "string", item: item === null || item.unread ? "unread" : "read", classed: "cut" };
 	const left = () => COUNCIL_CONTEXT_MAX_BYTES - COUNCIL_EARLIER_BYTES - MARKS - bytes(data);
-	let whole = false;
+	// A roadmap's new goals are about no item, so there is none to have read (issue #1242): the request is all there is of them.
+	const alone = view.kind === "roadmap" && view.item === null;
+	let whole = alone;
+	if (alone) read.item = "read";
 	if (item) {
-		const got = itemFor(item, Math.min(SHARE.item, left() - (files.some((f) => f.text) ? FILES_KEPT : 0)));
+		const got = itemFor(item, Math.min(COUNCIL_SHARE.item, left() - (files.some((f) => f.text) ? FILES_KEPT : 0)));
 		if (got) { data.item = got.item; read.comments = got.item.comments.length; whole = got.whole; }
 		if (!item.unread) read.item = whole ? "read" : "cut";
 	}
@@ -216,7 +190,7 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 			return;
 		}
 		// With no room left it goes in empty and marked: a member told of a file it was not shown can say it knows too little.
-		const part = cutTo(found.text, Math.max(2, Math.min(SHARE[name], left() - 64)));
+		const part = cutTo(found.text, Math.max(2, Math.min(COUNCIL_SHARE[name], left() - 64)));
 		if (!part.cut && part.text.trim() === "") return;
 		data.project.files.push({ name, text: part.text, ...(part.cut ? { cut: true } : {}) });
 		read.files.push({ name, bytes: Buffer.byteLength(found.text), cut: part.cut, missing: null });
@@ -226,7 +200,7 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 	for (const a of standing) {
 		const row = { title: a.title, answer: a.text };
 		const size = bytes(row) + 1;
-		if (used + size > SHARE.standing || size > left()) break;
+		if (used + size > COUNCIL_SHARE.standing || size > left()) break;
 		data.project.answers.push(row);
 		used += size;
 	}
@@ -235,7 +209,7 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 	file("README.md");
 	const asks = [JSON.stringify({ request: { question: request.question, choices: request.choices } }), JSON.stringify({ request }), JSON.stringify({ request, item: data.item })];
 	const long = [request.question, request.choices.map((c) => c.label + (c.effect ?? "")).join("")].some((text) => Array.from(text).length > COUNCIL_QUESTION_MAX);
-	read.classed = pointsElsewhere(view) ? "elsewhere" : long ? "long" : view.images > 0 ? "images" : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : whole && asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut";
+	read.classed = pointsElsewhere(view) ? "elsewhere" : long ? "long" : view.images > 0 ? "images" : alone ? (asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut") : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : whole && asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut";
 	return { data, earlier, asks: read.classed === "whole" ? asks : null, read };
 }
 /** How many of the project's files the members were handed any text of: with none, they know nothing of the project but its name. */

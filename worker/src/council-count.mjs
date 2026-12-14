@@ -26,7 +26,7 @@ import { COUNCIL_FLOOR_CLASSES } from "./council-settings.mjs";
 import { REQUEST_APPROVAL_OWN } from "./request-contract.mjs";
 
 /** Every word a council can record, in the order they are always listed. `settled` is decide mode's (#1241): nothing here says it. */
-export const COUNCIL_OUTCOMES = Object.freeze(["settled", "would-settle", "advised", "split", "unsure", "thin-context", "flagged", "outside-mandate", "floor", "cap-reached", "failed", "taken-over", "request-changed"]);
+export const COUNCIL_OUTCOMES = Object.freeze(["settled", "would-settle", "advised", "split", "unsure", "thin-context", "flagged", "outside-mandate", "floor", "cap-reached", "no-class", "failed", "taken-over", "request-changed"]);
 /** The count's conditions, in the order it reads them. */
 export const COUNCIL_CONDITIONS = Object.freeze(["answered", "caps", "context", "unflagged", "floor", "agree", "mandate"]);
 /** What a member says about how sure it is, the request contract's own three words. */
@@ -71,7 +71,7 @@ const micros = (v) => Number.isSafeInteger(v) && v > 0;
 
 /**
  * Why a request is on the floor, as one word, or null where it is not, or undefined where that is not known (one no decision
- * model classed). `request` is `{ kind: "approval", gate, raiseMicros, declaredMicros }` or `{ kind: "question" }`, and `classed` the
+ * model classed). `request` is `{ kind: "approval", gate, raiseMicros, declaredMicros }` or `{ kind: "question" }` or `{ kind: "roadmap" }`, and `classed` the
  * answers by text, `{ question, request, issue }`.
  */
 export function councilFloor({ request, choices, classed }) {
@@ -98,9 +98,12 @@ const named = (list, name) => Array.isArray(list) && list.includes(name);
  * Whether the mandate holds the request, by its class in each of the three texts with enough behind it: one and the same the
  * mandate names, for a question. For an approval its gate says what approving grants and its words what the agent does with it,
  * so the mandate names the gate AND each text is about that gate's own business or a class the mandate names: "I need $5, which
- * lets me drop the v1 API" is the product's to decide, whatever the raise is. No class is in no mandate.
+ * lets me drop the v1 API" is the product's to decide, whatever the raise is. No class is in no mandate. What a class says of the
+ * floor holds for every kind: a drop whose reason is a security hole is a person's.
  */
 function inMandate({ request, classed, mandate }) {
+	// A roadmap's request is of its own kind, whatever its words read like: the mandate names `roadmap` or it does not (issue #1242).
+	if (request?.kind === "roadmap") return named(mandate?.classes, "roadmap");
 	if (!classed || !COUNCIL_CLASSED.every((text) => classed[text]?.confidence >= COUNCIL_CLASS_CONFIDENCE)) return false;
 	if (request?.kind === "approval") return named(mandate?.gates, request.gate) && COUNCIL_CLASSED.every((text) => APPROVAL_CLASSES.includes(classed[text].category) || named(mandate?.classes, classed[text].category));
 	return named(mandate?.classes, councilClass(classed));
@@ -164,7 +167,7 @@ export function countCouncil({ mode, members, rounds, choices, votes = [], reque
 	if (votes.some((vote) => vote.enough !== true)) short.push("member");
 	const floor = councilFloor({ request, choices, classed });
 	// Known without a class: an approval whose gate the mandate does not name.
-	const judged = Boolean(classed) || (request?.kind === "approval" && !named(mandate?.gates, request.gate));
+	const judged = Boolean(classed) || request?.kind === "roadmap" || (request?.kind === "approval" && !named(mandate?.gates, request.gate));
 
 	const ok = {
 		answered: started ? complete : null,
@@ -199,18 +202,36 @@ export function countCouncil({ mode, members, rounds, choices, votes = [], reque
 	const cutShort = flaggedBy.length > 0 || race !== null;
 	if (stop === "refused" || (started && !cutShort && (!complete || stop !== null))) said.add("failed");
 	if (race !== null) said.add(race);
+	// A roadmap's request is in its mandate by its kind, so nothing else says that no class came: without one the floor is not known,
+	// and it is a person's. No failure, since every vote may be in and paid for (issue #1242).
+	if (request?.kind === "roadmap" && floor === undefined && race === null && (complete ? stop === null : said.size === 0)) said.add("no-class");
 	if (said.size === 0) said.add("failed");
 	return { conditions, outcomes: COUNCIL_OUTCOMES.filter((word) => said.has(word)), lean: leanOf(last, flaggedBy.length > 0), would: all ? picked[0] : null };
 }
 
+/** The requests ONE council would have settled and a person then decided, newest first: what its record is made of. */
+const settledRows = (records, setup) => (Array.isArray(records) ? records : []).filter((record) => typeof setup === "string" && record?.setup === setup && record.outcomes?.includes("would-settle") && typeof record.person?.agreed === "boolean");
+
 /**
- * How a project's shadow record stands (#1232's bar): of the requests ONE council would have settled and a person then decided,
- * how many the person chose the same on. `records` are council records (council-record.mjs), newest first, and `setup` the
- * digest of the council asked about (`councilSetupDigest`): what another one got right, under other members or another mandate,
- * says nothing of this one. `misses` are the ids where the person chose otherwise. A request no person decided (it expired, was
- * withdrawn or is still open) counts neither way.
+ * How a project's shadow record stands: of the requests one council would have settled and a person then decided, how many the person
+ * chose the same on. `records` are council records (council-record.mjs), newest first, and `setup` the digest of the council asked
+ * about (`councilSetupDigest`): what another one got right, under other members or another mandate, says nothing of this one. `misses`
+ * are the ids where the person chose otherwise. A request no person decided (it expired, was withdrawn or is still open) counts neither way.
  */
 export function councilShadowTally(records, setup) {
-	const rows = (Array.isArray(records) ? records : []).filter((record) => typeof setup === "string" && record?.setup === setup && record.outcomes?.includes("would-settle") && typeof record.person?.agreed === "boolean");
+	const rows = settledRows(records, setup);
 	return { would: rows.length, agreed: rows.filter((record) => record.person.agreed).length, misses: rows.filter((record) => !record.person.agreed).map((record) => record.id) };
+}
+
+/** What a council has to show before a person may let it decide: the newest ten of those requests, nine of them agreed (decided 5 Dec and 13 Dec, #1241 and #1242). */
+export const COUNCIL_BAR = Object.freeze({ requests: 10, agreed: 9 });
+/**
+ * Where one council stands against that bar: `{ requests, agreed, met }` over its newest ten. THE ONE FUNCTION for it, which the
+ * project's page draws and decide mode reads. The newest ten and not all of them: nine right at first and eleven wrong since is a
+ * council that went wrong, and a bad start is one a person has to be able to leave behind.
+ */
+export function councilBar(records, setup) {
+	const rows = settledRows(records, setup).slice(0, COUNCIL_BAR.requests);
+	const agreed = rows.filter((record) => record.person.agreed).length;
+	return { requests: rows.length, agreed, met: rows.length === COUNCIL_BAR.requests && agreed >= COUNCIL_BAR.agreed };
 }

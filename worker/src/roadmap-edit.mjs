@@ -47,6 +47,7 @@ import { isListId, listLabel, listLanesOf, readListBoard } from "./roadmap-lists
 import { ROADMAP_WHY_MAX, emptyRoadmap, positionsOf } from "./roadmap-plan.mjs";
 import { moveOf, personItems } from "./roadmap-person.mjs";
 import { roadmapListKeys } from "./roadmap-store.mjs";
+import { outOfSight } from "./unseen.mjs";
 
 /**
  * The lanes an edit moves an item to (the owner's decision, 8 Dec: residents and jobs manage the board, so a drop into
@@ -170,7 +171,7 @@ export function judgeEdit({ project, current, facts, pins = {}, moves, settings 
 		if (!open.has(item)) { say("refused", "not-open"); continue; }
 		if (Object.hasOwn(working, item)) { say("refused", "pinned"); continue; }
 		const why = op.why ?? dropWhy;
-		if (lane === "notPlanned" && (typeof why !== "string" || why.trim() === "" || why.length > ROADMAP_WHY_MAX || REASON_REFUSED.test(why))) { say("refused", "why-invalid"); continue; }
+		if (lane === "notPlanned" && (typeof why !== "string" || why.trim() === "" || why.length > ROADMAP_WHY_MAX || REASON_REFUSED.test(why) || outOfSight(why) !== null)) { say("refused", "why-invalid"); continue; }
 		const was = positionsOf(roadmap).get(item) ?? null;
 		const next = moveOf(roadmap, item, lane, { position: Number.isSafeInteger(position) ? position - 1 : null, why });
 		const laneOf = (r) => (lane === "notPlanned" ? r.lanes.notPlanned.map((e) => e.ref) : r.lanes[lane]);
