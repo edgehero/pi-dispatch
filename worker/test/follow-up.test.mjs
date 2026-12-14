@@ -352,10 +352,10 @@ test("what stands once an item is followed again, over every combination of what
 	const sentOf = (n, sig) => Array.from({ length: n }, (_, i) => ({ sig: i === 0 && sig ? SIG : `${i}`.padStart(64, "0").replace(/^0/, "d"), cause: "checks", pr: 40, try: i + 1, jobId: `j${i}`, at: AT - 1_000, passed: true, queued: true }));
 	const CHECKS = {
 		failed: { state: "failed", failed: 1, pending: 0, fixable: true, signature: SIG }, running: { state: "failed", failed: 1, pending: 1, fixable: true, signature: SIG },
-		passed: { state: "passed", failed: 0, pending: 0 }, unfixable: { state: "failed", failed: 1, pending: 0, fixable: false, signature: SIG }, many: { state: "unreadable", tooMany: true }, none: null,
+		passed: { state: "passed", failed: 0, pending: 0 }, unfixable: { state: "failed", failed: 1, pending: 0, fixable: false, signature: SIG }, many: { state: "unreadable", tooMany: true }, unread: { state: "unreadable", failed: 0, pending: 0 }, unnamed: { state: "failed", failed: 1, pending: 0 }, never: null,
 	};
 	const DIMS = {
-		type: ["issue", "pull_request"], itemState: ["open", "closed"], pr: ["open", "draft", "merged", "closed", "theirs"], pushed: [HEAD, "e".repeat(40), null], checks: Object.keys(CHECKS), conflict: [false, true],
+		type: ["issue", "pull_request"], itemState: ["open", "closed"], pr: ["open", "draft", "merged", "closed", "theirs", "whose"], pushed: [HEAD, "e".repeat(40), null], checks: Object.keys(CHECKS), conflict: ["clean", "conflict", "unknown", "baseless"],
 		sent: [0, 1, 3], seen: [false, true], stopped: [null, "holds", "over"], spent: [0, 5_000_000], tries: [1, 3], on: [["checks"], ["conflict"], ["conflict", "checks"]],
 	};
 	const each = (dims, pick = {}) => { const [[key, values], ...rest] = Object.entries(dims); return values.flatMap((value) => (rest.length === 0 ? [{ ...pick, [key]: value }] : each(Object.fromEntries(rest), { ...pick, [key]: value }))); };
@@ -364,8 +364,8 @@ test("what stands once an item is followed again, over every combination of what
 	for (const c of each(DIMS)) {
 		if (c.seen && c.sent === 0) continue;
 		const record = {
-			type: c.type, itemState: c.itemState, spentMicros: c.spent, spentEarlierMicros: 0, checks: CHECKS[c.checks], mergeable: c.conflict ? "conflict" : "clean", ...(c.conflict && { baseTip: TIP }), lookedAt: AT - 1,
-			pr: { number: 40, head: HEAD, state: ["merged", "closed"].includes(c.pr) ? c.pr : "open", draft: c.pr === "draft", ours: c.pr !== "theirs" },
+			type: c.type, itemState: c.itemState, spentMicros: c.spent, spentEarlierMicros: 0, checks: CHECKS[c.checks], mergeable: c.conflict === "baseless" ? "conflict" : c.conflict, baseTip: c.conflict === "conflict" ? TIP : null, lookedAt: AT - 1,
+			pr: { number: 40, head: HEAD, state: ["merged", "closed"].includes(c.pr) ? c.pr : "open", draft: c.pr === "draft", ours: c.pr === "whose" ? null : c.pr !== "theirs" },
 			runs: c.stopped === "over" ? [{ runId: "r", cause: "comment", outcome: "completed", endedAt: AT - 10 }] : [],
 			followUps: { made: { runId: "r", repo: "o/r", flow: "fix" }, pushed: c.pushed === null ? null : { head: c.pushed, at: AT - 1_000 }, sent: sentOf(c.sent, c.seen), off: { at: AT }, state: null, stopped: c.stopped === null ? null : { why: "follow-up-cap", pr: 40, at: AT - 100 } },
 		};
@@ -376,8 +376,13 @@ test("what stands once an item is followed again, over every combination of what
 		const verdict = judgeFollowUp(after, policy, { at: AT });
 		const ended = verdict?.why === "checks-pending" ? judgeFollowUp({ ...after, checks: CHECKS.failed }, policy, { at: AT }) : null;
 		const next = verdict === null ? judgeFollowUp({ ...after, ...NEW[c.on[0]] }, policy, { at: AT }) : null;
-		const word = verdict?.word === "send" ? "sends" : ended?.word === "send" ? "sends-after-checks" : next?.word === "send" ? "next" : "nothing";
+		// What no look could tell is never called nothing wrong: which of the causes its automation goes back for is not known.
+		const unread = [...(c.on.includes("checks") && ["unread", "unnamed", "never"].includes(c.checks) ? ["checks"] : []), ...(c.on.includes("conflict") && c.conflict === "unknown" ? ["conflict"] : []), ...(c.on.includes("conflict") && c.conflict === "baseless" ? ["base"] : [])];
+		// Whose the pull request is comes before all that is said of it; an item that is no issue has none whoever opened it.
+		if (c.pr === "whose" && c.type === "issue") { assert.deepEqual(got, { word: "unread", unread: ["owner"] }, JSON.stringify(c)); continue; }
+		const word = verdict?.word === "send" ? "sends" : ended?.word === "send" ? "sends-after-checks" : next?.word === "send" ? (unread.length > 0 ? "unread" : "next") : "nothing";
 		assert.equal(got.word, word, JSON.stringify(c));
+		if (word === "unread") assert.deepEqual(got.unread, unread, JSON.stringify(c));
 		if (word !== "nothing") continue;
 		const holds = ended ?? next ?? verdict;
 		assert.ok((got.why === null) !== (got.stop === null), `one reason, never none: ${JSON.stringify(c)}`);
@@ -386,7 +391,7 @@ test("what stands once an item is followed again, over every combination of what
 		// Whose the commit on its branch is no look wrote down here, so the stop that is written down is what is said.
 		assert.deepEqual([got.stop.why, got.held], [holds.why === "follow-up-head-taken" ? "follow-up-cap" : holds.why, c.stopped === "holds"], JSON.stringify(c));
 	}
-	assert.deepEqual([...met.word].sort(), ["next", "nothing", "sends", "sends-after-checks"]);
+	assert.deepEqual([...met.word].sort(), ["next", "nothing", "sends", "sends-after-checks", "unread"]);
 	assert.deepEqual([...met.why].sort(), [...FOLLOW_AGAIN_NONE, "draft", "push-unread", "too-many-checks"].sort());
 	assert.deepEqual([...met.stop].sort(), ["follow-up-cap", "follow-up-cap held", "follow-up-item-spend", "follow-up-repeat"]);
 });
@@ -415,7 +420,11 @@ test("what stands first is the follow-up under way, then what was not read: anot
 	// Past what one item gets, whatever its tries say.
 	const most = followAgainNow(of({}, { sent: Array.from({ length: FOLLOW_UPS_KEPT }, (_, i) => entry({ sig: `${i}`, jobId: `j${i}`, unrun: true })) }), on, AT, { last: { state: "gone" } });
 	assert.deepEqual([most.word, most.stop.why, most.held], ["nothing", "follow-up-cap", false]);
-	is("next", of({ checks: null }, { sent: [] }), on, undefined);
+	const passed = { state: "passed", failed: 0, pending: 0 };
+	is("next", of({ checks: passed }, { sent: [] }), on, undefined);
+	// A look that could not read the pull request itself leaves what an earlier one saw on the record, and none of it is so by now.
+	for (const over of [{ checks: passed }, {}, { itemState: "closed" }]) assert.deepEqual(followAgainNow(of({ unreadable: true, ...over }, { sent: [] }), on, AT), { word: "unread", unread: ["pull-request"] });
+	is("unread", of({ checks: null }, { sent: [] }), on, undefined);
 	is("sends-after-checks", of({ checks: { state: "failed", failed: 1, pending: 2, fixable: true, signature: SIG }, pr: { number: 40, head: HEAD, state: "open", draft: false, ours: true, movedAt: AT } }, { sent: [] }), on, undefined);
 	is("nothing", of({ itemState: "closed" }, { sent: [] }), on, undefined);
 	assert.deepEqual([...said].sort(), [...FOLLOW_AGAIN_NOW].sort());

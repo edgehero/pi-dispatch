@@ -213,6 +213,22 @@ export function followUpProblemOf(record, causes, at) {
 }
 
 /**
+ * What the last look could not tell of what `causes` go back for: `pull-request` where it could not read that at all, `owner` where
+ * it could not say whose it is, else `checks`, `conflict` and `base`, each where it could not: a conflict counts with the commit it is
+ * with, so `base` is one the forge told and whose commit was not read. Asked where `followUpProblemOf` finds nothing, which says that a
+ * problem is not on the record and never that there is none: a GitHub App without Checks reads no check, and a forge may still be
+ * working out a merge.
+ */
+export const FOLLOW_UP_UNTOLD = Object.freeze(["pull-request", "owner", "checks", "conflict", "base"]);
+export function followUpUntold(record, causes) {
+	if (record.unreadable === true) return ["pull-request"];
+	if (record.pr && typeof record.pr.ours !== "boolean") return ["owner"];
+	const { state, signature } = record.checks ?? {};
+	const told = ["passed", "pending", "none"].includes(state) || (state === "failed" && typeof signature === "string");
+	return [...(causes.includes("checks") && !told ? ["checks"] : []), ...(causes.includes("conflict") && record.mergeable !== "clean" ? [record.mergeable === "conflict" ? "base" : "conflict"] : [])];
+}
+
+/**
  * What one look decides for an item, from its record alone: null where there is nothing to say (no pull request of the
  * job's own, nothing wrong, follow-ups off), else `{ word, why, cause, sig, try, of }`, `word` one of:
  *
@@ -336,7 +352,7 @@ export function lastFollowUpEnded(record) {
 /** What keeps a follow-up from going as an item stands, beside a stop and what `FOLLOW_UP_UNABLE` names. */
 export const FOLLOW_AGAIN_NONE = Object.freeze(["no-own-pull-request", "pull-request-merged", "pull-request-closed", "item-closed", "head-moved"]);
 /** The words `followAgainNow` answers with. */
-export const FOLLOW_AGAIN_NOW = Object.freeze(["running", "waiting", "other-waiting", "jobs-unread", "off", "not-looked-at", "sends", "sends-after-checks", "next", "nothing"]);
+export const FOLLOW_AGAIN_NOW = Object.freeze(["running", "waiting", "other-waiting", "jobs-unread", "off", "not-looked-at", "unread", "sends", "sends-after-checks", "next", "nothing"]);
 
 /**
  * WHAT STANDS NOW FOR AN ITEM WHOSE STOP FOLLOWING IS TAKEN BACK, as the last look and the queue have it, and never what comes of it. The
@@ -350,9 +366,12 @@ export const FOLLOW_AGAIN_NOW = Object.freeze(["running", "waiting", "other-wait
  *   jobs-unread           whether it is under way was not read
  *   off                   the trigger sends none (the caller knows why)
  *   not-looked-at         a run ended since the last look, so what it left is not known
- *   sends                 the next look sends what is wrong now, once what it reads again allows it; `sends-after-checks` once the checks
- *                         beside it ended too
- *   next                  nothing is wrong that a job can fix, and the next failure would be sent
+ *   unread                nothing is wrong on the record, and `unread` of `FOLLOW_UP_UNTOLD` is what the last look could not tell; or it
+ *                         could not read the pull request, so that what is on the record is an earlier look's, or not say whose it is,
+ *                         which nothing said of it stands without
+ *   sends                 a look sends what is wrong now, once what it reads again allows it; `sends-after-checks` once the checks
+ *                         beside it ended too. Whether a look comes is not asked here: that is known once it was asked for
+ *   next                  nothing is wrong that a job can fix, and another failure would be sent
  *   nothing               `why` one of `FOLLOW_AGAIN_NONE` or `FOLLOW_UP_UNABLE`, or null with `stop`, the verdict that stops it, `held`
  *                         where that is a stop written down before, which holds whatever its reason would say by now
  */
@@ -368,7 +387,9 @@ export function followAgainNow(record, policy, at, { last = null } = {}) {
 	const ranUntil = Math.max(0, f.pushed?.at ?? 0, ...(record.runs ?? []).map((r) => r.endedAt ?? 0));
 	if (state === "done" || !Number.isSafeInteger(record.lookedAt) || record.lookedAt < ranUntil) return { word: "not-looked-at" };
 	const nothing = (why, stop = null) => ({ word: "nothing", why, stop, held: stop !== null && stopHolds(record) });
-	if (record.type !== "issue" || f.made === null || pr === null || pr.ours !== true) return nothing("no-own-pull-request");
+	const mayBeOwn = record.type === "issue" && f.made !== null && pr !== null && pr.ours !== false;
+	if (record.unreadable === true || (mayBeOwn && pr.ours !== true)) return { word: "unread", unread: followUpUntold(record, policy.on) };
+	if (!mayBeOwn) return nothing("no-own-pull-request");
 	if (pr.state !== "open") return nothing(pr.state === "merged" ? "pull-request-merged" : "pull-request-closed");
 	if (record.itemState === "closed") return nothing("item-closed");
 	// A claim that no queue ever took is judged again as a look does, without itself.
@@ -385,7 +406,10 @@ export function followAgainNow(record, policy, at, { last = null } = {}) {
 		word = "next";
 		verdict = judge(policy.on[0] === "checks" ? { checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "0".repeat(64) } } : { mergeable: "conflict", baseTip: "0".repeat(40) });
 	}
-	if (verdict.word === "send") return { word, cause: verdict.cause };
+	if (verdict.word === "send") {
+		const unread = word === "next" ? followUpUntold(record, policy.on) : [];
+		return unread.length > 0 ? { word: "unread", unread } : { word, cause: verdict.cause };
+	}
 	if (verdict.word !== "stopped") return nothing(verdict.why);
 	if (verdict.why !== "follow-up-head-taken") return nothing(null, verdict);
 	// Another commit than the last run left. Whose it is a look settles and writes down as the stop; until then the pull request may only
@@ -415,7 +439,7 @@ export function followUpNumbers(followUps) {
 /** What each of those words says to the person who asked. */
 export const TRY_AGAIN_REFUSALS = Object.freeze({
 	person: "Follow-ups are off for this item: someone pressed Stop following. Take that back first.",
-	"not-open": "The pull request is not open, or is not a job's own.",
+	"not-open": "The pull request is not open, or is not known to be a job's own.",
 	"item-limit": `This item was sent ${FOLLOW_UPS_KEPT} follow-ups, the most one item ever gets, those that ended without a run included. Ask for a run with a comment or the label.`,
 	asked: "One more was asked for already, and a look at the pull request sends it.",
 	"follow-up-item-spend": "One more would pass run.followUp.maxItemUsd, what its trigger allows to be spent on this item.",

@@ -15,7 +15,7 @@ export function stopped(over = {}, followUps = {}) {
   return {
     ...emptyWorkRecord(ITEM, NOW - 86_400_000), lookedAt: NOW - 30_000, type: "issue", project: "web", itemState: "open", spentMicros: 3_000_000,
     pr: { number: 540, state: "open", head: HEAD, ours: true, draft: false, movedAt: NOW - 3_600_000 },
-    checks: { state: "failed", unit: "check", passed: 7, failed: 1, pending: 0, names: ["test"], failing: FAILING, fixable: true, signature: SIG },
+    checks: { state: "failed", unit: "check", passed: 7, failed: 1, pending: 0, names: ["test"], failing: FAILING, fixable: true, signature: SIG }, mergeable: "clean",
     ...over,
     followUps: {
       made: { runId: "gh-1", repo: "acme/web", flow: "fix", matched: { index: 0, type: "label", label: "pi:fix" } }, pushed: { head: HEAD, runId: "gh-1", at: NOW - 3_600_000 },

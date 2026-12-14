@@ -8251,7 +8251,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     or an earlier pull request of the item, is never sent again. A check that was only cancelled beside the failed one
     does not move it.
   - **At most `maxTries` (3) a pull request**, both causes together, the runs of a review trigger on it counted. A pull request the
-    job opens in place of its last one gets no new tries until a run someone asked for ended on the item.
+    job opens in place of its last one gets no new tries until a run someone asked for, or the roadmap's drive started, ended on the item.
   - **One that ended at pickup without a run uses no try and leaves its failure unsent**, since nothing was left for it or it was
     turned off, or its issue had closed. The bound is 20 follow-ups an item, these and every pull request's counted, so a
     failure that is gone by each pickup and back after it ends there. One that any other limit refused keeps its try, and
@@ -8275,7 +8275,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Once.** A start is claimed on the item's record before it is queued, under an id made from the item, its pull request and
   how many were sent for it, so two looks, two workers or a worker that died between the two queue one job.
 - **Handed to a person**, with one of four reasons: `follow-up-cap`, `follow-up-repeat`, `follow-up-item-spend`,
-  `follow-up-head-taken`. A stop holds until a run someone asked for ended on the item after it, one that no limit refused; the run
+  `follow-up-head-taken`. A stop holds until a run someone asked for, or the roadmap's drive started, ended on the item after it, one that no limit refused; the run
   after an approval that its deadline declined is nobody's (`expiry`) and lifts none. **Try once more** sends one
   past the tries or past a repeated failure, at the head the person saw, with every other check standing; it is refused
   after someone else's push, past `maxItemUsd` and for an item sent 20, and dropped after an hour. **Stop following** holds until it is taken back.
@@ -8315,10 +8315,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
   writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
   (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo. It shall never
-  be free or say so, since what the forge does next may be sent. Its preview shall hold two sentences, each true in every state: what stands
-  now, by the worker's own rule over the last look, the last follow-up's place on its queue and the files (`followAgainNow`), or which of
-  these was not read; and what each follow-up may cost from now on, and all of them at most (`followAgainCostText`), one under way at the
-  limit it was queued with. A Confirm shall write nothing where either is another sentence by then. After it the task says its stop and never that a person stopped it. A Try once more whose
+  be free or say so, since what the forge does next may be sent. Its preview shall hold two sentences, each true in every state. The first is what stands
+  now, by the worker's own rule over the last look, the last follow-up's place on its queue, a recovery's id among its own, and the files
+  (`followAgainNow`), or which of these was not read, and what that look could not tell (`followUpUntold`: the pull request, whose it is, its checks,
+  whether it merges, the commit it does not merge into), which a Try once more that finds nothing wrong says too. It shall promise no look and nothing that others do next;
+  whether a look can come is known once the Confirm asked for it, so its banner says where none does. The second is what
+  each follow-up may cost from now on, and all of them at most (`followAgainCostText`), one under way at the limit it was queued with. A Confirm shall write nothing where either is another sentence by then. After it the task says its stop and never that a person stopped it. A Try once more whose
   look could not be had after the ask was written is said as not known, never as asked for. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
   `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (both sentences held against the worker's own engine, the
@@ -9934,7 +9936,8 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   agent's suggestion, which stays beside it in words, and a lane's card, which has no Why you, says both. A request a member flagged
   says so in words on every size and marks no choice, the agent's own neither: what it suggests is of the words that were flagged.
   So does a roadmap with a flagged request, on its tab and on Needs you (#1242): the flow's reason is left out of both, and the tab's two
-  answers weigh the same.
+  answers weigh the same. Where the tab's own read of the councils fails and the snapshot counts a flag, that holds for every request
+  there, and a line before them says that one was flagged and which one could not be read.
   On a tie the two sides are counted alike. In `shadow` nothing is marked, and the preview of the person's answer says
   whether the council would have chosen the same. Needs you lists for seven days what the councils would have settled, with what the
   person chose and how often they chose the same as that one council (`setup`). No record says who chose, so no page says it was
@@ -14275,3 +14278,5 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1240, #1239, the council's pages) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: the console draws it; a person takes a request over, whose a request is while its council has it (ten minutes before it starts, fifteen past its end, by Valkey's clock), one set of words for where a council stands, what a person is told of a flagged and an advised request and on a tie, and an outcome word of a later release kept. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet "a project's council" (`/projects/<id>/council`), Needs you's With the council and Settled, the council in a request in full and the choice an advising council marks. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `council-take-over`, and an answer's preview says what it is to the council. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: who reads what of a council. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-PARKED-ANSWERER` UNCHANGED, checked: no tool takes a request over, and who drafts is as it was. `REQ-WORK-ITEMS` UNCHANGED, checked: a task whose request a council has stays in the lane it had. |
 | 2026-12-14 (#1441, the chat's refused cards) | **`REQ-FLEET-CHAT` CORRECTED**: a card of the fleet chat opens every action an agent may make or a person confirms, where the list of what a kept page may not ask refused one that adds an always-on automation or applies a starter; and it opens nothing that is a person's alone, where a person's action on that list did open. Tests: `admin/test/console-actions.test.mjs` (the preview and the Confirm of four such cards, a kept page, another person's conversation, and the whole action table). |
 | 2026-12-13 (#1242, the council's settings) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: every setting on the project's page with one preview and an Undo, one validator and one judgement of what narrows for every door, the preview's cost, `run.council` for one trigger, `roadmap` in the mandate and the roadmap's requests, the shadow record against its bar. **`REQ-FLEET-CHAT` AMENDED**: narrowing a council at once with an Undo that opens its own line's change and no other, more to decide and the decision notes as cards. **`REQ-ROADMAPS` AMENDED**: its requests may go to the council first. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no answer rule is asked of a roadmap's request. CORRECTED before it merged (2026-12-14): a lower cap on one council asks; words nobody sees are refused; a narrowing that does more than narrow asks. Tests: `admin/test/console-actions.test.mjs`, `worker/test/council-count.test.mjs`, `worker/test/council-change.test.mjs`, `worker/test/council-cost.test.mjs`, `worker/test/council-roadmap.test.mjs`, `worker/test/council-switch.test.mjs`, `image/runner/test/council-cost.test.mjs`, `admin/test/council-plans.test.mjs`, `admin/test/council-settings-page.test.mjs`, `admin/test/chat-service.test.mjs`. |
+| 2026-12-14 (#1448, what Follow it again says stands now) | **`REQ-FOLLOW-UPS` CORRECTED**: its first sentence called unread checks, and a merge the forge was still working out, nothing wrong; it called a pull request whose opener was not read nobody's, and a conflict whose commit was not read nothing wrong; it did not see a follow-up that went on as a recovery; it promised a look where the bounds leave room for none; and it said that only a person's run lifts a stop, where the roadmap's drive does too. It says what was not read, and the banner says where no look comes. |
+| 2026-12-14 (#1242, a flag whose council could not be read) | **`REQ-PROJECT-COUNCIL` CORRECTED**: on the Roadmap tab a request gave the flow's reason again where the councils could not be read, though the snapshot counted a flag. No request gives it then, and a line says that one was flagged. |

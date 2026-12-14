@@ -101,6 +101,19 @@
       "reason": "issue #1242: a viewer has the mark and the outcome in one sentence"
     },
     {
+      "el": "Where the councils could not be read and a flag is counted, a line says so before the requests, and none of them gives the flow's reason",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-roadmap-waiting",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "panels/roadmap-flag-unread.operator",
+        "panels/roadmap-flag-unread.viewer"
+      ],
+      "shows": "flagged one of these requests, and which one could not be read",
+      "reason": "issue #1242: the snapshot counts the flags for every role, so the reason that may be what was flagged stays out; a viewer reads the same line without the reasons"
+    },
+    {
       "el": "Each item's title from the issue",
       "kind": "readme",
       "status": "illustrative",

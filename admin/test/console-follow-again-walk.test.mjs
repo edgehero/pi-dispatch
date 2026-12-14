@@ -31,7 +31,7 @@ function dice(seed) {
 }
 
 /** The whole world as data, and put back: its functions hold on to the objects, so what is in them is replaced. */
-const PLAIN = ["at", "file", "fileText", "optedOut", "asks", "others", "paused", "enqueueFails", "comments", "logs", "schedules", "storeFails", "flight", "names", "crashed"];
+const PLAIN = ["at", "file", "fileText", "optedOut", "asks", "others", "paused", "enqueueFails", "comments", "logs", "schedules", "storeFails", "flight", "names", "crashed", "full"];
 const MAPS = ["queue", "records"];
 const save = (w) => ({ plain: structuredClone(Object.fromEntries(PLAIN.map((key) => [key, w[key]]))), forge: structuredClone(w.forge), queued: structuredClone(w.queued), ...Object.fromEntries(MAPS.map((key) => [key, structuredClone(w[key])])) });
 function restore(w, kept) {
@@ -62,8 +62,10 @@ function consoleOn(w) {
 }
 
 const capOf = (job) => parseUsdMicros(job.data.maxCostUsd, "maxCostUsd");
+/** The id the last follow-up sent goes on under: its own, or its newest recovery's. */
+const goesUnder = (w, job) => [`${job.id}.r2`, `${job.id}.r1`, job.id].find((id) => w.queue.has(id));
 /** The last follow-up sent, where it waits or runs. */
-const lastJob = (w, state) => { const job = w.queued.at(-1); return job !== undefined && w.queue.get(job.id)?.state === state ? job : null; };
+const lastJob = (w, state) => { const job = w.queued.at(-1); return job !== undefined && w.queue.get(goesUnder(w, job))?.state === state ? job : null; };
 const fresh = (w) => `check-${w.names += 1}`;
 
 /** What happens by itself, or by others on the forge: nobody asks pi for anything. Each answers true where a follow-up ran. */
@@ -74,6 +76,14 @@ const MOVES = {
   "checks run beside it": (w, d) => { w.forge.pending = d.of([0, 1]); },
   "a conflict": (w) => { if (w.forge.pr) w.forge.pr.mergeable = "conflict"; },
   "it merges cleanly": (w) => { if (w.forge.pr) w.forge.pr.mergeable = "clean"; },
+  "the forge is still working out whether it merges": (w) => { if (w.forge.pr) w.forge.pr.mergeable = "unknown"; },
+  "its checks may be read, or not": (w, d) => { w.forge.checksUnread = d.chance(0.4); },
+  "the base's commit may be read, or not": (w, d) => { w.forge.mainUnread = d.chance(0.4); },
+  // Who the worker is on the forge, as it starts: without it nobody can say whose a new pull request is.
+  "the worker's own account is known, or not": (w, d) => { w.forge.self = d.chance(0.7) ? BOT : null; },
+  "as many tasks are followed as the bounds allow, or fewer": (w, d) => { w.full = d.chance(0.5); },
+  // By itself, as a job that the roadmap's drive queued: nobody pressed anything.
+  "the roadmap starts a run": (w) => { if (w.flight !== null) return; w.flight = { ...LABEL_RUN, startedBy: "roadmap-drive" }; w.others = [w.item]; },
   "main moves": (w) => { w.push(PERSON, "main"); },
   "somebody pushes": (w) => { w.push(PERSON); },
   "a draft, or ready": (w, d) => { if (w.forge.pr) w.forge.pr.draft = d.chance(0.3); },
@@ -85,7 +95,7 @@ const MOVES = {
   "fewer checks": (w) => { w.forge.checksOver = false; },
   "the queue takes jobs again": (w) => { w.enqueueFails = null; },
   // All of these the way a follow-up needs them, as they may well come to be one after another.
-  "nothing stands in its way": (w) => { Object.assign(w.forge, { checksOver: false, pending: 0 }); Object.assign(w.forge.issue, { authorWrites: true, labels: ["pi:fix"] }); if (w.forge.pr) Object.assign(w.forge.pr, { draft: false, head: null }); w.asks = new Set(); w.enqueueFails = null; w.fileText = null; },
+  "nothing stands in its way": (w) => { Object.assign(w.forge, { checksOver: false, checksUnread: false, mainUnread: false, self: BOT, pending: 0 }); if (w.forge.pr?.mergeable === "unknown") w.forge.pr.mergeable = "clean"; Object.assign(w.forge.issue, { authorWrites: true, labels: ["pi:fix"] }); if (w.forge.pr) Object.assign(w.forge.pr, { draft: false, head: null }); w.asks = new Set(); w.enqueueFails = null; w.fileText = null; },
   "time passes": (w, d) => { w.wait(d.of([MIN, 5 * MIN, 30 * MIN, 24 * 60 * MIN])); },
   "a look": async (w) => { w.wait(MIN); await w.look(); },
   "the waiting one is picked up": async (w) => {
@@ -100,10 +110,19 @@ const MOVES = {
     const job = lastJob(w, "active");
     if (job === null) return false;
     // What it may cost at most, as often as less: only then do the limits of a task and of its tries meet.
+    const under = goesUnder(w, job);
     await w.runFollowUp(job, { micros: d.of([0, 500_000, capOf(job)]), pushes: d.chance(0.8) ? BOT : null, after: d.chance(0.7) ? () => w.fail(fresh(w)) : null });
+    Object.assign(w.queue.get(under), { state: "completed", finishedOn: w.at });
     return true;
   },
-  "the worker of the running one dies": (w) => { const job = lastJob(w, "active"); if (job !== null) { w.queue.get(job.id).state = "waiting"; w.crashed = job.id; } },
+  "the worker of the running one dies": (w) => { const job = lastJob(w, "active"); if (job !== null && goesUnder(w, job) === job.id) { w.queue.get(job.id).state = "waiting"; w.crashed = job.id; } },
+  "the worker of the running one dies and a recovery goes on": (w) => {
+    const job = lastJob(w, "active");
+    const n = job === null ? 3 : [job.id, `${job.id}.r1`, `${job.id}.r2`].indexOf(goesUnder(w, job)) + 1;
+    if (n > 2) return;
+    Object.assign(w.queue.get(goesUnder(w, job)), { state: "failed", finishedOn: w.at });
+    w.queue.set(`${job.id}.r${n}`, { data: { ...job.data, recover: true, recoveryOf: job.id, recovery: n }, state: "active", finishedOn: null });
+  },
   "an approval of the task reaches its deadline": async (w) => {
     const id = `${w.names += 1}`.padStart(64, "0");
     await w.endRun({ id: `approval-expiry-${id}`, data: { ...LABEL_RUN, approvalRequestId: id, trigger: { ...LABEL_RUN.trigger, deliveryId: `expiry-${id}`, comment: { body: "/decline" } } }, micros: 0, pushes: null });
@@ -150,7 +169,9 @@ const COMMENT = { on: { type: "comment", phrase: "@pi" }, run: { kind: "forgejo"
 /** A state a task can be in with a person's Stop following on it, by a walk of its own from the first red pull request, and the forge as the last look saw it. */
 async function state(d) {
   const w = await redWorld();
-  Object.assign(w, { flight: null, names: 0, crashed: null, file: [...w.file, COMMENT] });
+  Object.assign(w, { flight: null, names: 0, crashed: null, full: false, file: [...w.file, COMMENT] });
+  const schedule = w.store.schedule;
+  w.store.schedule = async (...args) => (w.full ? "capped" : schedule(...args));
   let seen = structuredClone(w.forge);
   const look = w.look;
   w.look = async (over) => { seen = structuredClone(w.forge); return look(over); };
@@ -173,11 +194,16 @@ async function wrongOf(w, now, seen) {
   const { word, why = null } = now;
   const sent = w.queued.length;
   const job = w.queued.at(-1);
-  const on = job === undefined ? undefined : w.queue.get(job.id).state;
+  const on = job === undefined ? undefined : w.queue.get(goesUnder(w, job)).state;
   const { made, pushed } = followUpsOf(w.record());
   if (word === "running") return on === "active" ? null : `it is ${on}`;
   if (word === "waiting" || word === "other-waiting") return on !== "waiting" ? `it is ${on}` : (made === null || job.data.flow !== made.flow || job.data.trigger.matched.index !== made.matched.index) === (word === "other-waiting") ? null : "another automation's";
   if (word === "not-looked-at") return w.record().lookedAt < Math.max(pushed?.at ?? 0, ...w.record().runs.map((r) => r.endedAt)) ? null : "a look came since";
+  const untold = [...(seen.checksUnread ? ["checks"] : []), ...(seen.pr?.mergeable === "unknown" ? ["conflict"] : []), ...(seen.pr?.mergeable === "conflict" && seen.mainUnread ? ["base"] : [])].filter((what) => now.on?.includes(what === "base" ? "conflict" : what));
+  // Whose it is was asked as the pull request was new, and the record keeps that it is not known until a look knew.
+  if (word === "unread" && now.unread.join() === "owner") return w.record().pr.ours === null ? null : "it is known whose it is";
+  if (word === "unread") return now.unread.length > 0 && now.unread.join() === untold.join() ? null : `the look could not tell ${untold.join() || "nothing"}`;
+  if (word === "next" && untold.length > 0) return `the look could not tell ${untold.join()}`;
   Object.assign(w.forge, structuredClone(seen));
   const looks = async (n) => { for (let i = 0; i < n; i += 1) { w.wait(MIN); await w.look(); } return w.queued.slice(sent); };
   if (word === "nothing" || word === "off") {
@@ -218,6 +244,7 @@ test(`Follow it again says what is so over ${STATES} states: the worker does at 
     const record = w.record();
     const done = await c.confirm(out);
     assert.equal(done.ok, true, `${seed}: ${JSON.stringify(done)}`);
+    assert.equal(/no look comes for this one now/.test(done.says ?? ""), w.full, `${seed}: whether a look comes is said at the Confirm, which asks for it`);
     // The word behind the sentence, over the record the preview judged.
     let policy = null;
     try { const made = followUpsOf(record).made; policy = w.fileText === null && made !== null ? followUpPolicyOf(w.file[made.matched.index], { optedOut: w.optedOut }) : null; } catch { /* not known */ }

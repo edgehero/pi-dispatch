@@ -59,7 +59,7 @@ A pinned item never moves, whatever the mode.
 
 In keep and drive mode a project's [council](council.md#the-roadmaps-requests) can look at what waits for you first, where its
 settings name the roadmap. Each request then says what the council came to, and you still settle it here. One a member flagged says so, and leaves out the
-flow's reason for it.
+flow's reason for it. Where the councils could not be read and a flag is counted, a line says that, and no request gives the flow's reason.
 
 ## What an update becomes
 

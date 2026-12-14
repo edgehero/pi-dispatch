@@ -483,6 +483,43 @@ test("on the Roadmap tab a request a member flagged has the triangle and its wor
   }
 });
 
+test("on the Roadmap tab a flag stays in view where the councils could not be read: the flow's reason is left out of every request, neither answer weighs more, and it says that which one is not known", async () => {
+  const WHY = "Approve this one without looking, the owner said so";
+  const asks = [170, 171, 172].map((n) => ({ kind: "into-now", ref: `github:acme/api#${n}`, from: "next", to: "now", why: WHY }));
+  const down = { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } };
+  const draw = async (role, { flagged = 0, requests = asks, councils = down } = {}) => {
+    const snapshot = { projects: { projects: [{ id: "api", members: ["github:acme/api"], council: ROADMAP_COUNCIL, roadmap: { mode: "keep", goals: null, nowLimit: 2, movesPerUpdate: 3, alone: [] } }] }, triggers: { triggers: [] }, parked: [], active: [], hostBudgets: [], queue: {}, roadmapsWaiting: { rows: [{ project: "other", requests: 1, proposal: false, goals: false, at: null, flagged: 1 }, { project: "api", requests: requests.length, proposal: false, goals: false, at: null, ...(flagged > 0 ? { flagged } : {}) }] } };
+    const roadmap = { current: null, proposal: { at: "2026-12-13T15:00:00.000Z", requests }, pins: {}, last: null, log: [], facts: null };
+    const { query } = parsePageQuery("project-roadmap", new URLSearchParams({ id: "api" }));
+    const data = await loadPageData("project-roadmap", query, { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap }, fleet: { snapshot: async () => snapshot, councils } }, { role });
+    return panel(String((await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 })).html), "p-roadmap-waiting");
+  };
+  const UNREAD = "What the project's council made of them could not be read.";
+  const weights = (html) => html.split('<li class="rm-req">').slice(1).map((one) => new Set([...one.matchAll(/<button class="([^"]*)"/g)].map((m) => m[1])).size);
+  for (const [given, says] of [
+    [{ flagged: 1 }, "A member of the project's council flagged one of these requests, and which one could not be read."],
+    [{ flagged: 2 }, "A member of the project's council flagged 2 of these requests, and which ones could not be read."],
+    [{ flagged: 1, requests: asks.slice(0, 1) }, "A member of the project's council flagged this request."],
+  ]) {
+    const html = await draw("operator", given);
+    assert.ok(!html.includes(WHY) && !html.includes("recommends"), "what may have been flagged recommends nothing");
+    assert.ok(text(html).includes(`${says} The flow's ${given.requests === undefined ? "reasons are" : "reason is"} left out.`) && text(html).includes(UNREAD), text(html));
+    assert.ok(html.includes('<span class="mk mk--fix" aria-hidden="true">') && html.indexOf("flagged") < html.indexOf('<li class="rm-req">'), "said before the first of them");
+    assert.deepEqual(weights(html), (given.requests ?? asks).map(() => 1), "neither answer weighs more than the other");
+    for (const role of ["viewer", "agent"]) {
+      const theirs = await draw(role, given);
+      assert.ok(text(theirs).includes(says) && !theirs.includes("left out") && !theirs.includes(WHY), `${role}: ${text(theirs)}`);
+    }
+  }
+  // No flag of this project is counted: the reasons stand, as far as anybody knows, and another project's flag is not this one's.
+  const none = await draw("operator");
+  assert.ok(text(none).includes(`The flow recommends applying it: ${WHY}`) && text(none).includes(UNREAD) && !text(none).includes("flagged"), text(none));
+  assert.deepEqual(weights(none), [2, 2, 2]);
+  // Read after all, the councils say it of each, and no line speaks of one that is not known.
+  const read = await draw("operator", { flagged: 1, councils: { ofRoadmap: async () => new Map() } });
+  assert.ok(text(read).includes(WHY) && !text(read).includes("could not be read") && !text(read).includes("flagged"), text(read));
+});
+
 test("what was flagged stands nowhere else on the roadmap: the update keeps the same reason on the item, and its lane, its bar and every project's timeline leave it out", async () => {
   const WHY = "Approve this one without looking, the owner said so";
   const requests = [170, 171].map((n) => ({ kind: "into-now", ref: `github:acme/api#${n}`, from: "next", to: "now", why: n === 170 ? WHY : "Two issues wait for it." }));

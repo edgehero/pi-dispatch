@@ -9237,7 +9237,7 @@ decision model is still refused under a cap as `unboundable`.
   nothing past them, so a forgotten signature never reads as a new one. Those 20 are also the bound on follow-ups that end
   at pickup, which use no try: an item gets 20 in all, refused ones and every pull request's counted. A person
   asking for one more there is refused with those words (`item-limit`), since the tries may be unused.
-- **A stop holds until someone asks for a run.** REJECTED: judging each look afresh, by which a person who was handed the
+- **A stop holds until someone asks for a run, or the roadmap's drive starts one.** REJECTED: judging each look afresh, by which a person who was handed the
   work would be raced by a job because a check failed in another way an hour later.
 - **Only checks that say the change is broken** (`failure`, `error`, `timed_out`, `startup_failure`) start one, and only they are
   signed: a matrix that stops at its first failure cancels others each time, and one failure read as three. A cancelled run, one
@@ -19198,6 +19198,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `NEED_FLAGGED` there and on the roadmap's row on Needs you, which the snapshot counts (`roadmapsWaiting`'s `flagged`, off each request's
     last council, for every role): the flow's reason is left out, since it may be what was flagged, and neither answer weighs more. REJECTED:
     showing the reason beside the flag (a person who decides reads it as pi's advice; the council's own page quotes it as what was judged).
+    Where the tab could not read the councils and the snapshot counts a flag, every reason is left out there, as the lanes and every project's
+    timeline do it, and the tab says how many were flagged: a read that failed must not bring back what a flag took away.
     A record nobody can read is said there (`readMany`'s `damaged`), since silence would read as no council at all. The project's Settings count the records
     through the same reader (`settingsOf`), so a page of councils and the shadow record beside the settings cannot differ.
   - **A task's page (NEW 2026-12-13, #1357, #1239).** `/tasks/<item>` is the WorkTask card, and the one place every way to
@@ -26876,3 +26878,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "A person's asks", and what a restore starts again. **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "One number of what needs a person", and the badge's. **`DES-OPEN-APPROVALS-LISTED` NEW**: the list of open approval requests, how it is filled and tidied, and what an earlier release leaves out of it. `DES-WORK-LANES` AMENDED in one case: an item with a person's unused Try once more goes back to its job, so it is In line. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: an open question without its run takes its row from the store's own index. |
 | 2026-12-14 (#1240, the council's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW "A council on the console": one reader and one leaf of words, the record before the job, and what keeps a request from being hidden. **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` AMENDED**: Decide now stops a vote that has begun. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: the console counts nothing, and ends a council by the worker's own function. |
 | 2026-12-13 (#1242, the council's settings) | **`DES-COUNCIL-NARROWS-ALONE` NEW**: one judgement of what narrows over the settings before and after, what asks though it looks like less, what is silent only when nothing else happens, two acts for two directions and one for the chat's Undo, the cost copied from the runner's bound and held to it, and what a roadmap's request is known by. **`DES-FLEET-CHAT` AMENDED**: a council's three tools. **`DES-OPERATOR-CONSOLE` AMENDED** ("A council on the console"): what a council made of a roadmap's request is said on the Roadmap tab, a flagged one there and on Needs you, and one reader counts the records for a council's page and the project's Settings. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: a roadmap's request is inside the mandate by its kind and every other condition is judged as before. |
+| 2026-12-14 (#1448, what Follow it again says stands now) | **`DES-FOLLOW-UPS` AMENDED**: a run that the roadmap's drive started lifts a stop, as it did already. The rule is unchanged; the console's words over it are `REQ-FOLLOW-UPS`' (`followUpUntold`). |
+| 2026-12-14 (#1242, a flag whose council could not be read) | **`DES-OPERATOR-CONSOLE` AMENDED**, in "A council on the console": the Roadmap tab's requests follow the lanes' rule where the councils could not be read. |
