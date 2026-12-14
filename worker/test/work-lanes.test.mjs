@@ -71,11 +71,15 @@ test("issue #1309: an item's lane facts are a few closed words and numbers, neve
   assert.ok(JSON.stringify(facts).length < 750, "small enough to read hundreds in one MGET");
   // Issue #1357: what goes back, and which try of how many, for the board; the failure's signature stays in the record.
   const state = { word: "held", why: "in-flight", cause: "checks", sig: "checks:SECRET", try: 1, of: 3, at: NOW - 3 };
-  assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [], state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3 });
-  // And that a person asked for one more, which a look has not answered yet: the item then goes back to its job by itself.
+  assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [], state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3, ran: 0 });
+  // How many went (one refused at its pickup is none), what one task may cost, and that the item had the most one ever gets.
+  const sent = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ sig: `s${i}`, jobId: `j${i}`, pr: 40, at: NOW - i, ...over }));
+  assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [...sent(2), ...sent(3, { unrun: true })], state: { ...state, limit: 3_000_000 } } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3, limit: 3_000_000, ran: 2 });
+  assert.deepEqual(workFactsOf({ ...record, followUps: { sent: sent(20, { unrun: true }), state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3, ran: 0, full: true });
+  // And when a person asked for one more, which a look has not answered yet: the item then goes back to its job by itself.
   const asked = workFactsOf({ ...record, gate: null, followUps: { sent: [], state: { ...state, word: "stopped", why: "follow-up-cap", try: 3 }, again: { pr: 40, head: "a".repeat(40), at: NOW } } });
-  assert.deepEqual(asked.followUp, { word: "stopped", why: "follow-up-cap", cause: "checks", try: 3, of: 3, asked: true });
-  assert.deepEqual([laneOf(asked, {}, NOW).lane, laneOf({ ...asked, followUp: { ...asked.followUp, asked: undefined } }, {}, NOW).lane], ["line", "you"]);
+  assert.deepEqual(asked.followUp, { word: "stopped", why: "follow-up-cap", cause: "checks", try: 3, of: 3, ran: 0, asked: NOW });
+  assert.deepEqual([laneOf(asked, {}, NOW), laneOf({ ...asked, followUp: { ...asked.followUp, asked: undefined } }, {}, NOW).lane], [{ lane: "line", since: NOW }, "you"], "in line since the person asked, not since the pull request went red");
 });
 
 test("issue #1309 part 3, the lanes: what goes back to its job is in line, and what a person has to do is with them", () => {

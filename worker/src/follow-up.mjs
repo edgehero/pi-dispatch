@@ -29,12 +29,13 @@ export const FOLLOW_UP_RUN_TYPES = Object.freeze(["label"]);
 /** The four reasons following stops and a person takes over. `person` beside them is Stop following, a person's own act. */
 export const FOLLOW_UP_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat", "follow-up-item-spend", "follow-up-head-taken"]);
 /**
- * What each stop says, for an automation's page and docs/follow-ups.md alike, one list: `lead` what happened (after how many
- * tries where it is the tries), `rest` the end of the sentence, and `came` how a task that stopped this way came to a person.
+ * What each stop says, for an automation's page, a task that stopped and docs/follow-ups.md alike, one list: `lead` what happened
+ * (after how many tries where it is the tries), `rest` the end of the sentence, and `came` how a task that stopped this way came to
+ * a person. `conflict` is the same of a stop over a conflict, where the words of failed checks would be untrue.
  */
 export const FOLLOW_UP_STOP_WORDS = Object.freeze({
 	"follow-up-cap": Object.freeze({ lead: (tries) => `After ${tries} ${tries === 1 ? "try" : "tries"}`, rest: " on one pull request, checks and conflicts together.", came: "after its last try" }),
-	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again" }),
+	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again", conflict: Object.freeze({ lead: () => "The same conflict again.", rest: " It still does not merge into the same commit, and one conflict is never sent twice." }) }),
 	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next try would pass what one task may cost.", came: "at the task's limit" }),
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
@@ -238,12 +239,12 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	if (problem === null) return null;
 	const shadow = policy.mode === "shadow";
 	const tries = followUpTries(record, { except, shadow });
-	const say = (word, why = null) => ({ word, why, cause: problem.cause, sig: problem.sig ?? null, try: Math.min(tries + 1, 99), of: policy.maxTries });
+	const say = (word, why = null) => ({ word, why, cause: problem.cause, sig: problem.sig ?? null, try: Math.min(tries + 1, 99), of: policy.maxTries, ...(policy.maxItemMicros !== null && { limit: policy.maxItemMicros }) });
 	const stop = (why) => say(shadow ? "would-stop" : "stopped", why);
 	if (f.off !== null) return say("stopped", "person");
 	// What is under way is the one that was sent, whatever its checks say by now.
 	const last = f.sent.at(-1);
-	if (inFlight && last !== undefined) return { word: "held", why: "in-flight", cause: last.cause, sig: last.sig, try: last.try, of: policy.maxTries };
+	if (inFlight && last !== undefined) return { ...say("held", "in-flight"), cause: last.cause, sig: last.sig, try: last.try };
 	if (problem.tooMany) return say("unable", "too-many-checks");
 	if (pr.draft === true) return say("unable", "draft");
 	if (f.pushed === null || typeof f.pushed.head !== "string") return say("unable", "push-unread");
@@ -254,7 +255,7 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	const again = !shadow && (judgedAgain?.again === true || (except === null && againHolds(f, pr)));
 	// A stop holds until a run someone asked for ended on the item after it: a person who was handed the work is not
 	// raced by a job of its own because a check failed in another way an hour later.
-	if (!shadow && !again && f.stopped !== null && f.stopped.pr === pr.number && lastAskedAt(record, { reviews: true }) <= f.stopped.at) return stop(f.stopped.why);
+	if (!shadow && !again && stopHolds(record)) return stop(f.stopped.why);
 	const before = (shadow ? [...f.sent, ...f.shadow] : f.sent).filter((s) => except === null || s.jobId !== except);
 	if (pastItemLimit(record, policy, jobCapMicros)) return stop("follow-up-item-spend");
 	// The shadow's own entry for this very failure is what it would send, not a repeat of it.
@@ -317,6 +318,47 @@ export function mayTryAgain(record) {
  */
 export function tryAgainVerdict(record, policy, at) {
 	return judgeFollowUp({ ...record, followUps: { ...followUpsOf(record), again: { pr: record.pr?.number ?? null, head: record.pr?.head ?? null, at } } }, policy, { at });
+}
+
+/** Whether the stop an item had still holds, whatever goes wrong next: no run that someone asked for ended on it since. */
+function stopHolds(record) {
+	const { stopped } = followUpsOf(record);
+	return stopped !== null && stopped.pr === record.pr?.number && lastAskedAt(record, { reviews: true }) <= stopped.at;
+}
+
+/**
+ * What a look would decide if a person's Stop following were taken back, by `judgeFollowUp`'s own rule: what the preview of Follow
+ * it again says may start, and whether anything can. Where it would stop nothing now (nothing is wrong, or checks still run), the
+ * same rule is asked of a failure nobody saw yet: a stop that still holds, tries that are used, the item's limit and another's push
+ * meet that one too, and then nothing goes back by itself.
+ */
+export function followAgainVerdict(record, policy, at) {
+	const f = followUpsOf(record);
+	const free = { ...record, followUps: { ...f, off: null } };
+	const now = judgeFollowUp(free, policy, { at });
+	if (now?.word === "stopped" || policy?.mode !== "on") return now;
+	const unseen = policy.on.includes("checks") ? { mergeable: null, checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "0".repeat(64) } } : { mergeable: "conflict", baseTip: "0".repeat(40) };
+	const next = judgeFollowUp({ ...free, ...unseen }, policy, { at });
+	return next?.word === "stopped" ? { ...next, cause: now?.cause ?? f.state?.cause ?? next.cause } : now;
+}
+
+/**
+ * What an item's card says once Stop following is taken back, until the next look says it anew: the stop it had before, where that
+ * still holds (no run someone asked for ended since), else nothing. Never that a person stopped it: nobody does any more.
+ */
+export function stateFollowedAgain(record) {
+	const f = followUpsOf(record);
+	if (f.state === null || !stopHolds(record)) return null;
+	return { ...f.state, word: "stopped", why: f.stopped.why, at: f.stopped.at };
+}
+
+/**
+ * The numbers a page says beside an item's state: `ran`, how many follow-ups went (one refused at its pickup is none), and `full`
+ * where the item had the most one ever gets, refused ones among them, so that nobody may ask for another.
+ */
+export function followUpNumbers(followUps) {
+	const { sent } = followUpsOf({ followUps });
+	return { ran: sent.filter(counts).length, ...(sent.length >= FOLLOW_UPS_KEPT && { full: true }) };
 }
 
 /** What each of those words says to the person who asked. */

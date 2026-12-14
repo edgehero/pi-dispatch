@@ -19,6 +19,7 @@
  * `followUps` (issue #1309 part 3) is written here by no one: the follow-ups' own state (follow-up-start.mjs), carried by
  * every other write as it is.
  */
+import { followUpNumbers } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -637,9 +638,9 @@ export function workFactsOf(record) {
 		lastRunAt: last?.endedAt || null,
 		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
-		// since issue #1357 for what and which try of how many, which the board says. Closed words and two numbers, no
-		// signature and no check.
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(record.followUps.again ? { asked: true } : {}) } : null,
+		// since issue #1357 for what and which try of how many, which the board says; how many went, what one task may cost, and
+		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,

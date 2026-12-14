@@ -259,6 +259,9 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			return out.ok ? { ...out, audit: approvalAudit(out.request) } : failed(out);
 		},
 		async sweep(limit = 100) {
+			// Issue #1309: and what a worker of an earlier release left in the list of open requests. A hint for readers, so a
+			// tidying that failed is no failure of the sweep: the next one does it.
+			await store.tidyOpen();
 			const due = await store.due(limit, host);
 			if (!due.ok) return failed(due);
 			let enqueued = 0;

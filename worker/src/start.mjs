@@ -3861,8 +3861,6 @@ export async function startWorker(
 			reapers: [{ name: "approval", reap: async () => {
 				const result = await approvalRuntime.sweep();
 				if (!result.ok) log("approval_expiry_unavailable", { failures: result.failures?.length ?? 1 });
-				// Issue #1309: and what a worker of an earlier release left in the list of open requests.
-				await approvalStore.tidyOpen();
 			} }], intervalMs: 60_000, log,
 		});
 		approvalSweep.start();

@@ -110,9 +110,9 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 	/** Set what the item's card says, keeping when it began to say it. A stop is also kept apart, for it outlives the state. */
 	const stateOf = (verdict, at, before) => {
 		if (verdict === null) return null;
-		const { word, why, cause, sig } = verdict;
+		const { word, why, cause, sig, limit } = verdict;
 		const same = before !== null && before.word === word && before.why === why && before.cause === cause && before.sig === sig;
-		return { word, why, cause, sig, try: verdict.try, of: verdict.of, at: same ? before.at : at };
+		return { word, why, cause, sig, try: verdict.try, of: verdict.of, ...(limit !== undefined && { limit }), at: same ? before.at : at };
 	};
 	async function settle(item, record, verdict, at) {
 		const askedFor = followUpsOf(record).again;

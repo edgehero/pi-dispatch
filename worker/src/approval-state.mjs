@@ -27,12 +27,15 @@ export const APPROVAL_DUE_KEY = `${APPROVAL_PREFIX}due`;
  * history long before a request without one ends, while it still blocks its item.
  *
  * AN ENTRY IS A HINT, the record the truth: a worker of an earlier release ends a request and leaves its entry, so whoever reads
- * the list reads each record, and the sweep takes out the entries whose request is over or gone (`tidyOpen`). What an earlier
+ * the list reads each record, goes on past the ended ones (`open`), and the sweep takes those out (`tidyOpen`). What an earlier
  * release asked and did not list, `fillOpen` adds as a worker starts.
  */
 export const APPROVAL_OPEN_KEY = `${APPROVAL_PREFIX}open`;
-/** The most open requests one read of the list takes, the newest. */
+/** The first release whose worker keeps that list. While a live worker is older, a request it asked may be in no list. */
+export const APPROVAL_OPEN_SINCE = "5.7.0";
+/** The most open requests one read of the list takes, the newest, and how many entries it looks through for them. */
 export const APPROVALS_OPEN_READ = 200;
+export const APPROVALS_OPEN_LOOKED = 5_000;
 /** How much of the keyspace `fillOpen` looks through: keys a step, and steps, past which it stops and says so. */
 export const APPROVAL_FILL_STEP = 500;
 export const APPROVAL_FILL_STEPS = 2_000;
@@ -199,6 +202,12 @@ local valid, r = pcall(cjson.decode, raw)
 if not valid or type(r) ~= 'table' or r.state == 'finished' or type(r.createdAt) ~= 'number' then return 0 end
 return redis.call('ZADD', KEYS[1], 'NX', r.createdAt, ARGV[1])`;
 
+/** Whether an entry's record says that nothing waits any more: it is gone, or finished. One this release cannot read may wait. */
+function overFor(raw) {
+	if (typeof raw !== "string") return true;
+	try { return JSON.parse(raw)?.state === "finished"; } catch { return false; }
+}
+
 const exposed = (raw) => {
 	try {
 		const request = JSON.parse(raw);
@@ -274,18 +283,42 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		 */
 		release: ({ requestId, taker, jobId } = {}) => ID.test(jobId ?? "") && ID.test(taker ?? "") ? move("release", requestId, jobId, { taker }) : Promise.resolve({ refused: "job-invalid" }),
 		expire: (id) => move("expire", id),
-		/** The requests nobody ended yet as the list holds them, the newest first, at most `limit`: `{ ok, requestIds, total }`. A read alone; each id's record says whether it still waits. */
+		/**
+		 * The requests nobody ended yet, the newest first, at most `limit`: `{ ok, requestIds, more }`, `more` how many entries were not
+		 * looked at. An entry whose request is over or gone (what an earlier release's worker leaves) is gone past, a page at a time,
+		 * so it never takes the place of one that waits. A read alone: a page of a console reads this, and writes nothing.
+		 */
 		open: (limit = APPROVALS_OPEN_READ) => safe(async () => {
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
-			const [ids, total] = await Promise.all([redis.zrevrange(APPROVAL_OPEN_KEY, 0, limit - 1), redis.zcard(APPROVAL_OPEN_KEY)]);
-			return { ok: true, requestIds: (Array.isArray(ids) ? ids : []).filter((id) => ID.test(id)), total: Number.isSafeInteger(total) ? total : 0 };
+			const requestIds = [];
+			let looked = 0;
+			while (requestIds.length < limit && looked < APPROVALS_OPEN_LOOKED) {
+				const ids = await redis.zrevrange(APPROVAL_OPEN_KEY, looked, looked + limit - 1);
+				if (!Array.isArray(ids) || ids.length === 0) return { ok: true, requestIds, more: 0 };
+				const raws = await redis.mget(...ids.map(key));
+				for (const [i, id] of ids.entries()) {
+					if (requestIds.length === limit) break;
+					looked += 1;
+					if (ID.test(id) && !overFor(raws[i])) requestIds.push(id);
+				}
+				if (ids.length < limit) return { ok: true, requestIds, more: 0 };
+			}
+			return { ok: true, requestIds, more: Math.max(0, Number(await redis.zcard(APPROVAL_OPEN_KEY)) - looked || 0) };
 		}),
-		/** Take out the entries whose request is over or gone, of the oldest `limit`: what a worker of an earlier release left. `{ ok, removed }`. */
+		/** Take out every entry whose request is over or gone, what a worker of an earlier release left, `limit` at a time. `{ ok, removed }`. */
 		tidyOpen: (limit = APPROVALS_OPEN_READ) => safe(async () => {
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
-			const ids = await redis.zrange(APPROVAL_OPEN_KEY, 0, limit - 1);
-			if (!Array.isArray(ids) || ids.length === 0) return { ok: true, removed: 0 };
-			return { ok: true, removed: Number(await redis.eval(TIDY, 1 + ids.length, APPROVAL_OPEN_KEY, ...ids.map(key), ...ids)) || 0 };
+			let removed = 0;
+			let kept = 0;
+			for (let looked = 0; looked < APPROVALS_OPEN_LOOKED; looked += limit) {
+				const ids = await redis.zrange(APPROVAL_OPEN_KEY, kept, kept + limit - 1);
+				if (!Array.isArray(ids) || ids.length === 0) break;
+				const gone = Number(await redis.eval(TIDY, 1 + ids.length, APPROVAL_OPEN_KEY, ...ids.map(key), ...ids)) || 0;
+				removed += gone;
+				kept += ids.length - gone;
+				if (ids.length < limit) break;
+			}
+			return { ok: true, removed };
 		}),
 		/**
 		 * List every request the store holds that is not over: the ones an earlier release asked before this list was there, or while

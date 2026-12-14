@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APPROVAL_OPEN_KEY, APPROVAL_FINISHED_TTL_MS, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { APPROVAL_OPEN_KEY, APPROVAL_OPEN_SINCE, APPROVAL_FINISHED_TTL_MS, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { compareRelease } from "../src/host-upgrade.mjs";
 
 const AT = Date.parse("2026-10-28T12:00:00Z");
 const clock = () => AT;
@@ -229,7 +231,7 @@ test("a request is listed from when it is asked until somebody ends it, a deadli
 		await store.publish(r);
 		assert.equal(await redis.zscore(APPROVAL_OPEN_KEY, r.requestId), String(r.createdAt), `${name}: by when it was asked`);
 		const open = await store.open(1000);
-		assert.ok(open.requestIds.includes(r.requestId) && open.total >= open.requestIds.length);
+		assert.ok(open.requestIds.includes(r.requestId) && Number.isSafeInteger(open.more));
 		await store.publish(r);
 		assert.equal(await listed(r), true);
 		assert.equal((await end(store, r.requestId)).request?.state, "finished", name);
@@ -262,11 +264,42 @@ test("a worker's start lists what an earlier release asked, once and never what 
 	const filled = await store.fillOpen({ count: 50 });
 	assert.deepEqual([filled.ok, filled.whole, filled.listed >= 1], [true, true, true], JSON.stringify(filled));
 	assert.equal(await redis.zscore(APPROVAL_OPEN_KEY, waits.requestId), String(waits.createdAt));
-	assert.equal(await listed(over), true, "filling takes nothing out");
 	await store.tidyOpen(1000);
 	assert.deepEqual([await listed(waits), await listed(over), await listed(gone), await listed(newer)], [true, false, false, true]);
 	assert.equal((await store.fillOpen()).listed, 0, "a second start finds them listed, and the one that is over is not asked again");
 	assert.equal(await listed(over), false);
+});
+
+test("ended entries never take the place of one that waits: a read goes past them, and says how many it did not look at; the sweep takes them all out", async () => {
+	// 1,000 newer entries an earlier release's worker ended and left, over three that wait.
+	const id = (n) => n.toString(16).padStart(64, "0");
+	const waiting = [id(1), id(2), id(3)];
+	const list = [...Array.from({ length: 1000 }, (_, i) => id(i + 10)).reverse(), ...[...waiting].reverse()];
+	const records = new Map([...list.map((one, i) => [`run:approval:request:${one}`, i % 2 === 0 ? null : JSON.stringify({ state: "finished" })]), ...waiting.map((one) => [`run:approval:request:${one}`, JSON.stringify({ state: "pending" })])]);
+	const redis = {
+		zrevrange: async (_key, from, to) => list.slice(from, to + 1),
+		zrange: async (_key, from, to) => [...list].reverse().slice(from, to + 1),
+		zcard: async () => list.length,
+		mget: async (...keys) => keys.map((key) => records.get(key) ?? null),
+		async eval(_script, n, ...args) { const ids = args.slice(n); const over = ids.filter((one) => !String(records.get(`run:approval:request:${one}`)).includes("pending")); for (const one of over) list.splice(list.indexOf(one), 1); return over.length; },
+	};
+	const store = makeApprovalStore({ redis });
+	assert.deepEqual(await store.open(), { ok: true, requestIds: [...waiting].reverse(), more: 0 });
+	assert.deepEqual(await store.open(2), { ok: true, requestIds: [id(3), id(2)], more: 1 }, "the bound is of the ones that wait");
+	assert.equal(list.length, 1003, "a read writes nothing");
+	assert.deepEqual(await store.tidyOpen(), { ok: true, removed: 1000 });
+	assert.deepEqual(list, [...waiting].reverse());
+	// A list past what one read looks through: that is said, never an empty answer.
+	const endless = { eval: async () => 0, zcard: async () => 9_000, mget: async (...keys) => keys.map(() => null), zrevrange: async (_key, from, to) => Array.from({ length: to - from + 1 }, (_, i) => id(from + i + 1)) };
+	assert.deepEqual(await makeApprovalStore({ redis: endless }).open(), { ok: true, requestIds: [], more: 4_000 });
+	// One this build cannot read may wait: it is listed, and its record says the rest.
+	assert.deepEqual((await makeApprovalStore({ redis: { eval: async () => 0, zrevrange: async () => [id(7)], mget: async () => ["not json"] } }).open()).requestIds, [id(7)]);
+});
+
+test("the list's first release is never past the one that comes out, so that no fleet is called older for ever", () => {
+	const released = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+	// 5.6.3 is the last release without the list. One that comes out under another number than the constant says sets the constant to it.
+	if (released !== "5.6.3") assert.ok(compareRelease(APPROVAL_OPEN_SINCE, released) <= 0, `APPROVAL_OPEN_SINCE is ${APPROVAL_OPEN_SINCE}, and this is ${released}`);
 });
 
 test("filling goes through the keys in steps and stops at its bound, which it says; an unreachable store is an error, never an empty list", async () => {

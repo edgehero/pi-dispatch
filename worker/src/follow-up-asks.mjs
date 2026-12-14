@@ -10,10 +10,11 @@
  *   stop({ item })                       Stop following: nothing is sent for this item again until `resume`.
  *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted.
  *
- * Each answers `{ ok: true }` or `{ ok: false, why }`, a Valkey error as `unreachable`. A module of its own, light enough
- * for the console's bundle: the part that acts carries the forge reads and the queue.
+ * Each answers `{ ok: true }` or `{ ok: false, why }`: `unreachable` where Valkey did not answer and nothing was written, and
+ * `unsure` where it did not answer the write itself, which may stand. A module of its own, light enough for the console's
+ * bundle: the part that acts carries the forge reads and the queue.
  */
-import { followUpsOf, mayTryAgain } from "./follow-up.mjs";
+import { followUpsOf, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export function makeFollowUpAsks({ store, now = Date.now }) {
@@ -27,27 +28,45 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 			why = got.why ?? null;
 			return got.next === undefined ? current : { ...current, followUps: got.next };
 		});
-		if (answer !== "ok") return { ok: false, why: typeof answer !== "string" ? "unreachable" : answer === "unchanged" ? why ?? "unchanged" : answer };
+		if (answer !== "ok") return { ok: false, why: typeof answer !== "string" ? "unsure" : answer === "unchanged" ? why ?? "unchanged" : answer };
 		return { ok: true, kind: item.slice(0, item.indexOf(":")), project };
 	}
+	const coming = (answer) => answer === "ok" || answer === "kept";
 	return {
+		/**
+		 * THE LOOK FIRST, THE ASK AFTER IT, so that an answer of no never leaves one behind. An ask is a paid job to come: written
+		 * before the look was sure, one that no look came for (an item past the bounds) was answered no and stayed, and the look of
+		 * a later run sent it. A look that comes to an item with no ask on it costs a read and starts nothing.
+		 */
 		async again({ item, pullRequest, head }) {
-			const got = await ask(item, (f, current) => {
+			const judge = (current) => {
 				const may = mayTryAgain(current);
-				if (!may.ok) return { why: may.why };
-				if (current.pr.number !== pullRequest || current.pr.head !== head) return { why: "moved" };
-				return { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
+				if (!may.ok) return may.why;
+				return current.pr.number !== pullRequest || current.pr.head !== head ? "moved" : null;
+			};
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
+			const seen = await store.read(item);
+			if (seen.error !== undefined) return { ok: false, why: "unreachable" };
+			const refused = seen.newer ? "newer" : seen.record === null ? "gone" : judge(seen.record);
+			if (refused !== null) return { ok: false, why: refused };
+			const kind = item.slice(0, item.indexOf(":"));
+			const followed = await store.schedule(item, kind, now(), seen.record.project ?? null);
+			if (!coming(followed)) return { ok: false, why: followed === "capped" ? "capped" : "unreachable" };
+			const got = await ask(item, (f, current) => {
+				const why = judge(current);
+				return why !== null ? { why } : { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
 			});
 			if (!got.ok) return got;
-			const followed = await store.schedule(item, got.kind, now(), got.project);
-			return followed === "ok" || followed === "kept" ? { ok: true } : { ok: false, why: followed === "capped" ? "capped" : "unreachable" };
+			// That look may have been taken in between. The item is followed by now, so one comes in any case: this brings it forward.
+			await store.schedule(item, kind, now(), got.project);
+			return { ok: true };
 		},
 		stop: async ({ item }) => {
 			const got = await ask(item, (f) => (f.off !== null ? { why: "already" } : { next: { ...f, off: { at: now() }, again: null, state: f.state === null ? null : { ...f.state, word: "stopped", why: "person" } } }));
 			return got.ok ? { ok: true } : got;
 		},
 		resume: async ({ item }) => {
-			const got = await ask(item, (f) => (f.off === null ? { why: "not-stopped" } : { next: { ...f, off: null } }));
+			const got = await ask(item, (f, current) => (f.off === null ? { why: "not-stopped" } : { next: { ...f, off: null, state: stateFollowedAgain(current) } }));
 			if (!got.ok) return got;
 			// The next look says what holds now; one that could not be brought forward comes at its own time.
 			await store.schedule(item, got.kind, now(), got.project);

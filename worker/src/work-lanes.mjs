@@ -60,10 +60,11 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	// A gate that left it for its failed checks waits with the follow-up that goes back to the job for them.
 	// Only while the looks go on: it is a look that sends what it holds, so for an item no look comes to any more nothing is
 	// on its way.
-	// Or that a person asked for once more: the next look sends it, or says why not and drops the ask.
-	const goesBack = (facts?.followUp?.word === "held" || facts?.followUp?.asked === true) && facts.look !== "stopped" && facts.look !== "capped";
+	// Or that a person asked for once more: the next look sends it, or says why not and drops the ask. It waits since they did.
+	const asked = at(facts?.followUp?.asked);
+	const goesBack = (facts?.followUp?.word === "held" || asked !== null) && facts.look !== "stopped" && facts.look !== "capped";
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
-	if (open && isRed(facts)) return { lane: goesBack ? "line" : "you", since: pushed };
+	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
 	if (open && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
 	if (open && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
 	if (open) return { lane: "review", since: pushed };

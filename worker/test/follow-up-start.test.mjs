@@ -474,7 +474,74 @@ test("Try once more sends one more past the limit, at the head the person saw; S
 	assert.deepEqual(await w.asksOf.stop({ item: "nope" }), { ok: false, why: "item-invalid" });
 	assert.deepEqual(await w.asksOf.stop({ item: "forgejo:acme/web#99" }), { ok: false, why: "gone" });
 	w.storeFails = "ECONNRESET";
-	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: false, why: "unreachable" });
+	// An ask reads first, so nothing was written; the other two write at once, and one that was not answered may stand.
+	assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head }), { ok: false, why: "unreachable" });
+	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: false, why: "unsure" });
+});
+
+/** A task whose follow-ups stopped at a repeated failure, its third look from now a person's to ask for. */
+async function stoppedWorld() {
+	const w = await redWorld();
+	await w.look();
+	await w.runFollowUp(w.queued[0]);
+	await w.look();
+	assert.equal(w.state(), "stopped follow-up-repeat");
+	return w;
+}
+
+test("an ask that no look would come for is answered no and leaves nothing behind, whatever a later look finds", async () => {
+	for (const [answer, why] of [["capped", "capped"], [{ error: "ECONNRESET" }, "unreachable"]]) {
+		const w = await stoppedWorld();
+		const schedule = w.store.schedule;
+		w.store.schedule = async () => { assert.equal(w.followUps().again, null, "nothing is armed before the look is sure"); return answer; };
+		assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head }), { ok: false, why });
+		assert.equal(w.followUps().again, null);
+		// The item is followed again later, as by a run that ended on it: its look has nothing to send.
+		w.store.schedule = schedule;
+		w.wait(20 * MIN);
+		await w.look();
+		assert.deepEqual([w.queued.length, w.state()], [1, "stopped follow-up-repeat"], why);
+	}
+	// The ask is the record's, so one that could not be written after its look was sure is no ask either, and says so.
+	const w = await stoppedWorld();
+	const update = w.store.update;
+	w.store.update = async () => ({ error: "ECONNRESET" });
+	assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head }), { ok: false, why: "unsure" });
+	w.store.update = update;
+	assert.equal(w.followUps().again, null);
+	// A look that came in between found no ask: the next is brought forward, so the person waits for no other.
+	const late = await stoppedWorld();
+	const first = late.schedules.length;
+	late.store.schedule = async (ref, kind, at) => { late.schedules.push([ref, kind, at]); if (late.schedules.length === first + 1) await late.look(); return "ok"; };
+	assert.deepEqual(await late.asksOf.again({ item: ITEM, pullRequest: 40, head: late.record().pr.head }), { ok: true });
+	assert.deepEqual(late.schedules.slice(first), [[ITEM, "forgejo", late.at], [ITEM, "forgejo", late.at]]);
+	await late.look();
+	assert.equal(late.queued.length, 2);
+});
+
+test("a Stop following taken back says at once what holds then: the stop it had, or nothing until a look says it", async () => {
+	const w = await stoppedWorld();
+	const before = w.followUps().state;
+	w.wait(MIN);
+	await w.asksOf.stop({ item: ITEM });
+	assert.equal(w.state(), "stopped person");
+	w.wait(MIN);
+	await w.asksOf.resume({ item: ITEM });
+	assert.deepEqual([w.state(), w.followUps().state.at], ["stopped follow-up-repeat", w.followUps().stopped.at]);
+	assert.deepEqual(w.followUps().state, { ...before, at: w.followUps().stopped.at }, "as if nobody had stopped it");
+	assert.equal((await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head })).ok, true, "so one more may be asked for, with no look in between");
+	// One it never had, and one a run someone asked for has ended since, are no stop: the next look says what is.
+	const fresh = await redWorld();
+	await fresh.look();
+	await fresh.asksOf.stop({ item: ITEM });
+	await fresh.asksOf.resume({ item: ITEM });
+	assert.equal(fresh.state(), null);
+	const asked = await stoppedWorld();
+	await asked.asksOf.stop({ item: ITEM });
+	asked.wait(MIN);
+	await asked.endRun({ id: "asked-for" });
+	await asked.asksOf.resume({ item: ITEM });
+	assert.equal(asked.state(), null);
 });
 
 test("a Try once more that a question holds goes when it is answered, and is dropped after an hour", async () => {
