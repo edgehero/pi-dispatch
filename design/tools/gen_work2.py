@@ -197,11 +197,11 @@ ai-trigger: allow
 
 # ---------------------------------------------------------------- WorkRuns
 RUNS_W = [
-    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "limit $2.00", "14m ago"),
-    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "limit $1.00", "3m ago"),
-    ("ask", "gh-2f6a", "api", "Export limit: per API key or per account?", "Triage new api issues", "mini1", "asked after 11m", "$0.12", "26m ago"),
+    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "ChatGPT Pro", "14m ago"),
+    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "Google AI Ultra", "3m ago"),
+    ("ask", "gh-2f6a", "api", "Export limit: per API key or per account?", "Triage new api issues", "mini1", "asked after 11m", "Google AI Ultra", "26m ago"),
     ("fix", "gh-e9a0", "billing", "Round refunds to the cent", "Fix billing issues", "build3", "could not start", "$0.00", "47m ago"),
-    ("ready", "gh-4c2e", "web", "Sort exports by date", "Fix frontend issues", "mini1", "18m", "$0.71", "52m ago"),
+    ("ready", "gh-4c2e", "web", "Sort exports by date", "Fix frontend issues", "mini1", "18m", "Claude Max", "52m ago"),
     ("decide", "gh-7b21", "web", "Finish the browser tests", "Fix frontend issues", "mini2", "asked after 38m", "$4.71", "1h ago"),
     ("ready", "gh-a40b", "api", "Rotate the staging key", "Fix api issues", "mini2", "22m", "$0.54", "3h ago"),
     ("ready", "gh-91c3", "api", "Bump the SDK pin", "Fix api issues", "mini1", "9m", "$0.22", "4h ago"),
@@ -210,8 +210,8 @@ RUNS_W = [
 
 def runs_page():
     rows = [[mark(m), code(r), f'{ptag(p)} <b>{t}</b>', a, h, took, c, w] for m, r, p, t, a, h, took, c, w in RUNS_W]
-    table = wcard("Every attempt", wt([("", 0), ("Run", 0), ("Task", 0), ("Started by", 0), ("Machine", 0), ("Took", 0), ("Cost", 1), ("When", 0)], rows),
-                  sub="today, newest first; a running one shows its limit, and its cost once it ends", id_="p-wrs-list",
+    table = wcard("Every attempt", wt([("", 0), ("Run", 0), ("Task", 0), ("Started by", 0), ("Machine", 0), ("Took", 0), ("Paid, or the plan", 1), ("When", 0)], rows),
+                  sub="today, newest first; a run on a plan names it, one on OpenRouter shows what it paid once it ends", id_="p-wrs-list",
                   end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Needs you</button><button aria-pressed="false">Failed</button></div>')
     delivered = wcard("Delivered, last 7 days", stats([("Pull requests", "31", "opened"), ("Merged", "24", "of 27 closed"), ("First pass", "19", "of 24"),
                                                       ("Per merged change", "$1.31", "")]) + '<a class="link" href="#">Outcomes</a>', id_="p-wrs-delivered")
@@ -234,10 +234,10 @@ def run_page():
   <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
     # #1309's This work: the task's pull request, its checks, review and whether it merges, and every run on the task with
     # why it started, how it ended and what it cost. A cause is drawn in the words the README lists for the record's word.
-    work_runs = [("gh-4c2e", "the first run", "completed", "$0.71", "52m ago", True), ("gh-77d0", "a comment", "completed", "$0.18", "31m ago", False)]
+    work_runs = [("gh-4c2e", "the first run", "completed", "Claude Max", "52m ago", True), ("gh-77d0", "a comment", "completed", "$0.18 on OpenRouter", "31m ago", False)]
     wr = "".join(f'<li>{code(r)}<span>{c}: {o}{" (this attempt)" if me else ""}</span><span class="muted">{d} · {w}</span></li>' for r, c, o, d, w, me in work_runs)
     work = wcard("This work", f"""{props([("Pull request", '<a class="link" href="#">#523</a> open, the job&#39;s own'), ("Checks", mark("ready") + " 9 of 9 passed at the head"),
-                                          ("Review", "approved"), ("Merges", "cleanly"), ("Spent on it", "$0.89 across 2 runs")])}
+                                          ("Review", "approved"), ("Merges", "cleanly"), ("Spent on it", "$0.18 paid on OpenRouter; 1 run on Claude Max, $0.71 at list price")])}
   <h3 class="wf-h3">Every run on this task</h3>
   <ul class="wf-att">{wr}</ul>
   <p class="wf-sys__l">Looked at 4m ago.</p>""", id_="p-wr-work", sub="the task, every run on it")
@@ -257,7 +257,7 @@ def run_page():
 </ul>""", id_="p-wr-could")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Took", "18m · 52m ago"), ("Cost", "$0.71 of its $2.00 limit"), ("Follow-ups", "none needed: checks passed")])}
+          ("Took", "18m · 52m ago"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
   {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
   {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
                                   ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
@@ -276,7 +276,7 @@ FOLLOW_STOPS = [("After 3 tries", "on one pull request, checks and conflicts tog
 
 def automation_page():
     stages = [("flag", "Plan", "the label pi:frontend, added by a person or the assistant", "41 tasks", True),
-              ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, $2.00 a run", "41 started · 2 went to you", True),
+              ("bolt", "Build", "one job: web&#39;s frontend-fix skill, 5 steps, a model from strong", "41 started · 2 went to you", True),
               ("done", "Checks", "the repository&#39;s own", "36 passed first time", True),
               ("eye", "Review", "an independent reviewer, $0.50 a review", "35 reviewed · 1 sent to you", True),
               ("rerun", "Repair", "follow-ups: at most 3 a pull request", "3 sent · 2 turned green", True),
@@ -291,8 +291,8 @@ def automation_page():
 </div>"""
     chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; one that does nothing yet is dashed, and here none is. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>',
                   sub="boxes set here, steps from the repository", id_="p-wa1-chain")
-    applies = [("Job limit", "$2.00 a run, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 today", "Spend"),
-               ("Project web", "3 at a time, $30.00 a week", "Projects > web"), ("Models", "claude-sonnet-5-5, then claude-haiku-5-5", "Models"),
+    applies = [("Job limit", "$2.00 on OpenRouter, $20.00 at list price on a plan, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 paid today", "Spend"),
+               ("Project web", "3 at a time, $30.00 paid a week", "Projects > web"), ("Models", "the strong pool, drawn when a run starts; Claude Max left out until it signs in", "Models"),
                ("When", "any time; quiet 22:00 to 06:00 UTC", "this automation"), ("Who must agree", "merging is a person&#39;s", "Merging, below"),
                ("Where", "mini1, mini2: hosts with the node label", "Fleet")]
     ap = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td><td><a class="link" href="#">{c}</a></td></tr>' for a, b, c in applies)
@@ -304,15 +304,15 @@ def automation_page():
   <li class="tone-failed"><span class="dot"></span><span><b>person: src/billing/**, src/auth/**</b><small>always a person, with the deployment&#39;s floor</small></span></li>
 </ul>""", id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
     stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
-    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out. Each is a paid run that starts by itself: at most 3 runs a pull request, $6.00 in all. A start lost to a crash may cost that again.") +
-                   props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00, the automation&#39;s limit"), ("One task in all", "$6.00"),
+    follow = wcard("Follow-ups", say("When a pull request it opened goes red or stops merging, pi goes back to it in the same session. <b>On</b>, as in every project that has not opted out. Each is a run that starts by itself, on the model its task drew: at most 3 runs a pull request, $6.00 paid in all. A start lost to a crash may cost that again.") +
+                   props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00 if its run is on OpenRouter; on a plan, no dollars"), ("One task in all", "$6.00 paid"),
                           ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", "1, after the same checks failed again")]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
                    acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")) +
                    note("Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first.") +
                    note("On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing."), id_="p-wa1-follow")
     side = f"""<div class="wf-stack">
-  {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Per merged change", "$1.12")]), id_="p-wa1-delivered")}
+  {wcard("Delivered, 30 days", stats([("Tasks", "41"), ("Merged", "33"), ("First pass", "26"), ("Paid per merged change", "$0.31")]), id_="p-wa1-delivered")}
   {follow}
   {wcard("What its jobs hold", props([("Model key", "a job token through the relay"), ("Forge", "acme/web, one hour, revoked at the end"), ("Secrets", "none"), ("Agent", "pi 1.8.0, every guarantee")]), id_="p-wa1-hold")}
 </div>"""
@@ -358,40 +358,70 @@ def fleet_page():
 
 
 def spend_page():
-    top = stats([("Today", "$15.04", "of $25.00", ""), ("Last 7 days", f"${sum(v for _, v, _ in DAYS):.2f}", "of $120.00 a week", ""), ("Merged, 7 days", str(sum(m for _, _, m in DAYS)), "pull requests", "ok"),
-                 ("Per merged change", "$1.31", "every run on it", "")], id_="p-wsp-top")
+    top = stats([("Paid today", "$15.04", "of $25.00, on OpenRouter", ""), ("Paid, 7 days", f"${sum(v for _, v, _ in DAYS):.2f}", "of $120.00 a week", ""), ("Merged, 7 days", str(sum(m for _, _, m in DAYS)), "pull requests", "ok"),
+                 ("On plans, 7 days", "214 runs", "$188.40 at list price, not paid", "")], id_="p-wsp-top")
     mx = max(d[1] for d in DAYS)
     bars = "".join(f'<li><span class="sb__v">${v:.2f}</span><span class="sb__b sb__b--{i}"></span><small>{d}</small><span class="sb__m">{m} merged</span></li>'
                    for i, (d, v, m) in enumerate(DAYS))
     heights = "".join(f'.sb__b--{i}{{height:{max(4, round(v / mx * 120))}px}}' for i, (_, v, _) in enumerate(DAYS))
-    chart = wcard("This week, by day", f'<ol class="sb" aria-label="Spend and merged changes by day">{bars}</ol>', id_="p-wsp-days")
+    chart = wcard("Paid this week, by day", f'<ol class="sb" aria-label="Paid and merged changes by day">{bars}</ol>' +
+                  note("Dollars billed: OpenRouter, and the small jobs that run on it. A run on a plan bills nothing and is not in a bar."), id_="p-wsp-days")
+    plans = wcard("Plans", f"""{meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%")}
+  {meterrow("Claude Max, week", "resets Mon 00:00", 0.61, "61%", "100%")}
+  {meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%")}
+  <p class="wf-sys__l">ChatGPT Pro reports no window; a limit shows here when one is met, none today. Each plan in its own unit, never added to what was paid.</p>""",
+                  id_="p-wsp-plans", end='<a class="link" href="#">Models</a>')
     rows = [[ptag("api"), "$9.80", "$28.75", "23", "$1.40", "3 now, 5 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$12.40", "$30.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
             [ptag("billing"), "$14.10", "$35.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$1.90", "$8.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
-    proj = wcard("By project", wt([("Project", 0), ("This week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
+    proj = wcard("By project", wt([("Project", 0), ("Paid this week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
     dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")
-    inner = (head("Spend", "What pi cost, and what it delivered for it") + subtabs(SYSTEM_TABS["Spend"], "Spend", "Spend views") + top +
-             f'<div class="wf-cols"><div class="wf-stack">{chart}</div><div class="wf-stack">{dash}</div></div>' + proj)
+    inner = (head("Spend", "What was paid, what the plans carried, and what it delivered") + subtabs(SYSTEM_TABS["Spend"], "Spend", "Spend views") + top +
+             f'<div class="wf-cols"><div class="wf-stack">{chart}</div><div class="wf-stack">{plans}{dash}</div></div>' + proj)
     return wshell("Spend", ["System", "Spend"], inner), heights
 
 
 # ---------------------------------------------------------------- WorkModels
 def models_page():
-    roles = wcard("Who does what", props([("strong", code("anthropic/claude-sonnet-5-5") + " then " + code("openai/gpt-5")),
-                                          ("cheap", code("anthropic/claude-haiku-5-5")), ("review", code("anthropic/claude-opus-5-5"))]), id_="p-wm2-roles")
-    rows = [["claude-sonnet-5-5", "strong", "118", "81%", "70%", "$1.10"], ["gpt-5", "strong", "41", "64%", "51%", "$1.45"],
-            ["claude-haiku-5-5", "cheap", "203", "88%", "84%", "$0.21"], ["claude-opus-5-5", "review", "35", "", "", "$0.48 a review"],
-            ['<span class="muted">qwen-3-coder</span>', '<span class="muted">pool</span>', '<span class="muted">6</span>', '<span class="muted">too few to compare</span>', "", ""]]
-    cmp_ = wcard("Compared by what they delivered, 30 days", wt([("Model", 0), ("Role", 0), ("Runs", 1), ("Merged", 1), ("First pass", 1), ("Per merged change", 1)], rows),
-                 id_="p-wm2-compare")
-    advice = wcard("pi&#39;s advice", f"""<div class="wf-rec">{pi_avatar("sm")}<div><b>Keep claude-sonnet-5-5 first for the strong role.</b> Its runs merge 81% at $1.10 a change; gpt-5&#39;s merge 64% at $1.45. The same work went to each by the pool&#39;s draw, so the numbers compare.</div></div>
+    """Models (14 Dec): pools that mix plans and OpenRouter, drawn at random by weight when a run starts. Each plan in
+    its own unit, the key in dollars; delivered work compared at list price, which every draw has, and in dollars paid."""
+    def pool_rows(pool, shares_now):
+        total = sum(w for *_, w in POOLS[pool])
+        now = {"claude": "needs signing in again: left out of new draws", "chatgpt": "can run; reports no window",
+               "ultra": "can run; 44% of its month", "or": "can run; $31.60 of $50.00 left this month"}
+        draws = {"strong": [48, 31, 15, 14], "light": [61, 22, 25, 60]}[pool]
+        return [[code(m), PLANS[pl][0], f"{round(100 * w / total)}%", shares_now[k], now[pl], str(draws[k])] for k, (m, pl, w) in enumerate(POOLS[pool])]
+    head_ = [("Model", 0), ("On", 0), ("Share", 1), ("Share now", 1), ("Now", 0), ("Draws, 7 days", 1)]
+    pools = wcard("Pools", f"""<h3 class="wf-h4">strong <span class="muted">Fix frontend issues, Fix api issues; OpenRouter up to $2.00 a run, plans up to $20.00 at list price</span></h3>
+  {wt(head_, pool_rows("strong", ["left out", "50%", "25%", "25%"]))}
+  <h3 class="wf-h4">light <span class="muted">Triage new api issues, Answer @pi in comments; OpenRouter up to $1.00, plans up to $10.00 at list price</span></h3>
+  {wt(head_, pool_rows("light", ["left out", "25%", "25%", "50%"]))}""" +
+                  note("A run draws its model once, when it starts, by these shares among the models that can run then. One that drew a plan that then filled before it started draws again among the pool&#39;s other plans, never onto OpenRouter; a run that started keeps its model."),
+                  id_="p-wm2-pools", end=btn("Change a pool", "", "edit"))
+    plans = wcard("Plans and the key", wt([("", 0), ("Plan", 0), ("Use", 0), ("Resets", 0)], [
+        [mark("fix"), "Claude Max " + code("claude-team"), "needs signing in again since 15:31; last read 15:20: 5 hours 38%, week 61%", "5 hours 17:10, week Mon 00:00"],
+        ["", "ChatGPT Pro " + code("chatgpt-main"), "reports no window; a limit shows when one is met, none today", "said when met"],
+        ["", "Google AI Ultra " + code("ultra-main"), "44% of its month", "1 Nov"],
+        ["", "OpenRouter key", "$31.60 of $50.00 left this month, read 15:30 without a call; $15.04 of the $25.00 day cap paid", "the key: 1 Nov; the cap: 00:00 UTC"]]) +
+        note("Each in its own unit: a plan&#39;s window, the key&#39;s dollars. They are never added up."),
+        id_="p-wm2-plans", end='<a class="link" href="#">Connections</a>')
+    rows = [["claude-sonnet-5-5", "strong", "118", "81%", "70%", "on a plan", "$1.10"], ["gpt-6.2-sol", "strong", "64", "76%", "61%", "on a plan", "$0.96"],
+            ["gemini-4-neon", "strong", "30", "70%", "55%", "on a plan", "$0.84"], ["qwen3-coder", "strong", "29", "58%", "41%", "$0.94", "$0.94"],
+            ["claude-haiku-5-5", "light", "203", "88%", "84%", "on a plan", "$0.21"], ["deepseek-v3.2", "light", "120", "82%", "77%", "$0.09", "$0.09"],
+            ['<span class="muted">gpt-6-luna</span>', '<span class="muted">light</span>', '<span class="muted">6</span>', '<span class="muted">too few to compare</span>', "", "", ""],
+            ["claude-opus-5-5", "review", "35", "", "", "on a plan", "$0.48 a review"]]
+    cmp_ = wcard("Compared by what they delivered, 30 days", wt([("Model", 0), ("Pool or role", 0), ("Runs", 1), ("Merged", 1), ("First pass", 1), ("Paid per merged change", 1), ("At list price", 1)], rows) +
+                 note("List price is what every draw has, so models compare on it. Paid is what was billed: nothing on a plan."), id_="p-wm2-compare")
+    advice = wcard("pi&#39;s advice", f"""<div class="wf-rec">{pi_avatar("sm")}<div><b>Draw OpenRouter less in strong.</b> qwen3-coder merges 58% at $0.94 paid a change; the plans&#39; models merge 70 to 81% and bill nothing. Lower its weight from 1 to none, or keep it for when the plans are full. The same work went to each by the pool&#39;s draw, so the numbers compare.</div></div>
   <p class="wf-sys__l">Advice only: nothing changes unless you make the change yourself.</p>""", id_="p-wm2-advice")
-    cool = wcard("Cooling down", f"""<ul class="wl2s"><li class="wl2">{sm("clock")}<span><b>openai/gpt-5</b><small>3 provider errors at 15:20; cools down until 16:10. 2 tasks wait for it; others went to sonnet.</small></span><span>{btn("Clear cooldown", "")}</span></li></ul>""",
+    cool = wcard("Cooling down", f"""<ul class="wl2s"><li class="wl2">{sm("clock")}<span><b>openai/gpt-6-luna</b><small>ChatGPT Pro rate limited it at 15:30; cools down until 15:40. light leaves it out of new draws until then.</small></span><span>{btn("Clear cooldown", "")}</span></li></ul>""",
                  id_="p-wm2-cool")
-    inner = (head("Models", "Which model does what, and which delivers") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
-             f'<div class="wf-cols"><div class="wf-stack">{cmp_}{advice}</div><div class="wf-stack">{cool}{roles}</div></div>')
+    roles = wcard("Who does what", props([("strong", "a pool: " + pool_shares("strong")), ("light", "a pool: " + pool_shares("light")),
+                                          ("review", code("claude-opus-5-5") + " on Claude Max, one model: 3 reviews wait while it needs signing in again")]), id_="p-wm2-roles")
+    inner = (head("Models", "Which model does what, and which delivers") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") + pools +
+             f'<div class="wf-cols"><div class="wf-stack">{cmp_}{advice}</div><div class="wf-stack">{plans}{cool}{roles}</div></div>')
     return wshell("Spend", ["System", "Spend", "Models"], inner)
 
 
@@ -493,6 +523,8 @@ ISSUES = [
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),
+    (1456, "No limit: no turn limit and no dollar cap, a mixed pool included", "WorkAutomationEdit (Turns, On OpenRouter, On a plan), WorkConfirm (No limit), WorkNewTask, WorkSettingsEdit (maxTurns)"),
+    (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirm, WorkRunActions, WorkHome, WorkBoard, WorkTask, WorkRun"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -733,19 +765,21 @@ README2 = {
 
 {FIX}
 """,
-"WorkModels": f"""Spend > Models: which model does what, how each delivers, pi's advice, and cooldowns a person can clear.
+"WorkModels": f"""Spend > Models: the pools that mix plans and OpenRouter, each plan's use and the key's dollars, how each model delivers, pi's advice, and cooldowns a person can clear.
 
 {P2}
 
 **How a person uses it.**
-- **Compared by what they delivered** (#1313): runs, merged, first pass and cost per merged change per model and role. Too few runs are greyed and not compared.
+- **Pools**: each pool's models with the plan or key each runs on, its share, its share now that one cannot run, what it can do now, and its draws. A run draws once, when it starts; a model that cannot run is left out and the rest keep their shares.
+- **Plans and the key**: each plan in its own unit (Claude Max's 5 hours and week, ChatGPT Pro's limit when met, Google AI Ultra's month) and the OpenRouter key in dollars, with resets. Never added up.
+- **Compared by what they delivered** (#1313): runs, merged, first pass, paid per merged change (nothing on a plan) and list price per merged change, which every draw has. Too few runs are greyed and not compared.
 - **pi's advice**: the numbers behind it, and that it changes nothing.
-- **Cooling down** (#1337): why, until when, what waits, and Clear cooldown.
-- **Who does what**: the roles and their models.
+- **Cooling down** (#1337): why, until when, what it leaves out, and Clear cooldown.
+- **Who does what**: the pools and the one-model roles.
 
-**Panels.** `p-wm2-compare`, `p-wm2-advice`, `p-wm2-cool`, `p-wm2-roles`.
+**Panels.** `p-wm2-pools`, `p-wm2-compare`, `p-wm2-advice`, `p-wm2-plans`, `p-wm2-cool`, `p-wm2-roles`.
 
-**The server provides.** Outcomes by model (#1313), model roles, cooldowns (#1337).
+**The server provides.** Random pools with their weights and checks (docs/model-failover.md), subscription windows and the OpenRouter key's free read (docs/subscription-auth.md), outcomes by model (#1313), model roles, cooldowns (#1337).
 
 {FIX}
 """,
@@ -813,7 +847,7 @@ CARDS2 = [
     ("WorkAutomation", 1400, 1440, "One automation: its chain, what applies, merging by risk, delivered", "Fix frontend issues", automation_page),
     ("WorkFleet", 1000, 1440, "Fleet: machines with labels and versions, what is in line and its lever", "Fleet", fleet_page),
     ("WorkSpend", 1000, 1440, "Spend: what it cost and what it delivered, by day and project", "Spend", spend_page),
-    ("WorkModels", 900, 1440, "Models compared by delivered work, advice, cooldowns", "Models", models_page),
+    ("WorkModels", 1100, 1440, "Pools of plans and OpenRouter, each plan's use, models compared by delivered work", "Models", models_page),
     ("WorkSettings", 1500, 1440, "Settings: every setting a control, notifications, integrations", "Settings", settings_page),
     ("WorkIssues", 2000, 1440, "Every open issue, and the card that shows it", "Every open issue", issues_page),
 ]

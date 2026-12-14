@@ -81,9 +81,13 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 - Every outcome says what happened, why, and what to do. Use the shared prefixes: "Refused:", "Failed:", "Stopped:", "Not run:", "Failed before it started:". An unknown reason shows raw, followed by "no explanation yet".
 - Use the shared words: completed, refused, failed, awaiting input, cancelled; venue (local, podman, openshell, openshell-bind); enforced, asserted, absent; spend; held; steer; follow-up. A person reads the six lanes first (In line, Working, Needs you, In review, Ready to merge, Done); the exact word stays one click away (WorkMap, Fewer words).
 - Use sentence case everywhere. No all-caps labels, no exclamation marks, no emoji.
-- A button names its act ("Answer", "Re-run", "Free slot", "Pause fleet"). The confirm step repeats it with the object and any cost: "Re-run for up to $2.00", "Pause the fleet".
+- A button names its act ("Answer", "Re-run", "Free slot", "Pause fleet"). The confirm step repeats it with the object and what it may use: "Retry for up to $2.00 on OpenRouter", "Pause the fleet".
 - Numbers:
   - money has 2 decimals ($15.04), with full precision on hover;
+  - cost is in the unit it is billed in: dollars paid on an API key ("$1.12 of $3.00 on OpenRouter"), a share of the window on a plan ("Google AI Ultra 44% of its month"), with the list price only as a second figure ("at list price");
+  - paid dollars and plan use are two lines; never add them into one figure;
+  - a pool draws its model when the run starts, so before then name the pool and the bound of each kind ("drawn from strong: up to $2.00 on OpenRouter, or a plan within its window"); after it, name the model and its plan or key. A retry, answer or follow-up keeps the drawn model;
+  - a person may choose No limit for turns or dollars (#1456). Write "No limit" and say what still stops the run: the idle limit, a plan's window, Stop;
   - tokens use separators (125,448), or M with 2 decimals in summaries;
   - CPUs are cores, memory is GiB;
   - durations read 12m, 1h 20m, or 00:12:19 as elapsed time;

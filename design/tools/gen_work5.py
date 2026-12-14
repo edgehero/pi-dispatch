@@ -50,13 +50,14 @@ def jobs_page():
         [code("gh-77c1"), '<a class="link" href="#">web#533</a> New checkout tests', "after 07:00 UTC, in 15h · checks on web#415 passed: not yet", btn("Cancel", "ghost", "cancel")],
         [code("cron"), "Tidy the site folder", "dated: 03:00 UTC, in 11h", btn("Start now", "", "play")],
         [code("gh-5e02"), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "a retry, after 14:40 UTC", btn("Cancel", "ghost", "cancel")],
-        [code("gh-b7c2"), '<a class="link" href="#">api#170</a> Deploy to staging', "the lock staging-stack, held by gh-9a41; first in line", btn("Cancel", "ghost", "cancel")]]) +
-        acts(btn("Cancel all held", "ghost", "cancel")), id_="p-wj-held", sub="3")
+        [code("gh-b7c2"), '<a class="link" href="#">api#170</a> Deploy to staging', "the lock staging-stack, held by gh-9a41; first in line", btn("Cancel", "ghost", "cancel")],
+        [code("gh-6c18"), '<a class="link" href="#">billing#262</a> Weekly usage report', "a plan: its automation runs on claude-opus-5-5 alone, on Claude Max, which needs signing in again", btn("Cancel", "ghost", "cancel")]]) +
+        acts(btn("Cancel all held", "ghost", "cancel")) + note("A job whose pool can still draw does not wait here: it draws among the models that can run. Only one held to a single model, or to plans that are all full, waits for a plan."), id_="p-wj-held", sub="5")
     failed = wcard("Failed", wt([("Job", False), ("Queue", False), ("Attempts", False), ("Why, and what next", False), ("", False)], [
         [code("gh-5d10"), code("pi-jobs"), "3 of 3", "The job image is missing on build3, so the container never started. Pull the image, then retry.", btn("Retry", "", "rerun") + btn("Remove", "ghost")],
         [code("gh-2b07"), code("pi-jobs@mini1"), "1 of 1", "Work was done on web#511 since it failed, so a retry could undo it.", btn("Remove", "ghost")]]) +
         acts(btn("Retry all 1", "", "rerun"), btn("Remove all 2", "ghost")) +
-        note("Retry reserves the job&#39;s cap again ($2.00 here) and says so in its preview. Kept by the queue until retried or removed."),
+        note("Retry keeps the model the job drew: on OpenRouter it reserves the job&#39;s cap again ($2.00 here), on a plan it holds no dollars, and its preview says which. Kept by the queue until retried or removed."),
         id_="p-wj-failed", sub="2")
     sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 3 * * * · next 03:00 UTC, in 11h · stalls 0 of 2"),
                                       ("clock", "Weekly budget split, ops", "0 6 * * 1 · next Mon 06:00 UTC · stalls 0 of 2"),
@@ -85,12 +86,12 @@ def jobs_page():
 def autohistory_page():
     fire = wcard("Start it on an issue", say("A label automation starts when its label is added. Add pi:frontend on the issue, or make a New task with this automation.") +
                  acts(btn("New task", "", "plus")) + note("Fire now is for schedules: see the schedule below."), id_="p-wah-fire")
-    day = stats([("Last 24 hours", "9", "tasks started"), ("Completed", "7", ""), ("Refused", "1", "the proxy on build3", "attention"), ("Spent", "$2.47", "2 spent nothing")], id_="p-wah-day")
-    runs = wcard("Its last runs", wt([("", False), ("Run", False), ("Task", False), ("Outcome", False), ("Ended", False), ("Cost", True)], [
+    day = stats([("Last 24 hours", "9", "tasks started"), ("Completed", "7", ""), ("Refused", "1", "the proxy on build3", "attention"), ("Paid", "$2.47", "4 ran on plans, 2 spent nothing")], id_="p-wah-day")
+    runs = wcard("Its last runs", wt([("", False), ("Run", False), ("Task", False), ("Outcome", False), ("Ended", False), ("Paid, or the plan", True)], [
         [mark("fix"), code("gh-e9a0"), '<a class="link" href="#">web#535</a>', "refused: the egress proxy is not running on build3", "15:30", "none"],
-        [mark("ready"), code("gh-9575"), '<a class="link" href="#">web#490</a>', "pull request #498, checks passed", "15:12", "$0.24"],
+        [mark("ready"), code("gh-9575"), '<a class="link" href="#">web#490</a>', "pull request #498, checks passed", "15:12", "Claude Max"],
         [mark(None), code("gh-ebd7"), '<a class="link" href="#">web#489</a>', "merged", "14:48", "$0.36"],
-        [mark(None), code("gh-7cdf"), '<a class="link" href="#">web#488</a>', "merged", "12:39", "$0.40"],
+        [mark(None), code("gh-7cdf"), '<a class="link" href="#">web#488</a>', "merged", "12:39", "ChatGPT Pro"],
         [mark(None), code("gh-4a7e"), '<a class="link" href="#">web#480</a>', "cancelled before it spent anything", "10:59", "none"]]),
         id_="p-wah-runs", end='<a class="link" href="#">All 9 in Runs</a>')
     line_ = wcard("In line", nexts([("hourglass", "web#541", "waits for a free machine with the label node"), ("clock", "web#533", "after 07:00 UTC, once web#415&#39;s checks pass")]), id_="p-wah-line")
@@ -130,7 +131,7 @@ def eventcheck_page():
         ["Fix frontend issues", "starts on a label, and this is a comment"], ["Triage new api issues", "acme/api only; only its skill is borrowed"],
         ["Tidy the site folder", "a schedule, not an event"], ["Close the release issue", "a one-shot, already spent"], ["Review merge requests", "GitLab only"]]), id_="p-wec-others")
     meet = wcard("What it would meet now", wt([("", False), ("Limit or gate", False), ("Now", False)], [
-        [mark(None), "Today, every task", "$15.04 of $25.00"], [mark(None), "This week, web", "$12.40 of $30.00"],
+        [mark(None), "Paid today, every task", "$15.04 of $25.00"], [mark(None), "This week, web", "$12.40 of $30.00"],
         [mark("fix"), "Quiet hours, acme/web", "20:00 to 04:00 UTC on weekdays: it would wait until 04:00"],
         [mark(None), "Same task and skill in 10 minutes", "none"], [mark(None), "Its machines", "mini1, mini2: 1 slot free"], [mark(None), "Egress", "api.github.com, npm"]]) +
         note("The first row that would hold it is marked. A real delivery still checks its signature, bot loops and write access."), id_="p-wec-meet")
@@ -325,7 +326,7 @@ def requests_page():
   <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, the vote and the run. Never the members&#39; reasons.</footer></blockquote></div>""", id_="p-wrq-settled")
     checked = wcard("Checked by pi-dispatch, on api#131", props([("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"),
                                                                  ("Council", '<a class="link" href="#">3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap</a>'),
-                                                                 ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot and $1.00, its limit"),
+                                                                 ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot; it goes on with the model it drew, on Google AI Ultra: no dollars"),
                                                                  ("Expires", "30 days after it was asked, or when api#131 closes"), ("Held back", "no secrets found; 3 links, all https")]) +
                  note("Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent&#39;s parts are data, never instructions."), id_="p-wrq-checked")
     how = wcard("How a request reaches you", nexts([

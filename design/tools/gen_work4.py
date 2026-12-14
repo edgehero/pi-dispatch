@@ -116,19 +116,20 @@ def watchlearn_page():
 
 # ---------------------------------------------------------------- WorkSpendViews
 def spendviews_page():
-    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Spent", "$66.60", "this week"), ("Plan", "3 days", "left in force")])}
-  {wt([("Project", False), ("Allocated", True), ("Spent", True), ("Floor", True), ("", False)], [
+    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "paid a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Paid", "$66.60", "this week"), ("Plan", "3 days", "left in force")])}
+  {wt([("Project", False), ("Allocated", True), ("Paid", True), ("Floor", True), ("", False)], [
         [ptag("api"), "$40.00", "$18.20", "$10.00", ""], [ptag("web"), "$35.00", "$24.10", "$10.00", ""], [ptag("billing"), "$25.00", "$21.40", "$8.00", ""],
         [ptag("docs"), "$5.00", "$2.15", "$1.00", ""], [ptag("ops"), "$5.00", "$0.75", "", ""]])}
-  <p class="wf-sys__l">Plan 7, written by the budget automation on Monday, until Sunday; the 25% step did not clamp it. Every host has the same envelope.</p>
+  <p class="wf-sys__l">Plan 7, written by the budget automation on Monday, until Sunday; the 25% step did not clamp it. Every host has the same envelope. It splits dollars paid; runs on a plan count against the plan, not the envelope.</p>
   <div class="tk__acts">{btn("Set priorities", "primary")}<a class="link" href="#">History</a></div>""", id_="p-wsv-split")
     caps = wcard("Capacity", f"""{stats([("Busy", "41%", "of slot time"), ("Peak", "9 of 9", "Tue 14:00"), ("Wait for a slot", "40s", "median; p95 6m"), ("Memory promised", "18 GiB", "at the busiest hour")])}
   {wt([("Machine", False), ("Busy", True), ("Idle", True), ("No data", True)], [["build3", "52%", "44%", "4%"], ["mini1", "38%", "62%", ""], ["mini2", "33%", "60%", "7%"]])}
   <p class="wf-sys__l">Always-on automations reserve their memory before any job is admitted: triage takes 1 GiB on mini2.</p>""", id_="p-wsv-capacity",
                  end='<div class="seg" role="group" aria-label="Window"><button aria-pressed="false">24h</button><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button></div>')
-    brk = wcard("Breakdown", f"""{wt([("By", False), ("Top", False), ("Spent", True)], [
-        ["Automation", "Fix frontend issues", "$18.40"], ["Repository", "acme/web", "$24.10"], ["Model", "claude-sonnet-5-5", "$51.30"], ["Skill", "frontend-fix", "$17.90"]])}
-  <p class="wf-sys__l">Solid is metered, ~ estimated, ≥ a floor where a run could not be priced. Chained, manual and unattributed runs have their own rows.</p>""", id_="p-wsv-breakdown")
+    brk = wcard("Breakdown", f"""{wt([("By", False), ("Top", False), ("Paid", True), ("On plans, at list price", True)], [
+        ["Automation", "Fix frontend issues", "$5.20", "$61.80"], ["Repository", "acme/web", "$9.60", "$74.10"], ["Model", "qwen3-coder", "$27.40", "on OpenRouter"],
+        ["Plan", "Claude Max", "nothing", "$112.30"], ["Skill", "frontend-fix", "$5.10", "$58.20"]])}
+  <p class="wf-sys__l">Paid is metered, ~ estimated, ≥ a floor where a run could not be priced. List price is what nobody was billed: a column of its own, never added to Paid. Chained, manual and unattributed runs have their own rows.</p>""", id_="p-wsv-breakdown")
     inner = (head("Spend", "How the week&#39;s money is split, how busy the machines are, and where it went.") + subtabs(SYSTEM_TABS["Spend"], "Budget split", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{split}</div><div class="wf-stack">{caps}{brk}</div></div>')
     return wshell("Spend", ["System", "Spend", "Budget split"], inner)
@@ -139,7 +140,7 @@ def flowsmap_page():
     def col(title, items):
         return f'<div class="fm__c"><h3 class="wf-h3">{title}</h3>' + "".join(items) + "</div>"
     trig = [f'<span class="fm__t">{sm(g)}{n}<small>{x}</small></span>' for g, n, x in
-            [("tag", "label pi:frontend", "41 runs · $18.40"), ("tag", "label pi:fix", "9 runs · $6.30"), ("clock", "every night 03:00", "7 runs"), ("comment", "@pi in a comment", "4 runs"), ("tag", "label pi:docs", "0 runs")]]
+            [("tag", "label pi:frontend", "41 runs"), ("tag", "label pi:fix", "9 runs"), ("clock", "every night 03:00", "7 runs"), ("comment", "@pi in a comment", "4 runs"), ("tag", "label pi:docs", "0 runs")]]
     flows = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
              [("frontend-fix", "5 steps declared, at main", ""), ("fix", "3 steps declared, at main", ""), ("tidy", "at HEAD in the site folder", ""), ("answer", "no steps declared", ""), ("docs-fix", "missing on main", "bad")]]
     calls = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in

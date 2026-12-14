@@ -1,13 +1,13 @@
 {
   "card": "WorkShell",
   "pr": 1356,
-  "words": "4e8f42363cf7950a43cbfb1f677ca199d24cb9879ad724b624ff83233445bbf3",
+  "words": "dbb69b2c799726fcb86b8f966eda4218dd33e62778bebf8a40d85e4332366224",
   "elements": [
     {"el":"p-wsh-sidebar","kind":"panel","status":"illustrative","reason":"the card's demo of the sidebar; the console draws it on every page as its frame (`shell.mjs` `shellHtml`), each part an element below"},
     {"el":"p-wsh-person","kind":"panel","status":"illustrative","reason":"the card's demo of the person menu, a read-only console and a viewer; the console draws each in its frame, as the elements below say"},
     {"el":"p-wsh-actions","kind":"panel","status":"illustrative","reason":"the card's demo of the kit's actions, which every page already draws (the Actions ledger)"},
     {"el":"p-wsh-filters","kind":"panel","status":"illustrative","reason":"the card's demo of the filter row; the kit has it (bundle.css's `.wf-tools__f`) and the runs page draws it when Runs is redrawn in the one layout"},
-    {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger)"},
+    {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger); the card's Model fact (gpt-6.2-sol on ChatGPT Pro, drawn from strong) is #1457's"},
     {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
     {"el":"p-wsh-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which the board draws (the WorkBoard ledger)"},
     {"el":"p-wsh-task","kind":"panel","status":"illustrative","reason":"a task card, which the board draws (the WorkBoard ledger)"},

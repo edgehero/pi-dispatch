@@ -158,6 +158,36 @@ def wcard(title, body, end="", sub="", id_="", cls="", help_=""):
 </section>"""
 
 
+# ---------------------------------------------------------------- models: pools that mix subscriptions and OpenRouter (14 Dec)
+# Most deployments draw at random from pools that mix subscription sign-ins with OpenRouter, so the sample does: three plans
+# and one key. A run's model is drawn when it starts (docs/model-failover.md, docs/triggers.md "Choosing randomly from a
+# reviewed pool"), so before that a page names the pool and what bounds each kind of draw, never one dollar figure; after
+# it, the model and its use in its own unit. Paid dollars and subscription use are two lines, never one sum.
+PLANS = {
+    "claude": ("Claude Max", "claude-team"),
+    "chatgpt": ("ChatGPT Pro", "chatgpt-main"),
+    "ultra": ("Google AI Ultra", "ultra-main"),
+    "or": ("OpenRouter", "OPENROUTER_API_KEY"),
+}
+# pool: (model, plan, weight). A pool that mixes the two kinds needs a dollar cap for its OpenRouter draws (auth-route-unbounded).
+POOLS = {
+    "strong": [("claude-sonnet-5-5", "claude", 3), ("gpt-6.2-sol", "chatgpt", 2), ("gemini-4-neon", "ultra", 1), ("qwen3-coder", "or", 1)],
+    "light": [("claude-haiku-5-5", "claude", 2), ("gpt-6-luna", "chatgpt", 1), ("gemini-3.5-flash-lite", "ultra", 1), ("deepseek-v3.2", "or", 2)],
+}
+POOL_CAPS = {"strong": ("$2.00", "$20.00"), "light": ("$1.00", "$10.00")}  # maxCostUsd for OpenRouter draws, maxSubscriptionUsd at list price
+
+
+def pool_bounds(pool="strong"):
+    """What bounds a run that has not drawn its model yet: one line, both kinds."""
+    cap, allow = POOL_CAPS[pool]
+    return f"its model is drawn from {pool} when it starts: on OpenRouter up to {cap}; on a plan, no dollars, up to {allow} at list price"
+
+
+def pool_shares(pool="strong"):
+    total = sum(w for *_, w in POOLS[pool])
+    return ", ".join(f"{m} on {PLANS[p][0]} {round(100 * w / total)}%" for m, p, w in POOLS[pool])
+
+
 # ---------------------------------------------------------------- the sample: tasks in #1309's lanes
 LANES = [
     ("line", "In line", "idle", "hourglass", "Started, waiting its turn"),
@@ -176,9 +206,9 @@ T = {
         dict(ref="local:site", p="ops", title="Tidy the site folder", say="Dated: starts at 03:00 UTC", meta=["scheduled"], icon="clock", act="Start now"),
     ],
     "work": [
-        dict(ref="web#520", p="web", title="Date format for exports", say="Changing the date formatter", step=(3, 5), meta=["14m", "$0.38 of $2.00"], run="gh-8d14"),
-        dict(ref="billing#261", p="billing", title="Usage metering for exports", say="Running the tests", step=(4, 5), meta=["41m", "$1.12 of $3.00"], run="gh-3c90", crit=True),
-        dict(ref="api#165", p="api", title="Clear error for expired keys", say="Fixing 2 failed checks on PR #167", step=(1, 3), steplabel="follow-up", meta=["3m", "$0.06 of $1.00"], run="gh-5e7a"),
+        dict(ref="web#520", p="web", title="Date format for exports", say="Changing the date formatter", step=(3, 5), meta=["14m", "on ChatGPT Pro"], run="gh-8d14"),
+        dict(ref="billing#261", p="billing", title="Usage metering for exports", say="Running the tests", step=(4, 5), meta=["41m", "$1.12 of $3.00 on OpenRouter"], run="gh-3c90", crit=True),
+        dict(ref="api#165", p="api", title="Clear error for expired keys", say="Fixing 2 failed checks on PR #167", step=(1, 3), steplabel="follow-up", meta=["3m", "on Google AI Ultra"], run="gh-5e7a"),
     ],
     # Needs you, most urgent first: blocking, then high, then the oldest. Each item is drawn by need() (WorkNeedsYou).
     # quote: the agent wrote the ask, so it shows quoted and plain; otherwise pi-dispatch wrote it. at: UTC, the fixture's day.
@@ -188,7 +218,7 @@ T = {
              came="api&#39;s council split: 2 of 3 chose Per API key; the maintainer chose Per account, unsure",
              suggest="Per API key", sure="likely", reason="the issue&#39;s example counts requests per key, and billing meters per key",
              blocks="api#140 and billing#270, on the launch path: 15 Jan, 7 days of slack", blocks_short="api#140, billing#270",
-             spent="$0.12 of its $1.00 limit; it holds no slot while it waits", spent_short="$0.12 of $1.00",
+             spent="on Google AI Ultra, the model it drew: under 1% of the plan&#39;s month, $0.12 at list price. It holds no slot while it waits", spent_short="on Google AI Ultra",
              btns=[("Per API key", ""), ("Per account", ""), ("Something else", "edit")], after="Each opens a preview first. pi goes on in gh-2f6a where it stopped.",
              prio="blocking", crit=True),
         dict(ref="web#415", p="web", title="Finish the browser tests", mk="decide", kind="Approval", quote=True,
@@ -197,14 +227,14 @@ T = {
              came_read_only="web&#39;s council is in shadow, and leaves the choice to you",
              suggest="Approve", sure="sure", reason="the 14 tests left fail the same way as the 11 it fixed",
              blocks="web#433, New checkout tests", blocks_short="web#433",
-             spent="$4.71 of its $5.00 limit; each answer starts one more run, with a limit of its own", spent_short="$4.71 of $5.00",
+             spent="$4.71 of its $5.00 limit, on OpenRouter, the model it drew; each answer starts one more run, with a limit of its own", spent_short="$4.71 of $5.00",
              btns=[("Approve $8.00", "spend"), ("Decline", "")], after="Each opens a preview first, and pi goes on after each. Approve holds up to $8.00, Decline up to $5.00.",
              prio="high"),
         dict(ref="docs#88", p="docs", title="Move the changelog", mk="ask", kind="Question", quote=True,
              ask="Which site should host the changelog, docs or the main site?", run="gh-6d3b", auto=None, host="mini1", at="15:20", since="19m",
              came="pi asked a person, and its run waits for the answer",
              suggest=None, reason="the issue names neither site",
-             blocks="nothing", blocks_short="nothing", spent="$0.08 of its $1.00 limit", spent_short="$0.08 of $1.00",
+             blocks="nothing", blocks_short="nothing", spent="$0.08 of its $1.00 limit, on OpenRouter", spent_short="$0.08 of $1.00",
              btns=[("Answer", "comment")], after="Opens a box for your words, then a preview.", prio="normal"),
         dict(ref="billing#260", p="billing", title="Round refunds to the cent", mk="fix", kind="Setup problem", quote=False, verb="Refused",
              ask="Refused: build3&#39;s network proxy is down.", run="gh-e9a0", host="build3", at="15:30", since="9m",
@@ -218,14 +248,14 @@ T = {
         dict(ref="api#158", p="api", title="Rotate the staging key", say="PR #162 · 9 of 9 checks passed · waits for a review", meta=["3h"], who="lee"),
         dict(ref="web#521", p="web", title="Empty state when an export is empty", say="PR #529 · checks running, 4 of 9 done", meta=["18m"]),
         dict(ref="2 parts", p="api", title="Export filters, in the API and the page", set=[("api#168", "PR #172 · ready"), ("web#527", "PR #531 · checks running")],
-             say="Merged together: api first, then web", meta=["1h", "$1.94"]),
+             say="Merged together: api first, then web", meta=["1h", "2 runs"]),
     ],
     "merge": [
-        dict(ref="web#516", p="web", title="Sort exports by date", say="PR #523 · approved by sam · checks passed", meta=["52m", "$0.71"], merge=True),
+        dict(ref="web#516", p="web", title="Sort exports by date", say="PR #523 · approved by sam · checks passed", meta=["52m", "on Claude Max"], merge=True),
     ],
     "done": [
-        dict(ref="api#157", p="api", title="Bump the SDK pin", say="Merged 11:20", meta=["$0.22"]),
-        dict(ref="web#512", p="web", title="Fix the date picker", say="Merged 09:41", meta=["$0.64"]),
+        dict(ref="api#157", p="api", title="Bump the SDK pin", say="Merged 11:20", meta=["$0.22 on OpenRouter"]),
+        dict(ref="web#512", p="web", title="Fix the date picker", say="Merged 09:41", meta=["on Claude Max"]),
     ],
 }
 DONE_TODAY = 6
@@ -256,7 +286,7 @@ NEED_MORE = {
         change="one account&#39;s keys should share a quota",
         links=[("acme/api#131", "github.com"), ("The rate limiter", "github.com"), ("Billing metering", "github.com")],
         checked=[("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"), ("Waiting behind it", "1 run, gh-2f9b"),
-                 ("Answering holds", "1 job slot and $1.00, its limit")]),
+                 ("Answering holds", "1 job slot; it goes on with the model it drew, on Google AI Ultra, so no dollars")]),
     "web#415": dict(
         short="11 of the 25 flaky browser tests are fixed for $4.71. The other 14 fail the same way, so pi asks for one run with a limit of $8.00 to finish them.",
         details=[("Which tests are left", "The 14 left all time out waiting for the checkout frame (checkout.spec.ts, payment.spec.ts). The 11 fixed had the same timeout: the fix waits for the frame to load instead of a fixed 2 seconds.",
@@ -264,7 +294,7 @@ NEED_MORE = {
         effects=[("Approve $8.00", "pi goes on in a new run, with a limit of $8.00 for it"), ("Decline", "pi goes on with no raise, within $5.00: it opens a pull request with the 11 fixes")],
         change="the 14 fail for a different reason than the 11",
         links=[("The flaky test list", "github.com")],
-        checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "1 job slot and up to $8.00"), ("Declining holds", "1 job slot and up to $5.00, its usual limit")]),
+        checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "1 job slot and up to $8.00, on OpenRouter, the model it drew"), ("Declining holds", "1 job slot and up to $5.00, its usual limit")]),
     "docs#88": dict(
         short="The changelog moves out of the repository&#39;s root. pi needs to know which site hosts it before it moves the file and its links.",
         details=[("Where it could go", "docs.acme.dev builds from docs/ and has a release notes page. The main site builds from site/ and links to the changelog from its footer. Either is one move and a redirect.", [])],
@@ -512,7 +542,7 @@ def as_viewer(t):
 
 def limits_only(meta):
     """A running task's numbers without its spend, which is said once the run ends (the owner's decision of 11 Dec)."""
-    return [re.sub(r"^\$[0-9.]+ of (\$[0-9.]+)$", r"limit \1", x) for x in meta]
+    return [re.sub(r"^\$[0-9.]+ of (\$[0-9.]+)(.*)$", r"limit \1\2", x) for x in meta]
 
 
 def task_card(t, lane, open_=False, compact=False):
@@ -646,13 +676,13 @@ def fold(title, body, open_=False, sub=""):
 def task_panel():
     steps = steps_list(STEPS_WEB, 2)
     hood = props([("Run", code("gh-8d14") + " · attempt 1"), ("Machine", "mini1, local · 2 of 4 slots busy"),
-                  ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-520"))])
+                  ("Model", code("openai/gpt-6.2-sol") + ", drawn from strong"), ("Session", code("pi/issue-520"))])
     return f"""<aside class="wf-panel" id="p-wb-panel" data-panel aria-label="Task web#520">
   <div class="wf-panel__top"><span class="tk__ref">web#520</span><a class="btn btn--sm btn--ghost" href="#">Open page{sm("chev-r")}</a><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
   <h2 class="wf-panel__t">Date format for exports</h2>
   <p class="wf-now tone-running">{sm("running")}<span><b>Change the code</b> · step 3 of 5 · 14m</span></p>
   {props([("Status", badge("running", "Working")), ("Project", ptag("web") + " acme/web"), ("Who", pi_avatar("sm") + " pi, flow fix"),
-          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Limit", "$2.00 a run; what it spent shows when the run ends"), ("On the roadmap", "Now, in web")])}
+          ("Started by", '<a class="link" href="#">Fix frontend issues</a>'), ("Model", "gpt-6.2-sol on ChatGPT Pro, drawn from strong"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends"), ("On the roadmap", "Now, in web")])}
   <h3 class="wf-h3">What pi is doing</h3>
   <p class="wf-hint">The steps web&#39;s frontend-fix skill declares in its SKILL.md, at 9c1e2f4 (#1355). pi says which one it is on. Another repository&#39;s skill declares its own.</p>
   {steps}
@@ -698,7 +728,7 @@ def composer(id_="p-wh-new", placeholder="Describe a task in a sentence. pi draf
 
 def tiles(id_="p-wh-counts"):
     data = [("you", "Needs you", "parked", "4", "the first blocks the launch path"), ("work", "Working", "running", "3", "one fixes its own checks"),
-            ("review", "In review", "attention", "3", "1 ready to merge"), ("done", "Done today", "ok", "6", "$2.10 spent on them")]
+            ("review", "In review", "attention", "3", "1 ready to merge"), ("done", "Done today", "ok", "6", "$0.86 paid; 4 ran on plans")]
     out = "".join(f'<a class="wf-tile tone-{t}" href="#"><span class="wf-tile__l">{l}</span><b>{n}</b><small>{s}</small></a>' for k, l, t, n, s in data)
     return f'<div class="wf-tiles" id="{id_}" data-panel>{out}</div>'
 
@@ -765,7 +795,8 @@ def coming_up(id_="p-wh-next"):
 
 def system_card(id_="p-wh-system"):
     return wcard("System", f"""<p class="wf-sys tone-attention"><span class="dot"></span><span><b>3 problems.</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span></p>
-  {meterrow("Spend today", "of $25.00", 0.6, "$15.04", "$25.00")}
+  {meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
+  <p class="wf-sys__l">Plans: Claude Max needs signing in again · ChatGPT Pro no limit met · Google AI Ultra 44% of its month</p>
   <p class="wf-sys__l">3 machines · 5 of 9 slots busy · 3 tasks in line, the longest 1h</p>""", id_=id_, end=btn("Open System", "ghost", "chev-r"))
 
 
@@ -836,7 +867,7 @@ def waiting_panel(title, issues, sentence, id_=""):
 def flow_strip(id_="p-wh-flow"):
     """The six lanes as one connected strip, left to right: where every task is now, and one line of health under it."""
     data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "4", "4 tasks; the first blocks the launch"),
-            ("review", "3", "checks or a review pending"), ("merge", "1", "merging is yours"), ("done", str(DONE_TODAY), "today, $2.10 spent on them")]
+            ("review", "3", "checks or a review pending"), ("merge", "1", "merging is yours"), ("done", str(DONE_TODAY), "today; $0.86 paid, 4 ran on plans")]
     lane = {k: (n, t, g) for k, n, t, g, _ in LANES}
     cells = []
     for k, num, line in data:
@@ -847,7 +878,7 @@ def flow_strip(id_="p-wh-flow"):
     return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
   <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">14 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="fl__row">{"".join(cells)}</div>
-  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 today</span><a class="link" href="#">System</a></p>
+  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra 44% of its month</span><a class="link" href="#">System</a></p>
 </section>"""
 
 
@@ -859,7 +890,7 @@ SUGGEST = [
      "Zero touch", "Try it on the 6 runs"),
     ("flag", "Let web&#39;s roadmap start its next items", "In shadow it would have started the 2 items you started by hand this week, in the same order.",
      "web roadmap, in shadow", "Turn it on"),
-    ("spend", "Docs fixes on the cheap model", "claude-haiku-5-5 merges 88% of its runs at $0.21 a change. Docs fixes run on claude-sonnet-5-5 at $1.10.",
+    ("spend", "Draw OpenRouter less in strong", "Its OpenRouter draws merge 58% at $0.94 paid a change; its plan draws merge 79% and bill nothing. Weight 1 of 7, or only when the plans are full.",
      "Models", "Compare"),
 ]
 
@@ -880,9 +911,9 @@ def week_svg(days):
         x = i * slot + slot / 2
         h = max(4, round(m / mx * 96))
         lab = f'<text class="v" x="{x:.0f}" y="{112 - h}">{m}</text>' if (m == mx or i == last) else ""
-        out.append(f'<g><title>{d}: {m} merged, ${v:.2f} spent</title><rect class="b" x="{x - 11:.0f}" y="{118 - h}" width="22" height="{h}" rx="4"/>{lab}'
+        out.append(f'<g><title>{d}: {m} merged, ${v:.2f} paid</title><rect class="b" x="{x - 11:.0f}" y="{118 - h}" width="22" height="{h}" rx="4"/>{lab}'
                    f'<text class="t" x="{x:.0f}" y="136">{d}</text><text class="s" x="{x:.0f}" y="152">${v:.0f}</text></g>')
-    label = "Pull requests merged by day, and what each day cost: " + ", ".join(f"{d} {m} merged, ${v:.2f}" for d, v, m in days)
+    label = "Pull requests merged by day, and what each day paid; runs on plans are not in it: " + ", ".join(f"{d} {m} merged, ${v:.2f} paid" for d, v, m in days)
     return f'<svg class="wk-chart" viewBox="0 0 {slot * len(days)} 158" role="img" aria-label="{label}">{"".join(out)}</svg>'
 
 
@@ -955,7 +986,7 @@ def home_page():
         state_tile("fix", "Not read", "Valkey did not answer: the greeting, the strip, the badge and Needs you say what they could not read, never 0; Always on says Not known; agent writes could not be verified from this console host&#39;s audit log, which is not a zero."),
         state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstRun), its panels under it."),
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
-        state_tile(None, "Today", "Last 7 days&#39; Today: the deployment&#39;s settled spend by UTC hour, $15.04 of $25.00, 60% of the cap.", today_svg()),
+        state_tile(None, "Today", "Last 7 days&#39; Today: what was paid by UTC hour, $15.04 of $25.00 on OpenRouter, 60% of the cap. Plan use is not dollars and is not in it.", today_svg()),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
@@ -992,8 +1023,8 @@ def resident_ask():
 
 def board_viewer(id_="p-wb-viewer"):
     """The board as a viewer reads it (#1309, REQ-CONSOLE-SECURITY (l)): references, lanes and pi-dispatch's own facts."""
-    facts = {"line": ("hourglass", "waits for a free machine", ["4m in line"]), "work": ("running", "step 3 of 5: Change the code", ["14m", "limit $2.00"]),
-             "review": ("pr", "checks running, 4 of 9 done", ["18m"]), "merge": ("done", "approved, 9 of 9 checks passed", ["52m", "$0.71"]), "done": ("done", "merged 11:20", ["$0.22"])}
+    facts = {"line": ("hourglass", "waits for a free machine", ["4m in line"]), "work": ("running", "step 3 of 5: Change the code", ["14m", "drawn from strong"]),
+             "review": ("pr", "checks running, 4 of 9 done", ["18m"]), "merge": ("done", "approved, 9 of 9 checks passed", ["52m", "on Claude Max"]), "done": ("done", "merged 11:20", ["$0.22 on OpenRouter"])}
     first = {k: T[k][1 if k == "review" else 0] for k, *_ in LANES}
     cols = []
     for k, name, tone, glyph, _ in LANES:
@@ -1032,14 +1063,14 @@ def task_page():
              ("15:16", "fleet", "The council split; it came to you")]
     st = "".join(f'<li><span>{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in story)
     story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order, in UTC")
-    hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")),
+    hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("google-ai-ultra/gemini-3.5-flash-lite") + ", drawn from light"),
                   ("Council run", code("gh-c41e"))])
     side = f"""<aside class="wf-card wf-side2" id="p-wt-props" data-panel aria-label="About this task">
   {props([("Status", badge("awaiting", "Needs you") + " 26m"), ("Project", ptag("api") + " acme/api"), ("Who", pi_avatar("sm") + " pi, flow triage"),
-          ("Started by", '<a class="link" href="#">Triage new api issues</a>'), ("Spent", "$0.12 of its $1.00 limit"), ("On the roadmap", "Now, on the launch path")])}
+          ("Started by", '<a class="link" href="#">Triage new api issues</a>'), ("Model", "gemini-3.5-flash-lite on Google AI Ultra, drawn from light"), ("Used", "under 1% of the plan&#39;s month; $0.12 at list price"), ("On the roadmap", "Now, on the launch path")])}
   <h3 class="wf-h3">This work</h3>
-  {props([("Pull request", "none yet: pi asked before it pushed"), ("Spent on it", "$0.12 across 1 run")])}
-  <ul class="wf-att"><li>{code("gh-2f6a")}<span>the first run: asked you</span><span class="muted">$0.12 · 26m ago</span></li></ul>
+  {props([("Pull request", "none yet: pi asked before it pushed"), ("Spent on it", "nothing paid; 1 run on Google AI Ultra")])}
+  <ul class="wf-att"><li>{code("gh-2f6a")}<span>the first run: asked you</span><span class="muted">Google AI Ultra · 26m ago</span></li></ul>
   <p class="wf-sys__l">Looked at 6m ago.</p>
   {fold("Under the hood", hood, sub="run, machine, model")}
 </aside>"""
@@ -1076,17 +1107,17 @@ def undo_answer(run):
 
 def answer_bar():
     """What Send answer opens: the bar every write goes through (WorkConfirm), in the answer's own words."""
-    return confirm("paid", "Answer api#131: Per API key", [
+    return confirm("safe", "Answer api#131: Per API key", [
         "Posts your answer on api#131 as a reply, with your name, once the run passes its checks",
-        f"{code('gh-2f6a')} goes on in the same session, on the next free slot",
-        "Audited as parked-answer, with your name"], undo_answer("gh-2f6a"), "Post and resume for up to $1.00", about="pi asked: &#8220;Per API key, or per account? The issue mentions both.&#8221;",
-        extra='<p class="confirm__note">It holds 1 job slot and $1.00, its limit, in each dollar window that applies, until it settles.</p>')
+        f"{code('gh-2f6a')} goes on in the same session, on the next free slot, with the model it drew: gemini-3.5-flash-lite on Google AI Ultra",
+        "Audited as parked-answer, with your name"], undo_answer("gh-2f6a"), "Post and resume", about="pi asked: &#8220;Per API key, or per account? The issue mentions both.&#8221;",
+        extra='<p class="confirm__note">It holds 1 job slot. On a plan it bills no dollars; it counts against the plan&#39;s month, now 44%, and up to $10.00 at list price.</p>')
 
 
 def approve_bar():
     """What Decide opens with Approve picked: one more run, with a limit of its own (`estimateReserve` of the approved cap)."""
     return confirm("paid", "Approve web#415&#39;s raise to $8.00", [
-        f"{code('gh-7b21')} goes on in a new container, with a limit of $8.00 for this one run",
+        f"{code('gh-7b21')} goes on in a new container with the model it drew, qwen3-coder on OpenRouter, with a limit of $8.00 for this one run",
         "What it spent before, $4.71, stays spent",
         "Counts in web&#39;s shadow record: its council would choose the same",
         "Audited as parked-answer, with your name"], undo_answer("gh-7b21"), "Approve and resume for up to $8.00", about="pi asked: &#8220;Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?&#8221;",
@@ -1174,7 +1205,7 @@ def task_rule(id_="p-wt-rule"):
     row = diff("Row 11 of triggers.json, read only", [("ctx", '"answer": { "projects": ["api", "web"], "mode": "draft",'), ("ctx", '  "allow": ["convention", "how-to", "decided"], "minConfidence": 0.8 },'),
                                                       ("ctx", '"run": { "flow": "draft-answer", "maxCostUsd": 0.05 }')])
     return wcard("Answer rule", say("<b>Draft answers for api and web from what is already decided.</b> You send them.") +
-                 props([("When", "a question of api or web waits for you; never an approval, or one a council votes on"), ("Starts", "a draft job: draft-answer, claude-haiku-5-5, read only tools, $0.05 a job"),
+                 props([("When", "a question of api or web waits for you; never an approval, or one a council votes on"), ("Starts", "a draft job: draft-answer, deepseek-v3.2 on OpenRouter, read only tools, $0.05 a job"),
                         ("Classifies", "with Jev, inside the same $0.05"), ("Reads", "your standing answers, the default branch, earlier replies on the project&#39;s issues")]) +
                  '<h3 class="wf-h4">Last 30 days</h3>' + stats([("Sent as drafted", "11", ""), ("Edited, then sent", "4", ""), ("Dropped", "2", "for your own words"), ("Passed to you", "9", "no draft")]) +
                  note("26 draft jobs cost $0.38.") +
@@ -1297,10 +1328,11 @@ def newtask_page():
     draft = props([("Title", '<textarea class="wf-box wf-title" rows="1" aria-label="Title">Export button: show it is busy, and ignore a second click</textarea>'), ("Project", ptag("web") + " acme/web"),
                    ("Kept as", "an issue on GitHub, in acme/web"),
                    ("Picked up by", '<a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix<p class="wf-hint">pi suggested this automation.</p>'),
-                   ("Limit", "$2.00 a run; today has $9.96 left")])
+                   ("Model", "drawn from strong when it starts: " + pool_shares("strong")),
+                   ("Limit", "on OpenRouter $2.00 a run, today has $9.96 left; on a plan, no dollars, up to $20.00 at list price")])
     text = field("Text", "src/export/ExportButton.tsx starts a new export on every click, so a double click makes two files. Show that an export runs, and take no click until it ends.", 4)
     done_when = field("Done when", "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", 3)
-    options = (props([("Model", box("claude-sonnet-5-5")), ("Turns at most", box("60")), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
+    options = (props([("Model", box("strong, a pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <span class="muted">or No limit (#1456)</span>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
                '<p class="wf-hint">The automation&#39;s own, unless you change one for this task alone. A model needs a known price, and an image its pinned name.</p>')
     steps = [("issue", "pi-dispatch opens <b>web#530</b> on acme/web, with the label pi:frontend."),
              ("bolt", "Your Create task starts <b>Fix frontend issues</b> on it. A machine is free, so it starts in about a minute."),
@@ -1341,7 +1373,7 @@ def newtask_page():
   </section>
   <div class="wf-dlg__f">
     <label class="wf-check"><input type="checkbox" checked> Let pi start right away</label>
-    <span class="muted">Creating it is free; its run holds up to $2.00.</span>
+    <span class="muted">Creating it is free; its run draws its model from strong when it starts.</span>
     {btn("Cancel", "ghost")}{btn("Only open the issue", "")}{btn("Create task", "primary", "plus", sm=False)}
   </div>
 </div>"""
@@ -1436,7 +1468,7 @@ def assistant_panel():
 </div>"""
     msgs = (me("15:38", "what&#39;s going on?") +
             pi("15:38", f"""<p><b>3 tasks are moving and 9 things need you.</b> 4 of them are tasks; these three stop other work:</p><ul class="as-mini">{mini}</ul>
-  <p>The other six wait on Needs you. 5 of 9 slots are busy, and $15.04 of today&#39;s $25.00 is spent.</p>
+  <p>The other six wait on Needs you. 5 of 9 slots are busy, $15.04 of today&#39;s $25.00 is paid on OpenRouter, and Claude Max needs signing in again, so new runs draw among the pools&#39; other models.</p>
   <div class="as-acts">{btn("Answer api#131", "answer", "parked")}{btn("Open build3", "", "fleet")}</div>""", "read Home, Tasks and System · $0.004") +
             me("15:40", "every monday update the dependencies in billing and open one pull request") +
             pi("15:40", f"<p>Here it is as an automation. It is a new trigger for billing, like the ones under Automations.</p>{auto}", "read Automations and Spend · $0.006"))
@@ -1500,11 +1532,11 @@ AS_CSS = """
 
 # ---------------------------------------------------------------- WorkAutomations
 AUTOS_W = [
-    ("forge", "bolt", "Fix frontend issues", "web", "When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.", "6 tasks this week · $4.10", "on"),
-    ("forge", "bolt", "Triage new api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.", "11 this week · $1.20", "on"),
-    ("forge", "bolt", "Fix api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "9 tasks this week · $6.30", "on"),
+    ("forge", "bolt", "Fix frontend issues", "web", "When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.", "6 tasks this week · $1.30 paid", "on"),
+    ("forge", "bolt", "Triage new api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.", "11 this week · $0.40 paid", "on"),
+    ("forge", "bolt", "Fix api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "9 tasks this week · $2.10 paid", "on"),
     ("forge", "bolt", "Fix billing issues", "billing", "When an issue in <b>billing</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "4 tasks this week · $5.80", "on"),
-    ("forge", "comment", "Answer @pi in comments", "web", "When someone writes <b>@pi</b> in a comment, pi does what it asks, in the same session.", "4 this week · $0.90", "on"),
+    ("forge", "comment", "Answer @pi in comments", "web", "When someone writes <b>@pi</b> in a comment, pi does what it asks, in the same session.", "4 this week · $0.30 paid", "on"),
     ("forge", "pr", "Review merge requests", "billing", "When a merge request opens or changes in <b>billing-ui</b>, pi reviews it.", "3 this week · $0.60", "on"),
     ("time", "clock", "Tidy the site folder", "ops", "<b>Every night at 03:00 UTC</b>, pi tidies the site folder on mini1.", "7 this week · $0.35", "on"),
     ("time", "clock", "Weekly report", "ops", "<b>Every Monday at 06:00 UTC</b>, pi writes the week&#39;s report in the pm folder.", "1 this week · $0.40", "on"),
@@ -1600,8 +1632,10 @@ def system_page():
              ("clock", "1 waits for its time", "Tidy the site folder, 03:00 UTC")]
     lq = "".join(f'<li>{sm(g)}<span><b>{a}</b><small>{b}</small></span></li>' for g, a, b in line_)
     qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
-    spend = wcard("Limits", f"""{meterrow("Today", "of $25.00", 0.6, "$15.04", "$25.00")}
-  {meterrow("This week", "of $120.00", 0.41, "$49.20", "$120.00")}
+    spend = wcard("Limits", f"""{meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
+  {meterrow("Paid this week", "of $120.00", 0.41, "$49.20", "$120.00")}
+  {meterrow("Google AI Ultra", "of its month, resets 1 Nov", 0.44, "44%", "100%")}
+  <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
   <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
   <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
@@ -1925,11 +1959,11 @@ README = {
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 9; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
-- **pi is working on**: each task's sentence, its step, its time and its limit; its spend is shown once the run ends.
+- **pi is working on**: each task's sentence, its step, its time, and where its model was drawn: the plan it runs on, or its dollar limit on OpenRouter. What it used is shown once the run ends, in that unit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
 - **What pi did**: today's latest activity in sentences, live, always-on automations' among it. Under it, **Always on**: each automation that runs all the time with its state, its questions, one line and its machine; waiting first, then problems, then by name; 6 at most, then +N in Residents; not drawn when none is declared, Not known when Valkey does not answer. Then the agent writes today on this console's host, from its local audit, with that host's agent audit history; one that could not be verified says so, which is not a zero.
-- **Last 7 days**: pull requests merged by day, with what each day cost under it, the same days Spend draws; Today shows the deployment's settled spend by UTC hour against its cap. By project, window and machine on the Timeline.
+- **Last 7 days**: pull requests merged by day, with what each day paid under it, the same days Spend draws; Today shows what was paid by UTC hour against its cap. Runs on plans bill nothing, so they are not in these dollars: each plan's use is on Spend, in its own unit. By project, window and machine on the Timeline.
 - **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next goal date, and the timeline.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
@@ -1956,7 +1990,7 @@ README = {
 **How a person uses it.**
 - **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
-- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend; a running task shows its limit, and what it spent once the run ends. Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
+- **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane, and where its model was drawn: a plan, or its dollar limit on OpenRouter; what it used shows once the run ends, in that unit (a plan&#39;s share, or dollars paid). Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
 - **A task whose request its council has** (#1240) stays in Needs you, last, and says so in place of asking. The lane's number is of the tasks only a person can move, and its line says the others: "Only a person can move these, and 3 with a council". Home's strip and a project's board count the same way, so they agree with the one number of what needs you.
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
 - **A question from an automation that is always on** sits under the lane's tasks, in its own words, with Answer and its page. It is no task, so the lane's count leaves it out and a line says so. Its answer starts no run and spends nothing.

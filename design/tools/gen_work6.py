@@ -47,26 +47,30 @@ def confirm_page():
     policy = '<p class="agent-policy"><b>Person confirms for an agent:</b> Retry replays fields which the operator may since have narrowed.</p>'
     bar = wcard("Retry gh-5d10", policy + confirm("paid", "Retry failed job gh-5d10 on pi-jobs@mini1, 2 attempts, web#491", [
         "It goes back to waiting and runs again through every pre-spend gate, and the worker reserves for it again at pickup.",
+        "It keeps the model it drew from strong: qwen3-coder, on OpenRouter, so it is paid.",
         "Audited as failed-retry, with your name."],
         retry_undo, "Retry for up to $2.00",
         extra='<p class="confirm__note">It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles.</p>', undoable=False) +
         note("The preview opens after the panel that asked for it (a kept page&#39;s, under its ask box) and holds for up to 5 minutes. A form&#39;s preview can be confirmed at once; one a kept page or the fleet chat&#39;s card asked for is armed a second after the bar arrives, or once the pointer leaves it if it is over the bar then. The Audited as line is new with #1356."),
         id_="p-wcf-bar", sub="the preview, before anything changes")
     bulk = wcard("Retry 3 failed jobs in pi-jobs@mini1", policy + confirm("paid", "Retry 3 failed jobs in pi-jobs@mini1; each is re-checked and acted on alone", [
-        "gh-f0c2 on pi-jobs@mini1, 2 attempts, web#491, reserve $2.00",
-        "gh-9d14 on pi-jobs@mini1, 2 attempts, web#488, reserve $2.00",
+        "gh-f0c2 on pi-jobs@mini1, 2 attempts, web#491, drew qwen3-coder on OpenRouter: reserve $2.00",
+        "gh-9d14 on pi-jobs@mini1, 2 attempts, web#488, drew gpt-6.2-sol on ChatGPT Pro: no dollars, up to $20.00 at list price",
         "local-71c0 on pi-jobs@mini1, 1 attempt, reserve $0.00 (zero-rated)",
         "2 more match and are <b>not in this action</b> (at most 100 per action)",
         "Left out: 1 failed job whose work ran again later and completed, so a retry would do it twice (Remove clears it).",
         "Audited as failed-retry-all, one row a job, with your name."],
-        retry_undo, "Retry 3 for up to $4.00",
-        extra='<p class="confirm__note">Together they hold 3 job slots and $4.00 in each dollar window that applies.</p>', undoable=False),
+        retry_undo, "Retry 3 for up to $2.00",
+        extra='<p class="confirm__note">Together they hold 3 job slots and $2.00 in each dollar window that applies: only gh-f0c2 drew a model that bills dollars. Each keeps the model it drew.</p>', undoable=False),
         id_="p-wcf-bulk", sub="each is re-checked and acted on alone")
     holds = wcard("What a paid preview says it holds", wt([("Case", False), ("The line it shows", False)], [
         ["A per-job cap", "It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles."],
         ["Zero-rated", "It holds 1 job slot and $0.00: every model it may call is zero-rated."],
         ["A subscription", "It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its $2.00 job cap still applies to any call that could be billed."],
+        ["A pool, not drawn yet", "It holds 1 job slot. Its model is drawn from strong when it starts: on OpenRouter it holds $2.00 (the per-job cap) in each dollar window that applies; on a plan, nothing in the dollar windows, up to $20.00 at list price."],
+        ["It keeps the model it drew", "A retry, an answer or a follow-up goes on with the model its job drew, so the line is that model&#39;s: a cap on OpenRouter, nothing on a plan."],
         ["No per-job cap", "It holds 1 job slot. No per-job dollar cap is set, so no dollar window can hold anything for it."],
+        ["No limit (#1456)", "It holds 1 job slot. No dollar cap and no turn limit, as its automation chose: a plan&#39;s window, the idle and stall limits and its time limit still stop it."],
         ["Unknown", "Reserve unknown: the job&#39;s data could not be read, so what the worker will hold for it cannot be said."],
         ["Setting does not parse", "The deployment&#39;s dollar setting does not parse (2,00), so the worker refuses every job until it is fixed."]]), id_="p-wcf-holds")
     states = wcard("The bar in every state", tile_row(
@@ -168,11 +172,12 @@ def runactions_page():
     question = wcard("Its question", props([("Asked", "&#34;Keep page size 100, or make it a setting?&#34;, twice, at 14:02 and 14:20"), ("State", "answered by sam: a setting, default 100; run re-queued as gh-91c3-r1")]) +
                      acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-91c3-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
     rerun = wcard("Run again", props([("Starts", "a new attempt on api#147 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
-                                      ("Reserves", "up to $2.00, against today&#39;s $25.00 ($15.04 used)"), ("Undo", "cancels the new run")]) +
-                   acts(btn("Run again for up to $2.00", "primary", "rerun")), id_="p-wra-rerun")
+                                      ("Model", "drawn again from strong when it starts; the last attempt drew gemini-4-neon on Google AI Ultra"),
+                                      ("Reserves", "on OpenRouter up to $2.00, against today&#39;s $25.00 ($15.04 paid); on a plan, no dollars, up to $20.00 at list price"), ("Undo", "cancels the new run")]) +
+                   acts(btn("Run again", "primary", "rerun")), id_="p-wra-rerun")
     fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 14, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
                                 ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Try the cursor helper instead</span>'),
-                                ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "up to $2.00")]) +
+                                ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "on Claude Max: no dollars, up to $20.00 at list price")]) +
                  acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-91c3 --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
     states = wcard("When these are not offered", tile_row(
         state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
@@ -188,7 +193,7 @@ def runactions_page():
 
 # ---------------------------------------------------------------- WorkSettingsEdit
 def settingsedit_page():
-    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40", "settings", ""],
+    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40; No limit waits for #1456", "settings", ""],
             ["maxTokens", "not set", "", ""], ["concurrency", "3 on mini1; build3 has 4", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
             ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""], ["Lock wait at most", "2h", "default", ""]]
     machine = '<div class="seg" role="group" aria-label="Machine"><button aria-pressed="true">mini1</button><button aria-pressed="false">build3</button><button aria-pressed="false">mini2</button></div>'
@@ -223,19 +228,22 @@ def modelsedit_page():
                  yaml_block('triggers.json, roles\n<span class="ae-del">- "fix": "anthropic/claude-sonnet-5-5"</span>\n<span class="ae-add">+ "fix": "anthropic/claude-opus-5-5"</span>', "The change") +
                  say("<b>1 queued job would be refused:</b> gh-b812, as model-not-allowed on mini2.", "attention", "fix") +
                  acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) + note("Undo sets the role back to claude-sonnet-5-5."), id_="p-wme-role")
-    pools = wcard("Random pools", wt([("Candidate", False), ("Weight", True), ("Can it run", False), ("How it was checked", False)], [
-        ["anthropic/claude-haiku-5-5", "1", "not checked", "anthropic has no free read"],
-        ["openai/gpt-5.2", "1", "answered one call", "paid check on mini1, 7 Dec, $0.0004"],
-        ["openrouter/deepseek-chat", "1", "cannot run: budget spent, resets 1 Jan", "free key read by doctor, 15:27"]]) +
-        say("<b>openrouter/deepseek-chat cannot run.</b> A run of the triage pool that draws it ends after one call.", "attention", "fix") +
-        acts(btn("Check the pool, up to $0.05", "", "doctor")) + note("A check tells you; it never takes a candidate out. The paid check is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="triage")
-    quota = wcard("Subscription quota", meterrow("5 hours", "resets 16:00", 0.62, "62%", "100%") + meterrow("7 days", "resets Mon 00:00", 0.31, "31%", "100%") +
-                  note("Claude, signed in on mini1. Extra usage off. An exhausted window makes jobs on it wait, and says until when."), id_="p-wme-quota")
-    canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-5.2</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
-                         ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$1.00 a run</span>')])
-    canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary, up to $5.00", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
-                                                   ("play", "Canary: gpt-5.2 against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10")]) +
-                   acts(btn("Adopt gpt-5.2 for fix", "", "done"), btn("Run 5 more", "ghost", "play")) + note("Today a canary runs on the host: it is long, paid and holds every start, and a worker restart would cut it off. These buttons wait for a canary that survives one; until then Models says why and folds the command (docs/canary.md)."), id_="p-wme-canary")
+    pools = wcard("Random pools", wt([("Candidate", False), ("On", False), ("Weight", True), ("Can it run", False), ("How it was checked", False)], [
+        ["anthropic/claude-haiku-5-5", "Claude Max", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of claude-haiku-5-5" value="2">', "not now: Claude Max needs signing in again", "its connection, 15:31"],
+        ["openai/gpt-6-luna", "ChatGPT Pro", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gpt-6-luna" value="1">', "cooling down until 15:40", "rate limited at 15:30"],
+        ["google-ai-ultra/gemini-3.5-flash-lite", "Google AI Ultra", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gemini-3.5-flash-lite" value="1">', "answered one call", "paid check on mini2, 7 Dec: on the plan, no dollars"],
+        ["openrouter/deepseek/deepseek-v3.2", "OpenRouter", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of deepseek-v3.2" value="2">', "can run: $31.60 left this month", "free key read by doctor, 15:30"]]) +
+        say("<b>Half of light&#39;s draws go to OpenRouter now.</b> With Claude Max out and gpt-6-luna cooling, deepseek-v3.2 weighs 2 of the 3 that can run.", "attention", "fix") +
+        props([("Caps", "OpenRouter $1.00 a run; plans $10.00 at list price a run. A pool with OpenRouter in it needs the dollar cap.")]) +
+        acts(btn("Preview the weights", "", "eye"), btn("Check the pool", "ghost", "doctor")) + note("A check tells you; it never takes a candidate out. A paid check costs a fraction of a cent on OpenRouter and nothing on a plan; it is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="light")
+    quota = wcard("Plans", meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%") + meterrow("Claude Max, 7 days", "resets Mon 00:00", 0.61, "61%", "100%") +
+                  meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%") +
+                  note("ChatGPT Pro reports no window: a limit shows when one is met. Extra usage off on all three. A full plan leaves its models out of new draws, and a job that drew it waits or draws again among the other plans, never onto OpenRouter."), id_="p-wme-quota")
+    canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-6.2-sol, on ChatGPT Pro</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
+                         ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$10.00 at list price a run</span>')])
+    canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
+                                                   ("play", "Canary: gpt-6.2-sol against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10 at list price, both on plans")]) +
+                   acts(btn("Weigh gpt-6.2-sol 3 in strong", "", "done"), btn("Run 5 more", "ghost", "play")) + note("Today a canary runs on the host: it is long, paid and holds every start, and a worker restart would cut it off. These buttons wait for a canary that survives one; until then Models says why and folds the command (docs/canary.md)."), id_="p-wme-canary")
     inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
     return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
