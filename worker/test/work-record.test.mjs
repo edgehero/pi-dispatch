@@ -34,6 +34,11 @@ test("issue #1309: a run's cause comes from the job's closed fields, an answer's
 		[{ trigger: { matched: { type: "label" } }, questionContinuation: { id: "q" } }, "answer"],
 		[{ trigger: { matched: { type: "comment" } }, questionAnswer: { id: "q" } }, "answer"],
 		[{ trigger: { matched: { type: "comment" } }, approvalRequestId: "r-1" }, "answer"],
+		// Its deadline declined it, so nobody answered; a later request of the run that went on is a person's again, whatever it carries on.
+		[{ trigger: { matched: { type: "label" }, deliveryId: "expiry-r-1" }, approvalRequestId: "r-1" }, "expiry"],
+		[{ trigger: { matched: { type: "label" }, deliveryId: "expiry-r-1" }, followUp: {}, approvalRequestId: "r-1" }, "expiry"],
+		[{ trigger: { matched: { type: "comment" }, deliveryId: "expiry-r-1" }, approvalRequestId: "r-2" }, "answer"],
+		[{ trigger: { matched: { type: "label" }, deliveryId: "expiry-r-1" }, questionAnswer: { id: "q" }, approvalRequestId: "r-1" }, "answer"],
 		[{ parkedReply: { at: 1 } }, "answer"],
 		[{ purpose: "merge-review" }, "review"],
 		// A merge review refused before it resolves is recorded from its raw reference, with no purpose.

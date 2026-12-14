@@ -12,7 +12,7 @@ import { makeLiveHub } from "../src/console/live.mjs";
 import { createFleetReader, fleetQueuesOn, readFleetQueues, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUN_PLACES, RUN_RECORD_UNREAD, targetKeyOf } from "../src/read-model.mjs";
 import { runUnreadText, runUntoldText } from "../src/console/panels/run.mjs";
 import { sandboxRetentionOf } from "../src/sandbox-verdict.mjs";
-import { APPROVAL_POLICY_MOVED, parkedAnswerRefusalOf, RERUN_DATA_KEPT_MS, RERUN_DATA_KEPT_TEXT, RERUN_KEPT_SLACK_MS, rerunRefusalOf } from "../src/job-actions.mjs";
+import { APPROVAL_POLICY_MOVED, parkedAnswerRefusalOf, RUN_GONE_AFTER_MS, RUN_GONE_ANSWER, RUN_LOST_ANSWER, RERUN_DATA_KEPT_MS, RERUN_DATA_KEPT_TEXT, RERUN_KEPT_SLACK_MS, rerunRefusalOf } from "../src/job-actions.mjs";
 import { FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_FAILED_S } from "@edgehero/pi-dispatch/retention";
 import { DOCS_ROOT } from "../src/words.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -379,6 +379,40 @@ test("the fleet reader's parkedAnswerCheck judges an approval by its own request
   down = true;
   write(policy);
   assert.equal((await check({ "gh-7b21": job }, { approval: false, requestId: null })).ok, true);
+});
+
+test("a request no listed run asked is judged by its run's own record: there it is answered as any other, gone from both sides a person ends it, and one nobody could read, or asked minutes ago, is neither (issue #1309)", async () => {
+  const dir = tempDir("pd-1309-left-");
+  const logsDir = join(dir, "logs");
+  mkdirSync(logsDir);
+  const triggersPath = join(dir, "triggers.json");
+  const policy = { gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8 };
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...policy } }] }));
+  const job = { kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, flow: "fix", resume: true, ...policy, trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } };
+  const requestId = "7b".repeat(32);
+  const request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
+  let mirror = async () => null;
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => (key.startsWith("run:approval:") ? JSON.stringify(request) : mirror(key)) };
+  const check = (age, { env = {}, approval = true } = {}) => readerOn({ jobs: { "gh-7b21": job }, paths: { triggersPath, logsDir }, redis, env }).parkedAnswerCheck("gh-7b21", { approval, requestId: approval ? requestId : null, unlisted: true, askedAt: NOW - age });
+  // Neither side holds its record: gone, and past the days a saved conversation is kept no reply reaches pi either.
+  assert.deepEqual(await check(2 * DAY), { refusal: RUN_GONE_ANSWER, runGone: true, reply: true, ends: requestId });
+  assert.deepEqual(await check(20 * DAY), { refusal: RUN_LOST_ANSWER, runGone: true, reply: false, ends: requestId });
+  assert.equal((await check(20 * DAY, { env: { PI_SESSIONS_TTL_DAYS: "30" } })).reply, true, "this deployment keeps them longer");
+  assert.equal((await check(400 * DAY, { env: { PI_SESSIONS_TTL_DAYS: "0" } })).reply, true, "and 0 keeps them");
+  assert.deepEqual(await check(2 * DAY, { approval: false }), { refusal: RUN_GONE_ANSWER, runGone: true, reply: true }, "a question has no request to end: it is withdrawn");
+  // Minutes old, or asked at no known time: its record may still be on its way.
+  for (const age of [0, 17_000, RUN_GONE_AFTER_MS - 1, Number.NaN]) assert.deepEqual(await check(age), { unreachable: true }, String(age));
+  assert.equal((await check(RUN_GONE_AFTER_MS)).runGone, true);
+  // A mirror that did not answer, and a file that is there and cannot be read.
+  mirror = async () => { throw new Error("Command timed out"); };
+  assert.deepEqual(await check(20 * DAY), { unreachable: true });
+  mirror = async () => null;
+  writeFileSync(join(logsDir, "gh-7b21.json"), "{");
+  assert.deepEqual(await check(20 * DAY), { unreachable: true });
+  // Its record is there, however many runs came after it: approved or declined here, as ever.
+  writeFileSync(join(logsDir, "gh-7b21.json"), JSON.stringify({ jobId: "gh-7b21", kind: "github", target: "acme/web#415", outcome: "completed", reason: "awaiting-approval", approval: { requestId, action: "budget-raise" }, endedAt: iso(NOW - 20 * DAY) }));
+  assert.deepEqual(await check(20 * DAY), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
+  assert.equal((await check(20 * DAY, { approval: false })).ok, true);
 });
 
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------

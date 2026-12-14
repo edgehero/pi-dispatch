@@ -25,6 +25,7 @@ function setup({ pending = request(), checkPolicy = () => ({ ok: true, digest: "
 		async claim(value) { calls.push(["claim", value]); return { ok: true, request: accepted() }; },
 		async publish(value) { calls.push(["publish", value]); return { ok: true, request: { ...value, state: "pending" } }; },
 		async cancel(value) { calls.push(["cancel", value]); return { ok: true, request: accepted({ state: "finished", decision: { decisionId: "revocation-request-1", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: AT } }) }; },
+		async tidyOpen() { return { ok: true, removed: 0 }; },
 		...methods,
 	};
 	return { calls, store, runtime: makeApprovalRuntime({ store, checkPolicy, now: clock, host: "host-1", ...hooks }) };
@@ -130,6 +131,15 @@ test("parking retry reuses the durable request instead of moving its deadline", 
 	const out = await runtime.afterPark({ job: job(), session: { key: "session-1" }, metadata: { action: "budget-raise", toolCallId: "call-1" } });
 	assert.deepEqual(out.request, prior);
 	assert.equal(calls.length, 0);
+});
+
+test("every sweep takes what an earlier release's worker left out of the list of open requests, and one that could not is no failure of the sweep (issue #1309)", async () => {
+	let tidied = 0;
+	const due = [{ ok: true, requestIds: [] }, { ok: true, requestIds: [] }, { error: "ECONNREFUSED" }];
+	const { runtime } = setup({ methods: { async tidyOpen() { tidied += 1; return tidied === 2 ? { error: "ECONNREFUSED" } : { ok: true, removed: 3 }; }, async due() { return due.shift(); } } });
+	assert.deepEqual([await runtime.sweep(), await runtime.sweep()], [{ ok: true, enqueued: 0, failures: [] }, { ok: true, enqueued: 0, failures: [] }]);
+	assert.equal((await runtime.sweep()).ok, undefined, "what is due could not be read");
+	assert.equal(tidied, 3);
 });
 
 test("expiry enqueue faults are loud and retry the same durable decline", async () => {

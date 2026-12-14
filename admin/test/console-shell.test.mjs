@@ -346,27 +346,34 @@ test("who is signed in: the person menu's summary, the name and role, escaped, w
 
 test("the Parked count: Tasks' badge, from the snapshot or the reader's count, drawn only when known and above zero, a panel the stream swaps", async () => {
   const parked = (n) => Array.from({ length: n }, (_, i) => ({ jobId: `gh-${i}`, target: `acme/web#${i}`, kind: "github" }));
-  assert.equal(navParkedCount({ snapshot: { parked: parked(2), parkedUnreachable: null } }), 2);
-  assert.equal(navParkedCount({ snapshot: { parked: parked(2), parkedUnreachable: "the run mirror could not be read" } }), null, "a partial list is not a count");
+  // Whole: every list the rule stands on was read (issue #1309); a snapshot that lacks one is a floor.
+  const whole = { failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: { fleetDegraded: null }, residents: { state: "read", rows: [] }, waiting: { rows: [], byBucket: {} }, subscriptionAuth: { state: "ok", connections: [] }, work: { read: "whole", cards: { you: [] } } };
+  assert.deepEqual(navParkedCount({ snapshot: { ...whole, parked: parked(2), parkedUnreachable: null } }), { count: 2, atLeast: false });
+  assert.deepEqual(navParkedCount({ snapshot: { ...whole, doctor: { unreachable: "x" }, parked: parked(2), parkedUnreachable: null } }), { count: 2, atLeast: true });
+  assert.equal(navParkedCount({ snapshot: { ...whole, parked: parked(2), parkedUnreachable: "the run mirror could not be read" } }), null, "without the questions there is no number, and never a 0");
   assert.equal(navParkedCount({ snapshot: null }), null, "an unread snapshot is not zero");
   assert.equal(navParkedCount({ snapshot: {} }), null);
-  // A page that read a snapshot takes its count from it, whatever else the data holds.
+  // A page that read the lanes' cards counts from its own snapshot, so its badge and its list are one read; another takes the kept count.
+  assert.deepEqual(navParkedCount({ snapshot: { ...whole, parked: parked(2), parkedUnreachable: null }, parkedCount: 9 }), { count: 2, atLeast: false });
+  assert.deepEqual(navParkedCount({ snapshot: { parked: parked(2) }, parkedCount: { count: 9, atLeast: true } }), { count: 9, atLeast: true });
   assert.equal(navParkedCount({ snapshot: null, parkedCount: 4 }), null);
-  assert.equal(navParkedCount({ parkedCount: 4 }), 4);
-  for (const bad of [null, undefined, -1, 1.5, "3", Number.NaN]) assert.equal(navParkedCount({ parkedCount: bad }), null, String(bad));
+  assert.deepEqual(navParkedCount({ parkedCount: 4 }), { count: 4, atLeast: false });
+  for (const bad of [null, undefined, -1, 1.5, "3", Number.NaN, {}, { count: "3" }]) assert.equal(navParkedCount({ parkedCount: bad }), null, String(bad));
   assert.equal(navParkedCount(null), null);
   // The number is shown and hidden from a screen reader, which reads the visually hidden sentence instead (review N14):
   // the card's aria-label on the span is one a plain span may not carry.
   const badge = (shown, said) => `<span class="wf-badge"><span aria-hidden="true">${shown}</span><span class="sr">${said}</span></span>`;
   assert.equal(String(navParkedHtml({ parkedCount: 3 })), badge("3", "3 need you"));
   assert.equal(String(navParkedHtml({ parkedCount: 1204 })), badge("1,204", "1204 need you"));
+  assert.equal(String(navParkedHtml({ parkedCount: { count: 3, atLeast: true } })), badge("3+", "at least 3 need you"), "more may wait, and it says so");
+  assert.equal(String(navParkedHtml({ parkedCount: { count: 0, atLeast: true } })), "", "nothing found in a part read: no badge, never a 0");
   assert.equal(String(navParkedHtml({ parkedCount: 0 })), "", "nobody waiting: no badge");
   assert.equal(String(navParkedHtml({})), "", "unknown: no badge, never a 0");
 
   const item = (page) => /<a href="\/tasks"[^>]*>([^]*?)<\/a>/.exec(sideOf(page))?.[1];
   const icon = '<svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg><span>Tasks</span>';
   // A live page always holds the panel, so the stream can fill it; it is empty while the count is unknown.
-  assert.equal(item((await draw("overview", { data: { snapshot: { parked: parked(2), parkedUnreachable: null } } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("2", "2 need you")}</span>`);
+  assert.equal(item((await draw("overview", { data: { snapshot: { ...whole, parked: parked(2), parkedUnreachable: null } } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("2", "2 need you")}</span>`);
   assert.equal(item((await draw("runs", { data: { parkedCount: null } })).html), `${icon}<span id="p-nav-parked" data-panel></span>`);
   assert.equal(item((await draw("runs", { data: { parkedCount: 5 } })).html), `${icon}<span id="p-nav-parked" data-panel>${badge("5", "5 need you")}</span>`);
   // A page drawn once has no stream: the panel only where there is a count to show.

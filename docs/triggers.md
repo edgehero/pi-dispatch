@@ -506,7 +506,7 @@ These always start, closed item or not:
 | A comment, a review or a label made after the close, a re-run or a fork asked for then, a Start now pressed then | Someone asked on a closed item on purpose |
 | An older job that such a request joined | It carries that request: two requests for the same work make one job |
 | A close trigger's job, a local close listener's included | The close is what it was asked about |
-| A question's answer or continuation, an approval's decision, a reply to a parked run | A person answered a run that asked |
+| A question's answer or continuation, an approval's decision or its deadline, a reply to a parked run | It goes on with a run that asked a person |
 | A run continued after its host stopped, or a later attempt of a job, a Retry from the console among them | It already started |
 | A job on no item: cron, roadmap, watch, dispatcher, answer draft, merge gate, merge review | There is no request on an item to drop |
 | A job on an issue that is still open, though the issue's own pull request merged or closed | An open issue usually has work left |

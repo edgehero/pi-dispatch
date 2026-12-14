@@ -4,7 +4,7 @@
  * words and numbers alone, a running job's own (`activeFollowUpOf`) or the lane facts' (`followUp`), so every role reads them
  * and no check is ever named. Pure text: who draws it escapes it.
  */
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_CAUSES, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_CAUSES, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 
 const tries = (f) => Number.isSafeInteger(f?.try) && Number.isSafeInteger(f?.of) && f.try >= 1 && f.of >= 1;
@@ -22,8 +22,13 @@ export function activeFollowUpOf(value) {
 /** The id of a follow-up's job, as the worker makes it (`followUpDeliveryId`): a waiting one is known by it, its data unread. */
 export const isFollowUpJobId = (id) => typeof id === "string" && /(?:^|-)follow-up-[0-9a-f]{32}(?:\.r[0-9]+)?$/.test(id);
 
+/** Whether this try is past the ones the automation allows: a person asked for it, and no count of tries is true of it. */
+const asked = (f) => f.try > f.of;
+const ONCE_MORE = "once more, as a person asked";
 /** `follow-up 1 of 3`, or null where the try is not known (the facts of an earlier worker). */
-export const followUpTryText = (f) => (tries(f) ? `follow-up ${f.try} of ${f.of}` : null);
+export const followUpTryText = (f) => (!tries(f) ? null : asked(f) ? ONCE_MORE : `follow-up ${f.try} of ${f.of}`);
+/** The same within a sentence: `try 2 of 3`. */
+export const followUpNthText = (f) => (!tries(f) ? "try 1 of 3" : asked(f) ? ONCE_MORE : `try ${f.try} of ${f.of}`);
 
 /** What went wrong, as the thing it goes back for: `2 failed checks on PR #167`, `a conflict on PR #167`. */
 export function followUpProblemText({ cause, checks = null, pr = null } = {}) {
@@ -54,14 +59,33 @@ export const followUpWaitText = (what, why, until = null) => {
   return `Goes back to pi for ${followUpProblemText(what)}${when === null ? "" : `, ${when}`}`;
 };
 
-/** Why none goes back (`followUp.word` `stopped` and `unable`), by the state's own reason. */
-const STOPPED = Object.freeze({
-  "follow-up-cap": "It had every follow-up it gets, and is still red.",
-  "follow-up-repeat": "pi went back for this same failure before, and the same one is never sent twice.",
-  "follow-up-item-spend": "One more try would pass what its trigger may spend on this task.",
-  "follow-up-head-taken": "Someone else pushed to the branch after pi, so the work is theirs.",
-  person: "A person stopped its follow-ups.",
-});
+/**
+ * Why the follow-ups of a task stopped, by the worker's one list (`FOLLOW_UP_STOP_WORDS`), or null for any other state. One that had
+ * the most runs a task ever gets stopped at no number of tries, so it has words of its own (`followUpAtMost`).
+ */
+export function followUpStopWhyText(f) {
+  if (f?.word !== "stopped" || !Object.hasOwn(FOLLOW_UP_STOP_WORDS, f.why ?? "")) return null;
+  if (followUpAtMost(f)) return "One task gets no more runs than this, those refused at their pickup included.";
+  if (noneUsed(f)) return "It had more runs than pi keeps of one task, so none goes by itself any more.";
+  const words = f.cause === "conflict" ? FOLLOW_UP_STOP_WORDS[f.why].conflict ?? FOLLOW_UP_STOP_WORDS[f.why] : FOLLOW_UP_STOP_WORDS[f.why];
+  // After as many as it had: its automation may allow more by now, and what a person asked for is not one of them.
+  const used = usedOf(f);
+  return `${words.lead(Number.isSafeInteger(f.of) ? Math.min(used ?? f.of, f.of) : FOLLOW_UP_TRIES_MAX)}${words.rest}`;
+}
+/** The same as a card's "Why you" says it, the part of a sentence: `the same checks fail again: the same failures are never sent twice`. */
+export function followUpWhyYouText(f) {
+  const why = followUpStopWhyText(f);
+  return why === null ? null : `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, "").replace(/\. (.)/, (_, c) => `: ${c.toLowerCase()}`)}`;
+}
+/** How many tries were used, one a person asked for among them: a look counts the next one. Null where that is not known. */
+const usedOf = (f) => (tries(f) ? f.try - 1 : null);
+const triesText = (n) => `${n} ${n === 1 ? "try" : "tries"}`;
+/** Whether it stopped at the most runs one task ever gets (`followUpNumbers`) and not at its tries, which may be fewer. */
+const followUpAtMost = (f) => f.why === "follow-up-cap" && f.full === true;
+/** Whether it stopped with no try used: its runs are more than its record holds, so what was sent is no longer known whole. */
+const noneUsed = (f) => f.why === "follow-up-cap" && usedOf(f) === 0;
+const PERSON_STOPPED = "A person stopped its follow-ups.";
+/** Why none can go (`followUp.word` `unable`), by the state's own reason. */
 const UNABLE = Object.freeze({
   draft: "Its pull request is a draft, and no follow-up goes to one.",
   "push-unread": "Who pushed to it last is not known, so no follow-up goes.",
@@ -78,7 +102,7 @@ const UNABLE = Object.freeze({
 export function followUpWhyText(f) {
   if (f === null || typeof f !== "object") return null;
   const said = (words) => (Object.hasOwn(words, f.why ?? "") ? words[f.why] : null);
-  if (f.word === "stopped") return said(STOPPED) ?? "Its follow-ups stopped.";
+  if (f.word === "stopped") return f.why === "person" ? PERSON_STOPPED : followUpStopWhyText(f) ?? "Its follow-ups stopped.";
   if (f.word === "unable") return said(UNABLE) ?? "No follow-up can go.";
   if (f.word === "would" || f.word === "would-stop") {
     const where = f.why === "forge-not-measured" ? "Follow-ups are recorded on this forge and not sent yet" : "Its follow-ups are in shadow, recorded and not sent";
@@ -88,15 +112,121 @@ export function followUpWhyText(f) {
 }
 
 /**
+ * What stopped, first (issue #1309, the WorkNeedsYou card's "Stopped: PR #538 is still red after 3 tries."), from the state's own
+ * reason. `pr` is the pull request's label for who may read one, null for "its pull request".
+ */
+export function followUpStoppedText(f, { pr = null } = {}) {
+  const it = pr ?? "its pull request";
+  const conflict = f.cause === "conflict";
+  if (followUpAtMost(f)) return "Stopped: this task had the most runs one task ever gets.";
+  if (noneUsed(f)) return "Stopped: this task had more runs than pi goes on from by itself.";
+  const used = usedOf(f);
+  if (f.why === "follow-up-cap") return `Stopped: ${it} ${conflict ? "still does not merge" : "is still red"} after ${used === null ? "its last try" : triesText(used)}.`;
+  if (f.why === "follow-up-repeat") return `Stopped: ${it} ${conflict ? "still does not merge into the same commit" : "failed the same checks again"}.`;
+  if (f.why === "follow-up-item-spend") return "Stopped: one more try would pass what this task may cost.";
+  return `Stopped: someone else pushed to ${it}.`;
+}
+/** Whether a person may ask for one more (`mayTryAgain`'s rule over what a page holds): past the tries, or past a repeat. */
+export const followUpMayAgain = (f) => f?.word === "stopped" && ["follow-up-cap", "follow-up-repeat"].includes(f.why) && !isAsked(f) && f.full !== true;
+/** Whether a person asked for one more that no look has answered yet (its instant). */
+export const isAsked = (f) => Number.isSafeInteger(f?.asked);
+
+/**
+ * What one more would be, beside its button: past the automation's tries, or the same failure again, and that it stays within the
+ * task's limit where there is one.
+ */
+export function followUpAgainNote(f) {
+  const within = Number.isSafeInteger(f?.limit) ? ", within the task's limit" : "";
+  if (f?.why === "follow-up-repeat") return `The same ${f.cause === "conflict" ? "conflict" : "failures"} once more${within}, after a preview.`;
+  const used = usedOf(f);
+  if (used === 0) return `One more follow-up${within}, after a preview.`;
+  return `One more than ${used !== null && used < f.of ? `the ${triesText(used)} it had` : `its ${Number.isSafeInteger(f?.of) ? triesText(f.of) : "last try"}`}${within}, after a preview.`;
+}
+/** Why only a person sends one more, in its preview: past the tries its automation allows, or past the ones it had when it stopped. */
+export function followUpPastText(f, maxTries) {
+  const used = usedOf(f);
+  return used !== null && used < maxTries ? `It stopped after ${triesText(used)}, so it goes once more only because a person asks` : `It had the ${triesText(maxTries)} its automation allows, so it goes once more only because a person asks`;
+}
+
+export const lowerFirst = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+/** Why nothing starts from an item as the last look left it, the part of a sentence: `FOLLOW_AGAIN_NONE` beside `UNABLE`. */
+const FOLLOW_AGAIN_WHY = Object.freeze({
+  "no-own-pull-request": "it has no pull request that a job of its automation opened",
+  "pull-request-merged": "its pull request merged, and no look has found another one",
+  "pull-request-closed": "its pull request is closed, and no look has found another one",
+  "item-closed": "its issue is closed, and a closed issue gets no follow-up",
+  "head-moved": "the forge's page of its pull request showed another commit than pi's last run left: someone pushed, or that page was behind its branch",
+});
+/** The same for a stop. One written down before holds until a run that someone asks for ends, whatever its own reason would say by now. */
+const STOP_HELD = Object.freeze({ "follow-up-cap": null, "follow-up-repeat": "because a failure that was sent came back", "follow-up-item-spend": "at the task's limit", "follow-up-head-taken": "after someone else pushed to its branch" });
+const STOP_NOW = Object.freeze({ "follow-up-repeat": "a failure that was sent came back, and one is never sent twice", "follow-up-item-spend": "one more try would pass what this task may cost" });
+function stopPart(stop, held, full) {
+  const used = usedOf(stop);
+  if (stop.why === "follow-up-cap" && used !== null && used >= stop.of) return `its ${triesText(stop.of)} ${stop.of === 1 ? "is" : "are"} used`;
+  if (held) return `it stopped ${STOP_HELD[stop.why] ?? (used ? `after ${triesText(used)}` : "before this")}, which holds until a run that a person asks for`;
+  if (stop.why === "follow-up-cap") return full ? "it had the most runs one task ever gets" : "it had more runs than pi keeps of one task";
+  return STOP_NOW[stop.why];
+}
+const AGAIN = "unless something a look reads again stands in the way";
+/**
+ * The first of the two sentences before a Follow it again is confirmed: what stands now, by the worker's own rule (`followAgainNow`), true
+ * in every state since it says what it stands on, the last look, a queue or a file, and where that was not read. `on` is what the
+ * automation goes back for, `full` whether the task had the most runs one gets, `live` why its trigger sends none, or is not known.
+ */
+export function followAgainNowText(now, { on = [], full = false, live = null } = {}) {
+  if (now.word === "running") return "The follow-up that runs now goes on";
+  if (now.word === "waiting") return "One waits in line, and goes on if it still may as it is picked up";
+  if (now.word === "other-waiting") return "Another automation's follow-up waits in line and may go on";
+  if (now.word === "jobs-unread") return "Whether a follow-up of this task waits in line or runs could not be read";
+  if (now.word === "off") return live.unread ? `What starts from this is not known: ${live.text}` : `Nothing starts from this as things stand: ${live.text}`;
+  if (now.word === "not-looked-at") return "What stands now is not known: no look at its pull request came since its last run ended";
+  if (now.word === "sends") return `${now.cause === "conflict" ? "Its conflict goes" : "Its failed checks go"} back to pi at one of the next looks, ${AGAIN}`;
+  if (now.word === "sends-after-checks") return `Some of its checks still ran at the last look. Once they end, what failed goes back to pi, ${AGAIN}`;
+  if (now.word === "next") return `Nothing its automation goes back for was wrong at the last look. The next new ${on.length > 1 ? "failure" : on[0] === "conflict" ? "conflict" : "failed check"} goes back to pi while the last push is pi's own`;
+  const why = now.stop !== null ? stopPart(now.stop, now.held, full) : FOLLOW_AGAIN_WHY[now.why] ?? lowerFirst(UNABLE[now.why]).replace(/\.$/, "");
+  return `Nothing starts from this as things stood at the last look: ${why}`;
+}
+
+/** What a task cost over its follow-ups: `$1.86 of its $3.00 limit, over 3 follow-ups`, or null where its cost is not known. */
+export function followUpSpentText(f, spentMicros) {
+  if (!Number.isSafeInteger(spentMicros)) return null;
+  const of = Number.isSafeInteger(f?.limit) ? ` of its ${usd(f.limit)} limit` : "";
+  return `${usd(spentMicros)}${of}${Number.isSafeInteger(f?.ran) && f.ran > 0 ? `, over ${f.ran} ${f.ran === 1 ? "follow-up" : "follow-ups"}` : ""}`;
+}
+
+/** What sends this task back to pi once it stopped, each stop's own: for a person who reads that nothing goes by itself. */
+export function followUpStartsText(f) {
+  if (f?.why === "follow-up-head-taken") return "A comment or the label hands the branch back to pi";
+  if (f?.why === "follow-up-item-spend") return "A comment or the label asks for a run, and pi follows it again only once its automation allows more for one task";
+  return `A comment or the label asks for a run${followUpMayAgain(f) ? ", and Try once more for one more follow-up" : ""}`;
+}
+/** What Stop following does, where nothing goes back by itself as it is. */
+export const STOP_FOLLOWING_DOES = "nothing is sent back for this task until you take that back";
+
+/**
+ * What went wrong on a task's pull request while a person is asked (issue #1309): its failed checks, a conflict or both, in numbers
+ * alone, or null. The question holds any follow-up, so this says what waits behind the answer.
+ */
+export function meanwhileText(card) {
+  if (card?.pr?.state !== "open") return null;
+  const c = card.checks;
+  const total = [c?.passed, c?.failed, c?.pending].every(Number.isSafeInteger) ? c.passed + c.failed + c.pending : null;
+  const red = c?.state === "failed" ? (total === null ? "a check failed" : `${c.failed} of ${total} checks failed`) : null;
+  if (card.mergeable !== "conflict") return red === null ? null : `Meanwhile ${red} on its pull request.`;
+  return red === null ? "Meanwhile its pull request no longer merges cleanly." : `Meanwhile ${red} on its pull request, and it no longer merges cleanly.`;
+}
+
+/**
  * Where an item's follow-ups stand, as one fact beside its pull request: `1 of 3, running`, `2 of 3, waits`, `stopped`,
  * `in shadow, none sent`; null for an item none was ever due on. `f` is `workFollowUps`' form of the record's, `running` a
  * running job's own.
  */
 export function followUpFactText(f, running = null) {
-  const of = (x) => (tries(x) ? `${x.try} of ${x.of}` : "one");
+  const of = (x) => (!tries(x) ? "one" : asked(x) ? "once more" : `${x.try} of ${x.of}`);
   if (running !== null) return `${of(running)}, running`;
   if (f === null || typeof f !== "object") return null;
   if (f.word === "held") return `${of(f)}, ${f.why === "in-flight" ? "sent" : "waits"}`;
+  if (isAsked(f)) return "one more asked for";
   if (f.word === "stopped") return "stopped";
   if (f.word === "unable") return "none can go";
   if (f.word === "would" || f.word === "would-stop") return "in shadow, none sent";
@@ -149,15 +279,25 @@ export function followUpMostText(settings) {
 
 /** Why settings that say on start none: a task's limit under what one try is counted at; null where one fits. */
 export function followUpNoneFitsText(settings) {
-  if (settings?.fits !== false) return null;
+  if (settings?.fits === undefined || settings.itemMicros === null) return null;
   const item = `one task may cost ${usd(settings.itemMicros)} in all`;
+  // Exactly one try: it fits a task that cost nothing, and the run that opened the pull request is one that did.
+  if (settings.fits) return settings.itemMicros === settings.counted.micros ? `None will start once a task cost anything: ${item}, and one try is counted at all of it.` : null;
   if (settings.counted.micros === null) return `None will start: ${item}, and neither they nor the automation says what one run may cost.`;
   return `None will start: ${item}, and one try is counted at ${usd(settings.counted.micros)}${EACH_FROM[settings.counted.from] ?? ""}.`;
 }
+/** What a Confirm of a Follow it again says where either of its two sentences is another one by now. */
+export const FOLLOW_AGAIN_MOVED = "what stands now, or what each follow-up may cost, changed since this preview, so nothing was written; preview it again";
 /** What a Confirm says where the cost its preview named is not what it would be now. */
 export const FOLLOW_UP_COST_MOVED = "what each follow-up may cost changed since this preview, so nothing was written; preview it again";
-/** What turning them off does not stop, said once they are off. */
+/** What turning them off does not stop, in a preview. */
 export const FOLLOW_UP_GOES_ON_TEXT = "a follow-up that runs now goes on; one that waits in line ends when it is picked up, free";
+/** The same once they are off, in the banner's small line: how many go on, nothing where none runs, and that it is not known. */
+export function followUpsGoOnText(running) {
+  if (running === 0) return null;
+  if (running === null) return "Whether a follow-up runs now could not be read; one that does goes on.";
+  return running === 1 ? "The 1 follow-up that runs now goes on." : `The ${running} follow-ups that run now go on.`;
+}
 
 /**
  * What turning them on, or raising a limit, may cost, for the preview: each job's reserve, then the most a pull request and a
@@ -168,6 +308,19 @@ export function followUpCostText({ each, maxTries, itemMicros }) {
   if (each.unread) return `Each holds 1 job slot. What it may cost is not known: this deployment's limit could not be read.${task}`;
   if (each.micros === null) return `Each holds 1 job slot, and nothing limits what one may cost: no limit is set here, on the automation or for this deployment. At most ${followUpTriesText(maxTries)}.${task}`;
   return `Each holds 1 job slot and up to ${usd(each.micros)} before its first token, in each dollar window that applies: at most ${usd(mostMicros({ each, maxTries, itemMicros }))} for ${followUpTriesText(maxTries)}. ${FOLLOW_UP_CRASH_TEXT}${task}`;
+}
+
+/**
+ * The second of the two sentences of a Follow it again, in one form in every state: what each may cost from now on and all of them. Null
+ * `each` where the automation is not known, which `why` then says. One that runs already (`runs`) is past the task's limit if that was
+ * lowered since, and costs what it may all the same.
+ */
+export function followAgainCostText({ each, maxTries, itemMicros, runs = false }, why = null) {
+  if (each === null) return `What each follow-up may cost from now on is not known: ${why}`;
+  if (each.unread) return "What each follow-up may cost from now on is not known: this deployment's limit could not be read";
+  if (each.micros === null) return `Nothing limits what each follow-up may cost from now on, at most ${followUpTriesText(maxTries)}: no limit is set here, on the automation or for this deployment`;
+  const most = Math.max(mostMicros({ each, maxTries, itemMicros }), runs ? each.micros : 0);
+  return `Each follow-up may cost up to ${usd(each.micros)} from now on, at most ${usd(most)} in all for one ${most < each.micros * maxTries ? "task" : "pull request"}. ${FOLLOW_UP_CRASH_TEXT}`;
 }
 
 /** `2 for failed checks, 1 for a conflict`, the causes there are, checks first. */
@@ -216,13 +369,16 @@ export const FOLLOW_UP_NONE_WORDS = Object.freeze({
   invalid: "Not known: this automation's follow-ups do not load, so the worker goes on with the last triggers file that did. Doctor says what is wrong with them.",
 });
 
+/** Whether a change of the trigger's own job cap starts follow-ups that none of its tasks got before: then it is a paid Confirm. */
+export const followUpCapStarts = (before, after) => before?.mode === "on" && after?.mode === "on" && before.fits === false && after.fits === true;
+
 /**
  * What a trigger's own job cap does to its follow-ups, for the preview that raises it: they run under it wherever they name no cap
  * of their own. Null where it raises nothing of theirs. `before` and `after` are the trigger's settings either side of the change.
  */
 export function followUpCapText(before, after) {
   if (after?.mode !== "on" || after.said.maxCostUsd !== null || before?.mode !== "on") return null;
-  // A task's limit is judged by this cap, so moving it can end them, or start them where none fitted before.
+  // A task's limit is judged by this cap, so moving it can end them, or start them where none fitted before (`followUpCapStarts`).
   if (!after.fits) return before.fits ? followUpNoneFitsText(after) : null;
   const most = `at most ${usd(mostMicros(after))} for ${followUpTriesText(after.maxTries)}. ${FOLLOW_UP_CRASH_TEXT}`;
   if (!before.fits) return `Its follow-ups, paid runs that start by themselves, can start now: each up to ${usd(after.each.micros)}, ${most}`;

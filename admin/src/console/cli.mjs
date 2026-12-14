@@ -898,7 +898,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
       return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
     };
-    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
+    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page

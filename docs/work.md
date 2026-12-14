@@ -26,7 +26,7 @@ a repository's path without case, so `Acme/Web` and `acme/web` are one item.
 | `since`, `updatedAt`, `lookedAt` | When the record began, its last write and the last look |
 
 A run's cause is one of `start` (the trigger that started the work), `answer` (a question or approval answered, or a
-reply to a parked run), `comment`, `review` (a merge review of the pull request), `drive` (the roadmap's drive) and
+reply to a parked run), `expiry` (an approval that its deadline declined, which nobody answered), `comment`, `review` (a merge review of the pull request), `drive` (the roadmap's drive) and
 `follow-up` (the worker sent the work back to its own red pull request). It is read from the job itself, never from what anyone wrote.
 
 The record holds no title, no comment text and no branch name: references, run ids, numbers, closed words and times.

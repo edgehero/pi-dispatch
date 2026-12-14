@@ -56,6 +56,7 @@ export const NEED_KINDS = Object.freeze({
   roadmap: Object.freeze({ mark: "decide", word: "Roadmap", request: false, since: "Asked" }),
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
   "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
+  "follow-ups-stopped": Object.freeze({ mark: "fix", word: "Follow-ups stopped", request: false, since: "Stopped" }),
   "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
   conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
@@ -81,6 +82,8 @@ export const NEED_WHY = Object.freeze({
   resident: "an always-on automation that needs a person stays as it is until one acts",
   roadmap: "only a person makes this change to a roadmap",
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
+  // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
+  "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
   "checks-failed": "its pull request has a failed check, and nothing runs on it",
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
   setup: "the next run on it meets the same refusal until a person changes the setup",
@@ -108,8 +111,18 @@ export const APPROVAL_MOVED_SHORT = "Its automation changed or moved since pi as
 export const APPROVAL_LOST_TITLE = "The job that took its answer is gone";
 export const APPROVAL_LOST_SAYS = "pi does not go on with the answer. Until the request ends, no other run on this task starts. End it, and the task can run again.";
 export const APPROVAL_LOST_SHORT = "The job that took its answer is gone, so pi does not go on. End it, and the task can run again.";
+/**
+ * Issue #1309: the same for a request whose run has left the run history while it waited. pi would go on from that run's record, so
+ * no console sends an answer; a reply on its item still does, and a person may end it.
+ */
+export const REQUEST_GONE_TITLE = "The run that asked has left the run history";
+export const REQUEST_GONE_SAYS = "No answer can be sent from here. A reply on its issue or pull request still decides it. Until the request ends, no other run on this task starts. End it, and the task can run again.";
+export const REQUEST_GONE_SHORT = "The run that asked has left the run history: reply on its issue or pull request, or end it, and the task can run again.";
+/** And once pi's saved conversation is gone as well, which every answer goes on from, a reply's among them. */
+export const REQUEST_LOST_SAYS = "Its saved conversation is gone too, so nothing can answer it any more, a reply on its issue or pull request neither. Until the request ends, no other run on this task starts. End it, and the task can run again.";
+export const REQUEST_LOST_SHORT = "The run that asked has left the run history and its conversation is gone, so nothing can answer it: end it, and the task can run again.";
 /** What stands in place of the answers of a request a person ends, by its check: its heading, its sentences, and a row's line. */
-export const endWords = (check) => (check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
+export const endWords = (check) => (check?.runGone === true ? (check.reply === false ? { title: REQUEST_GONE_TITLE, says: REQUEST_LOST_SAYS, short: REQUEST_LOST_SHORT } : { title: REQUEST_GONE_TITLE, says: REQUEST_GONE_SAYS, short: REQUEST_GONE_SHORT }) : check?.lost === true ? { title: APPROVAL_LOST_TITLE, says: APPROVAL_LOST_SAYS, short: APPROVAL_LOST_SHORT } : { title: APPROVAL_MOVED_TITLE, says: APPROVAL_MOVED_SAYS, short: APPROVAL_MOVED_SHORT });
 
 /** The request a check says a person ends (`parkedAnswerCheck`'s `ends`, issue #1357), or null. */
 export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? check.ends : null);
@@ -418,12 +431,14 @@ export const NEED_CARD_CHOICES = 2;
 export function needItemHtml(item, { size = "row", now = null, viewer = false, solid = false, open = false, top: head = true } = {}) {
   const request = NEED_KINDS[item.kind]?.request === true;
   const cardCls = `tk ny ny--card${open ? " tk--open" : ""}`;
+  // Issue #1309: what went wrong on its pull request while it waits for the answer, numbers alone, so every role reads it.
+  const beside = item.beside ? html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${item.beside}</span></p>` : null;
   if (viewer && request) {
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
     const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", viewer }) : null;
-    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${item.counts ? html`<dl class="wf-props"><div><dt>The request</dt><dd>${item.counts}</dd></div></dl>` : null}</div>`;
-    return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p></li>`;
+    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}${item.counts ? html`<dl class="wf-props"><div><dt>The request</dt><dd>${item.counts}</dd></div></dl>` : null}</div>`;
+    return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}</article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}</li>`;
   }
   const title = item.title ? html`<b class="ny__t">${size === "card" && typeof item.titleHref === "string" ? html`<a href="${item.titleHref}">${item.title}</a>` : item.title}</b>` : null;
   let answer = null;
@@ -453,12 +468,14 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${parts?.short ?? null}${factsHtml(item, { full: true })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
-  return html`<li class="ny">${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
+  // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
+  // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.
+  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${item.raised === true ? detail : null}${beside}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
 }

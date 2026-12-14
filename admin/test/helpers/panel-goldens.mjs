@@ -23,10 +23,11 @@ import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
-import { TASKS_DRAW } from "./task-goldens.mjs";
+import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
+import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
-import { NEEDS_DRAW } from "./needs-goldens.mjs";
-import { ASK, ASK_TEXT, TASK_DRAW } from "./task-page-goldens.mjs";
+import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
+import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -995,12 +996,12 @@ async function watchFormsPage() {
  * Issue #1309: the follow-up forms' previews over a real triggers and projects file, through the real action: what turning them
  * on may cost, from shadow with what it would have sent, and a project's switch back on with the automations it starts.
  */
-function followUpWorld(entry, projects) {
+function followUpWorld(entry, projects, fleet = {}) {
   const dir = tempDir("panel-goldens-follow-");
   const paths = { triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), settingsFile: join(dir, "settings.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), envelopeFile: null };
   nodeFs.writeFileSync(paths.triggersPath, triggersFileText([entry], { triggers: [entry] }));
   nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
-  return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS } });
+  return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS, ...fleet } });
 }
 const FOLLOW_CONFIRM = Object.freeze({
   "trigger-follow-up-preview.operator": async () => {
@@ -1012,7 +1013,26 @@ const FOLLOW_CONFIRM = Object.freeze({
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
     return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-proj-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
+  // A person's one more try on a task whose follow-ups stopped, over the task's own work record: what it may cost, for what, at which commit.
+  "task-follow-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await tryAgainAnswer(), here: ["div", "Try once more</button>"] }),
 });
+async function tryAgainAnswer() {
+  const { asks } = memoryAsks(stopped({ item: "github:acme/web#704", spentMicros: 1_860_000, pr: { number: 804, state: "open", head: HEAD, ours: true, draft: false, movedAt: NOW - 3_600_000 }, checks: { state: "failed", unit: "check", passed: 7, failed: 2, pending: 0, names: ["test", "lint"], failing: [{ name: "lint", conclusion: "failure" }, { name: "test", conclusion: "failure" }], fixable: true, signature: SIG } }));
+  const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "web", members: ["github:acme/web"] }], { followUpAsks: asks }).preview("follow-up-again", { item: "github:acme/web#704" });
+  return answerHtml(answer, 200, "one more follow-up");
+}
+/** Issue #1309: Home's rows of it, what went wrong while pi asks in its three lists, and a preview right under the row that asked. */
+const FOLLOW_HOME = Object.freeze({
+  "tasks-meanwhile.operator": async () => drawTasks({ snapshot: await meanwhileSnapshot(), query: `open=${encodeURIComponent("github:acme/web#704")}` }),
+  "needs-meanwhile.operator": async () => drawNeeds({ snapshot: await meanwhileSnapshot() }),
+  "overview-meanwhile.operator": async () => homeOver(await meanwhileSnapshot()),
+  "overview-meanwhile.viewer": async () => homeOver(await meanwhileSnapshot(), { session: VIEWER }),
+  "overview-follow-ups.operator": async () => homeOver(await followedSnapshot()),
+  "overview-follow-ups.viewer": async () => homeOver(await followedSnapshot(), { session: VIEWER }),
+  "overview-follow-preview.operator": async () => openSlotAfter(await homeOver(await followedSnapshot()), "p-wh-you", { inner: await tryAgainAnswer(), here: ["li", "Try once more</button>"] }),
+});
+/** Home over what `snapshot` holds of its tasks and requests, on a calm day. */
+const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),
   // The job image changed on the trigger's page: its own line says what its jobs will run, with their credentials inside.
@@ -1442,6 +1462,7 @@ const DRAW = {
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
   ...NEEDS_DRAW,
+  ...FOLLOW_HOME,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

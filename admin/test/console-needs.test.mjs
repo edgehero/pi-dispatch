@@ -52,7 +52,7 @@ test("one list, most urgent first: every item Home would draw, in the same order
 });
 
 test("what the lanes raise itself is a row of each kind, and a failed job whose task the setup refused is one row, the job's", async () => {
-  assert.deepEqual([...new Set(kinds(await raisedSnapshot()))].sort(), ["checks-failed", "conflict", "doctor", "merge-left", "setup", "subscription-used", "wait-unclear"]);
+  assert.deepEqual([...new Set(kinds(await raisedSnapshot()))].sort(), ["checks-failed", "conflict", "doctor", "follow-ups-stopped", "merge-left", "setup", "subscription-used", "wait-unclear"]);
   const s = await needsSnapshot();
   const refused = needsPageOf(viewOf(s)).items.find((it) => it.kind === "setup");
   const job = { jobId: refused.runId, queue: "pi-jobs", endedAt: NOW - MIN, attemptsMade: 1, attempts: 1, reason: "egress-proxy-stopped", hasRecord: true, target: "acme/billing#260", outcome: "failed", supersededBy: null };
@@ -164,8 +164,9 @@ test("a viewer, an agent and a live load's viewer read marks, references, kinds,
     const said = text(page.slice(page.indexOf("<main"), page.indexOf("</main>")));
     for (const secret of secrets) assert.ok(!said.includes(secret), `${role}: ${secret}`);
     assert.ok(!listOf(page).includes("<form") && !listOf(page).includes('class="btn'), `${role}: nothing to press`);
-    // An agent's copy of the snapshot holds no subscription's state (`agent-read.mjs`), so that wait is no row of its page, as on Home.
-    assert.equal(rowsOf(page).length, rowsOf(await drawNeeds({ snapshot: s })).length - (role === "agent" ? 1 : 0), `${role}: the same rows`);
+    assert.equal(rowsOf(page).length, rowsOf(await drawNeeds({ snapshot: s })).length, `${role}: the same rows`);
+    // A subscription's wait is a row of each; an agent reads that it is one, and never which.
+    for (const { id } of s.subscriptionAuth.connections) assert.equal(listOf(page).includes(id), role !== "agent" && operator.includes(id), `${role}: ${id}`);
     for (const word of ["api#131", "Question", "blocking", "2 items", "An operator decides each of these"]) assert.ok(said.includes(word), `${role}: ${word}`);
     assert.doesNotMatch(text(listOf(page)).replace("Needs you, most urgent first", ""), /\byour?\b/i, `${role}: nothing here is theirs to do`);
   }
@@ -264,7 +265,7 @@ test("what is past the console's own read is counted, never cut silently, and on
 
 // ---- the roadmaps --------------------------------------------------------------------------------------------------------------
 
-test("a waiting roadmap is a row for every role, its words an operator's, and it counts on Home, here and in the badge; one unread leaves all three unknown", async () => {
+test("a waiting roadmap is a row for every role, its words an operator's, and it counts on Home, here and in the badge; one unread leaves all three a floor", async () => {
   const s = await needsSnapshot();
   const row = (page) => rowsOf(page).find((r) => r.includes("/projects/api/roadmap#p-roadmap-waiting"));
   const operator = row(await drawNeeds({ snapshot: s })), viewer = row(await drawNeeds({ snapshot: s, role: "viewer" }));
@@ -273,11 +274,11 @@ test("a waiting roadmap is a row for every role, its words an operator's, and it
   assert.match(text(viewer), /api's roadmap It waits with 1 request Roadmap/);
   assert.ok(!viewer.includes("170") && !viewer.includes("btn"));
   const badge = (snapshot) => navParkedCount({ snapshot });
-  assert.equal(badge(s), s.parked.length + 1);
-  assert.equal(badge({ ...s, roadmapsWaiting: { rows: [] } }), s.parked.length);
-  assert.equal(badge({ ...s, roadmapsWaiting: { rows: [], unreadable: "timeout" } }), null);
+  const all = badge(s).count;
+  assert.equal(badge({ ...s, roadmapsWaiting: { rows: [] } }).count, all - 1);
+  assert.deepEqual(badge({ ...s, roadmapsWaiting: { rows: [], unreadable: "timeout" } }), { count: all - 1, atLeast: true });
   const { roadmapsWaiting, ...none } = s;
-  assert.equal(badge(none), s.parked.length, "a deployment that keeps no roadmap counts as it did");
+  assert.deepEqual(badge(none), { count: all - 1, atLeast: false }, "a deployment that keeps no roadmap counts as it did");
 });
 
 test("which roadmaps wait is kept ten seconds for the badge of every page, per set of projects, dropped by a person's decision, and a read that failed is never kept", async () => {
@@ -498,7 +499,7 @@ test("an approval its trigger left behind is ended by a person wherever it is dr
   assert.ok(text(row).includes(APPROVAL_MOVED_SHORT) && !text(row).includes("its task says why"), text(row));
   // Home's item, the board's card and the open task, each over its own page's load.
   const { data } = await needsData(opts);
-  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
   assert.equal(ends(item), 1, item);
   assert.ok(!answers(item) && text(item).includes(APPROVAL_MOVED_SHORT), item);
   const open = "open=github%3Aacme%2Fweb%23415";
@@ -530,7 +531,7 @@ test("an approval whose answer's job is gone says so wherever it is drawn, with 
   const only = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") };
   const open = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: (await tasksData({ snapshot: s, query: "open=github%3Aacme%2Fweb%23415", fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } })).data };
   const row = rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks }) })).find((r) => r.includes(">web#415<"));
-  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny">').find((li) => li.includes("web#415</a>"));
+  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
   for (const [where, markup, words] of [["the list", row, [APPROVAL_LOST_SHORT]], ["Home", home, [APPROVAL_LOST_SHORT]], ["the open task", String(taskPanel(open)), [APPROVAL_LOST_TITLE, APPROVAL_LOST_SAYS]]]) {
     for (const said of words) assert.ok(text(markup).includes(said), `${where}: ${text(markup)}`);
     assert.equal([...markup.matchAll(/data-action="approval-end"/g)].length, 1, where);

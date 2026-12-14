@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -39,14 +40,14 @@ import {
   planQuestionAnswer,
   withdrawAnswer,
 } from "../src/read-model.mjs";
-import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
+import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_AFTER_MS, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { createHash } from "node:crypto";
 import { approvalConfigDigest, makeCheckApprovalPolicy } from "../../worker/src/approval-policy.mjs";
 import { APPROVAL_DUE_KEY, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../../worker/src/approval-state.mjs";
-import { makeApprovalRuntime } from "../../worker/src/approval-runtime.mjs";
+import { approvalPolicyOf, makeApprovalRuntime } from "../../worker/src/approval-runtime.mjs";
 import { makeQuestionRuntime, questionConfigDigest } from "../../worker/src/question-runtime.mjs";
 import { awaitTargetKeyOf, holdReply, registerAwaitLive } from "@edgehero/pi-dispatch/held-replies";
 import { answerConfigDigest, makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
@@ -2234,6 +2235,51 @@ test("a decline, a question back and a named choice are taken back the same way,
     } finally {
       await s.done();
     }
+  }
+});
+
+test("a request whose run has left the run history: no answer goes from here, and a person ends it, judged again at the Confirm (issue #1309)", live, async () => {
+  const { s, a } = await approvalScene();
+  try {
+    const file = join(s.logsDir, `${sanitizeJobId(s.jobId)}.json`);
+    const record = readFileSync(file, "utf8");
+    const end = () => planApprovalEnd({ url: URL12, requestId: WITHDRAW_REQ, triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow });
+    // As the worker parked it: the digest of the trigger as its file holds it, by the worker's own check, so the request still follows it.
+    const resumeJob = (await s.queues["pi-jobs"].getJob(s.jobId)).data;
+    const { ok, digest } = await approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath: s.triggersPath, parseTriggers, fs: nodeFs }))(resumeJob);
+    assert.equal(ok, true);
+    const key = `run:approval:request:${WITHDRAW_REQ}`;
+    await s.redis.set(key, JSON.stringify({ ...JSON.parse(await s.redis.get(key)), configDigest: digest, resumeJob }));
+    assert.match((await end()).refusal, /still follows its trigger/, "while its run is there it is approved or declined");
+    rmSync(file);
+    assert.match((await s.answer({ text: "/approve" })).refusal, /no run record for/);
+    // Minutes old, its run's record may still be on its way: not gone, so it is not ended.
+    const askedAt = (age) => s.redis.get(key).then((raw) => s.redis.set(key, JSON.stringify({ ...JSON.parse(raw), createdAt: withdrawNow() - age })));
+    await askedAt(RUN_GONE_AFTER_MS - 1);
+    assert.match((await end()).refusal, /still follows its trigger/);
+    await askedAt(RUN_GONE_AFTER_MS);
+    // And a record that is there and cannot be read is not gone either.
+    writeFileSync(file, "{");
+    assert.match((await end()).refusal, /still follows its trigger/);
+    rmSync(file);
+    const planned = await end();
+    assert.ok(planned.plan, JSON.stringify(planned));
+    assert.equal(planned.plan.runGone, true);
+    // Its history unread by the Confirm: nothing is ended on a guess.
+    writeFileSync(file, "{");
+    assert.match((await endApproval(planned.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow })).invalid, /still follows its trigger/);
+    // Back by the Confirm, its record answers as any other, so nothing is ended.
+    writeFileSync(file, record);
+    assert.match((await endApproval(planned.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow })).invalid, /still follows its trigger/);
+    assert.equal((await a.store.read(WITHDRAW_REQ)).request.state, "pending");
+    rmSync(file);
+    const ended = await endApproval(planned.plan, { url: URL12, by: "alice", triggersPath: s.triggersPath, logsDir: s.logsDir, now: withdrawNow });
+    assert.equal(ended.ok, true, JSON.stringify(ended));
+    const after = (await a.store.read(WITHDRAW_REQ)).request;
+    assert.deepEqual([after.state, after.decision.decision, after.decision.actor.kind], ["finished", "declined", "system"], "nothing was approved");
+    assert.equal((await a.store.find(WITHDRAW_ITEM)).request, null, "and its item is free");
+  } finally {
+    await s.done();
   }
 });
 

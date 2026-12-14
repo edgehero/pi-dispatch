@@ -64,6 +64,9 @@ import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, 
 import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
+import { cardOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
+import { meanwhileText } from "../../follow-up-words.mjs";
+import { raisedNeedItem } from "./tasks.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -218,6 +221,9 @@ export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine
 export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
 
 const UNREAD = Object.freeze({
+  requests: "A machine runs an older release, which keeps no list of the approvals that wait, so one may be missing here. Fleet says which machine, and its release.",
+  lanes: "The tasks could not be read, so one whose checks failed, or one the setup refused, is not counted.",
+  lanesPart: "Part of the work could not be read, so a task whose checks failed, or one the setup refused, may be missing here.",
   parked: "The parked runs could not be read, so the questions are not counted.",
   failed: "The failed jobs could not be read, so they are not counted.",
   doctor: "The doctor results could not be read, so failing doctors are not counted.",
@@ -382,7 +388,25 @@ export const NEEDS_READS = Object.freeze([
   ["subscriptions", "the subscriptions' state"],
   // Issue #1357: a roadmap that waits for a person needs one, so roadmaps nobody read are no All clear.
   ["roadmaps", "the roadmaps"],
+  // Issue #1309: a task whose checks failed, or whose follow-ups stopped, needs one too, so lanes nobody read are no All clear.
+  ["lanes", "the tasks"],
+  // And an approval a worker of an earlier release asked, which no list holds once its run has left the run history.
+  ["requests", "an older machine's approvals"],
 ]);
+
+/** A live machine's release keeps no list of open approvals (`APPROVAL_OPEN_SINCE`): every read answered, and one may still be missing. */
+export const OLDER_MACHINE_TEXT = "An approval that an older machine asked for may be missing here.";
+/** The reads of `need` that failed, named; what an older machine does not keep is none of them (`OLDER_MACHINE_TEXT`). */
+const unreadNouns = (need, but = []) => NEEDS_READS.filter(([key]) => key !== "requests" && !but.includes(key) && need.unread.includes(key)).map(([, noun]) => noun);
+/**
+ * Why the one number is a floor ("at least 9", "9+"), for a place that does not list the reads one by one: which were not made, and
+ * that more may wait. Null where every one was.
+ */
+export function needsUnreadText(need) {
+  const named = unreadNouns(need);
+  const said = [...(named.length === 0 ? [] : [`Not read: ${andList(named)}, so more may wait for you.`]), ...(need.unread.includes("requests") ? [OLDER_MACHINE_TEXT] : [])];
+  return said.length === 0 ? null : said.join(" ");
+}
 
 /**
  * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
@@ -391,6 +415,7 @@ export const NEEDS_READS = Object.freeze([
  * its owner's row is there. A snapshot with no status field at all (a caller that holds none) is not a failed read.
  */
 export function subscriptionsReadFor(s, waiting) {
+  if (typeof s?.subscriptionsRead === "boolean") return s.subscriptionsRead;
   const state = s?.subscriptionAuth?.state;
   // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
   // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
@@ -408,6 +433,7 @@ export function subscriptionsReadFor(s, waiting) {
  * connection is one need however many hosts publish a row for it. A wait that clears by itself is not here.
  */
 export function waitsNeedingAPerson(s, now = null) {
+  if (Array.isArray(s?.personWaits)) return s.personWaits;
   const w = waitingOf(s);
   if (w === null) return [];
   const ctx = waitContextOf(s, "operator", now);
@@ -427,6 +453,16 @@ export function waitsNeedingAPerson(s, now = null) {
   }
   return [...needs.values()];
 }
+
+/**
+ * What an agent's copy of snapshot `s` takes beside it (issue #1309), so that the one number is the same for it. Its copy names no
+ * subscription on a waiting job, and by that name these waits are judged: so they are worked out here, over the snapshot as it was read,
+ * and handed on without it. With them whether the subscriptions were read for every wait, and the machines that make the number a floor.
+ */
+export const needsForAgent = (s, now = null) => ({
+  personWaits: waitsNeedingAPerson(s, now).map(({ id, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
+  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers } : {}),
+});
 
 /**
  * Whether the snapshot's residents were read whole (issue #1136): a snapshot without the field (no block was read for
@@ -469,7 +505,12 @@ export function needsOf(s, { now = null } = {}) {
   const workers = workersOnline(s);
   const parked = parkedRead ? s.parked.filter((p) => p && p.answered !== true) : [];
   const answering = parked.filter((p) => typeof p.answering === "string").length;
-  const questions = parked.filter((p) => typeof p.answering !== "string");
+  // Every request nobody is answering (`asked`), and of those the ones that wait for a person now (`questions`), the only ones that
+  // count. They are the same today. THE ONE PLACE for a request that leaves the count for a while, as one its project's council has
+  // (#1240): take it out of `questions` here and every number follows (`needsCountOf`). `asked` keeps it, so that its task, which
+  // the board holds in Needs you meanwhile, is not counted as one nobody asked about.
+  const asked = parked.filter((p) => typeof p.answering !== "string");
+  const questions = asked;
   // A failed job whose work a later run has since done (issue #897) asks nothing of anyone: it is not a row, not in "to
   // fix" and not in the headline, and the card says how many it left out. The jobs past the rows read (`more`) were not
   // judged, so they still count.
@@ -486,14 +527,18 @@ export function needsOf(s, { now = null } = {}) {
   const waitingNow = waitingOf(s);
   const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
   const subscriptionsRead = subscriptionsReadFor(s, waitingNow);
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable }[key]);
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable, lanes: s?.work === undefined || s.work?.read === "whole", requests: !(Array.isArray(s?.olderWorkers) && s.olderWorkers.length > 0) }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
   // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
   const residents = residentsNeedingAPerson(s?.residents, { now });
   // Issue #1298: a wait only a person can clear is one to fix, as a resident's need is.
   const waits = waitsNeedingAPerson(s, now);
-  const fix = failedJobs + failingHosts.length + residents.length + waits.length;
+  // Issue #1309: and the tasks of the board's Needs you lane that nobody asked about, each one need (`raisedCardsOf`): a merge its
+  // gate left is one to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
+  const raised = raisedCardsOf(s, { questions: asked, failedRows });
+  const merges = raised.filter((card) => raisedKindOf(card) === "merge-left").length;
+  const fix = failedJobs + failingHosts.length + residents.length + waits.length + raised.length - merges;
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.
   const roadmaps = !unread.includes("roadmaps") && Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.filter((r) => projectId(r?.project) !== null) : [];
@@ -503,8 +548,8 @@ export function needsOf(s, { now = null } = {}) {
   const noWorker = workers.none;
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
-  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
+  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -554,6 +599,17 @@ export function waitingTail(s, view) {
 const andList = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
 /**
+ * THE ONE NUMBER (issue #1309): how many things wait for a person, `{ count, atLeast }`, from `needsOf`'s one rule, on Home, in the
+ * sidebar's badge, under the board and on Needs you. Every item of the list is one, and so is what waits and no row can be drawn
+ * for. `atLeast` where a part was not read, so more may wait. Null where the questions were not read: they are what a person
+ * looks for first, and a number without them, or a 0, would say that nobody asks. The same for every role.
+ */
+export function needsCountOf(need) {
+  if (need === null || !need.questionsKnown) return null;
+  return { count: need.questions.length + need.questionsMore + need.roadmaps.length + need.merges + need.fix, atLeast: need.unread.length > 0 };
+}
+
+/**
  * The headline (`#p-headline`): on a first run the checklist's lead; else, by `needsOf`'s one rule, "All clear. 4 jobs
  * running, nothing needs you." only where Needs you says All clear; what needs the person as it was read ("Needs you:
  * 1 question and 3 to fix. 4 jobs running."); where a read failed, which, in fixed words, and that more may need the
@@ -572,15 +628,17 @@ export function overviewHeadline(view) {
   if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
   const asked = need.questions.length + need.questionsMore;
-  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
+  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
   const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${andList(parts)}. ` : ""}`;
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
     const part = registryReadInPart(s) && need.unread.includes("registry");
-    const nouns = NEEDS_READS.filter(([key]) => need.unread.includes(key) && !(part && key === "registry")).map(([, noun]) => noun);
+    const nouns = unreadNouns(need, part ? ["registry"] : []);
+    const older = need.unread.includes("requests") ? `${OLDER_MACHINE_TEXT} ` : "";
+    if (nouns.length === 0 && !part) return html`${lead}${older}${capFirst(running)}.`;
     const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} host registry was read in part`] : [])].join(" and ");
-    return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${capFirst(running)}.`;
+    return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
   }
   return lead !== "" ? html`${lead}${capFirst(running)}.` : html`Nothing needs you. ${capFirst(running)}.`;
 }
@@ -810,8 +868,10 @@ export function needsItemsOf(need, view, projects) {
       continue;
     }
     const page = hrefTo(view, "connections");
+    // An agent reads the kind; a person the connection's id, as Connections names it.
+    const name = typeof w.id === "string" ? w.id : "A subscription";
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
-    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: w.id, title: `${w.id} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:
@@ -843,6 +903,13 @@ export function needsItemsOf(need, view, projects) {
       acts, after: act ? "Decide opens it on the roadmap. Moving an item starts no run." : null,
     });
   }
+  // Issue #1309: the tasks nobody asked about, as their cards on the board say them. A failed job whose task the setup refused is one
+  // thing, so it is one row: the job's, which has its Retry, saying why.
+  for (const card of need.raised ?? []) items.push(raisedNeedItem(card, view));
+  const refused = (Array.isArray(view?.data?.snapshot?.work?.cards?.you) ? view.data.snapshot.work.cards.you : []).filter((card) => raisedKindOf(card) === "setup");
+  for (const it of items) if (it.kind === "failed" && it.jobId) { const card = refused.find((c) => c.last?.runId === it.jobId); if (card !== undefined) it.saysMore = raisedNeedItem(card, view).say; }
+  // And what went wrong on the pull request of a task that asks, which waits behind the answer.
+  for (const it of items) if (it.request && typeof it.request.target === "string") it.beside = meanwhileText(cardOf(view?.data?.snapshot, workItemOfRun(it.request)));
   // Issue #1356: each item's project as the card colours it, by its place in the projects file.
   return needsYouOrder(items).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
 }
@@ -859,9 +926,10 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
   const fixHidden = (!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length;
   const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
   const part = registryReadInPart(s);
-  const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : UNREAD[key]);
+  const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
   const notes = [
-    ...(fixHidden ? [note(html`What is to fix past these is on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.`)] : []),
+    // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
+    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),

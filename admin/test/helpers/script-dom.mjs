@@ -926,9 +926,10 @@ export const GLOBALS = Object.freeze(["document", "location", "history", "fetch"
  * `EventSource` (and `streams`), `timers`, and the helpers `submit(form, submitter)`, `type(field, value)`, `tick` and
  * `hash(fragment)`. `innerHeight` is the window's height for a test that gives an element a box of its own
  * (`getBoundingClientRect`); left out, the script has no measure, as with no layout.
- * `state` is the history entry's own, as a page read again finds what the one before it left there.
+ * `state` is the history entry's own, as a page read again finds what the one before it left there, and `scrollY` how far
+ * down the reader is.
  */
-export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null } = {}) {
+export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null, scrollY = 0 } = {}) {
   const document = parseDocument(markup);
   const at = new URL(url, "http://127.0.0.1:4790");
   const location = {
@@ -975,6 +976,10 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
     },
     scrollBy(_x, y) {
       document.scrolls.push({ by: y });
+    },
+    scrollY,
+    scrollTo(_x, y) {
+      document.scrolls.push({ to: y });
     },
   };
   const values = {

@@ -28,6 +28,9 @@
  *   - on a task's own page the previews open right under the form that asked with their Confirm in the window; the form sends
  *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
  *     an update of the request waits while a person writes;
+ *   - on six kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
+ *     ends: the page that comes has its done banner in the window with nothing over it and the focus on its title, also once
+ *     the page is whole, whether a person confirmed it or the page did, and at each size;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -38,6 +41,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
+import { doneBannerHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 
@@ -53,6 +57,24 @@ const ASKS = Object.freeze([
 /** A task's own page with its question and with its approval, and that approval as a request with no suggestion draws it. */
 const TASK = Object.freeze({ question: "/tasks/github%3Aacme%2Fapi%23131", approval: "/tasks/github%3Aacme%2Fweb%23415", unsuggested: "/tasks/github%3Aacme%2Fweb%23415?draft=own" });
 const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task-approval").replace(...(url === TASK.unsuggested ? [' value="approve" data-key="decision" checked>', ' value="approve" data-key="decision" required>'] : ["", ""]));
+/**
+ * A change on each kind of page, at the address its stored page is served at: the last button there of that action, and
+ * whether the page confirms it itself (`atOnce`).
+ */
+const LANDS = Object.freeze([
+	{ what: "Home", path: "/", page: "../overview", action: "retry-failed" },
+	{ what: "the board", path: "/tasks?follow", page: "tasks-follow-ups", action: "follow-up-again" },
+	{ what: "Needs you", path: "/parked?raised", page: "needs-raised", action: "follow-up-stop", atOnce: true },
+	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "follow-up-again" },
+	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
+	{ what: "Fleet", path: "/fleet", page: "fleet-running", action: "retry-failed" },
+]);
+/** The page as the console draws it after the change: its banner right under the page's head. */
+const landed = (page) => {
+	const html = golden(page);
+	const head = html.indexOf("\n", html.indexOf('<div class="wf-head">')) + 1;
+	return `${html.slice(0, head)}${doneBannerHtml({ summary: "One more follow-up asked for on web#704", by: "ops", auditSeq: 7, undo: "stop following it" })}${html.slice(head)}`;
+};
 /** A desktop's window, a laptop's and a phone's. */
 const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 
@@ -60,13 +82,24 @@ const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 async function listen() {
 	const requests = [];
 	const streams = new Set();
-	const serving = { preview: PREVIEWS.choice };
+	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false };
 	const server = createServer((req, res) => {
 		applySecurityHeaders(res);
 		const url = new URL(req.url, "http://127.0.0.1");
 		const entry = { method: req.method, path: url.pathname };
 		requests.push(entry);
 		const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
+		const lands = LANDS.find((l) => l.path === req.url);
+		if (req.method === "GET" && lands !== undefined && (serving.done || !Object.hasOwn(PAGES, req.url))) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed(lands.page) : golden(lands.page));
+		const act = /^\/api\/act\/([a-z-]+)\/(preview|confirm)$/.exec(url.pathname);
+		if (req.method === "POST" && act !== null && LANDS.some((l) => l.action === act[1])) {
+			req.resume();
+			return req.on("end", () => {
+				if (act[2] === "preview") return json(200, { ticket: "t-2", html: serving.preview, ...(serving.atOnce ? { atOnce: true } : {}) });
+				serving.done = true;
+				json(200, { ok: true });
+			});
+		}
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
 		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
 		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
@@ -125,11 +158,12 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt') !== null") => {
+		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
 			await until(ready, "the page");
+			if (!live) return;
 			for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.ok(server.live() > 0, "the page's stream is open");
 		};
@@ -400,10 +434,35 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await previewed("a decline's preview");
 		assert.deepEqual(asked().at(-1), { jobId: "gh-7b21", decision: "decline" });
 
+		// What became of a press, on every kind of page: pressed far down it, the page read again shows its banner.
+		const lands = [];
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			for (const { what, path, action, atOnce = false } of LANDS) {
+				Object.assign(server.serving, { preview: PREVIEWS.choice, atOnce, done: false });
+				await open(path, "document.getElementById('confirm-slot') !== null", { live: false });
+				const from = await evaluate(`(() => { const b = [...document.querySelectorAll('form[data-action="${action}"]' + (${atOnce} ? '[data-at-once]' : ':not([data-at-once])') + ' button[type=submit]')].filter((x) => x.getClientRects().length > 0).at(-1); b.scrollIntoView({ block: 'end', inline: 'center', behavior: 'instant' }); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); if (tabs.height > 0) scrollBy(0, tabs.height + 8); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, scroll: Math.round(scrollY) }; })()`);
+				await click(from);
+				if (!atOnce) {
+					await previewed(`${what}'s preview`);
+					await click(await evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+				}
+				await until("document.querySelector('[data-done]') !== null && document.readyState === 'complete'", `${what} after the change`);
+				// As late as a browser puts an old scroll back.
+				await new Promise((resolve) => setTimeout(resolve, 250));
+				const at = await evaluate("(() => { const b = document.querySelector('[data-done]'); const t = b.querySelector('.banner__t'); const r = b.getBoundingClientRect(); const x = t.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), foot: Math.round(tabs.height > 0 ? tabs.top : innerHeight), clear: t.contains(document.elementFromPoint(x.x + 4, x.y + x.height / 2)), focus: document.activeElement === t, scroll: Math.round(scrollY) }; })()");
+				const said = `${what} at ${width}x${height}, pressed ${from.scroll} px down: ${JSON.stringify(at)}`;
+				assert.ok(at.top >= 0 && at.bottom <= at.foot && at.clear, `the banner is in the window, with nothing over it: ${said}`);
+				assert.ok(at.focus, `and its title holds the focus: ${said}`);
+				lands.push([what, `${width}x${height}`, from.scroll, at.top].join(" "));
+			}
+		}
+		assert.ok(lands.filter((l) => Number(l.split(" ").at(-2)) > 300).length >= 6, `most are pressed with the banner's place out of the window: ${lands.join("; ")}`);
+
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, open: shown, reader, previews, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
+		return { ok: true, open: shown, reader, previews, lands, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
 	} finally {
 		try {
 			await browser?.close();

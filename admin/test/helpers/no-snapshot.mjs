@@ -23,6 +23,7 @@
  * `pinned: false` gives the views exactly as the reader reads them. A test of what a page says in an outage asks for
  * those, and so does a new golden.
  */
+import { countNeeds } from "../../src/console/pages.mjs";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -71,7 +72,7 @@ function deploymentPaths() {
 
 /** The real reader over `paths`, with a Valkey that answers no command and no queue read. */
 function outageReader(paths, { now = () => AT, fs } = {}) {
-  return createFleetReader(paths, { redisFn: () => downRedis(), makeQueueFn: downQueue(), parseConnectionFn: () => ({}), nowFn: now, readOnly: true, ...(fs ? { fs } : {}) });
+  return createFleetReader(paths, { countNeedsFn: countNeeds, redisFn: () => downRedis(), makeQueueFn: downQueue(), parseConnectionFn: () => ({}), nowFn: now, readOnly: true, ...(fs ? { fs } : {}) });
 }
 
 /** The reader's views as the three pinned goldens hold them (the header says which two fields and why). */

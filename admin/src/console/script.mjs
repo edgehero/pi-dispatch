@@ -1417,6 +1417,8 @@ ${FIT_JS}
   var slotConfirming = false;
   // A press that applies at once is on its way (below): the slot holds it and stays hidden until it has something to say.
   var slotQuiet = false;
+  // The slot shows what became of a change of which some was made: its Reload reads the page as after any change (reloadDone).
+  var slotMade = false;
   var slotForm = null;
   // The button that opened the slot and the card that asked (slotCard), where closing it gives the focus back, and how
   // to find that button again in the card once a swap has replaced it (slotFind, from formKey).
@@ -1750,13 +1752,14 @@ ${FIT_JS}
     slotTicket = null;
     slotAsk = null;
     slotEnded = null;
+    slotMade = false;
     // The slot moved on from another panel: that one is no longer held by it.
     if (was && was !== slotOwner) release();
     return slotGen;
   }
   // ---- a press that applies at once (issue #1309) ----
   // THE ONE WAY, for every act that only narrows what may happen (the kit's \`atOnce\` forms and switches: data-at-once). It
-  // asks the same preview and confirms it here, where the server's own answer says it applies at once (\`atOnce\`): every
+  // asks the same preview and confirms it here, where the server's own answer says it applies at once (\`atOnce\`) and is not paid: every
   // check, the audit row and the Undo are as for any other. Nothing opens or scrolls on the way. Once it is made the page
   // is read again with its done banner in view and holding the focus (landDone), its Undo among the next stops. Anything else it
   // answers, a refusal, no change, more than a stop, a confirm that failed, opens the slot as any preview does.
@@ -1792,29 +1795,34 @@ ${FIT_JS}
     act.before(line);
     slotInView();
   }
-  // The page read again after a press that applied at once. The entry's own state carries that to the page that comes, and
-  // the browser is told to leave the scroll alone, which would put the reader back where the banner is not.
+  // THE ONE WAY a page is read again after a change was made (issue #1309): every confirmed write's, whether a person confirmed
+  // it or the page did, so no page asks for it. What was done stands in a banner over the page, and the reader pressed far
+  // below it: the browser would put them back there, where nothing says that it was made. The entry's own state carries to the
+  // page that comes that it lands, and where the reader was; the browser is told to leave the scroll alone.
+  var landing = false;
   function reloadDone() {
+    landing = true;
     try {
       var state = history.state !== null && typeof history.state === "object" ? history.state : {};
-      history.replaceState(Object.assign({}, state, { atOnce: true }), "");
+      history.replaceState(Object.assign({}, state, { done: Math.max(0, Math.round(Number(window.scrollY) || 0)) }), "");
       history.scrollRestoration = "manual";
     } catch (e) { /* the page is read again all the same */ }
     location.reload();
   }
-  // At the start of a page: the done banner of a press that applied at once, in view, its title holding the focus.
+  // At the start of a page that comes after a change: its done banner in view, the title holding the focus. A page that draws
+  // none (its banner went to another tab, or expired) is where the reader had it.
   function landDone() {
     var state = null;
     try { state = history.state; } catch (e) { /* no entry to ask */ }
-    if (state === null || typeof state !== "object" || state.atOnce !== true) return;
+    if (state === null || typeof state !== "object" || typeof state.done !== "number") return;
     var left = Object.assign({}, state);
-    delete left.atOnce;
+    delete left.done;
     try { history.replaceState(left, ""); } catch (e) { /* it lands once more at the next reload */ }
     var title = document.querySelector("[data-done] .banner__t");
     var land = function () {
-      if (!title || typeof title.focus !== "function") return;
-      title.setAttribute("tabindex", "-1");
       try {
+        if (!title) { window.scrollTo(0, state.done); return; }
+        title.setAttribute("tabindex", "-1");
         title.focus({ preventScroll: true });
         title.scrollIntoView({ block: "center" });
       } catch (e) { /* the banner is over the page all the same */ }
@@ -1824,9 +1832,9 @@ ${FIT_JS}
     // Again once the page is whole: an address with a fragment is scrolled to as the last of it arrives.
     window.addEventListener("load", land);
     // The scroll is the browser's again only as the page is left: Chrome puts the old one back right after \`load\` if it may by
-    // then. Not where it is left by the next such press, whose page lands here too.
+    // then. Not where it is left by the next change, whose page lands here too.
     window.addEventListener("pagehide", function () {
-      if (slotQuiet) return;
+      if (landing) return;
       try { history.scrollRestoration = "auto"; } catch (e) { /* the next page asks for itself */ }
     });
   }
@@ -1898,6 +1906,7 @@ ${FIT_JS}
     slotTicket = null;
     slotAsk = null;
     slotEnded = null;
+    slotMade = false;
     // The held panels first: the release decides whether the button is still in the page, or which one replaced it.
     release();
     if (had) focusBack(opener, card, find);
@@ -1989,7 +1998,7 @@ ${FIT_JS}
       if (!r.ok) fieldErrors(form, b.refusal || b.error || errorOf(r));
       if (typeof b.html === "string") {
         var ticket = r.ok && b.unchanged !== true && typeof b.ticket === "string" ? b.ticket : null;
-        if (ticket !== null && quiet && b.atOnce === true) {
+        if (ticket !== null && quiet && b.atOnce === true && b.paid !== true) {
           slotTicket = ticket;
           confirmNow();
           return;
@@ -2061,7 +2070,8 @@ ${FIT_JS}
         }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
-        if (refused && typeof b.html === "string") answerBar(b);
+        // Some of it was made: what was not is read first, and the page its Reload reads lands as any other's.
+        if (refused && typeof b.html === "string") { answerBar(b); slotMade = true; }
         // Issue #1191: a proposal's card in the fleet chat asked; its conversation stays open, and the card is told.
         else if (slotAsk && slotAsk.frame && typeof slotAsk.frame.hasAttribute === "function" && slotAsk.frame.hasAttribute("data-chat-ask")) {
           var askedCard = slotAsk.frame;
@@ -2069,8 +2079,7 @@ ${FIT_JS}
           try { askedCard.dispatchEvent(new CustomEvent("pi-dispatch-confirmed", { detail: { action: slotAction } })); } catch (e) { /* the card keeps its button; the change is made */ }
         }
         else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
-        else if (slotQuiet) reloadDone();
-        else location.reload();
+        else reloadDone();
         return;
       }
       if (signedOut(c)) return;
@@ -2094,7 +2103,7 @@ ${FIT_JS}
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
     else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener, true); }
-    else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else location.reload(); } }
+    else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
   });
   // ---- held panels: a form in use is never swapped away under the person using it ----

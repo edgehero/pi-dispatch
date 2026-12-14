@@ -9,7 +9,8 @@
  *
  * It takes a project, so a project's Overview draws its own board from the same parts (#1309, `shortBoardOf`).
  */
-import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
+import { FOLLOW_UP_STOPS } from "@edgehero/pi-dispatch/follow-up";
+import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
 import { workIsPeoples, workItemOfRun } from "../work-view.mjs";
 
 /** How many cards a lane draws, and how many once the reader asks for all of it (`?all=<lane>`). */
@@ -104,6 +105,39 @@ export function requestsOf(snapshot, item) {
   const at = card?.pr?.ours === true && Number.isSafeInteger(card.pr.number) ? `${item.replace(/[#!][0-9]+$/, "")}${/^(?:gitlab|azure):/.test(item) ? "!" : "#"}${card.pr.number}` : null;
   const its = (p) => { const own = workItemOfRun(p); return own !== null && (own === item || own === at); };
   return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || its(p))).sort((a, b) => (a.parkedAt ?? Infinity) - (b.parkedAt ?? Infinity));
+}
+
+/** A task's items, its own and its pull request's as its forge writes one: a question on either is the same task's. */
+export function cardItems(card) {
+  const m = /^([a-z]+):(.+)[#!][0-9]+$/.exec(String(card?.item));
+  if (m === null || !Number.isSafeInteger(card.pr?.number)) return [card?.item];
+  return [card.item, `${m[1]}:${m[2]}${m[1] === "gitlab" || m[1] === "azure" ? "!" : "#"}${card.pr.number}`];
+}
+
+/**
+ * What puts a task that nobody asked about in Needs you, read in `laneOf`'s order: `setup` (its last run could not start for the
+ * setup), `merge-left` (its merge gate left it to a person), `follow-ups-stopped` (issue #1309: pi went back as often as it may, and
+ * a person has it), else `conflict` or `checks-failed`. A gate that left it for its failed checks says what the checks say: there
+ * is nothing to merge yet. Where both are wrong, what its follow-ups were about is what is said.
+ */
+export function raisedKindOf(card) {
+  if (refusedBySetup(card)) return "setup";
+  const red = card?.checks?.state === "failed";
+  if (card?.gate?.mode === "merge" && card.gate.outcome === "left" && !(red && card.gate.reason === "checks-failed")) return "merge-left";
+  if (card?.followUp?.word === "stopped" && FOLLOW_UP_STOPS.includes(card.followUp.why)) return "follow-ups-stopped";
+  return card?.mergeable === "conflict" && (!red || card.followUp?.cause === "conflict") ? "conflict" : "checks-failed";
+}
+
+/**
+ * The tasks of the Needs you lane that nobody asked about, the ones that count beside the questions (issue #1309): not one a
+ * question on its issue or its pull request already stands for (the lanes are kept a while, the questions are not), nor one whose
+ * refused run is itself a failed job that is listed, which are one thing to a person.
+ */
+export function raisedCardsOf(snapshot, { questions = [], failedRows = [] } = {}) {
+  const cards = snapshot?.work?.cards?.you;
+  const asking = new Set(questions.map(workItemOfRun).filter((item) => item !== null));
+  const failed = new Set(failedRows.map((row) => row?.jobId));
+  return (Array.isArray(cards) ? cards : []).filter((card) => Array.isArray(card?.asks) && card.asks.length === 0 && !cardItems(card).some((item) => asking.has(String(item).toLowerCase())) && !(refusedBySetup(card) && failed.has(card.last?.runId)));
 }
 
 /** The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is asked for these. */

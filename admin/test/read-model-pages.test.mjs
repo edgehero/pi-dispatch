@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { APPROVAL_OPEN_SINCE } from "@edgehero/pi-dispatch/approval-state";
+import { countNeeds } from "../src/console/pages.mjs";
+import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -13,7 +16,7 @@ import { homeYou } from "../src/console/panels/home.mjs";
 import { killSwitchUnreadForms, pausedStateUnknown } from "../src/console/panels/common.mjs";
 import { KILL_SWITCH_UNREAD_TEXT, queueErrorsLine, queueErrorsOf } from "../src/words.mjs";
 import { queueSwitchErrored, queueSwitchUnconfirmed } from "../src/read-model.mjs";
-import { FAILED_READ_KEEP_MS, LOOKUP_TOLD_MAX, REFUSALS_TOP, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUNS_WINDOW_PROJECTS_MAX, RUNS_WINDOW_VALUES_MAX, SWITCH_PREVIEW_QUEUES_MAX, SWITCH_SCAN_INCOMPLETE, UNREAD_HOSTS_MAX, WAITING_DISCOVERY_TTL_MS, WAITING_QUEUES_MAX, createFleetReader, fleetQueuesOn, listRunsMerged, readHeldJobs, readHosts, readQueueState, readSchedulers, replyCodeOf, forgeLinkOf, makeLocalRunIndex, readFolderSkills, readParkedRuns, readRunById, readRunsPage, refusalsIn, revParseHead, secretProfileNames } from "../src/read-model.mjs";
+import { FAILED_READ_KEEP_MS, LOOKUP_TOLD_MAX, NEEDS_COUNT_KEEP_MS, REFUSALS_TOP, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUNS_WINDOW_PROJECTS_MAX, RUNS_WINDOW_VALUES_MAX, SWITCH_PREVIEW_QUEUES_MAX, SWITCH_SCAN_INCOMPLETE, UNREAD_HOSTS_MAX, WAITING_DISCOVERY_TTL_MS, WAITING_QUEUES_MAX, createFleetReader, fleetQueuesOn, listRunsMerged, readHeldJobs, readHosts, readQueueState, readSchedulers, replyCodeOf, forgeLinkOf, makeLocalRunIndex, readFolderSkills, readParkedRuns, readRunById, readRunsPage, refusalsIn, revParseHead, secretProfileNames } from "../src/read-model.mjs";
 import { spawnSync } from "node:child_process";
 import { parseRunFilter, runMatches, RUN_FILTER_FIELDS, RUN_OUTCOME_VALUES, runVenueOf, triggerValueOf } from "../src/run-filter.mjs";
 import { OUTCOME_KEYS } from "../src/words.mjs";
@@ -21,6 +24,9 @@ import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
 import { sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { sessionKeyFor } from "@edgehero/pi-dispatch/session-key";
+
+/** The one number the reader keeps for the badge (issue #1309), worked out by the console's own rule; null where it is not known. */
+const countOf = async (reader) => (await reader.parkedCount())?.count ?? null;
 
 /**
  * The console's page readers (issue #641) and the fleet reader's additive fields. Every reader that talks to Valkey is
@@ -1032,7 +1038,7 @@ test("the registry's error keys, each held: readHosts' code beside unreachable, 
   assert.deepEqual([Object.keys(capped.hostErrors), capped.hostErrorsMore, capped.registryReadInPart], [many.slice(0, UNREAD_HOSTS_MAX), 3, true]);
   // A reader handed a listing through its seam: a name that is no worker's is not named, and a code that is no code is none.
   let registry = async () => ({ hosts: [{ name: "hosta", routes: true }], incomplete: "4 of 5 host rows not read", unreadHosts: ["hostw", "not a name", "x".repeat(65), 7], hostErrors: { hostw: "WRONGTYPE", "not a name": "ERR" } });
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   try {
     assert.deepEqual((await reader.snapshot()).queue.unreadHosts, [{ name: "hostw", error: "WRONGTYPE" }]);
     registry = async () => ({ unreachable: "the registry said something", error: "WRONGTYPE Operation against a key" });
@@ -1057,7 +1063,7 @@ test("createFleetReader: a registry read in part names every host it did not rea
   const logsDir = tempDir("pd-1036-many-");
   const names = Array.from({ length: UNREAD_HOSTS_MAX + 3 }, (_, i) => `late${String(i).padStart(2, "0")}`);
   let registry = async () => ({ hosts: [{ name: "hosta", routes: true }], incomplete: `${names.length} of ${names.length + 1} host rows not read`, unreadHosts: names, hostErrors: { late01: "WRONGTYPE", late02: "<script>" } });
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   try {
     const snap = await reader.snapshot();
     assert.deepEqual([snap.queue.unreadHosts.length, snap.queue.unreadHostsMore, snap.queue.unreadHosts.slice(0, 3)], [UNREAD_HOSTS_MAX, 3, [{ name: "late00", error: null }, { name: "late01", error: "WRONGTYPE" }, { name: "late02", error: null }]], "a row not read in time has no code, and neither has one whose code is no code");
@@ -1208,7 +1214,7 @@ test("the one-shot readers write nothing when asked to: no meta write, no pruned
 
 test("readSchedulers read-only still says a registry read in part, so dispatch_status keeps schedulersReadInPart (#1036)", async () => {
   const redis = { on() {}, disconnect() {}, smembers: async () => ["hosta", "hostv"], hgetall: (key) => (key === "host:h:hostv" ? new Promise(() => {}) : Promise.resolve({ name: "hosta", routes: "true", beatAt: String(AT) })), pttl: async () => 60_000, srem: async () => assert.fail("a read-only read prunes nothing") };
-  const list = await readSchedulers({ url: "redis://127.0.0.1:1", makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, now: () => AT, timeoutMs: 600, readOnly: true });
+  const list = await readSchedulers({ url: "redis://127.0.0.1:1", countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, now: () => AT, timeoutMs: 600, readOnly: true });
   assert.deepEqual([Array.isArray(list), list.hostsReadInPart], [true, "1 of 2 host rows not read"]);
 });
 
@@ -1217,7 +1223,7 @@ test("readSchedulers read-only still says a registry read in part, so dispatch_s
 const fleetOf = (logsDir, redis, extra = {}) =>
   createFleetReader(
     { valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 },
-    { makeQueueFn: quietQueue(extra.asked), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, ...extra.seams },
+    { countNeedsFn: countNeeds, makeQueueFn: quietQueue(extra.asked), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, ...extra.seams },
   );
 
 test("createFleetReader: activeLimit asks each queue for one active job by default (the TUI's cost), the console's bound when given", async () => {
@@ -1232,7 +1238,7 @@ test("createFleetReader: activeLimit asks each queue for one active job by defau
 test("createFleetReader: the local run index holds the deployment's mirror cap (paths.runMirrorMaxRuns), the built-in one when paths name none (issue #761)", async () => {
   const logsDir = tempDir("pd-761-cap-");
   for (const [id, ago] of [["gh-c1", 3], ["gh-c2", 2], ["gh-c3", 1]]) writeLocal(logsDir, rec(id, AT - ago * MIN));
-  const readerOf = (extra) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, ...extra }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const readerOf = (extra) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, ...extra }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   const capped = await readerOf({ runMirrorMaxRuns: 2 }).runsPage({ limit: 10 });
   assert.deepEqual(capped.runs.map((r) => r.jobId), ["gh-c3", "gh-c2"], "the oldest file is past the cap, as it is past the mirror's");
   assert.deepEqual((await readerOf({}).runsPage({ limit: 10 })).runs.map((r) => r.jobId), ["gh-c3", "gh-c2", "gh-c1"], "no cap named: RUNS_INDEX_MAX, which three files are well inside");
@@ -1248,7 +1254,7 @@ test("createFleetReader: an unreachable run mirror makes the parked list unknown
   assert.equal(up.parkedUnreachable, null);
 });
 
-test("createFleetReader: parkedCount is the snapshot's unanswered parked runs, off the same cached window, with no chain read; unknown is null (issue #737)", async () => {
+test("createFleetReader: the kept count is what waits in the snapshot it stands on, off the same cached window, read once; unknown is null (issues #737, #1309)", async () => {
   const logsDir = tempDir("pd-737-parked-count-");
   writeLocal(logsDir, rec("gh-p1", AT - 3 * MIN, { target: "acme/web#2", reason: "awaiting-input" }));
   writeLocal(logsDir, rec("gh-p2", AT - 2 * MIN, { target: "acme/web#3", reason: "awaiting-input" }));
@@ -1261,29 +1267,28 @@ test("createFleetReader: parkedCount is the snapshot's unanswered parked runs, o
   const redis = emptyRedis();
   const reader = createFleetReader(
     { valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, sessionsDir },
-    { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, fs },
+    { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, fs },
   );
-  assert.equal(await reader.parkedCount(), 2, "the two unanswered parks");
-  assert.ok(!looked.some((p) => p.startsWith(sessionsDir)), "no session-store read: a count needs no chain counter");
+  assert.equal(await countOf(reader), 2, "the two unanswered parks");
   const reads = redis.ranges.length;
-  assert.equal(reads, 1, "one read of the mirror's wide window");
-  assert.equal(await reader.parkedCount(), 2);
+  assert.ok(reads > 0, "it read the mirror");
+  assert.equal(await countOf(reader), 2);
   assert.equal(redis.ranges.length, reads, "a second count inside the cache window reads nothing");
   const snap = await reader.snapshot();
   assert.deepEqual(snap.parked.map((p) => p.jobId), ["gh-p2", "gh-p1"], "the snapshot lists the same runs");
   const afterSnapshot = redis.ranges.length;
-  assert.equal(await reader.parkedCount(), snap.parked.length);
+  assert.equal(await countOf(reader), snap.parked.length);
   assert.equal(redis.ranges.length, afterSnapshot, "and a count after a snapshot shares its window");
   // A partial window (the mirror unread) is not a count, and neither is one that throws.
-  assert.equal(await fleetOf(logsDir, emptyRedis({ mirrorDown: true })).parkedCount(), null);
+  assert.equal(await countOf(fleetOf(logsDir, emptyRedis({ mirrorDown: true }))), null);
   const denied = { ...nodeFs, readdirSync: (p, ...rest) => (p === logsDir ? (() => { throw Object.assign(new Error("denied"), { code: "EACCES" }); })() : nodeFs.readdirSync(p, ...rest)) };
-  assert.equal(await fleetOf(logsDir, emptyRedis(), { seams: { fs: denied } }).parkedCount(), null, "an unreadable logs dir");
+  assert.equal(await countOf(fleetOf(logsDir, emptyRedis(), { seams: { fs: denied } })), null, "an unreadable logs dir");
   const throwing = { ...emptyRedis(), async zrevrangebyscore() { throw new Error("boom"); } };
-  assert.equal(await fleetOf(logsDir, throwing).parkedCount(), null);
-  assert.equal(await fleetOf(tempDir("pd-737-parked-none-"), emptyRedis()).parkedCount(), 0, "nothing parked is a known zero");
+  assert.equal(await countOf(fleetOf(logsDir, throwing)), null);
+  assert.equal(await countOf(fleetOf(tempDir("pd-737-parked-none-"), emptyRedis())), 0, "nothing parked is a known zero");
 });
 
-test("createFleetReader: the roadmaps that wait for a person are in the snapshot, counts and a time with no word of them, and in the badge's count; unread ones leave the count unknown, and a deployment that keeps none reads nothing (#1357)", async () => {
+test("createFleetReader: the roadmaps that wait for a person are in the snapshot, counts and a time with no word of them, and in the badge's count; unread ones leave the count a floor, and a deployment that keeps none reads nothing (#1357)", async () => {
   const logsDir = tempDir("pd-1357-roadmaps-waiting-");
   writeLocal(logsDir, rec("gh-p1", AT - 3 * MIN, { target: "acme/web#2", reason: "awaiting-input" }));
   const projectsFile = join(logsDir, "projects.json");
@@ -1292,13 +1297,13 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   const stored = { "roadmap:web:proposal": JSON.stringify({ basis: "0".repeat(16), at: "2026-10-05T11:00:00.000Z", requests: [{ kind: "into-now", ref: "github:acme/web#20", from: "next", to: "now", why: PRIVATE }], changes: [], roadmap: null }) };
   let asked = [], down = false;
   const redis = { ...emptyRedis(), async mget(...keys) { const list = keys.flat(); if (list.some((k) => k.startsWith("roadmap:"))) { asked.push(...list); if (down) throw new Error("Command timed out"); } return list.map((k) => stored[k] ?? null); }, async get(k) { if (k.startsWith("roadmap:")) { asked.push(k); if (down) throw new Error("Command timed out"); } return stored[k] ?? null; } };
-  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   // No project keeps a roadmap: the snapshot is what it was, and nothing is asked.
   writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: [project("web"), project("api", "off")] }));
   const none = await readerOf().snapshot();
   assert.equal(Object.hasOwn(none, "roadmapsWaiting"), false);
   assert.deepEqual(asked, []);
-  assert.equal(await readerOf().parkedCount(), 1);
+  assert.equal(await countOf(readerOf()), 1);
   // Two keep one; one waits.
   writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: [project("web", "keep"), project("api", "advise"), project("docs", "off")] }));
   const reader = readerOf();
@@ -1306,14 +1311,14 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   assert.deepEqual(snap.roadmapsWaiting, { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: "2026-10-05T11:00:00.000Z" }] });
   assert.ok(!JSON.stringify(snap).includes("PRIVATE"), "what it asks in words is not in a snapshot every role is read from");
   assert.ok(!asked.some((k) => k.includes(":docs:")), "a project whose roadmap is off is not asked for");
-  assert.equal(await reader.parkedCount(), 2, "the parked run and the roadmap");
+  assert.equal(await countOf(reader), 2, "the parked run and the roadmap");
   assert.deepEqual((await reader.roadmap.waiting(["web"], { words: true })).rows[0].first, { ref: "github:acme/web#20", from: "next", to: "now", why: PRIVATE }, "an operator's page reads the words for itself");
   down = true;
   const lost = readerOf();
   const cut = (await lost.snapshot()).roadmapsWaiting;
   assert.deepEqual(cut.rows, []);
   assert.ok(cut.unreadable, "said, never an empty list");
-  assert.equal(await lost.parkedCount(), null, "a count with an unread part is not known");
+  assert.deepEqual([(await lost.parkedCount()).count, (await lost.parkedCount()).atLeast], [1, true], "a roadmap nobody could read leaves the count a floor: the question that waits is still said");
   down = false;
   // Past the 64 one round of the read asks: every project is asked, so the last one's roadmap waits here too.
   stored["roadmap:p069:proposal"] = stored["roadmap:web:proposal"];
@@ -1321,12 +1326,12 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   writeFileSync(projectsFile, JSON.stringify({ version: 2, projects: many.map((id) => project(id, "keep")) }));
   const wide = readerOf();
   assert.deepEqual((await wide.snapshot()).roadmapsWaiting.rows.map((r) => r.project), ["p069"]);
-  assert.equal(await wide.parkedCount(), 2);
+  assert.equal(await countOf(wide), 2);
   // A projects file nobody can read, or that does not load, hides which projects keep one: never "none waits".
   writeFileSync(projectsFile, "{ not json");
   const broken = readerOf();
   assert.deepEqual((await broken.snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" });
-  assert.equal(await broken.parkedCount(), null);
+  assert.deepEqual([(await broken.parkedCount()).count, (await broken.parkedCount()).atLeast], [1, true]);
   nodeFs.rmSync(projectsFile);
   nodeFs.mkdirSync(projectsFile);
   assert.deepEqual((await readerOf().snapshot()).roadmapsWaiting, { rows: [], unreadable: "projects-unread" }, "a path that cannot be read");
@@ -1354,12 +1359,12 @@ test("createFleetReader: an approval waits while its request does, whatever was 
   };
   let down = false;
   const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; if (of === undefined) return null; if (down) throw new Error("Command timed out"); return stored[of] ? JSON.stringify(stored[of]) : null; } };
-  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   const reader = readerOf();
   const snap = await reader.snapshot();
   assert.deepEqual(snap.parked.map((p) => p.jobId), ["gh-p1"], "the one that still waits, and none that ended");
   assert.equal(snap.parkedUnreachable, null);
-  assert.equal(await reader.parkedCount(), 1);
+  assert.equal(await countOf(reader), 1);
   assert.deepEqual(snap.approvalsEnded, [{ jobId: "gh-p2", kind: "github", target: "acme/web#2", at: AT - 5 * MIN }], "what a person ended, for its task's story: no name and no word of it");
   // Ended here: the console's own write drops what was kept, so the next read has no row for it.
   stored[id("a")] = { ...stored[id("a")], ...revoked(`console-end-${"2".repeat(64)}`) };
@@ -1372,8 +1377,82 @@ test("createFleetReader: an approval waits while its request does, whatever was 
   const cut = await lost.snapshot();
   assert.ok(cut.parkedUnreachable, "said, never an empty list");
   assert.ok(cut.parked.some((p) => p.jobId === "gh-p1" && p.answered === null), JSON.stringify(cut.parked));
-  assert.equal(await lost.parkedCount(), null);
+  assert.equal(await countOf(lost), null);
   assert.equal(Object.hasOwn(cut, "approvalsEnded"), false);
+});
+
+test("createFleetReader: an approval whose run has left the run history is still in the list and in the one number, by the workers' own list; a machine on an earlier release makes the number a floor (issue #1309)", async () => {
+  const id = (c) => c.repeat(64);
+  const base = { version: 1, kind: "github", repo: "acme/web", action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT - 90 * 86_400_000, identity: "x" };
+  const stored = {
+    [id("a")]: { ...base, requestId: id("a"), runId: "gh-old", target: { type: "issue", number: 1 }, state: "pending" },
+    // Over, and left in the list by a worker of an earlier release: no row.
+    [id("b")]: { ...base, requestId: id("b"), runId: "gh-b", target: { type: "issue", number: 2 }, state: "finished", jobId: "x", decision: { decisionId: "revocation-x", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: AT } },
+  };
+  const asked = [];
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, zrevrange: async (key, start, stop) => (asked.push([key, start, stop]), key === "run:approval:open" ? [id("a"), id("b"), id("c")] : []), get: async (key) => { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; return stored[of] ? JSON.stringify(stored[of]) : null; }, mget: async (...keys) => Promise.all(keys.map((key) => redis.get(key))) };
+  const logsDir = tempDir("pd-1309-open-");
+  const projectsFile = join(logsDir, "projects.json");
+  writeFileSync(projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
+  const readerOf = (hosts, countNeedsFn = countNeeds) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2, projectsFile }, { countNeedsFn, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = readerOf([]);
+  const snap = await reader.snapshot();
+  assert.deepEqual(snap.parked.map((p) => [p.jobId, p.target, p.project, p.unlisted]), [["gh-old", "acme/web#1", "web", true]]);
+  assert.equal(snap.parkedUnreachable, null);
+  assert.equal(snap.parkedQuestionsMore, 0, "the whole list was read, its two ended ones gone past");
+  assert.deepEqual(asked.filter(([key]) => key === "run:approval:open"), [["run:approval:open", 0, 199]]);
+  assert.ok(!JSON.stringify(snap).includes("session-1"), "none of the request's private state");
+  assert.equal((await reader.parkedCount()).count, 1);
+  assert.deepEqual(snap.olderWorkers, []);
+  const host = (name, version) => ({ name, version, fresh: true });
+  assert.equal(Object.hasOwn(await readerOf([host("mini2", "5.6.2")], null).snapshot(), "olderWorkers"), false, "a reader that is no console's tells no release");
+  const [major, minor, patch] = APPROVAL_OPEN_SINCE.split(".").map(Number);
+  const mixed = await readerOf([host("mini1", APPROVAL_OPEN_SINCE), host("mini2", "5.6.2"), host("mini3", ""), host("mini4", `${major}.${minor}.${patch + 1}`), host("mini5", `${major + 1}.0.0`)]).snapshot();
+  assert.deepEqual(mixed.olderWorkers, ["mini2"], "only a release that keeps no list: a worker a patch behind this console's is not one");
+  const said = (s) => [needsOf(s, { now: AT }).unread.includes("requests"), needsCountOf(needsOf(s, { now: AT })).atLeast];
+  assert.deepEqual(said(mixed), [true, true]);
+  assert.equal(said({ ...mixed, olderWorkers: [] })[0], false);
+});
+
+test("createFleetReader: how a task's last follow-up stands is read over every queue there is, and is not known where one did not answer or they could not be listed (issue #1309)", async () => {
+  const logsDir = tempDir("pd-1309-last-");
+  const record = { followUps: { made: { flow: "fix", matched: { index: 0 } }, sent: [{ jobId: "gh-f" }] } };
+  const job = { id: "gh-f", data: { flow: "fix", trigger: { matched: { index: 0 } }, maxCostUsd: "2.00" }, getState: async () => "waiting" };
+  let held = { "pi-jobs@mini1": job };
+  let fails = false;
+  const queueOf = (connection, opts) => { const { name = "pi-jobs" } = opts ?? {}; return { ...quietQueue()(connection, opts), getJob: async (id) => { if (fails) throw new Error("down"); return held[name]?.id === id ? held[name] : null; } }; };
+  const readerOf = (discover) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: queueOf, parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [{ name: "mini1", fresh: true }] }), discoverHostQueuesFn: discover, nowFn: () => AT });
+  const whole = readerOf(async () => ({ names: ["pi-jobs@mini1"], incomplete: null }));
+  assert.deepEqual(await whole.followUpAsks.last(record), { state: "waiting", other: false, capMicros: 2_000_000 });
+  fails = true;
+  assert.equal(await whole.followUpAsks.last(record), null);
+  fails = false;
+  held = {};
+  assert.deepEqual(await whole.followUpAsks.last(record), { state: "gone" });
+  assert.deepEqual(await readerOf(async () => ({ names: [], incomplete: "cut" })).followUpAsks.last(record), { state: null });
+});
+
+test("createFleetReader: the one number is kept a few seconds for the pages that do not work it out, and a change made here drops it, so no page says the old one after it (issue #1309)", async () => {
+  let [count, clock] = [3, AT];
+  const logsDir = tempDir("pd-1309-count-");
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: () => ({ count, atLeast: false }), makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => clock });
+  const said = async () => (await reader.parkedCount()).count;
+  assert.equal(await said(), 3);
+  count = 2;
+  assert.equal(await said(), 3, "kept, as any page's load leaves it");
+  reader.forgetLanes();
+  assert.equal(await said(), 2, "dropped with the lanes: the task somebody just decided waits for nobody");
+  // For a while after that change it is read every second, as the lanes are, then kept its usual while again.
+  count = 1;
+  clock += 1_000;
+  assert.equal(await said(), 1);
+  clock += 60_000;
+  assert.equal(await said(), 1);
+  count = 0;
+  clock += NEEDS_COUNT_KEEP_MS - 1;
+  assert.equal(await said(), 1);
+  clock += 1;
+  assert.equal(await said(), 0);
 });
 
 test("createFleetReader: approvalEnds is each approval's own end, off its request: the time, null for none, nothing for one that is gone, and unreachable where the store is (issue #1357)", async () => {
@@ -1384,7 +1463,7 @@ test("createFleetReader: approvalEnds is each approval's own end, off its reques
   let down = false;
   const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { asked.push(key); if (down) throw new Error("Command timed out"); const got = stored[key.replace("run:approval:request:", "")]; return got ? JSON.stringify(got) : null; } };
   const logsDir = tempDir("pd-1357-ends-");
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
   assert.deepEqual(await reader.approvalEnds([id("a"), id("b"), id("c"), "not-an-id", null]), { ends: { [id("a")]: AT + 7 * 86_400_000, [id("b")]: null } });
   assert.deepEqual(asked, [id("a"), id("b"), id("c")].map((x) => `run:approval:request:${x}`), "one read of each id, and no other key");
   assert.deepEqual(await reader.approvalEnds([]), { ends: {} });
@@ -1425,7 +1504,7 @@ test("createFleetReader: concurrent counts and snapshots share ONE wide-window r
   const burst = async () => {
     let open;
     gate = new Promise((r) => (open = r));
-    const asked = [reader.parkedCount(), reader.parkedCount(), reader.snapshot().then((s) => s.parked.length), reader.parkedCount()];
+    const asked = [countOf(reader), countOf(reader), reader.snapshot().then((s) => s.parked.length), countOf(reader)];
     for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
     const during = wideReads.length;
     open();
@@ -1435,7 +1514,7 @@ test("createFleetReader: concurrent counts and snapshots share ONE wide-window r
   assert.deepEqual(first.got, [2, 2, 2, 2]);
   assert.equal(first.during, 1, "four callers at an empty cache: one read, in flight while they all waited");
   assert.equal(wideReads.length, 1);
-  assert.equal(await reader.parkedCount(), 2);
+  assert.equal(await countOf(reader), 2);
   assert.equal(wideReads.length, 1, "inside the cache window: no read");
   // The cache runs out: the next burst makes one read again.
   t += 60_000;
@@ -1448,13 +1527,13 @@ test("createFleetReader: concurrent counts and snapshots share ONE wide-window r
   t += 60_000;
   failing = true;
   gate = Promise.resolve();
-  const [countA, countB, snap] = await Promise.all([reader.parkedCount(), reader.parkedCount(), reader.snapshot()]);
+  const [countA, countB, snap] = await Promise.all([countOf(reader), countOf(reader), reader.snapshot()]);
   failing = false;
   assert.deepEqual([countA, countB], [null, null]);
   assert.deepEqual(snap.parked, []);
   assert.match(snap.parkedUnreachable ?? "", /index walk failed/, "the snapshot names why its parked list is not known");
   // And the next caller makes a fresh read instead of being handed the failed one.
-  assert.equal(await reader.parkedCount(), 2, "the next caller reads again, and the read succeeds");
+  assert.equal(await countOf(reader), 2, "the next caller reads again, and the read succeeds");
 });
 
 test("createFleetReader: a park whose answer is queued or running is marked answering (the shared scan), listed at most once per 15 s; an unlistable queue is unknown (issue #647)", async () => {
@@ -1470,7 +1549,7 @@ test("createFleetReader: a park whose answer is queued or running is marked answ
     },
   });
   let t = AT;
-  const reader = fleetOf(logsDir, emptyRedis(), { seams: { makeQueueFn: listing, nowFn: () => t } });
+  const reader = fleetOf(logsDir, emptyRedis(), { seams: { countNeedsFn: countNeeds, makeQueueFn: listing, nowFn: () => t } });
   const snap = await reader.snapshot();
   assert.deepEqual(snap.parked.map((p) => [p.jobId, p.answering]), [["gh-p", "gh-ans"], ["gh-r", false]]);
   // Review round 2: each row carries the scan's own answer, the input of the verdict the inbox shares with the Chat panel.
@@ -1571,7 +1650,7 @@ test("createFleetReader: an answered parked run costs the snapshot no session-st
   const fs = { ...nodeFs, lstatSync: (p, ...a) => (looked.push(String(p)), nodeFs.lstatSync(p, ...a)) };
   const snap = await createFleetReader(
     { valkeyUrl: "redis://unused", logsDir, sessionsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 },
-    { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, fs },
+    { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, fs },
   ).snapshot();
   assert.deepEqual(snap.parked, []);
   assert.deepEqual(looked.filter((p) => p.startsWith(sessionsDir)), []);
@@ -1620,7 +1699,7 @@ test("createFleetReader: a readOnly snapshot issues no Valkey write, where the T
     const reader = (proxy, seams) =>
       createFleetReader(
         { valkeyUrl: URL_, logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 },
-        { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => proxy, discoverHostQueuesFn: async () => [], nowFn: () => AT, ...seams },
+        { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => proxy, discoverHostQueuesFn: async () => [], nowFn: () => AT, ...seams },
       );
     const ro = recording();
     const snap = await reader(ro.proxy, { readOnly: true }).snapshot();
@@ -1833,8 +1912,8 @@ test("createFleetReader: runsWindow counts the last 24 hours by outcome key, pro
   // Off the same cached wide window: a second count inside 15 s reads nothing.
   const reads = redis.ranges.length;
   await reader.runsWindow();
-  await reader.parkedCount();
-  assert.equal(redis.ranges.length, reads, "no read of its own");
+  await countOf(reader);
+  assert.deepEqual(redis.ranges.slice(reads).filter((r) => r.at(-1) > 100), [], "the wide window is shared: the count's snapshot reads its own last 100 runs and no more");
 });
 
 test("createFleetReader: runsWindow runs on the reader's clock: the window moves with it, and a record leaves it at 24 hours (#737)", async () => {

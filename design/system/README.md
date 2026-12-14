@@ -161,7 +161,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 | States | the Confirm states and Live states cards: previewing, no change, reserve sentences, refusals, bulk results, live, reconnecting, not live, kept still while in use, shown as last seen |
 
 - Every write is two steps: preview, then Confirm.
-  - One exception: a press that only stops starts, such as Put in shadow, Turn off or Stop following, applies at once, and only where the server's own preview says it is one. Nothing opens or scrolls on its way; the done banner with its Undo is then in view, with the focus. Where something else on the page is changed and not applied, the press waits for a Confirm like any other. A card with such a press says which they are.
+  - One exception: a press that only stops new runs, such as Put in shadow, Turn off or Stop following, applies at once, and only where the server's own preview says it is one. Nothing opens or scrolls on its way; the done banner with its Undo is then in view, with the focus. Where something else on the page is changed and not applied, the press waits for a Confirm like any other. A card with such a press says which they are.
   - The preview opens in a `confirm` bar below the card that asked, never inside a table cell. On the board it opens above the lanes, with the card that asked ringed, and in the open task right under what asked: a lane is too narrow for it. In a list, such as Needs you, it opens above the rows, with the row that asked ringed.
   - It lists what will happen, an Undo line, and when the preview ticket expires.
   - Paid confirms fill yellow; destructive confirms fill red.

@@ -99,3 +99,27 @@ test("the run chat names the approval gate and its enforcement boundary above th
   assert.match(draw("budget-raise"), /value="approve" data-key="decision"/);
   assert.match(draw("budget-raise"), /value="decline" data-key="decision"/);
 });
+
+test("every request that waits has a row, also once its run has left the run history: an approval and a question off their own stores, with what is still known (issue #1309)", () => {
+  const id = (c) => c.repeat(64);
+  const open = [{ requestId: id("a"), jobId: "gh-old", kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, action: "budget-raise", askedAt: AT - 90 * 86_400_000 }];
+  const question = { id: id("b"), state: "open", mode: "resume", kind: "github", repo: "acme/api", target: { type: "pull_request", number: 9 }, flow: "fix", cue: null, options: "text", generation: 1, askCount: 1, askedRunId: "gh-older", askedAt: AT - 40 * 86_400_000, firstAskedAt: AT - 40 * 86_400_000, expiresAt: null, runs: ["gh-older"] };
+  const projects = [{ id: "web", members: ["github:acme/web"] }];
+  const approvals = { standings: new Map([[id("a"), { state: "pending" }]]), open };
+  const questions = { records: new Map([[question.id, question]]), open: [question], more: 0 };
+  const rows = readParkedRuns({ runs: [], now: AT, unansweredOnly: true, approvals, questions, projects });
+  assert.deepEqual(rows.map((r) => [r.jobId, r.target, r.kind, r.project, r.reason ?? null, r.approval?.requestId ?? r.question.id, r.parkedAt, r.answered, r.unlisted]), [
+    ["gh-older", "acme/api#9", "github", null, null, id("b"), AT - 40 * 86_400_000, false, true],
+    ["gh-old", "acme/web#7", "github", "web", "awaiting-approval", id("a"), AT - 90 * 86_400_000, false, true],
+  ]);
+  for (const row of rows) assert.equal(Object.hasOwn(row, "request"), false, "what only its run's record said is not made up");
+  // While the run is there its own row stands, and there is no second one.
+  const run = { jobId: "gh-old", kind: "github", target: "acme/web#7", outcome: "completed", reason: "awaiting-approval", approval: { requestId: id("a"), action: "budget-raise" }, endedAt: new Date(AT - 90 * 86_400_000).toISOString() };
+  const own = readParkedRuns({ runs: [run], now: AT, unansweredOnly: true, approvals, projects });
+  assert.deepEqual(own.map((r) => [r.jobId, r.unlisted]), [["gh-old", undefined]]);
+  // A question asked again by a run that left is that run's, also while the run that asked it first is still there.
+  const first = { jobId: "gh-first", kind: "github", target: "acme/api#9", outcome: "completed", reason: "awaiting-input", question: { id: id("b"), generation: 1, role: "ask", mode: "resume", cue: "input" }, endedAt: new Date(AT - 50 * 86_400_000).toISOString() };
+  const again = { ...question, generation: 2 };
+  assert.deepEqual(readParkedRuns({ runs: [first], now: AT, unansweredOnly: true, questions: { records: new Map([[again.id, again]]), open: [again], more: 0 } }).map((r) => [r.jobId, r.unlisted]), [["gh-older", true]]);
+  assert.deepEqual(readParkedRuns({ runs: [], now: AT, unansweredOnly: true, approvals: { unreachable: "x" }, questions: { unreachable: "x" } }), [], "a store nobody read gives no row; the list says it is not whole");
+});

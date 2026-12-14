@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "6573ec1d073134c0cc3714d81f5aedc22b2fc62b1f684172f5c98e22bed238a8";
+export const PULSE_CSS_SHA256 = "ae62bde60349e84a3633456e912f5ccd41ae563ee3a5e921eda1efa21117f6c0";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -665,9 +665,9 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-stepnote { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
 /* a short list of a task's runs (WorkTask's side, WorkRun's This work, #1309) */
 .wf-att { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wf-att li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.wf-att li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .wf-att li > :last-child { margin-left: auto; }
-.wf-att li > .code { flex: none; white-space: nowrap; }  /* a run's id stays whole, in the side card too */
+.wf-att li > .code { flex: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }  /* a run's id stays whole, what is said of it on the next line; only one longer than the card breaks */
 .wf-fold { border-radius: var(--radius-md); background: var(--surface-2); }
 .wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }

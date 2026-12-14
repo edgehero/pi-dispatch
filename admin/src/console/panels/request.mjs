@@ -407,7 +407,8 @@ function checkedOf(p, view, facts) {
 /**
  * Request `p` (one of the snapshot's parked rows, or the run page's own) in full. `facts` is what its page knows beside it:
  * `title` the task's, `refHref` where its reference leads (null for the task's own page), `who` who asked after its run's id
- * ("flow fix on mini2"), `behind` the runs that wait behind it (null where the jobs in line were not read) and `spentMicros` what the run that asked spent. `at(over)` is
+ * ("flow fix on mini2"), `behind` the runs that wait behind it (null where the jobs in line were not read) and `spentMicros` what the run that asked spent;
+ * `beside: null` leaves out what went wrong on its pull request meanwhile, for a page that says it on a line of its own. `at(over)` is
  * the page's address with that put over its query, `id` the fields' id. A request being answered says that instead.
  */
 export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
@@ -423,6 +424,7 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     by: operator ? html`pi asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
     counts: operator ? null : requestCountsText(p.request),
+    ...(facts.beside === null ? { beside: null } : {}),
     ...(p.question?.mode === "fresh" ? { why: NEED_WHY["question-fresh"] } : {}),
     detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };

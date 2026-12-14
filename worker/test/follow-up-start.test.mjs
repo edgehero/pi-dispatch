@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { randomBytes } from "node:crypto";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, checksSignature, followUpTries } from "../src/follow-up.mjs";
 import { FOLLOW_UP_PUSH_LAG_MS, makeItemAsked, makeItemBusy } from "../src/follow-up-start.mjs";
-import { makeFollowUpAsks } from "../src/follow-up-asks.mjs";
+import { lastFollowUpNow, makeFollowUpAsks } from "../src/follow-up-asks.mjs";
 import * as githubReads from "../src/merge-gate-reads.mjs";
 import { nextLookOf, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS } from "../src/pr-look.mjs";
 import { JOB_DATA_FIELD_VERSIONS, jobDataNewer } from "../src/job-data-version.mjs";
@@ -474,7 +474,133 @@ test("Try once more sends one more past the limit, at the head the person saw; S
 	assert.deepEqual(await w.asksOf.stop({ item: "nope" }), { ok: false, why: "item-invalid" });
 	assert.deepEqual(await w.asksOf.stop({ item: "forgejo:acme/web#99" }), { ok: false, why: "gone" });
 	w.storeFails = "ECONNRESET";
-	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: false, why: "unreachable" });
+	// An ask reads first, so nothing was written; the other two write at once, and one that was not answered may stand.
+	assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head }), { ok: false, why: "unreachable" });
+	assert.deepEqual(await w.asksOf.resume({ item: ITEM }), { ok: false, why: "unsure" });
+});
+
+/** A task whose follow-ups stopped at a repeated failure, its third look from now a person's to ask for. */
+async function stoppedWorld() {
+	const w = await redWorld();
+	await w.look();
+	await w.runFollowUp(w.queued[0]);
+	await w.look();
+	assert.equal(w.state(), "stopped follow-up-repeat");
+	return w;
+}
+
+test("how the last follow-up sent stands on the queues: by its id on any of them, whose automation sent it and what it may cost, and not known where one was not asked", async () => {
+	const data = { flow: "fix", trigger: { matched: { index: 0 } }, maxCostUsd: "2.00" };
+	const queueOf = (id = null, state = "waiting", over = {}) => ({ getJob: async (asked) => (asked === id ? { id, data: { ...data, ...over }, getState: async () => state } : null) });
+	const record = { followUps: { made: { flow: "fix", matched: { index: 0 } }, sent: [{ jobId: "f1" }, { jobId: "f2" }] } };
+	const now = (queues, whole = true, over = {}) => lastFollowUpNow({ record: { ...record, ...over }, queues, whole });
+	assert.deepEqual(await now([queueOf(), queueOf("f1")]), { state: "gone" }, "an earlier one is not the last");
+	for (const [state, said] of [["active", "running"], ["waiting", "waiting"], ["delayed", "waiting"], ["prioritized", "waiting"], ["paused", "waiting"], ["completed", "done"], ["failed", "done"]]) assert.deepEqual(await now([queueOf(), queueOf("f2", state)]), { state: said, other: false, capMicros: 2_000_000 }, state);
+	for (const over of [{ flow: "other" }, { trigger: { matched: { index: 1 } } }, { trigger: undefined }]) assert.equal((await now([queueOf("f2", "waiting", over)])).other, true);
+	assert.equal((await now([queueOf("f2")], true, { followUps: { ...record.followUps, made: null } })).other, true);
+	assert.equal((await now([queueOf("f2", "waiting", { maxCostUsd: undefined })])).capMicros, null);
+	// Not every queue there is: what was found stands, and an absence is not known.
+	assert.deepEqual(await now([queueOf()], false), { state: null });
+	assert.equal((await now([queueOf("f2", "active")], false)).state, "running");
+	// What the record says is over is asked of nobody.
+	const down = { getJob: async () => { throw new Error("down"); } };
+	await assert.rejects(now([down]), /down/);
+	for (const over of [{ runs: [{ runId: "f2", final: true }] }, { followUps: { ...record.followUps, sent: [{ jobId: "f2", unrun: true }] } }, { followUps: {} }]) assert.deepEqual(await now([down], false, over), { state: "gone" });
+});
+
+test("an approval that its deadline declined is no person's answer: the stop holds and no try is given, where a person's own decision hands the work back", async () => {
+	const label = { kind: "forgejo", repo: "acme/web", flow: "fix", resume: true, target: { type: "issue", number: 12 }, trigger: { matched: { index: 0, type: "label", label: "pi:fix" } } };
+	const id = "a".repeat(64);
+	const runs = {
+		expiry: { ...label, approvalRequestId: id, trigger: { ...label.trigger, deliveryId: `expiry-${id}`, comment: { body: "/decline" } } },
+		answer: { ...label, approvalRequestId: id, trigger: { ...label.trigger, deliveryId: "c-1", comment: { body: "/decline" } } },
+	};
+	for (const [cause, data] of Object.entries(runs)) {
+		const w = await redWorld({ run: { followUp: { maxTries: 1 } } });
+		await w.look();
+		const job = w.queued.at(-1);
+		w.wait(MIN);
+		assert.deepEqual(await w.pickup(job), { ok: true });
+		await w.engine.noteStarted(job.data, { jobId: job.id });
+		await w.runFollowUp(job, { after: () => w.fail("other") });
+		w.wait(20 * MIN);
+		await w.look();
+		assert.equal(w.state(), "stopped follow-up-cap");
+		const { stopped } = w.followUps();
+		w.file = [{ ...w.file[0], run: { ...w.file[0].run, followUp: { maxTries: 3 } } }];
+		w.wait(60 * MIN);
+		await w.endRun({ id: cause === "expiry" ? `approval-expiry-${id}` : "run-answer", data });
+		assert.equal(w.record().runs[0].cause, cause);
+		w.fail("third");
+		w.wait(20 * MIN);
+		await w.look();
+		assert.deepEqual([w.queued.length, w.state()], cause === "expiry" ? [1, "stopped follow-up-cap"] : [2, "held in-flight"], cause);
+		if (cause === "expiry") assert.deepEqual(w.followUps().stopped, stopped);
+	}
+});
+
+test("an ask that no look would come for is answered no and leaves nothing behind, whatever a later look finds", async () => {
+	for (const [answer, why] of [["capped", "capped"], [{ error: "ECONNRESET" }, "unreachable"]]) {
+		const w = await stoppedWorld();
+		const schedule = w.store.schedule;
+		w.store.schedule = async () => { assert.equal(w.followUps().again, null, "nothing is armed before the look is sure"); return answer; };
+		assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head }), { ok: false, why });
+		assert.equal(w.followUps().again, null);
+		// The item is followed again later, as by a run that ended on it: its look has nothing to send.
+		w.store.schedule = schedule;
+		w.wait(20 * MIN);
+		await w.look();
+		assert.deepEqual([w.queued.length, w.state()], [1, "stopped follow-up-repeat"], why);
+	}
+	// The ask is the record's, so one that could not be written after its look was sure is no ask either, and says so.
+	const w = await stoppedWorld();
+	const update = w.store.update;
+	w.store.update = async () => ({ error: "ECONNRESET" });
+	assert.deepEqual(await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head }), { ok: false, why: "unsure" });
+	w.store.update = update;
+	assert.equal(w.followUps().again, null);
+	// A look that came in between found no ask: the next is brought forward, so the person waits for no other.
+	const late = await stoppedWorld();
+	const first = late.schedules.length;
+	late.store.schedule = async (ref, kind, at) => { late.schedules.push([ref, kind, at]); if (late.schedules.length === first + 1) await late.look(); return "ok"; };
+	assert.deepEqual(await late.asksOf.again({ item: ITEM, pullRequest: 40, head: late.record().pr.head }), { ok: true });
+	assert.deepEqual(late.schedules.slice(first), [[ITEM, "forgejo", late.at], [ITEM, "forgejo", late.at]]);
+	await late.look();
+	assert.equal(late.queued.length, 2);
+	// One that lets the item go in between, and no other to be had after it: the ask stands and nothing may come for it, so nobody is
+	// told that one does.
+	for (const last of ["capped", { error: "ECONNRESET" }]) {
+		const lost = await stoppedWorld();
+		let asked = 0;
+		lost.store.schedule = async () => (++asked === 1 ? "ok" : last);
+		assert.deepEqual(await lost.asksOf.again({ item: ITEM, pullRequest: 40, head: lost.record().pr.head }), { ok: false, why: "unsure" });
+		assert.equal(asked, 2);
+	}
+});
+
+test("a Stop following taken back says at once what holds then: the stop it had, or nothing until a look says it", async () => {
+	const w = await stoppedWorld();
+	const before = w.followUps().state;
+	w.wait(MIN);
+	await w.asksOf.stop({ item: ITEM });
+	assert.equal(w.state(), "stopped person");
+	w.wait(MIN);
+	await w.asksOf.resume({ item: ITEM });
+	assert.deepEqual([w.state(), w.followUps().state.at], ["stopped follow-up-repeat", w.followUps().stopped.at]);
+	assert.deepEqual(w.followUps().state, { ...before, at: w.followUps().stopped.at }, "as if nobody had stopped it");
+	assert.equal((await w.asksOf.again({ item: ITEM, pullRequest: 40, head: w.record().pr.head })).ok, true, "so one more may be asked for, with no look in between");
+	// One it never had, and one a run someone asked for has ended since, are no stop: the next look says what is.
+	const fresh = await redWorld();
+	await fresh.look();
+	await fresh.asksOf.stop({ item: ITEM });
+	await fresh.asksOf.resume({ item: ITEM });
+	assert.equal(fresh.state(), null);
+	const asked = await stoppedWorld();
+	await asked.asksOf.stop({ item: ITEM });
+	asked.wait(MIN);
+	await asked.endRun({ id: "asked-for" });
+	await asked.asksOf.resume({ item: ITEM });
+	assert.equal(asked.state(), null);
 });
 
 test("a Try once more that a question holds goes when it is answered, and is dropped after an hour", async () => {

@@ -19,6 +19,7 @@
  * `followUps` (issue #1309 part 3) is written here by no one: the follow-ups' own state (follow-up-start.mjs), carried by
  * every other write as it is.
  */
+import { followUpNumbers } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -33,7 +34,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "comment", "follow-up", "review", "drive"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -131,9 +132,12 @@ export function workItemOf(kind, repo, target) {
  * Why the run started, from the job's own closed fields. An answer's run is checked first: a question's continuation
  * keeps the `matched.type` of the run that asked, and an answer arrives as a comment, so either would otherwise read as
  * the run that started the work or as a comment.
+ *
+ * An approval that its deadline declined is a run of its own cause: it goes on as an answered one does, and nobody answered.
  */
 export function causeOf(data) {
 	if (data === null || typeof data !== "object") return "start";
+	if (data.approvalRequestId !== undefined && data.questionContinuation === undefined && data.questionAnswer === undefined && data.trigger?.deliveryId === `expiry-${data.approvalRequestId}`) return "expiry";
 	if (data.questionContinuation !== undefined || data.questionAnswer !== undefined || data.approvalRequestId !== undefined || data.parkedReply !== undefined) return "answer";
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
 	if (data.purpose === "merge-review" || data.kind === "merge-review") return "review";
@@ -637,9 +641,9 @@ export function workFactsOf(record) {
 		lastRunAt: last?.endedAt || null,
 		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
-		// since issue #1357 for what and which try of how many, which the board says. Closed words and two numbers, no
-		// signature and no check.
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null } : null,
+		// since issue #1357 for what and which try of how many, which the board says; how many went, what one task may cost, and
+		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,

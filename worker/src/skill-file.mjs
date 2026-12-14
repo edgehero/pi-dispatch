@@ -31,21 +31,25 @@ export const READ_WALK_MS = 1000;
  * or the walk's. `node:vm` is here for its `timeout` alone, which ends what runs inside it whatever it is doing, in the middle
  * of a loop or of a regular expression too; a file's text is data to what runs and never code. It is the clock's time, so on
  * a machine that does much else it can go with nothing wrong in the file, and every reader says that and not the file.
+ *
+ * That timer and the clock that counts here (`now`) are two, and the timer may be a fraction ahead. So work that was ended by what the
+ * walk had left leaves nothing, whatever the clock says: no next file is begun on the difference.
  */
-export function readingTime({ fileMs = READ_FILE_MS, walkMs = READ_WALK_MS } = {}) {
+export function readingTime({ fileMs = READ_FILE_MS, walkMs = READ_WALK_MS, now = () => performance.now() } = {}) {
 	let left = walkMs;
 	return (work) => {
 		if (left <= 0) return null;
-		const from = performance.now();
+		const from = now();
 		limit.work = work;
 		try {
 			return { value: WORK.runInContext(limit, { timeout: Math.ceil(Math.min(fileMs, left)) }) };
 		} catch (error) {
-			if (error?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return null;
-			throw error;
+			if (error?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+			if (left <= fileMs) left = 0;
+			return null;
 		} finally {
 			limit.work = null;
-			left -= performance.now() - from;
+			left -= now() - from;
 		}
 	};
 }

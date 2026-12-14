@@ -40,6 +40,7 @@ import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
+import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
@@ -69,6 +70,7 @@ export { coreRecordOf, fromNewerRelease, NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_S
 import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, parseScopedLimits, scopeDollarKeyPrefix, scopedLimitsVersionFor, scopeKeyPrefix, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
+import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
@@ -113,7 +115,7 @@ import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
-import { APPROVAL_DUE_KEY, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -1401,7 +1403,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -5417,6 +5419,16 @@ export function doctorSelfName(env) {
 const FLEET_READ_TIMEOUT_MS = 2_000;
 /** How long a lanes read is kept (issue #1309 part 2). */
 export const WORK_LANES_KEEP_MS = 15_000;
+/** How long the workers keep a saved conversation from its last run, as this deployment sets it; one set to 0 is kept. */
+function sessionsKeptMs(env) {
+  const days = env.PI_SESSIONS_TTL_DAYS;
+  const n = days === undefined || String(days).trim() === "" ? 14 : Number(days);
+  return Number.isSafeInteger(n) && n > 0 ? n * 86_400_000 : Infinity;
+}
+/** A release as a host row names its worker's. */
+const RELEASE_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+/** How long the one count of what needs a person is kept for the pages that do not work it out themselves (issue #1309). */
+export const NEEDS_COUNT_KEEP_MS = 5_000;
 /**
  * How long the fleet reader's skew check waits for one waiting job (the reader's own read bound), named (issue #988)
  * for a page that hands the check this or what is left of its deadline, whichever is sooner.
@@ -5536,6 +5548,9 @@ export function createFleetReader(
     ownQueueNamesFn = () => [],
     scanRecordsFn = scanRunRecords,
     nowFn = () => Date.now(),
+    // Issue #1309: the console's rule for how many things need a person (`countNeeds`, console/pages.mjs), handed in so that this
+    // reader keeps its answer and never a rule of its own.
+    countNeedsFn = null,
     fs = nodeFs,
     readOnly = false,
     activeLimit = 1,
@@ -6179,7 +6194,6 @@ export function createFleetReader(
   let approvalsCache = null;
   const approvalsRead = async (windowRuns) => {
     const ids = [...new Set((Array.isArray(windowRuns) ? windowRuns : []).filter((r) => r?.outcome === "completed" && r.reason === "awaiting-approval").map((r) => approvalRecordOf(r.approval)?.requestId).filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")))].slice(0, OPEN_QUESTIONS_MAX);
-    if (ids.length === 0) return { standings: new Map() };
     const key = ids.join(",");
     const at = nowFn();
     if (approvalsCache && approvalsCache.key === key && at >= approvalsCache.at && at < approvalsCache.until) return approvalsCache.got;
@@ -6451,8 +6465,11 @@ export function createFleetReader(
   };
   let lanesEpoch = 0;
   let lanesQuickUntil = 0;
+  // Issue #1309: the one count, kept with what it stands on.
+  let needsKept = null;
   const forgetLanes = () => {
     lanesEpoch += 1;
+    needsKept = null;
     workLanesCache = null;
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
@@ -6497,6 +6514,24 @@ export function createFleetReader(
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis }),
+    // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
+    // whole for the preview to judge: `{ record }` (null for none), `{ newer }` or `{ unread }`, a pull request read as its issue.
+    followUpAsks: {
+      async read(item) {
+        const store = makeWorkStore({ redis });
+        const got = await withTimeout((async () => store.read((await store.aliasOf(item)) ?? item))(), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : got;
+      },
+      // How the last follow-up sent stands on the queues now (`lastFollowUpNow`), over a set as whole as a lookup's by id; null where they did not answer.
+      async last(record) {
+        const key = record?.followUps?.sent?.at(-1)?.jobId ?? null;
+        const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
+        return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
+      },
+      again: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).again(ask),
+      stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
+      resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
+    },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
     // read (`triggerDetailOf`), whose runs are the ones the page lists; `whole` whether that history reaches back the 30 days.
     async followUpTotals(detail, { whole = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
@@ -6747,7 +6782,9 @@ export function createFleetReader(
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
           // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
           const followUp = activeFollowUpOf(j?.data?.followUp);
-          if (followUp !== null) row.followUp = followUp;
+          // Issue #1309: and the trigger it goes back for, so that turning those off can say that this one goes on.
+          const madeBy = j?.data?.trigger?.matched?.index;
+          if (followUp !== null) row.followUp = { ...followUp, ...(Number.isSafeInteger(madeBy) && madeBy >= 0 ? { triggerIndex: madeBy } : {}) };
           if (j?.data?.steer === true && row.jobId !== null) steerRows.push({ row, runId: runIdOf(j) });
           const runId = row.jobId === null ? null : runIdOf(j);
           runIds.push(typeof runId === "string" ? runId : runId === null || runId === undefined ? null : String(runId));
@@ -6833,7 +6870,7 @@ export function createFleetReader(
         ({ w, questions, approvals }) => ({
           // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call. Issue
           // #917: a run that names a question is judged by its record, and open fresh questions are rows of their own.
-          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals }),
+          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }),
           // Issue #1357: the approval requests a person ended, for their tasks' stories.
           approvalsEnded: endedApprovalsOf(w.runs, approvals),
           // By the console's word (issue #737), as `refusalsIn` counts refusals: a recovery end is recorded `policy` and
@@ -6848,7 +6885,8 @@ export function createFleetReader(
           parkedUnreachable: w.partial ? scrubReason(w.partial) : questions.unreachable ? scrubReason(questions.unreachable) : approvals.unreachable ? scrubReason(approvals.unreachable) : null,
           // Issue #917: the open questions past the read's bound (OPEN_QUESTIONS_MAX), which Needs you counts
           // aloud, never cut silently. 0 when every open question was read, or when the store was not (then unknown).
-          parkedQuestionsMore: Number.isSafeInteger(questions.more) && questions.more > 0 && !questions.unreachable ? questions.more : 0,
+          // Issue #1309: and the open approvals past theirs.
+          parkedQuestionsMore: (Number.isSafeInteger(questions.more) && questions.more > 0 && !questions.unreachable ? questions.more : 0) + (Number.isSafeInteger(approvals.more) && !approvals.unreachable ? approvals.more : 0),
           recordReasons: newestReasonsOf(w.runs),
           recordDetails: new Map(w.runs.map((r) => [r.jobId, r]).reverse()),
           recordsWhole: w.whole === true,
@@ -6972,6 +7010,9 @@ export function createFleetReader(
         // or "" while unknown). Read by the PROJECTS view; nothing here judges them. Issue #599, phase 3: with what the
         // HOSTS view's live lines read off the same rows (`hostRowOf`), so that view adds no read to this tick.
         hostBudgets: registry.hosts.map(hostRowOf),
+        // Issue #1309: the live hosts whose worker is of a release that keeps no list of open approvals: one it asked is missing
+        // from what waits once its run has left the run history. Fleet says which release. A worker a patch behind keeps it.
+        ...(countNeedsFn === null ? {} : { olderWorkers: registry.hosts.filter((h) => typeof h?.version === "string" && RELEASE_RE.test(h.version) && compareVersions(h.version, APPROVAL_OPEN_SINCE) < 0).map((h) => h.name).filter((n) => typeof n === "string") }),
         // Issue #1136: the residents (`readResidentsView`): `{ state, rows, unreadable }`, each row its entry's facts beside
         // its status, stored pause, lease holder, newest segments and a model side's day spend.
         residents: await residentsRead,
@@ -7106,34 +7147,32 @@ export function createFleetReader(
       };
     },
     /**
-     * The console navigation's Parked count (issue #737) on a page that reads no snapshot: how many unanswered parked
-     * runs the wide window holds, by the snapshot's own rule (`readParkedRuns`, `unansweredOnly`) off the same cached
-     * window (and the same read, when one is in flight), so it costs no read the snapshot did not already pay for
-     * within `DOLLAR_RECORDS_TTL_MS`. No chain counter is read (a count needs none), and no pending-answer scan. Null
-     * when the window is partial or unreadable, as the snapshot's `parkedUnreachable` would say: a side that could not
-     * be read is never offered as a whole count. Never throws.
+     * THE ONE COUNT of what needs a person (issue #1309), `{ count, atLeast }` or null, kept here for every page that does not
+     * read what it stands on: the sidebar's badge says it on each of them. Worked out by the console's own rule (`countNeedsFn`,
+     * the one behind Home's, Needs you's and the board's number) over a snapshot with its waiting jobs and its lanes' cards, so
+     * there is no second rule to drift. MEASURED 2026-12-13 on 500 followed items and 100 jobs in line: that snapshot takes 12.5 ms
+     * cold, against 3.7 ms for the plain one most pages read.
      *
-     * WHAT THE WINDOW CANNOT SEE. It is the newest WIDE_RUNS (1000) runs, so a park older than the 1000th run is not
-     * counted, and that is not marked partial: the window was read whole, it just ends. Exactly as the parked inbox
-     * (the snapshot's `parked`, the same fold of the same window) does not list such a park, so the count and the inbox
-     * agree; a deployment that runs a thousand jobs while one waits has a park neither shows.
+     * Kept `NEEDS_COUNT_KEEP_MS`, or one second while the lanes are read every second after a change made here, and dropped with them
+     * (`forgetLanes`). One read for however many pages ask at once. Null where no rule was handed over (a reader with no console) or
+     * the read failed; never throws. REJECTED: a count the worker writes: half of what needs a person is judged here alone.
      */
     async parkedCount() {
-      try {
-        const w = await wideRuns();
-        if (w.partial) return null;
-        const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]);
-        // Issue #917: a store that did not answer leaves the count unknown, as a partial window does.
-        if (questions.unreachable || approvals.unreachable) return null;
-        // Issue #1357: a roadmap that waits for a person counts too, as the snapshot's badge counts it, and one that could
-        // not be read leaves the count unknown.
-        const roadmaps = await roadmapsWaitingOf(readProjects({ projectsPath: paths.projectsFile }));
-        if (roadmaps?.unreadable) return null;
-        // The open questions past the read's bound count too: the badge says how many wait, never only how many were read.
-        return (roadmaps?.rows.length ?? 0) + readParkedRuns({ runs: w.runs, now: nowFn(), sessionsDir: null, fs, unansweredOnly: true, questions, approvals }).length + (Number.isSafeInteger(questions.more) && questions.more > 0 ? questions.more : 0);
-      } catch {
-        return null;
-      }
+      if (countNeedsFn === null) return null;
+      const at = nowFn();
+      if (needsKept !== null && at >= needsKept.at && at < needsKept.until) return needsKept.got;
+      const entry = { at, until: at + (at < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : NEEDS_COUNT_KEEP_MS), got: null };
+      entry.got = this.snapshot({ waiting: true, work: "cards" }).then((s) => countNeedsFn(s, nowFn()) ?? null).catch(() => null);
+      needsKept = entry;
+      // One that was not known is handed to whoever waits for it and kept for nobody: the next page asks again.
+      void entry.got.then((got) => { if (got === null && needsKept === entry) needsKept = null; });
+      return entry.got;
+    },
+    /** A page's own snapshot that holds all the count stands on, so the badge of every other page says what that page's list does. */
+    noteNeeds(snapshot) {
+      if (countNeedsFn === null || !snapshot?.work?.cards || !snapshot.waiting) return;
+      const at = nowFn();
+      needsKept = { at, until: at + (at < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : NEEDS_COUNT_KEEP_MS), got: Promise.resolve(countNeedsFn(snapshot, at) ?? null) };
     },
     /**
      * The runs page's counts (issue #737): the last 24 hours of the same cached wide window `parkedCount` reads (and the
@@ -7673,6 +7712,14 @@ export function createFleetReader(
           if (standing.moved) return { refusal: APPROVAL_POLICY_MOVED, ends: lookup.requestId };
           if (standing.lost) return { refusal: APPROVAL_JOB_GONE, ends: lookup.requestId, lost: true };
           if (standing.state !== null && standing.state !== "pending") return { refusal: APPROVAL_NOT_PENDING };
+        }
+        // Issue #1309: no run this load listed asked it. Its own record says whether it left the history: where it is there, the
+        // request is answered as any other; where nobody could say, nothing is said of it; and where it is gone, only its end is
+        // left to a person here, beside a reply on its item for as long as pi's conversation is kept.
+        if (lookup.unlisted === true) {
+          const asker = await withTimeout(askingRunOf(redis, { jobId, askedAt: lookup.askedAt ?? null, logsDir: paths.logsDir, fs, now: nowFn(), keptMs: sessionsKeptMs(dollarEnvFn() ?? {}), timeoutMs: FLEET_READ_TIMEOUT_MS }), FLEET_READ_TIMEOUT_MS, { unread: true });
+          if (asker.unread) return { unreachable: true };
+          if (asker.gone) return { refusal: asker.reply ? RUN_GONE_ANSWER : RUN_LOST_ANSWER, runGone: true, reply: asker.reply, ...(approval && /^[a-f0-9]{64}$/.test(lookup.requestId ?? "") ? { ends: lookup.requestId } : {}) };
         }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
         return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true, ...answerLimitsOf(judged.approval === true ? job.data : judged.rule.run, judged.approval === true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
@@ -10049,19 +10096,29 @@ export function questionViewOf(record, asked = null) {
  * decided or ended, `person` true where a person ended it (`APPROVAL_END_PREFIX`), `released` that its answer's job was gone then, and `lost` true where the job that took its
  * decision is gone, so that it waits for a person again, or `{ unreachable }` where the store did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
  * of a request. Never throws.
+ *
+ * Issue #1309: with the list of open requests the workers keep (`open`, the newest `APPROVALS_OPEN_READ`), whatever the run history
+ * still holds: `open` is what each that waits is, its item, its action, its run and when it was asked, no word of it, and `more` how
+ * many the list holds past what was read.
  */
-export async function readApprovalStandings({ redis, ids, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   try {
     const store = makeApprovalStore({ redis });
+    const listed = await withTimeout(store.open(), timeoutMs, null);
+    if (listed?.ok !== true) return { unreachable: "the approval requests could not be read" };
+    const ids = [...new Set([...asked, ...listed.requestIds])];
     const one = async (id) => { const read = await store.read(id); return read.ok && read.request ? { ...read, taken: await store.taken(read.request) } : read; };
     const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
     if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))) };
+    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
 }
+
+/** What a page may know of an open request by its own record: identifiers, its action and an instant, none of its words. */
+const openApprovalOf = (requestId, r) => ({ requestId, jobId: r.runId, kind: r.kind, repo: r.repo, target: r.target, action: r.action, askedAt: r.createdAt });
 
 /** The parked approvals of `runs` whose request a person ended (issue #1357), `[{ jobId, kind, target, at, released? }]`. */
 export function endedApprovalsOf(runs, approvals) {
@@ -10096,8 +10153,14 @@ export function endedApprovalsOf(runs, approvals) {
  * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice. An OPEN
  * resident's question (issue #1166, mode `page`) is a row of its own too, with `resident` its name and no target, run or
  * project: a resident asked it on its living page.
+ *
+ * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
+ * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
+ * store: `unlisted: true`, the item, the run's id and when it asked, and the project `projects` puts its repository in now. The window
+ * is the newest runs, kept a while, so a run it does not hold may have ended a second ago or be past it: whether it LEFT the history
+ * is its own record's to say, read by its id where the request is drawn (`parkedAnswerCheck`). What only the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
  */
-export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null, approvals = null } = {}) {
+export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null, approvals = null, projects = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
   const nowMs = typeof now === "function" ? now() : now;
   const latest = new Map(); // kind + target (`targetKeyOf`) -> the newest run's instant
@@ -10184,6 +10247,14 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       });
     }
   }
+  const waits = { questions: new Set(), approvals: new Set() };
+  for (const row of out) if (row.answered !== true) { if (row.question?.id) waits.questions.add(row.question.id); if (row.approval?.requestId) waits.approvals.add(row.approval.requestId); }
+  const gone = (record, askedAt, jobId, over) => out.push({
+    target: targetFor(record.kind, record), kind: record.kind, jobId, project: projectOf({ kind: record.kind, repo: record.repo, target: record.target }, projects ?? []),
+    parkedAt: askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - askedAt) : null, answered: false, unlisted: true, ...over, chainCount: null,
+  });
+  if (storeRead) for (const record of Array.isArray(questions.open) ? questions.open : []) if (record.mode !== "page" && !waits.questions.has(record.id)) gone(record, record.askedAt, record.askedRunId, { question: questionViewOf(record) });
+  for (const r of Array.isArray(approvals?.open) ? approvals.open : []) if (!waits.approvals.has(r.requestId)) gone(r, r.askedAt, r.jobId, { reason: "awaiting-approval", approval: approvalRecordOf({ requestId: r.requestId, action: r.action }) });
   out.sort((a, b) => (b.parkedAt ?? -Infinity) - (a.parkedAt ?? -Infinity));
   return out;
 }

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { answererPublicRow } from "../../src/answerer-data.mjs";
-import { ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from "../../src/job-actions.mjs";
-import { TASKS_NOW, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
+import { RUN_GONE_ANSWER, ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from "../../src/job-actions.mjs";
+import { FOLLOWED, TASKS_NOW, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 
 // A task's own page (issue #1357, the WorkTask card) in every state it draws, over the board's own canned deployment: the
 // card's question and approval with the words it draws them with; a drafted answer, offered, opened and not made; a question
@@ -144,7 +144,39 @@ const longParked = Object.freeze({ ...ASK, target: LONG_ITEM.slice("github:".len
 export const MOVED_CHECK = Object.freeze({ refusal: APPROVAL_POLICY_MOVED, ends: A415 });
 export const WITH_IMAGES = Object.freeze({ parked: [{ ...ASK, request: { ...ASK.request, images: 3 } }], fleet: (s) => taskFleet(s, { texts: IMAGES.texts, over: { requestImages: async () => IMAGES.kept } }) });
 
+/**
+ * Issue #1309: one task whose job's own pull request is red or does not merge, by where its follow-ups stand: the lanes' own facts
+ * (`FOLLOWED`), `over` changed, alone on the board, with a request of it where one is `asked`.
+ */
+export async function followedTask(n, over = {}, { asked = null, ...opts } = {}) {
+  const item = gh("web", n);
+  const fact = { ...FOLLOWED.find((f) => f.item === item), ...over };
+  const parked = asked === null ? [] : [{ ...asked, target: `acme/web#${n}`, project: "web" }];
+  const snapshot = await tasksSnapshot({ list: [fact], running: [], waiting: [], parked });
+  // The run that opened the pull request and one for each follow-up that went, the newest first, which together cost what the task did.
+  const ran = fact.followUp?.ran ?? 0;
+  const each = ran === 0 ? 0 : Math.round((fact.spentMicros - 360_000) / ran / 10_000) * 10_000;
+  const runs = [...Array.from({ length: ran }, (_, i) => run(`gh-follow-up-${String(n * 10 + ran - i).padStart(32, "0")}`, { flow: "fix", cause: "follow-up", reason: null, settledMicros: each, endedAt: ago((45 + i * 25) * MIN) })), run(`gh-${n}`, { flow: "fix", reason: null, settledMicros: fact.spentMicros - ran * each, endedAt: ago(4 * HOUR) })];
+  const record = recordOf(item, "web", { runs, spentMicros: fact.spentMicros, pr: fact.pr, checks: fact.checks, mergeable: fact.mergeable, followUps: fact.followUp });
+  return drawTask(item, { snapshot, records: { [item]: record }, ...opts });
+}
+const followUpOf = (word, why, over = {}) => ({ followUp: { word, why, cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 3, ...over } });
+const RED_AND_STUCK = Object.freeze({ followUp: null, mergeable: "conflict" });
+/** One task pi asks about while its pull request is red and does not merge: what its request's row says beside the ask. */
+export const meanwhileSnapshot = () => tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === gh("web", 704)), ...RED_AND_STUCK }], running: [], waiting: [], parked: [{ ...ASK, target: "acme/web#704", project: "web" }] });
+
 export const TASK_DRAW = Object.freeze({
+  "task-follow-stopped.operator": () => followedTask(704),
+  "task-follow-stopped.viewer": () => followedTask(704, {}, { role: "viewer" }),
+  "task-follow-read-only.operator": () => followedTask(704, {}, { readOnly: true }),
+  "task-follow-asked.operator": () => followedTask(704, followUpOf("stopped", "follow-up-cap", { asked: ago(20_000) })),
+  "task-follow-person.operator": () => followedTask(704, followUpOf("stopped", "person")),
+  "task-follow-taken.operator": () => followedTask(706),
+  "task-follow-held.operator": () => followedTask(702),
+  "task-follow-shadow.operator": () => followedTask(707, followUpOf("would", null, { try: 1, ran: 0 })),
+  "task-follow-question.operator": () => followedTask(704, RED_AND_STUCK, { asked: ASK }),
+  "task-follow-question.viewer": () => followedTask(704, RED_AND_STUCK, { asked: ASK, role: "viewer" }),
+  "task-run-gone.operator": () => drawTask(gh("web", 415), { ...only(GATE, { unlisted: true, request: undefined }), records: {}, fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: RUN_GONE_ANSWER, ends: A415, runGone: true, reply: true } }, over: { runById: async () => ({ missing: true }) } }) }),
   "task-question.operator": () => drawTask(gh("api", 131)),
   "task-question.viewer": () => drawTask(gh("api", 131), { role: "viewer" }),
   "task-question-read-only.operator": () => drawTask(gh("api", 131), { readOnly: true }),

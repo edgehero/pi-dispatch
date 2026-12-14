@@ -326,6 +326,8 @@ const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
  * never writes without being shown first. With none it reads "No undo: <what to do by hand>", nothing bold. With no
  * audit seq known (an audit writer that returned no row) it says the log holds the row, with no link.
  *
+ * `says` (issue #1309) is what the change leaves as it is, in the small line before the Undo: the title stays one short sentence.
+ *
  * THE TONE. A bulk act where fewer of its jobs landed (`done`) than it listed (`count`) is in the attention tone and its
  * title says how many; every other banner is ok. (A bulk act where none landed leaves no banner at all.)
  */
@@ -335,7 +337,7 @@ export function doneBannerHtml(change) {
   // The Undo is the banner's last sentence, so it ends with its full stop as the CardsAndBanners card's does ("<b>Undo:</b>
   // set maxTurns back to 30."); an act's words ("Resume the fleet") are a sentence here, where the bar's are a button's.
   const undo = c.undo ? (inverse ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
-  const body = html`Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${undo}`;
+  const body = html`Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
   const form = inverse
     ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;

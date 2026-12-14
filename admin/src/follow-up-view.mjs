@@ -80,6 +80,15 @@ export function eachRose(before, now) {
   return before.micros !== null && (now.micros === null || now.micros > before.micros);
 }
 
+/**
+ * How many follow-ups run now that `match` is true of (an active row of `snapshot`), or null where the running jobs were not read,
+ * or not all of them: what turning them off, or a stop, leaves going (`followUpsGoOnText`).
+ */
+export function followUpsRunning(snapshot, match) {
+  if (!Array.isArray(snapshot?.active) || snapshot.activeUnreachable === true) return null;
+  return snapshot.active.filter((row) => row?.followUp !== null && typeof row?.followUp === "object" && match(row)).length;
+}
+
 /** Whether following the pull request's last one left it green: its checks passed, or it merged. */
 const turnedGreen = (record) => record.pr?.state === "merged" || (record.pr?.state === "open" && record.checks?.state === "passed" && record.mergeable !== "conflict");
 

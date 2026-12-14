@@ -25,6 +25,7 @@
         "panels/sandboxes-readonly",
         "panels/secrets-readonly",
         "panels/setup-readonly",
+        "panels/task-follow-read-only",
         "panels/task-question-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",

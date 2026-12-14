@@ -10,10 +10,14 @@
  *   stop({ item })                       Stop following: nothing is sent for this item again until `resume`.
  *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted.
  *
- * Each answers `{ ok: true }` or `{ ok: false, why }`, a Valkey error as `unreachable`. A module of its own, light enough
- * for the console's bundle: the part that acts carries the forge reads and the queue.
+ * And how the last follow-up sent stands on the queues (`lastFollowUpNow`), for the preview of a `resume`.
+ *
+ * Each answers `{ ok: true }` or `{ ok: false, why }`: `unreachable` where Valkey did not answer and nothing was written, and
+ * `unsure` where it did not answer the write itself, which may stand, or where what was asked for stands and no look may come. A module of its own, light enough for the console's
+ * bundle: the part that acts carries the forge reads and the queue.
  */
-import { followUpsOf, mayTryAgain } from "./follow-up.mjs";
+import { followUpsOf, lastFollowUpEnded, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
+import { parseUsdMicros } from "./money.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export function makeFollowUpAsks({ store, now = Date.now }) {
@@ -27,31 +31,69 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 			why = got.why ?? null;
 			return got.next === undefined ? current : { ...current, followUps: got.next };
 		});
-		if (answer !== "ok") return { ok: false, why: typeof answer !== "string" ? "unreachable" : answer === "unchanged" ? why ?? "unchanged" : answer };
+		if (answer !== "ok") return { ok: false, why: typeof answer !== "string" ? "unsure" : answer === "unchanged" ? why ?? "unchanged" : answer };
 		return { ok: true, kind: item.slice(0, item.indexOf(":")), project };
 	}
+	const coming = (answer) => answer === "ok" || answer === "kept";
 	return {
+		/**
+		 * THE LOOK FIRST, THE ASK AFTER IT, so that an answer of no never leaves one behind. An ask is a paid job to come: written
+		 * before the look was sure, one that no look came for (an item past the bounds) was answered no and stayed, and the look of
+		 * a later run sent it. A look that comes to an item with no ask on it costs a read and starts nothing.
+		 */
 		async again({ item, pullRequest, head }) {
-			const got = await ask(item, (f, current) => {
+			const judge = (current) => {
 				const may = mayTryAgain(current);
-				if (!may.ok) return { why: may.why };
-				if (current.pr.number !== pullRequest || current.pr.head !== head) return { why: "moved" };
-				return { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
+				if (!may.ok) return may.why;
+				return current.pr.number !== pullRequest || current.pr.head !== head ? "moved" : null;
+			};
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
+			const seen = await store.read(item);
+			if (seen.error !== undefined) return { ok: false, why: "unreachable" };
+			const refused = seen.newer ? "newer" : seen.record === null ? "gone" : judge(seen.record);
+			if (refused !== null) return { ok: false, why: refused };
+			const kind = item.slice(0, item.indexOf(":"));
+			const followed = await store.schedule(item, kind, now(), seen.record.project ?? null);
+			if (!coming(followed)) return { ok: false, why: followed === "capped" ? "capped" : "unreachable" };
+			const got = await ask(item, (f, current) => {
+				const why = judge(current);
+				return why !== null ? { why } : { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
 			});
 			if (!got.ok) return got;
-			const followed = await store.schedule(item, got.kind, now(), got.project);
-			return followed === "ok" || followed === "kept" ? { ok: true } : { ok: false, why: followed === "capped" ? "capped" : "unreachable" };
+			// That look may have been taken in between, and it may have let the item go: so the look that comes is the one asked for here.
+			// Where that one could not be had, whether the ask is ever sent is not known, and nobody is told that it is.
+			return coming(await store.schedule(item, kind, now(), got.project)) ? { ok: true } : { ok: false, why: "unsure" };
 		},
 		stop: async ({ item }) => {
 			const got = await ask(item, (f) => (f.off !== null ? { why: "already" } : { next: { ...f, off: { at: now() }, again: null, state: f.state === null ? null : { ...f.state, word: "stopped", why: "person" } } }));
 			return got.ok ? { ok: true } : got;
 		},
 		resume: async ({ item }) => {
-			const got = await ask(item, (f) => (f.off === null ? { why: "not-stopped" } : { next: { ...f, off: null } }));
+			const got = await ask(item, (f, current) => (f.off === null ? { why: "not-stopped" } : { next: { ...f, off: null, state: stateFollowedAgain(current) } }));
 			if (!got.ok) return got;
 			// The next look says what holds now; one that could not be brought forward comes at its own time.
 			await store.schedule(item, got.kind, now(), got.project);
 			return { ok: true };
 		},
 	};
+}
+
+/** How a job's state on its queue reads here: under way, or over. */
+const JOB_NOW = Object.freeze({ active: "running", waiting: "waiting", prioritized: "waiting", delayed: "waiting", paused: "waiting", "waiting-children": "waiting" });
+/**
+ * How the last follow-up sent stands on the queues now, for `followAgainNow`: `{ state, other, capMicros }`. `state` is `running`, `waiting`,
+ * `done` or `gone`, or null where it was not found and not every queue there is was asked (`whole`). `other` is whether the automation
+ * that sent it is another one than the record names by now, and `capMicros` what it was queued to cost at most, null for no cap.
+ */
+export async function lastFollowUpNow({ record, queues, whole = true }) {
+	const { sent, made } = followUpsOf(record);
+	if (lastFollowUpEnded(record)) return { state: "gone" };
+	for (const queue of queues) {
+		const job = await queue.getJob(sent.at(-1).jobId);
+		if (!job) continue;
+		const { flow, trigger, maxCostUsd } = job.data ?? {};
+		const other = made === null || flow !== made.flow || trigger?.matched?.index !== made.matched?.index;
+		return { state: JOB_NOW[await job.getState()] ?? "done", other, capMicros: maxCostUsd === undefined ? null : parseUsdMicros(maxCostUsd, "maxCostUsd") };
+	}
+	return { state: whole ? "gone" : null };
 }

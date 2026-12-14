@@ -42,8 +42,8 @@ export const FOLLOW_WORDS = Object.freeze({
   cost: "Change shows what it may cost first.",
   costOn: "Change and Turn on show what they may cost first.",
 });
-/** Which of the card's presses apply at once, in its own words: the ones that only stop starts. Null where none is drawn. */
-const atOnceText = (labels) => (labels.length === 0 ? null : `${labels.join(" and ")} ${labels.length === 1 ? "applies" : "apply"} at once, with an Undo: ${labels.length === 1 ? "it only stops" : "they only stop"} starts.`);
+/** Which of the card's presses apply at once, in its own words: the ones that only stop new runs. Null where none is drawn. */
+const atOnceText = (labels) => (labels.length === 0 ? null : `${labels.join(" and ")} ${labels.length === 1 ? "applies" : "apply"} at once, with an Undo: ${labels.length === 1 ? "it only stops" : "they only stop"} new runs.`);
 const MODE_WORD = Object.freeze({ on: "On", shadow: "In shadow", off: "Off" });
 
 const rowOf = (v) => v.data?.triggerDetail?.trigger ?? v.data?.triggerGets?.trigger ?? null;
@@ -106,7 +106,7 @@ export function triggerFollowUps(v) {
     : null;
   const quick = acts === null ? null : atOnceText(atOnceLabels(s));
   const unbound = s.mode === "on" && s.fits && s.each.unread !== true && s.each.micros === null;
-  const warning = s.mode === "on" && !s.fits ? followUpNoneFitsText(s) : unbound ? FOLLOW_WORDS.noLimit : null;
+  const warning = (s.mode === "on" ? followUpNoneFitsText(s) : null) ?? (unbound ? FOLLOW_WORDS.noLimit : null);
   return ui.card({
     title: FOLLOW_WORDS.title,
     body: html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([

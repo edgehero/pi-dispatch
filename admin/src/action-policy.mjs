@@ -129,6 +129,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
   // Issue #1309: follow-ups are paid jobs nobody asks for one by one, so whether they start is a person's to say.
   "trigger-follow-up": rule("person", "Follow-ups start paid runs by themselves; only a person sets them, on the automation's page."),
+  "follow-up-again": rule("person", "One more follow-up past a task's tries is a paid run only a person asks for, on the task or in Needs you."),
+  "follow-up-stop": rule("person", "Whether pi goes on with a task by itself is a person's to say."),
+  "follow-up-resume": rule("person", "Following a task again may start paid runs by itself; only a person says so."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),

@@ -9,7 +9,7 @@
  */
 import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
-import { FOLLOW_UP_CAUSES } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
 
 /** The panel's words (the WorkRun card's This work, `p-wr-work`). */
 export const WORK_TITLE = "This work";
@@ -17,7 +17,7 @@ export const WORK_SUB = "the task, every run on it";
 export const WORK_RUNS_HEADING = "Every run on this task";
 export const WORK_THIS_ATTEMPT = "(this attempt)";
 /** A run's cause in plain words, the record's `cause` word to the card's (WorkRun's README lists them). */
-export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", comment: "a comment", "follow-up": "a follow-up", review: "a merge review", drive: "the roadmap's drive" });
+export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a merge review", drive: "the roadmap's drive" });
 /** How a run ended, or that it has not: an attempt the queue retries or a recovery continues is not final. */
 export const WORK_OUTCOME_WORDS = Object.freeze({ completed: "completed", policy: "refused", failed: "failed", open: "not ended yet" });
 export const WORK_REVIEW_WORDS = Object.freeze({ approved: "approved", "changes-requested": "changes requested", none: "none", unknown: "not known" });
@@ -64,13 +64,15 @@ const FOLLOW_UP_WORDS = Object.freeze(["held", "would", "would-stop", "stopped",
 export function workFollowUps(followUps) {
   if (followUps === null || typeof followUps !== "object") return null;
   const state = followUps.state !== null && typeof followUps.state === "object" ? followUps.state : {};
-  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length });
+  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length, ...followUpNumbers(followUps), asked: followUps.again?.at });
 }
+/** What stands beside the state only where there is something to say: what one task may cost, how many went, that no more may, and since when one more is asked for. */
+const followUpExtras = (f) => ({ ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }) });
 /** The shown form held to its own shape, for a copy handed on (an agent's). */
 function followUpsSaid(f) {
   if (f === null || typeof f !== "object") return null;
   const known = FOLLOW_UP_WORDS.includes(f.word);
-  return { word: known ? f.word : null, why: known && WORD_RE.test(f.why ?? "") ? f.why : null, cause: known ? word(f.cause, FOLLOW_UP_CAUSES) : null, try: known ? int(f.try) : null, of: known ? int(f.of) : null, since: known ? int(f.since) : null, sent: int(f.sent) ?? 0, wouldSend: int(f.wouldSend) ?? 0 };
+  return { word: known ? f.word : null, why: known && WORD_RE.test(f.why ?? "") ? f.why : null, cause: known ? word(f.cause, FOLLOW_UP_CAUSES) : null, try: known ? int(f.try) : null, of: known ? int(f.of) : null, since: known ? int(f.since) : null, sent: int(f.sent) ?? 0, wouldSend: int(f.wouldSend) ?? 0, ...followUpExtras(f) };
 }
 
 /**
@@ -445,7 +447,7 @@ export const workIsPeoples = (card) => card?.pr?.ours === false;
 function agentWorkCard(card, lane) {
   if (card === null || typeof card !== "object" || !WORK_ITEM_RE.test(card.item ?? "")) return null;
   const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, followUps: card.followUp ?? null, runs: card.last ? [card.last] : [] });
-  const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of };
+  const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of, ...followUpExtras(r.followUps) };
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
   return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
 }

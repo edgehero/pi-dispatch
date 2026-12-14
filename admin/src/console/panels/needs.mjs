@@ -3,9 +3,9 @@
  * first, then what the council holds, what pi-dispatch checked itself, how a request gets here and every state one can be in.
  *
  * ONE LIST. The rows are the Needs you items Home draws five of (`overview.mjs` `needsItemsOf`, in `needsYouOrder`'s order),
- * and with them what the board's Needs you lane holds that nobody asked (`tasks.mjs` `raisedNeedsOf`): a run the setup
- * refused, failed checks, a conflict, a merge left to a person. Nothing here decides what needs a person. A failed job whose
- * task the setup refused is one thing, so it is one row: the job's, which has its Retry, saying why.
+ * what the board's Needs you lane holds that nobody asked among them (issue #1309): a run the setup refused, follow-ups that
+ * stopped, failed checks, a conflict, a merge left to a person. Nothing here decides what needs a person, and the count is
+ * `needsCountOf`'s, the number Home, the sidebar's badge and the board say too.
  *
  * A PAGE AT A TIME. A request's words are read for the rows drawn and no others, so the list is drawn `NEEDS_ROWS` to a page
  * (`needsPageOf`, which the load asks too) and says which of how many it draws: `?part=2` is the next, with no script.
@@ -28,9 +28,8 @@ import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
-import { askHref, hrefTo, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
+import { askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, questionStateText, verdictOf } from "./parked.mjs";
-import { raisedNeedsOf } from "./tasks.mjs";
 
 /** How many rows a page of the list draws, and so how many requests one load reads the words and the checks of. */
 export const NEEDS_ROWS = 20;
@@ -88,21 +87,9 @@ function cutWords(text) {
 export function needsPageOf(view) {
   const s = view?.data?.snapshot ?? null;
   if (s === null) return null;
-  const need = needsOf(s, { now: view.now });
-  const asked = needsItemsOf(need, view, projectsByJob(s));
-  const raised = raisedNeedsOf(view);
-  // One refusal, one row: the failed job's, whose Retry is the way on, with what stopped it in its task's words.
-  const failed = new Map(asked.filter((it) => it.kind === "failed" && it.jobId).map((it) => [it.jobId, it]));
-  // The lanes are kept a while, the questions are not: a task that asked since is the request's row alone.
-  const asking = new Set(asked.filter((it) => it.request).map((it) => workItemOfRun(it.request)));
-  const own = raised.filter((it) => {
-    if (it.items.some((item) => asking.has(item.toLowerCase()))) return false;
-    const job = it.kind === "setup" && it.runId ? failed.get(it.runId) ?? null : null;
-    if (job === null) return true;
-    job.saysMore = it.say;
-    return false;
-  });
-  const items = needsYouOrder([...asked, ...own]);
+  // This page always stands on the lanes: a load without them did not read them, which is not that there are none.
+  const need = needsOf(s.work === undefined ? { ...s, work: { read: "unreadable", cards: null } } : s, { now: view.now });
+  const items = needsItemsOf(need, view, projectsByJob(s));
   const parts = Math.max(1, Math.ceil(items.length / NEEDS_ROWS));
   const part = Math.min(parts, Number.isSafeInteger(view.query?.part) ? view.query.part : 1);
   const from = (part - 1) * NEEDS_ROWS;
@@ -147,12 +134,12 @@ function saysOf(it, view) {
   const request = NEED_KINDS[it.kind]?.request === true;
   if (!request) {
     // The kinds a task in a lane is raised for say what they are in their own sentence, as the card's setup problem does.
-    const named = ["setup", "checks-failed", "conflict", "merge-left"].includes(it.kind) ? null : word;
+    const named = ["setup", "checks-failed", "conflict", "merge-left", "follow-ups-stopped"].includes(it.kind) ? null : word;
     return { says: it.say, notes: [named, it.saysMore ?? null] };
   }
   const draft = it.request ? draftLine(view, it.request) : null;
   const state = questionStateText(it.request);
-  if (!operatorOf(view)) return { says: null, notes: [word, state, draft?.text ?? null] };
+  if (!operatorOf(view)) return { says: null, notes: [word, it.beside ?? null, state, draft?.text ?? null] };
   const words = typeof it.lead === "string" && it.lead !== "" && it.quote ? `“${cutWords(it.lead)}”` : null;
   const unread = it.unread ? NEEDS_WORDS_OF_PAGE.unread : null;
   if (it.kind === "resident-question") return { says: words ?? it.lead, notes: [word, unread] };
@@ -162,8 +149,8 @@ function saysOf(it, view) {
   const none = words === null && unread === null ? NEEDS_WORDS_OF_PAGE.olderRunner : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
-  if (it.kind === "approval") return { says: it.title, notes: [words, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
-  return { says: words ?? `${it.title}.`, notes: [unread ?? none, state, stuck, unjudged, draft?.text ?? null] };
+  if (it.kind === "approval") return { says: it.title, notes: [words, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
+  return { says: words ?? `${it.title}.`, notes: [unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
 }
 
 /** The planner's check of a request's run this load read, or null. */
@@ -289,8 +276,10 @@ export function needsList(view) {
   // What the list stands on and could not read: then its count is a floor, and an empty list says nothing of "nothing".
   const lanes = s.work?.read ?? null;
   const short = need.unread.length > 0 || lanes !== "whole";
-  const total = items.length + hidden;
-  const under = html`${answeringNote(view)}${needsNotes(s, view, need, items, items.length, { whole: true })}${lanes === "whole" ? null : note(lanes === "partial" ? LANES_PART : LANES_UNREAD)}${answererNotes(view).map(note)}`;
+  // The one number (`needsCountOf`), as Home, the badge and the board say it; none where the questions were not read.
+  const counted = needsCountOf(need);
+  const total = counted?.count ?? items.length + hidden;
+  const under = html`${answeringNote(view)}${needsNotes(s, view, need, items, items.length, { whole: true })}${answererNotes(view).map(note)}`;
   if (total === 0) {
     const body = short ? note(NEEDS_WORDS_OF_PAGE.emptyRead) : tile(READY_MARK, NEEDS_WORDS_OF_PAGE.emptyTitle, `All clear. Nothing waits for a person${waitingTail(s, view)}.`);
     return cardHtml(NEEDS_WORDS_OF_PAGE.needs, short ? "not known" : "0", html`${body}${under}`);
@@ -304,11 +293,8 @@ export function needsList(view) {
   const to = (n) => (n < 1 || n > parts ? null : hrefTo(view, "parked", n === 1 ? null : { part: n }) ?? `/parked${n === 1 ? "" : `?part=${n}`}`);
   const pager = parts === 1 ? null : html`<div class="wf-card__h"><span class="wf-card__sub">${count(from + 1)} to ${count(from + shown.length)} of ${count(items.length)}</span><span class="wf-card__end">${ui.pager({ newer: to(part - 1), older: to(part + 1), newerLabel: "More urgent", olderLabel: "Less urgent" })}</span></div>`;
   const guide = !operatorOf(view) ? NEEDS_WORDS_OF_PAGE.viewer : canAct(view) ? NEEDS_WORDS_OF_PAGE.guide : `${NEED_READ_ONLY_TEXT} A reference opens its task.`;
-  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, `${short ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`);
+  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`);
 }
-
-const LANES_PART = "Part of the work could not be read, so a task whose checks failed, or one the setup refused, may be missing here.";
-const LANES_UNREAD = "The tasks could not be read, so one whose checks failed, or one the setup refused, may be missing here.";
 
 /** `p-wrq-council` and `p-wrq-settled`: what a council holds and settled is #1240's; until then each panel says so, with no button. */
 export const needsCouncil = () => cardHtml(NEEDS_WORDS_OF_PAGE.council, null, tile(NO_MARK, NEEDS_WORDS_OF_PAGE.councilWaits, NEEDS_WORDS_OF_PAGE.councilText));
@@ -324,7 +310,7 @@ function recordOf(s, jobId) {
  * no answer can be given here, and not known where the check, or whether a run is answering it, was not read. */
 function holdsText(it, view) {
   const fresh = it.request.question?.mode === "fresh";
-  if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
+  if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).runGone === true ? (checkOf(it, view).reply === false ? "nothing: the run that asked and its saved conversation are gone" : "a reply on its issue or pull request: the run that asked has left the run history") : checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
   if (typeof checkOf(it, view)?.refusal === "string") return "nothing: it cannot be answered here, and its task says why";
   if (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply" || it.limits === null) return "not known: whether it can be answered here was not read";
   const { limitMicros, raiseMicros = null } = it.limits ?? {};

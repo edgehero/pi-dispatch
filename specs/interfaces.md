@@ -8723,7 +8723,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   since, updatedAt, lookedAt, closedAt }`. `runs` holds the newest `WORK_RUNS_KEPT` (50), newest first, each `{ runId,
   flow, triggerIndex, outcome, reason, ran, cause, endedAt, settledMicros, attempts, final }`: `runId` is `runIdOf(job)` (a
   recovery's `.rN` record lands on its run), `outcome` and `reason` the run record's words, `cause` one of
-  `WORK_CAUSES` (`start`, `answer`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
+  `WORK_CAUSES` (`start`, `answer`, `expiry`, `comment`, `follow-up`, `review`, `drive`), `attempts` the attempts whose spend
   is counted (at most 20), each its attempt number, a recovery job's prefixed with its `rN/` (every recovery's first
   record is attempt 1 again), `final` whether the run ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
@@ -8759,7 +8759,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   issue is written to the issue's record.
 - **The cause** (`causeOf`, from job data only): `answer` when `questionContinuation`, `questionAnswer`,
   `approvalRequestId` or `parkedReply` is present (checked first: a continuation keeps the first run's `matched.type`,
-  and an answer arrives as a comment); `review` for `purpose: merge-review`, or a merge review refused before it resolves (`kind: merge-review`); `drive` for `startedBy: roadmap-drive`;
+  and an answer arrives as a comment), but `expiry` for the run after an approval that its deadline declined
+  (`trigger.deliveryId` is `expiry-` and its request's id), which nobody answered: it lifts no follow-up stop, and an earlier release
+  reads it as no cause it knows; `review` for `purpose: merge-review`, or a merge review refused before it resolves (`kind: merge-review`); `drive` for `startedBy: roadmap-drive`;
   `follow-up` for `followUp` (#1309 part 3); `comment` for `trigger.matched.type` comment; else `start`. A run of a review trigger on a
   pull request (`matched.type` `pull_request`, `matched.action` `review_submitted`) keeps `start` and says `reviewOf`, the
   pull request's number, since it uses one of that pull request's follow-up tries.
@@ -8873,7 +8875,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `pull-request-changed`, `item-closed`), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
     `FOLLOW_UP_STOPS`, or `person`) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
     `author-not-writer`, `labels-changed`, `too-many-checks`).
-  - `again`: `{ pr, head, at }`, a person's Try once more not used yet. `off`: `{ at }`, a person's Stop following.
+  - `again`: `{ pr, head, at }`, a person's Try once more not used yet. `off`: `{ at }`, a person's Stop following. The lane facts'
+    `followUp` carries `asked`, its `at`, while `again` is set (AMENDED 2026-12-14), which puts the item In line since then; and
+    `limit` (micro-dollars, the trigger's `maxItemUsd`, in `state` too), `ran` (how many went, one refused at its pickup not among them)
+    and `full: true` (it had the most one item ever gets), each only where it is so.
   A held follow-up and an unused `again` make the next look 5 minutes away. The label and the flow are the triggers file's
   own words; no other string is in it but hashes, commits and closed words.
 - **What a start reads (#1309 part 3)**, with the look's credential: the issue (`readItem`), `lookPullRequestOf` without its
@@ -17048,7 +17053,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `run-rerun`, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
     never started taken out of its queue, `target` its job id; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
-    held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; and
+    held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
+    2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; and
     `steer` (issue #646), which the console and
     the panel (the TUI's `t` and `T`) both write. The list is descriptive: the writer enforces the charset, not the list, and
     the console's configuration actions write the kind of their action's own name, plus `pause-windows-set` for the
@@ -20275,7 +20281,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   optional immutable decision and claimed job ID. `requestId` is SHA-256 of requesting queue job ID, NUL, tool-call ID.
   Request identity binds run ID, forge/repository/target, action, call ID, config digest, session key, exact canonical SHA-256 transcript digest, host, optional declared host queue, created
   time and optional expiry plus private original queue data. The target key is derived from forge/repository/type/
-  number; `run:approval:due` is a sorted deadline index, with a hashed per-host deadline index to prevent a down host starving another host. No pending key TTL implements expiry. Terminal infrastructure failures finish their same-job claim; nonterminal retries retain it, and pending bounded terminal finalizers join worker shutdown before Redis closes. Unknown/missing versions or malformed state are determinate refusals, never authority. State transitions are
+  number; `run:approval:due` is a sorted deadline index, with a hashed per-host deadline index to prevent a down host starving another host. AMENDED 2026-12-14 (#1309): `run:approval:open` is a sorted set of the request ids nobody ended, by `createdAt`, written by the publish (`KEYS[5]`), taken out by `finish`, `cancel` and `release`, and kept through `decide`, `expire` and `claim`, since a request whose taker is lost waits again. An entry is a hint: an earlier worker writes none and leaves the ones it ends, so a reader reads each record, `fillOpen` adds what is missing at a worker's start and `tidyOpen` takes out, in one script that reads the record again, the entries whose request is finished or gone. No pending key TTL implements expiry. Terminal infrastructure failures finish their same-job claim; nonterminal retries retain it, and pending bounded terminal finalizers join worker shutdown before Redis closes. Unknown/missing versions or malformed state are determinate refusals, never authority. State transitions are
   pending to decided to claimed to finished; withdrawn live policy may retire an unanswered/decided request or the same job's claim directly to finished, preserving any accepted decision; the first decision wins, same-decision delivery and same-job claim are
   idempotent, another claim refuses. AMENDED 2026-12-13 (#1357): a person's end from the console retires a pending or decided
   request the same way, its job ID `console-end-<sha256 of the token's name>` and no job behind it; it is made only where the
@@ -20284,7 +20290,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   deadline's decline and a council's decision (#1240) name no job that carries them out, so neither is ever called gone. `KEYS[5]` on are that job's BullMQ
   hashes on the two queues the request's host drains; the script refuses `not-claimed` where the taker is another and
   `job-exists` where a key exists, keeps the decision, and writes `endedAt`. `taken` is that read alone. Still version 1: no reader
-  needs `endedAt`. Finish removes the active target mapping and retains the immutable decision for 32 days (longer than queue retention).
+  needs `endedAt`. AMENDED 2026-12-14 (#1309): `KEYS[6]` on, since `KEYS[5]` is the open list. Finish removes the active target mapping and retains the immutable decision for 32 days (longer than queue retention).
   Private decision text is bounded to the existing 8 KiB answer limit and is never logged as metadata.
 - **Reply binding**: the queue binds a gated comment to the active request observed at ingress; an explicitly named
   different request is rejected before enqueue. A reply that arrived before publication stays unbound until the
@@ -22581,3 +22587,4 @@ is said before a run draws it.
 | 2026-12-13 (#1436, a cancel holds) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: NEW transition `cancel` and close cause `cancel` (`by: "agent"` for an agent's). No record version: an earlier build reads the record as withdrawn, and its sweep queues nothing for it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `console.question` on a console's reply to a saved conversation. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: NEW transition `release` and read `taken`; `endedAt`. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `withdraw` by `operator` takes `lost`; read `taken`. No record version changes. `INT-CONSOLE-STATE-API` UNCHANGED, checked: a request whose answer's job is gone is counted among those that wait, as before its answer. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`INT-WORK-RECORD` AMENDED**: NEW bullet "Many records in one read", `readMany`, for an automation page's sums. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the console writes `run.followUp` as the loader takes it, through the file's one funnel, and shows it only where the file says something. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: no writer ends an opt-out of follow-ups without naming the members, and no tool ends one; `followUps: false` with its version, the rest of the entry as it was. `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: the two new actions are audited as `trigger-edit` and `project-edit`. **`INT-CONSOLE-STATE-API` AMENDED** in what an agent reads: a trigger's `followUp` holds its causes too, where they were dropped. |
+| 2026-12-14 (#1309, a task's follow-ups and one number) | **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: NEW key `run:approval:open` and reads and writes `open`, `fillOpen`, `tidyOpen`; a taker's job keys are `KEYS[6]` on. **`INT-WORK-RECORD` AMENDED**: the lane facts' `followUp.asked`, `limit`, `ran` and `full`, and a run's cause `expiry`. **`INT-HOST-REQUESTS` AMENDED**: a restore's plan may carry `followUps` (each `{ row, flow, forge }`) and `followUpsMore`, where an automation starts follow-ups again, and is the plan it was where none does. `INT-CONSOLE-STATE-API` UNCHANGED, checked: its `parked` holds the new rows in the shape it had, and what the reader's own snapshot carries for the pages (a parked row's `unlisted`, an active follow-up's `triggerIndex`, `olderWorkers`) is not in the document. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its open index is read as it was. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three kinds, `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item. |

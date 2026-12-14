@@ -311,16 +311,17 @@ test("a red pull request says where it goes: back to pi and until when, in line 
   for (const words of ["Goes back to pi for 2 failed checks on PR #801, once its other checks end", "Goes back to pi for 2 failed checks on PR #802, once a machine is free", "Goes back to pi for a conflict on PR #803, in a moment"]) assert.ok(line.includes(words), words);
   assert.match(line, /<span>follow-up 2 of 3<\/span><span>6m in line<\/span>/, "its own job's wait, found by the scan of the queues");
   const says = (ref, ...words) => { const card = cardIn(page, ref); for (const w of words) assert.ok(card.includes(w), `${ref}: ${w}: ${card}`); };
-  says("web#704", "2 of 9 checks failed on PR #804.", "It had every follow-up it gets, and is still red.");
-  says("web#705", "2 of 9 checks failed on PR #805.", "pi went back for this same failure before");
+  says("web#704", "2 of 9 checks failed on PR #804.", "Stopped: PR #804 is still red after 3 tries.", "Try once more", "Stop following");
+  says("web#705", "2 of 9 checks failed on PR #805.", "Stopped: PR #805 failed the same checks again.", "Try once more");
   assert.ok(!cardIn(page, "web#705").includes("Merge on"), "a gate that left it for its failed checks asks nobody to merge it");
-  says("web#706", "PR #806 no longer merges cleanly.", "Someone else pushed to the branch after pi");
+  says("web#706", "Stopped: someone else pushed to PR #806.", "Stop following");
+  assert.ok(!cardIn(page, "web#706").includes("Try once more"), "the branch is theirs: a comment or the label hands it back");
   says("web#707", "Follow-ups are recorded on this forge and not sent yet");
   says("web#708", "may not write to the repository");
   says("web#710", "Its last run was refused for the setup", "The job image this job runs is not present");
   const list = await drawTasks({ snapshot: s, query: "view=list" });
   assert.match(list, /Goes back to pi for 2 failed checks on PR #802, once a machine is free<small>follow-up 2 of 3<\/small>/);
-  for (const buttons of ["Try once more", "Stop following", "Turn on"]) assert.ok(!page.includes(buttons), `${buttons} comes with the task's page`);
+  for (const role of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawTasks({ snapshot: s, ...role }), /follow-up-(?:again|stop|resume)/, "a person's acts, on a console that takes changes");
   const viewer = await drawTasks({ snapshot: s, role: "viewer", query: openOf("github:acme/web#702") });
   assert.match(lane(viewer, "line"), /Goes back to pi for 2 failed checks, once a machine is free/);
   assert.ok(!panel(viewer, "p-wb-board").includes("PR #8"));
@@ -365,7 +366,7 @@ test("the open task says its follow-up: what it does and its try, and where the 
   const s = await followedSnapshot();
   const record = { item: "github:acme/web#704", type: "issue", project: "web", runs: [], spentMicros: 0, followUps: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3, since: ago(MIN), sent: 3, wouldSend: 0 } };
   const stopped = await sideOf({ snapshot: s, record, query: openOf("github:acme/web#704") });
-  assert.match(stopped, /It had every follow-up it gets, and is still red\.[^]*<dt>Follow-ups<\/dt><dd>stopped<\/dd>/);
+  assert.match(stopped, /Stopped: PR #804 is still red after 3 tries\.[^]*<dt>Follow-ups<\/dt><dd>stopped<\/dd>/);
 });
 
 test("a running row carries its follow-up from the job's data in numbers alone, and an agent's board no more than that", async () => {
@@ -381,7 +382,7 @@ test("a running row carries its follow-up from the job's data in numbers alone, 
     await fleet.dispose();
   }
   const card = agentWorkLanes((await followedSnapshot()).work).cards.line.find((c) => c.item === "github:acme/web#702");
-  assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3 });
+  assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3, limit: 6_000_000, ran: 2 });
 });
 
 test("a job this console cancelled or started moves its task at once: the lanes and the waiting list kept are dropped, and read every second for a while", async () => {

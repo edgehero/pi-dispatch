@@ -91,8 +91,12 @@ export const APPROVAL_END_PREFIX = "console-end-";
  * read of it: a cancel removed it and Valkey did not answer the rest), since it alone could finish the request: that is
  * `{ ok: true, lost: <the job> }`, whatever its trigger says. `{ newer: true }` and
  * `approval-policy-unavailable` pass through: what nobody could judge is not changed.
+ *
+ * `runGone` (issue #1309): the caller read that the run that asked has left the run history. No console can approve or decline it
+ * then, since an answer goes on from that run's record, while it still holds its item; so a person may end it too,
+ * `{ ok: true, runGone: true }`. Ending grants nothing and starts nothing.
  */
-export async function judgeApprovalEnd(request, { policy, taken = null }) {
+export async function judgeApprovalEnd(request, { policy, taken = null, runGone = false }) {
 	if (!request) return { refused: "approval-request-missing" };
 	if (request.state === "finished") return { refused: "approval-already-ended" };
 	const held = taken === null ? null : await taken(request);
@@ -101,7 +105,7 @@ export async function judgeApprovalEnd(request, { policy, taken = null }) {
 	if (request.state === "claimed") return { refused: "approval-state-conflict" };
 	const live = await policy(request.resumeJob, request);
 	if (live.newer === true) return { newer: true };
-	if (live.ok) return { refused: "approval-policy-current" };
+	if (live.ok) return runGone ? { ok: true, runGone: true } : { refused: "approval-policy-current" };
 	return live.refused === "approval-policy-changed" ? { ok: true } : live;
 }
 
@@ -113,13 +117,13 @@ export async function judgeApprovalEnd(request, { policy, taken = null }) {
  * gone is released instead (`release`, judged in the store's one step: never one whose job is on a queue). The wait's end is recorded as
  * the sweep records it; where that failed the end stands and says `touchWarning`.
  */
-export async function endChangedApproval({ requestId, person } = {}, { store, policy, touchStore = null, now = () => Date.now() } = {}) {
+export async function endChangedApproval({ requestId, person, runGone = false } = {}, { store, policy, touchStore = null, now = () => Date.now() } = {}) {
 	if (!/^[a-f0-9]{64}$/.test(person ?? "")) return { refused: "approval-author-missing" };
 	const jobId = `${APPROVAL_END_PREFIX}${person}`;
 	const read = await store.read(requestId);
 	if (!read.ok) return failed(read);
 	if (read.request?.state === "finished" && read.request.jobId === jobId) return { ok: true, request: read.request };
-	const judged = await judgeApprovalEnd(read.request, { policy, taken: store.taken });
+	const judged = await judgeApprovalEnd(read.request, { policy, taken: store.taken, runGone });
 	if (!judged.ok) return judged;
 	// Its wait ended when its decision was taken, so nothing more is recorded of it.
 	if (judged.lost !== undefined) {
@@ -255,6 +259,9 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			return out.ok ? { ...out, audit: approvalAudit(out.request) } : failed(out);
 		},
 		async sweep(limit = 100) {
+			// Issue #1309: and what a worker of an earlier release left in the list of open requests. A hint for readers, so a
+			// tidying that failed is no failure of the sweep: the next one does it.
+			await store.tidyOpen();
 			const due = await store.due(limit, host);
 			if (!due.ok) return failed(due);
 			let enqueued = 0;

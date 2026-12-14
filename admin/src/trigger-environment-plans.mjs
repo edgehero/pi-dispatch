@@ -54,7 +54,7 @@ import { toolNamesOfRuns } from "./loaded-words.mjs";
 import { collectModelPolicies } from "./models-view.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
-import { followUpCapText } from "./follow-up-words.mjs";
+import { followUpCapStarts, followUpCapText } from "./follow-up-words.mjs";
 import { erroredReadWords, normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
 import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
@@ -1307,7 +1307,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const toolLines = toolsMoved ? extensionToolLines({ was: judged.wasRun, now: judged.nextRun, seen: addsTools ? await runTools(judged.body.index) : null }) : [];
     // Issue #1309: a job cap caps the follow-ups too, where they name none of their own, and nobody asks for those one by one.
     const followed = (run) => followUpSettingsOf(normalizeTriggerForDisplay({ on: { type: judged.type }, run: run ?? {} }));
-    const followUpCap = followUpCapText(followed(judged.wasRun), followed(judged.nextRun));
+    const [hadFollowUps, hasFollowUps] = [followed(judged.wasRun), followed(judged.nextRun)];
+    const followUpCap = followUpCapText(hadFollowUps, hasFollowUps);
     const warnings = [
       ...judged.warnings,
       ...(followUpCap === null ? [] : [followUpCap]),
@@ -1365,7 +1366,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       beforeText: judged.beforeText,
       afterText: judged.afterText,
       summary: [`Change ${row}`, ...lines],
-      plan: { index: judged.body.index, row, changes: said.map(({ key, line, widening }) => ({ key, line, ...(widening ? { widening } : {}) })), warnings, skew: { rows: skew.rows ?? [], incomplete: skew.incomplete === true }, need: judged.need, undo, inverse },
+      // Issue #1309: where this cap lets follow-ups start that none of its tasks got, the action names their cost behind a paid Confirm.
+      plan: { index: judged.body.index, row, ...(followUpCapStarts(hadFollowUps, hasFollowUps) ? { follows: hasFollowUps } : {}), changes: said.map(({ key, line, widening }) => ({ key, line, ...(widening ? { widening } : {}) })), warnings, skew: { rows: skew.rows ?? [], incomplete: skew.incomplete === true }, need: judged.need, undo, inverse },
       payload: { body: structuredClone(judged.body) },
       // The file's, for the audit row (INT-CONSOLE-AUDIT-LOG): not `triggerEntryDigest`, which is one entry's.
       beforeDigest: sha(judged.beforeText),

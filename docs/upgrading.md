@@ -775,6 +775,21 @@ and nothing needs moving.
 | Mixed versions | Safe in every order. A worker of an earlier release takes no read, so until one worker that holds a repository's credential is upgraded its page says that no machine took the read. A console of an earlier release has no such page. |
 | Rolling back | Safe: an earlier release never reads the keys, and they are gone in half an hour. |
 
+### Unreleased: every request that waits is listed, and one number says how many (#1309)
+
+The console lists every question and approval that waits, also once the run that asked has left the run history, and says one
+number of what needs a person on Home, beside Tasks, on the board and in Needs you ([Needs you](console.md#needs-you)). Nothing is
+refused and nothing needs moving.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `run:approval:open`, the ids of the approval requests nobody ended yet, by when each was asked. A worker writes it with each request and, as it starts, adds the ones an earlier release asked, in steps beside its work (`approval_list_filled` in its log says how many). An entry whose request is over is taken out as a worker starts and on the approval sweep, and passed over by every reader until then. It holds no text. Deleting it loses nothing: the next worker that starts fills it. |
+| Work records | Their lane facts' `followUp` gains `asked`, the instant a person asked for one more, while that waits for its look (the task then stands in line since then), `limit`, what one task may cost in all, `ran`, how many follow-ups went, and `full: true` once no more ever may. `followUps.state` gains `limit`. An earlier console reads the facts without them; the facts of an earlier worker say none, and the page then leaves those words out. |
+| A host restore's plan | May carry `followUps`, the automations that would start follow-ups again ([backup.md](backup.md)). A console of an earlier release refuses such a plan; run the restore on the host, or upgrade the console. |
+| Questions, approval requests, run records, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
+| Mixed versions | Upgrade the worker and the console of a host together. While a machine runs a release before this one, which keeps no such list, an approval that its worker asked and whose run has left the run history may be missing until an upgraded worker starts, so every count says "at least" and Fleet says which machine it is. |
+| Rolling back | Safe: an earlier release reads neither the key nor the fact. |
+
 ### Unreleased: a waiting job whose item closed is dropped (#1309)
 
 A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,

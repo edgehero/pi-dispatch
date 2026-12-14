@@ -16,8 +16,8 @@
  * own `cli.mjs` alone builds, so a tool's context lacks it and `needs` refuses there too, behind the policy's refusal.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_GOES_ON_TEXT, followUpCostText, followUpShadowText } from "../follow-up-words.mjs";
+import { deploymentCapOf, eachRose, eachUnder, followUpsRunning } from "../follow-up-view.mjs";
+import { FOLLOW_UP_COST_MOVED, followUpCostText, followUpShadowText, followUpsGoOnText } from "../follow-up-words.mjs";
 import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
 
@@ -43,7 +43,24 @@ const eachNow = (each, ctx) => eachUnder(each, deploymentCapOf({ rm: ctx.a.rm, p
  * Whether the cost a preview named still holds (`eachRose`): its payload keeps the trigger's own limit (`own`) and the amount it
  * said (`each`). The file is held to the preview's bytes by the funnel; this deployment's limit is in another place.
  */
-const costHolds = (kept, ctx) => kept === undefined || !eachRose(kept.each, eachNow(kept.own, ctx));
+export const followUpCostHolds = (kept, ctx) => kept === undefined || !eachRose(kept.each, eachNow(kept.own, ctx));
+
+/**
+ * A preview whose change starts follow-ups nobody asks for one by one (`plan.follows`, the trigger's settings after it): paid, with
+ * what each may cost, which its payload keeps for the Confirm. Any other is the free one it was.
+ */
+export function withFollowUpCost(out, ctx) {
+  const { follows } = out.plan;
+  if (follows === undefined) return { ...out, free: true };
+  const each = eachNow(follows.each, ctx);
+  return { ...out, free: false, costNote: followUpCostText({ each, maxTries: follows.maxTries, itemMicros: follows.itemMicros }), plan: { ...out.plan, each }, payload: { ...out.payload, cost: { own: follows.each, each } } };
+}
+
+/** The banner's sentence for the follow-ups that run now and that `match` is true of, off the fleet's own read (`followUpsRunning`). */
+export async function goesOn(ctx, match) {
+  const snapshot = await Promise.resolve().then(() => ctx.a.fleet?.snapshot?.()).catch(() => null);
+  return followUpsGoOnText(followUpsRunning(snapshot ?? null, match));
+}
 
 /**
  * A key of a trigger's run, a person's. One that makes the trigger a kind that can have follow-ups (a session kept, one run an
@@ -55,13 +72,10 @@ const runSetAction = {
     const out = await ctx.a.fileForms.preview(this.name, pick(this.name, body), who(ctx));
     if (out.afterText === undefined) return out;
     const diff = diffHtmlOf(out.beforeText, out.afterText, { file: out.target });
-    const { follows } = out.plan;
-    if (follows === undefined) return { ...out, free: true, diff };
-    const each = eachNow(follows.each, ctx);
-    return { ...out, free: false, diff, costNote: followUpCostText({ each, maxTries: follows.maxTries, itemMicros: follows.itemMicros }), plan: { ...out.plan, each }, payload: { ...out.payload, cost: { own: follows.each, each } } };
+    return withFollowUpCost({ ...out, diff }, ctx);
   },
   apply(entry, ctx) {
-    return costHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: FOLLOW_UP_COST_MOVED };
+    return followUpCostHolds(entry?.payload?.cost, ctx) ? ctx.a.fileForms.apply(this.name, entry, who(ctx)) : { invalid: FOLLOW_UP_COST_MOVED };
   },
 };
 
@@ -134,10 +148,11 @@ const followUpAction = {
     };
   },
   async apply(entry, ctx) {
-    if (!costHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+    if (!followUpCostHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
     const res = await ctx.a.fileForms.apply(this.name, entry, who(ctx));
     // A press that applied at once showed no preview, so what it leaves running is said once it is made.
-    return res?.invalid === undefined && entry.payload.stops === true ? { ...res, note: FOLLOW_UP_GOES_ON_TEXT } : res;
+    if (res?.invalid !== undefined || entry.payload.stops !== true) return res;
+    return { ...res, says: await goesOn(ctx, (row) => row.followUp.triggerIndex === entry.payload.body?.index) };
   },
 };
 
