@@ -159,12 +159,13 @@ moved for 7 days, is looked at again after its next run.
 | [`follow-up-head-taken`](reasons.md#follow-up-head-taken) | **Someone else pushed** to its branch: a person took over. |
 
 It stays that way until a run someone asked for, with a comment, a review or the label, ended on the item; one that a limit
-refused does not count. Then its push is followed again, within the same pull request's tries.
+refused does not count, and neither does the run after an approval that its deadline declined, since nobody answered that. Then its push is followed again, within the same pull request's tries.
 
 A person may ask for one more past the tries or past a repeated failure (**Try once more**): one paid job, at the commit the
 person saw, with every other check above still standing. It is not offered after someone else's push, where a comment or the
 label hands the branch back, nor past `maxItemUsd`, nor once the item had its 20. **Stop following** ends follow-ups for the item until it is taken back.
-Both are on the task in the console ([a task whose follow-ups stopped](console.md#a-task-whose-follow-ups-stopped)). Where
+**Follow it again** takes it back, at a cost it names: what stands at that moment, and what each follow-up may cost from then on.
+All three are on the task in the console ([a task whose follow-ups stopped](console.md#a-task-whose-follow-ups-stopped)). Where
 `maxItemUsd` is exactly what one try may cost, none starts once the task cost anything: raise it above the first run and a try.
 
 A follow-up never merges anything and is never permitted to, not even where its trigger has `mayMerge`. A

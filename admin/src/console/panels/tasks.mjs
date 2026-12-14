@@ -673,7 +673,7 @@ export function storyTime(ms, now) {
 }
 
 /** Each cause as the subject of a sentence. */
-const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
+const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
 
 /**
  * A task's story, oldest first, the newest `TASK_STORY_MAX` lines: each run on it, what its pull request and its merge gate

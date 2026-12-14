@@ -87,6 +87,7 @@ test("issue #1309: an answer to a run that asked and a run under way are never a
 	assert.equal(itemClosedExempt(job({ questionContinuation: ref })), "answer", "a question's continuation");
 	assert.equal(itemClosedExempt(job({ questionAnswer: ref, trigger: comment })), "answer", "a question's answer");
 	assert.equal(itemClosedExempt(job({ approvalRequestId: "req-1", trigger: comment })), "answer", "an approval's resume");
+	assert.equal(itemClosedExempt(job({ approvalRequestId: "req-1", trigger: { ...label, deliveryId: "expiry-req-1" } })), "answer", "what goes on after its deadline");
 	assert.equal(itemClosedExempt(job({ parkedReply: true, trigger: comment })), "answer", "a reply to a parked run");
 	assert.equal(itemClosedExempt(job({ replyReceivedAt: QUEUED, trigger: comment })), "answer", "a reply held while its run was parking");
 	assert.equal(itemClosedExempt(job({ trigger: { ...label, deliveryId: "console-0011223344556677" } })), null, "a re-run is asked as any request is: its queue time is when the person asked");

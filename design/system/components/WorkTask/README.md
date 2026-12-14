@@ -1,6 +1,6 @@
 One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: the council's vote, its Decide now and what it settled (#1240). Beside a follow-up's state a person has Try once more, Stop following and Follow it again, and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: the council's vote, its Decide now and what it settled (#1240). Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 

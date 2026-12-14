@@ -1789,14 +1789,14 @@ limit, over 3 follow-ups") and what a person can do:
   come for the task, nothing is asked for.
 - **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
   only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
-- **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. **Free is a promise**: no follow-up of this task runs after
-  that Confirm, whatever happens on the forge, until a person asks for something again. Its preview then says why and what sends the task
-  back to pi: the task's own stop still holds or its tries are used, its issue or its pull request is closed, it merged, or nobody knows
-  what was last pushed. Opening it again is a person's act, and the preview says what each follow-up costs then. Everything else is
-  paid, and the preview names what may run: the follow-up that runs or waits in line, which goes on; a failure to come; or what a run of
-  the task that is on its way leaves behind. Where the console cannot settle it, the press is paid and the preview says what is not
-  known: the queues were not read, no look came since the last run, or the pull request is at a commit nobody placed yet. After it the
-  task says its own stop again.
+- **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. It is never free, since what the forge does next may be
+  sent, and its preview holds two sentences. The first says what stands now, by the worker's own rule: the follow-up that runs goes
+  on, one waits in line, its failed checks go back to pi at one of the next looks, the next new failure does, or nothing starts from
+  this as things stood at the last look, and why ("its 3 tries are used"; a stop that holds until a run that a person asks for; a
+  draft, a closed issue, a pull request that merged; an automation that sends none). Where the queue or the triggers file could not be
+  read, or no look came since the last run ended, it says that instead. The second says what each follow-up may cost from now on, and
+  all of them at most for one pull request, or for the task where its limit is lower. Where either is another sentence by the Confirm,
+  nothing is written and you preview again. After it the task says its own stop again.
 
 After someone else's push, at the task's limit and once a task had the 20 runs one ever gets, only Stop following is offered: a comment
 or the label hands the task back to pi. One that was asked for
@@ -2445,8 +2445,8 @@ is sent to a viewer. Every reason shown on this page must be a reason token, so 
 Below the Outcome panel, a run on an issue or a pull request has **This work** (issue #1309), while it runs and after:
 its task across every run on it, from the item's [work record](work.md). The task's pull request (open, a draft, merged or closed, and whether it
 is the job's own) with a link to it on its forge, its head's checks ("9 of 9 passed at the head"), its review, whether
-it merges cleanly, what every run on the task cost, and each run with why it started (the first run, an answer, a
-comment, a follow-up, a merge review, the roadmap's drive) and how it ended, oldest first, the page's own run marked as
+it merges cleanly, what every run on the task cost, and each run with why it started (the first run, an answer, an
+approval's deadline, a comment, a follow-up, a merge review, the roadmap's drive) and how it ended, oldest first, the page's own run marked as
 this attempt (a recovery's page marks the run it continues). Amounts are written to the cent, every digit on hover.
 Under them, when the task was last looked at, or what stands instead: not looked at yet, could not be read (its forge
 refused the last read), not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing

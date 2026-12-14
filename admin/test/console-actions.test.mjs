@@ -1,7 +1,7 @@
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
-import { HEAD, ITEM, memoryAsks, sentOne, stopped } from "./helpers/follow-up-asks-fixture.mjs";
+import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
@@ -585,7 +585,6 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-again", { plan: { ref: "web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "Try once more for up to $2.00", "One more was asked for on web#538; the next look at its pull request sends it"],
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
-    ["follow-up-resume", { free: true, plan: { ref: "web#538", item: "github:acme/web#538", each: null } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again", "Following web#538 again"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -3809,7 +3808,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "follow-up-resume"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -7640,16 +7639,11 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   const back = stop.confirm.json().change.inverse;
   assert.deepEqual(back, { action: "follow-up-resume", body: { item: ITEM } });
   const resume = await c.both(back.action, back.body);
-  assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [false, false, 200, "follow-up-resume"], "its 3 tries are used, so taking the stop back starts nothing and is free");
-  assert.equal(resume.preview.confirmLabel, "Follow it again");
-  assert.match(resume.preview.summary.join(" "), /Nothing goes back by itself as it stands\. After 3 tries on one pull request/);
+  assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [true, false, 200, "follow-up-resume"], "never free: the forge moves on, and what it does next may be sent");
+  assert.equal(resume.preview.confirmLabel, "Follow it again for up to $2.00 each");
+  assert.deepEqual(resume.preview.summary, ["Follow web#538 again", "Nothing starts from this as things stood at the last look: its 3 tries are used"]);
+  assert.match(resume.preview.html, /<p class="confirm__note">Each follow-up may cost up to \$2\.00 from now on, at most \$6\.00 in all for one pull request\./);
   assert.deepEqual(resume.confirm.json().change.inverse, { action: "follow-up-stop", body: { item: ITEM } });
-  // With tries left one could start by itself, so the same act is paid and names its cost.
-  const full = held.record;
-  held.record = stopped({}, { sent: [sentOne(1)], stopped: null, state: null, off: { at: T0 } });
-  const left = await c.both("follow-up-resume", { item: ITEM });
-  assert.deepEqual([left.preview.paid, left.preview.confirmLabel, left.confirm.status], [true, "Follow it again for up to $2.00 each", 200], left.confirm.text);
-  held.record = full;
   // A ticket is one change's: the same one sent twice asks for nothing more.
   const spent = await c.act("follow-up-stop", { item: ITEM });
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 200);

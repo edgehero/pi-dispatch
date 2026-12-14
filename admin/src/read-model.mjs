@@ -40,7 +40,7 @@ import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
-import { makeFollowUpAsks, taskJobsNow } from "@edgehero/pi-dispatch/follow-up-asks";
+import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
@@ -6522,11 +6522,11 @@ export function createFleetReader(
         const got = await withTimeout((async () => store.read((await store.aliasOf(item)) ?? item))(), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      // How the task stands on the queues now (`taskJobsNow`), over a set as whole as a lookup's by id; nothing known where they did not answer.
-      async jobs(item, record) {
-        const last = record?.followUps?.sent?.at(-1)?.jobId ?? null;
-        const ask = ({ queues, whole }) => taskJobsNow({ item, record, queues, whole });
-        return withTimeout(lookUp(ask, (got) => (got?.others === null || got?.last === null ? null : true), { key: last }), 2 * FLEET_READ_TIMEOUT_MS, { last: null, others: null }).catch(() => ({ last: null, others: null }));
+      // How the last follow-up sent stands on the queues now (`lastFollowUpNow`), over a set as whole as a lookup's by id; null where they did not answer.
+      async last(record) {
+        const key = record?.followUps?.sent?.at(-1)?.jobId ?? null;
+        const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
+        return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
       },
       again: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).again(ask),
       stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),

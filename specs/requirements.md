@@ -8233,7 +8233,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Once.** A start is claimed on the item's record before it is queued, under an id made from the item, its pull request and
   how many were sent for it, so two looks, two workers or a worker that died between the two queue one job.
 - **Handed to a person**, with one of four reasons: `follow-up-cap`, `follow-up-repeat`, `follow-up-item-spend`,
-  `follow-up-head-taken`. A stop holds until a run someone asked for ended on the item after it, one that no limit refused. **Try once more** sends one
+  `follow-up-head-taken`. A stop holds until a run someone asked for ended on the item after it, one that no limit refused; the run
+  after an approval that its deadline declined is nobody's (`expiry`) and lifts none. **Try once more** sends one
   past the tries or past a repeated failure, at the head the person saw, with every other check standing; it is refused
   after someone else's push, past `maxItemUsd` and for an item sent 20, and dropped after an hour. **Stop following** holds until it is taken back.
 - **What cannot be read starts nothing**, and the record says what: whose push it was, whether the author may write, whether a
@@ -8271,16 +8272,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   more** (`follow-up-again`): the preview judges by the worker's own rule (`tryAgainVerdict`, over the live triggers and projects files)
   and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
   writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
-  (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo. It shall be
-  free only where no follow-up of the task can run after the Confirm, whatever happens on the forge, until a person asks for a run or one
-  more, or opens the issue or the pull request again (`followAgainVerdict`), and then say what stands in the way (a stop a look wrote
-  down, its tries or its limit used, an issue or a pull request that is closed or merged, a push nobody knows) and what starts a run. It
-  shall be paid, and say what may run, while the last follow-up sent has not ended, where a failure to come would be sent, and where a
-  run of the task on its way may leave one; and paid with the doubt named where the record and the queues do not settle it
-  (`FOLLOW_AGAIN_DOUBTS`). Judged at the preview and again at the Confirm, over the record, the files and the queues as they are then. After it the task says its stop and never that a person stopped it. A Try once more whose
+  (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo. It shall never
+  be free or say so, since what the forge does next may be sent. Its preview shall hold two sentences, each true in every state: what stands
+  now, by the worker's own rule over the last look, the last follow-up's place on its queue and the files (`followAgainNow`), or which of
+  these was not read; and what each follow-up may cost from now on, and all of them at most (`followAgainCostText`), one under way at the
+  limit it was queued with. A Confirm shall write nothing where either is another sentence by then. After it the task says its stop and never that a person stopped it. A Try once more whose
   look could not be had after the ask was written is said as not known, never as asked for. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
-  `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (the promise held against the worker's own engine, the
+  `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (both sentences held against the worker's own engine, the
   world moving on at random), `console-actions.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
   and wrote a comment (#1309).

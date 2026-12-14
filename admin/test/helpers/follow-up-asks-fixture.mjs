@@ -35,6 +35,6 @@ export function memoryAsks(record, over = {}) {
     ...over,
   };
   const { again, stop, resume } = makeFollowUpAsks({ store, now: () => NOW });
-  // As the fleet reader says it: nothing of the task waits or runs, unless `jobs` says so.
-  return { held, asks: { read: async () => ({ record: held.record }), jobs: async () => over.jobs ?? { last: "gone", others: false }, again, stop, resume } };
+  // As the fleet reader says it: no follow-up of the task waits or runs, unless `last` says so.
+  return { held, asks: { read: async () => ({ record: held.record }), last: async () => over.last ?? { state: "gone" }, again, stop, resume } };
 }

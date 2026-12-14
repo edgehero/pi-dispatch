@@ -15,13 +15,13 @@
  * It starts nothing itself: no console holds a forge's credentials, and a start on what a page read would skip what only the look
  * can ask (who pushed, whether the author may write, whether a question is open).
  */
-import { TRY_AGAIN_REFUSALS, followAgainVerdict, followUpNumbers, followUpPolicyOf, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
+import { TRY_AGAIN_REFUSALS, followAgainNow, followUpNumbers, followUpPolicyOf, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
 import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainNoneText, followAgainStartsText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText } from "../follow-up-words.mjs";
+import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
@@ -32,6 +32,7 @@ const refuse = (refusal, status = 409) => ({ refusal, status });
 
 /** Why nothing goes back where the task's trigger no longer lets it, past what `TRY_AGAIN_REFUSALS` says. */
 const CANNOT = Object.freeze({
+  none: "No automation that sends follow-ups made its last change, so there is no job to send it back to. A comment or the label asks for a run.",
   trigger: "The automation that made this change is no longer in the triggers file as it was, so there is no job to send it back to. A comment or the label asks for a run.",
   file: "The triggers file does not load, so which automation made this change is not known. Fix it first.",
   project: "Its project turned follow-ups off in its Settings. Turn them on there first.",
@@ -41,6 +42,8 @@ const CANNOT = Object.freeze({
   closed: "Its issue is closed, and a closed issue gets no follow-up. Open it again first.",
   gone: "Nothing is wrong with its pull request now, so there is nothing to send it back for.",
 });
+
+const deploymentOf = ({ a, fs }) => deploymentCapOf({ rm: a.rm, paths: a.paths, env: a.env, fs });
 
 /** The item a body names, its record read whole, or a refusal. The store's word for one it could not read is said as that. */
 async function readTask(body, ctx) {
@@ -53,22 +56,25 @@ async function readTask(body, ctx) {
   return { item: got.record.item, record: got.record };
 }
 
-/** The live trigger that made the task's change and what it says of follow-ups: `{ policy, settings }`, or `{ why }` of `CANNOT`. */
+/**
+ * The live trigger that made the task's change and what it says of follow-ups: `{ policy, each }`, with `why` of `CANNOT` where it sends
+ * none, or `{ why }` alone where no such trigger is there to ask.
+ */
 function policyOfTask(item, record, ctx) {
   const { made } = followUpsOf(record);
+  if (made === null) return { why: "none" };
   const kind = item.slice(0, item.indexOf(":"));
   const { rm, paths } = ctx.a;
   let entries = null;
   try { entries = rm.loaderTriggers(ctx.fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* said below */ }
   if (entries === null) return { why: "file" };
-  const entry = entries[made?.matched?.index];
-  if (entry === undefined || !isForgeTriggerOf(entries, entry, { kind, flow: made?.flow, target: { type: "issue" }, trigger: { matched: made?.matched } })) return { why: "trigger" };
+  const entry = entries[made.matched?.index];
+  if (entry === undefined || !isForgeTriggerOf(entries, entry, { kind, flow: made.flow, target: { type: "issue" }, trigger: { matched: made.matched } })) return { why: "trigger" };
   const projects = rm.readProjects({ projectsPath: paths.projectsFile, fs: ctx.fs })?.projects ?? [];
   const policy = followUpPolicyOf(entry, { optedOut: followUpsOptedOut({ kind, repo: made.repo }, projects) === true });
   if (policy === null) return { why: "trigger" };
-  if (policy.mode !== "on") return { why: policy.why === "project" ? "project" : policy.why === "forge-not-measured" ? "forge" : policy.mode };
-  const each = eachUnder({ micros: policy.capMicros, from: policy.capMicros === null ? null : "automation" }, deploymentCapOf({ rm, paths, env: ctx.a.env, fs: ctx.fs }));
-  return { policy, each };
+  const each = eachUnder({ micros: policy.capMicros, from: policy.capMicros === null ? null : "automation" }, deploymentOf(ctx));
+  return { policy, each, ...(policy.mode !== "on" && { why: policy.why === "project" ? "project" : policy.why === "forge-not-measured" ? "forge" : policy.mode }) };
 }
 
 /**
@@ -79,26 +85,30 @@ function costHolds(entry, record, ctx) {
   const live = policyOfTask(record.item, record, ctx);
   return live.why !== undefined || !eachRose(entry.payload?.each, live.each);
 }
-/** The task's record as it is at a Confirm that may start paid runs, or the answer where it cannot be read or costs more now. */
-async function atConfirm(entry, ctx) {
-  const task = await readTask({ item: entry.payload?.item }, ctx);
-  if (task.refuse) return { answer: task.refuse.state === "valkey" ? { unreachable: true } : { invalid: task.refuse.refusal } };
-  return costHolds(entry, task.record, ctx) ? { record: task.record } : { answer: { invalid: FOLLOW_UP_COST_MOVED } };
-}
+const refusedAtConfirm = (refused) => (refused.state === "valkey" ? { unreachable: true } : { invalid: refused.refusal });
 
-/** Whose word holds for the whole repository, whatever automation a run of it came from. */
-const EVERYWHERE = ["project", "forge"];
 /**
- * What can run on a task once nobody stops it any more, by the worker's own verdict (`followAgainVerdict`) over its record, its trigger
- * and how it stands on the queues now; the stop that holds it, where one does, in the words its card will say.
+ * The two sentences of a Follow it again over the task as it is now, `{ now, cost, each }`: what stands, by the worker's own rule over its
+ * record, its trigger and the last follow-up's place on its queue, and what each may cost from now on. One that is under way keeps the
+ * limit it was queued with, so the larger of that and its automation's is what each may cost.
  */
-async function afterwards(record, live, ctx) {
-  const jobs = await Promise.resolve().then(() => ctx.a.fleet.followUpAsks.jobs(record.item, record)).catch(() => ({}));
-  const got = followAgainVerdict(record, live.policy ?? null, ctx.now(), { never: EVERYWHERE.includes(live.why), jobs: jobs ?? {} });
-  return { ...got, stop: got.stop === null ? null : { ...got.stop, ...followUpNumbers(followUpsOf(record)) } };
+async function followedAgain(record, ctx) {
+  const live = policyOfTask(record.item, record, ctx);
+  const last = await Promise.resolve().then(() => ctx.a.fleet.followUpAsks.last(record)).catch(() => null);
+  const now = followAgainNow(record, live.policy ?? null, ctx.now(), { last });
+  const policy = live.policy ?? null;
+  const words = live.why === undefined ? null : { unread: live.why === "file", text: lowerFirst(CANNOT[live.why].split(/\.(?: |$)/)[0]) };
+  let each = live.each ?? null;
+  if (each !== null && ["running", "waiting"].includes(last?.state)) {
+    const queued = eachUnder({ micros: last.capMicros, from: "automation" }, deploymentOf(ctx));
+    if (eachRose(each, queued)) each = queued;
+  }
+  return {
+    each,
+    now: followAgainNowText(now, { on: policy?.on, full: followUpNumbers(followUpsOf(record)).full === true, live: words }),
+    cost: followAgainCostText({ each, maxTries: policy?.maxTries, itemMicros: policy?.maxItemMicros ?? null, runs: last?.state === "running" }, words?.text),
+  };
 }
-/** What a follow-up nobody asks for one by one may cost, before its Confirm: its trigger's, or that its trigger is not known here. */
-const COST_UNKNOWN = "Each holds 1 job slot. What it may cost is for its automation to say, and is not known here.";
 /** Why one more is refused where the rule sends none: the state it found, in the card's words, or that nothing is wrong any more. */
 const refusedBy = (verdict, record) => TRY_AGAIN_REFUSALS[verdict?.why] ?? (verdict?.word === "unable" ? followUpWhyText(verdict) : record.itemState === "closed" ? CANNOT.closed : CANNOT.gone);
 
@@ -139,8 +149,10 @@ const again = {
   },
   async apply(entry, ctx) {
     const { item, pullRequest, head } = entry.payload ?? {};
-    const { answer } = await atConfirm(entry, ctx);
-    return answer ?? answerOf(await ctx.a.fleet.followUpAsks.again({ item, pullRequest, head }));
+    const task = await readTask({ item }, ctx);
+    if (task.refuse) return refusedAtConfirm(task.refuse);
+    if (!costHolds(entry, task.record, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+    return answerOf(await ctx.a.fleet.followUpAsks.again({ item, pullRequest, head }));
   },
 };
 
@@ -167,40 +179,23 @@ const stop = {
 };
 
 const resume = {
-  name: "follow-up-resume", kind: "follow-up-resume", paid: true, mayBeFree: true, bulk: false, movesTask: true, needs: ["fleet", "rm"],
+  name: "follow-up-resume", kind: "follow-up-resume", paid: true, bulk: false, movesTask: true, needs: ["fleet", "rm"],
   async preview(body, ctx) {
     const task = await readTask(body, ctx);
     if (task.refuse) return task.refuse;
     const { item, record } = task;
     const ref = shortRef(item);
     if (followUpsOf(record).off === null) return { unchanged: `Follow-ups are not stopped for ${ref}` };
-    const live = policyOfTask(item, record, ctx);
-    const then = await afterwards(record, live, ctx);
-    const starts = then.starts !== null;
-    return {
-      target: item,
-      payload: { item, each: live.each ?? null, starts, doubt: then.doubt },
-      plan: { ref, item, each: starts ? live.each ?? null : null },
-      // Free is a promise: nothing runs after it, whatever happens on the forge, until a person asks for something again.
-      free: !starts,
-      summary: [
-        `Follow ${ref} again`,
-        ...(starts ? followAgainStartsText(then)
-          : live.why !== undefined ? [`Nothing goes back by itself even so. ${CANNOT[live.why]}`]
-          : followAgainNoneText(then, { draft: record.pr?.draft === true, cost: live.each === undefined ? null : eachCostLabel(live.each) })),
-        ...(starts && then.starts === "next" && record.pr?.draft === true ? ["Its pull request is a draft now, and no follow-up goes to one until it is ready"] : []),
-        ...(then.starts === "next" && then.doubt === null && record.checks?.tooMany === true ? ["It has more checks than one read holds, so only a conflict goes back to pi"] : []),
-        ...(live.policy ? [spentText(record, live.policy)] : []),
-      ],
-      costNote: !starts ? null : live.each === undefined ? COST_UNKNOWN : then.more ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : oneCostText(live.each),
-    };
+    // Never free, whatever stands now: the forge moves on, and what it does next may be sent.
+    const { now, cost, each } = await followedAgain(record, ctx);
+    return { target: item, payload: { item, now, cost }, plan: { ref, item, each }, summary: [`Follow ${ref} again`, now], costNote: cost };
   },
   async apply(entry, ctx) {
-    const { record, answer } = await atConfirm(entry, ctx);
-    if (answer !== undefined) return answer;
-    // One previewed as starting nothing is no paid Confirm: where one could run by now, it is asked for again, with its cost.
-    if (entry.payload?.starts === false && (await afterwards(record, policyOfTask(record.item, record, ctx), ctx)).starts !== null) return { invalid: FOLLOW_UP_COST_MOVED };
-    return answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload?.item }));
+    const task = await readTask({ item: entry.payload?.item }, ctx);
+    if (task.refuse) return refusedAtConfirm(task.refuse);
+    const { now, cost } = await followedAgain(task.record, ctx);
+    if (now !== entry.payload.now || cost !== entry.payload.cost) return { invalid: FOLLOW_AGAIN_MOVED };
+    return answerOf(await ctx.a.fleet.followUpAsks.resume({ item: entry.payload.item }));
   },
 };
 
@@ -244,7 +239,7 @@ export const FOLLOW_UP_ASK_WRITE_RULES = Object.freeze({
     fields: ["item"], danger: false,
     undo: (out) => `Stop following ${out.plan.ref}`,
     inverse: (out) => ({ action: "follow-up-stop", body: { item: out.plan.item } }),
-    confirmLabel: (out) => (out.free ? "Follow it again" : `Follow it again ${eachCostLabel(out.plan.each)}`),
+    confirmLabel: (out) => `Follow it again ${eachCostLabel(out.plan.each)}`,
     done: (out) => `Following ${out.plan.ref} again`,
   },
 });

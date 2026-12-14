@@ -54,7 +54,7 @@ export function isOnItem(data) {
  *             the item its question was asked on.
  *   close     a close trigger started it: the item being closed is what it was asked about.
  *   answer    it answers or continues a run that asked a person (a question's answer or continuation, an approval's
- *             decision, a reply to a parked run), so a person asked for it after the run it belongs to.
+ *             decision or its deadline, a reply to a parked run), so a person asked for it after the run it belongs to.
  *   started   it is under way: a recovery of a run a stopped host left, or a later attempt. A later attempt is also what
  *             a person's Retry of a failed job is, under the first attempt's queue time, and the queue marks neither.
  *
@@ -67,7 +67,7 @@ export function itemClosedExempt(data, { attemptsMade = 0 } = {}) {
 	const matched = data.trigger?.matched;
 	if ((matched?.type === "issue" || matched?.type === "pull_request") && CLOSE_WORDS.has(matched.action)) return "close";
 	// `replyReceivedAt` is set only on a reply held while its run was parking, and started by the worker once it had.
-	if (causeOf(data) === "answer" || data.replyReceivedAt !== undefined) return "answer";
+	if (["answer", "expiry"].includes(causeOf(data)) || data.replyReceivedAt !== undefined) return "answer";
 	if (data.recoveryOf !== undefined || (Number.isSafeInteger(attemptsMade) && attemptsMade > 0)) return "started";
 	return null;
 }

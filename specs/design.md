@@ -9304,10 +9304,10 @@ decision model is still refused under a cap as `unboundable`.
   BEFORE THE ASK IS WRITTEN, and once more after it: an ask is a paid job to come, so it is written only for an item a look is sure to
   come to. REJECTED: writing first and taking it back where no look could be scheduled, since the same Valkey that did not answer the
   one may not answer the other, and the ask stays armed until a later run's look sends it. A look that finds no ask starts nothing.
-  WHAT FOLLOW IT AGAIN COSTS IS JUDGED BY WHAT CAN STILL HAPPEN, never by what holds now. REJECTED: the rule's answer to the record as it
-  stands, by which a follow-up in line went on after a free press, and a failure that was stopped gave way to one that was sent. Nor is
-  it a list of cases: the test lets the worker's own look, rules and pickup run on from hundreds of states while the forge moves at
-  random, and fails on a follow-up after a free press and on a paid one after which none can come.
+  FOLLOW IT AGAIN PROMISES NOTHING: its preview says what stands now and what each follow-up may cost from now on, and is never free.
+  REJECTED: a free press where nothing can start. Judged by what holds now it was wrong an hour later, when another failure was sent; judged
+  by all that may still happen it needed seven named doubts and was wrong four times more (a job that waits for its retry, a file that
+  loads again, an issue opened again that no look saw, an approval's deadline). A sentence about the last look is true whatever comes after it.
 
 ## DES-OPEN-APPROVALS-LISTED
 

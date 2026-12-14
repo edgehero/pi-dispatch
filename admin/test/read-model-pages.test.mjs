@@ -1414,25 +1414,22 @@ test("createFleetReader: an approval whose run has left the run history is still
   assert.equal(said({ ...mixed, olderWorkers: [] })[0], false);
 });
 
-test("createFleetReader: how a task stands on the queues is read over every queue there is, and is not known where one did not answer or they could not be listed (issue #1309)", async () => {
-  const logsDir = tempDir("pd-1309-jobs-");
-  const item = "github:acme/web#12";
-  const data = { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 } };
-  const record = { item, pr: { number: 40 }, followUps: { sent: [{ jobId: "gh-f" }] } };
-  const held = { "pi-jobs": [], "pi-jobs@mini1": [{ id: "gh-f", data, getState: async () => "waiting" }] };
+test("createFleetReader: how a task's last follow-up stands is read over every queue there is, and is not known where one did not answer or they could not be listed (issue #1309)", async () => {
+  const logsDir = tempDir("pd-1309-last-");
+  const record = { followUps: { made: { flow: "fix", matched: { index: 0 } }, sent: [{ jobId: "gh-f" }] } };
+  const job = { id: "gh-f", data: { flow: "fix", trigger: { matched: { index: 0 } }, maxCostUsd: "2.00" }, getState: async () => "waiting" };
+  let held = { "pi-jobs@mini1": job };
   let fails = false;
-  const queueOf = (connection, opts) => { const { name = "pi-jobs" } = opts ?? {}; return { ...quietQueue()(connection, opts), getJob: async (id) => { if (fails) throw new Error("down"); return (held[name] ?? []).find((j) => j.id === id) ?? null; }, getJobs: async ([state]) => (state === "waiting" ? held[name] ?? [] : []) }; };
+  const queueOf = (connection, opts) => { const { name = "pi-jobs" } = opts ?? {}; return { ...quietQueue()(connection, opts), getJob: async (id) => { if (fails) throw new Error("down"); return held[name]?.id === id ? held[name] : null; } }; };
   const readerOf = (discover) => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { makeQueueFn: queueOf, parseConnectionFn: () => ({}), redisFn: () => emptyRedis(), readLiveHostsFn: async () => ({ hosts: [{ name: "mini1", fresh: true }] }), discoverHostQueuesFn: discover, nowFn: () => AT });
   const whole = readerOf(async () => ({ names: ["pi-jobs@mini1"], incomplete: null }));
-  assert.deepEqual(await whole.followUpAsks.jobs(item, record), { last: "waiting", others: false });
-  held["pi-jobs"] = [{ id: "gh-run", data, getState: async () => "waiting" }];
-  assert.deepEqual(await whole.followUpAsks.jobs(item, record), { last: "waiting", others: true });
+  assert.deepEqual(await whole.followUpAsks.last(record), { state: "waiting", other: false, capMicros: 2_000_000 });
   fails = true;
-  assert.deepEqual(await whole.followUpAsks.jobs(item, record), { last: null, others: null });
+  assert.equal(await whole.followUpAsks.last(record), null);
   fails = false;
-  held["pi-jobs"] = held["pi-jobs@mini1"] = [];
-  assert.deepEqual(await whole.followUpAsks.jobs(item, record), { last: "gone", others: false });
-  assert.deepEqual(await readerOf(async () => ({ names: [], incomplete: "cut" })).followUpAsks.jobs(item, record), { last: null, others: null });
+  held = {};
+  assert.deepEqual(await whole.followUpAsks.last(record), { state: "gone" });
+  assert.deepEqual(await readerOf(async () => ({ names: [], incomplete: "cut" })).followUpAsks.last(record), { state: null });
 });
 
 test("createFleetReader: the one number is kept a few seconds for the pages that do not work it out, and a change made here drops it, so no page says the old one after it (issue #1309)", async () => {
