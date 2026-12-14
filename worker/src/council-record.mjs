@@ -65,6 +65,12 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WORD_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+/** An instant a date can hold. What stands where one belongs is nothing, or one of these. */
+const instant = (v) => whole(v) && v <= 8_640_000_000_000_000;
+const none = (v) => v === undefined || v === null;
+/** A list, or nothing at all: what is neither is no list with nothing in it. */
+const listed = (v) => none(v) || Array.isArray(v);
+const share = (v) => typeof v === "number" && v >= 0 && v <= 1;
 const key = (v) => typeof v === "string" && (REQUEST_CHOICE_KEY_RE.test(v) || v === COUNCIL_PERSON);
 
 /** The council of one request: `kind` is the store it is in (`approval` or `question`), `generation` 0 for an approval, which is asked once. */
@@ -78,14 +84,20 @@ export const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
 
 /**
  * A record as every reader gets it, rebuilt field by field so nothing unknown rides along: null for anything that is not one,
- * `{ newer: true }` for one a later release wrote in a shape this build does not read.
+ * `{ newer: true }` for one a later release wrote in a shape this build does not read. Damaged in one place is damaged: a time no
+ * date holds, a round nobody votes in, a certainty that is no number or a list that is none answers null, for that record alone.
+ * A page that met one of them halfway answered nothing at all, for every other council too.
  */
 export function councilRecordOf(value) {
 	if (!plain(value)) return null;
 	if (Number.isSafeInteger(value.v) && value.v > COUNCIL_RECORD_VERSION) return { newer: true, id: ID_RE.test(value.id ?? "") ? value.id : null };
 	const { request: r } = value;
 	if (value.v !== COUNCIL_RECORD_VERSION || !ID_RE.test(value.id ?? "") || !isProjectId(value.project) || !COUNCIL_STATES.includes(value.state) || !WORD_RE.test(value.mode ?? "") || !whole(value.at) || !plain(r) || councilId(r) !== value.id) return null;
-	if (!Array.isArray(r.choices) || r.choices.length > 8 || !r.choices.every(key) || !Array.isArray(value.members) || value.members.length > 5 || !value.members.every((m) => COUNCIL_ROLE_RE.test(m?.role ?? "") && splitModelEntry(m?.model) !== null)) return null;
+	if (!Array.isArray(r.choices) || r.choices.length > 8 || !r.choices.every(key) || !Array.isArray(value.members) || value.members.length > 5 || value.members.length === 0 || !value.members.every((m) => COUNCIL_ROLE_RE.test(m?.role ?? "") && splitModelEntry(m?.model) !== null)) return null;
+	if (!instant(value.at) || ![value.startedAt, value.endedAt, value.deadlineAt, value.person?.at, value.taken?.at].every((at) => none(at) || instant(at)) || ![1, 2].includes(value.rounds)) return null;
+	if (![value.votes, value.conditions, value.outcomes, value.mandate?.classes, value.mandate?.gates].every(listed)) return null;
+	const classed = value.classed;
+	if (!none(classed) && !(plain(classed) && COUNCIL_CLASSED.every((text) => plain(classed[text]) && WORD_RE.test(classed[text].category ?? "") && share(classed[text].confidence) && plain(classed[text].probabilities)))) return null;
 	const votes = (Array.isArray(value.votes) ? value.votes : []).filter((v) => plain(v) && whole(v.member) && v.member < value.members.length && [1, 2].includes(v.round) && key(v.choice) && COUNCIL_SURE.includes(v.sure));
 	const word = (v) => (typeof v === "string" && WORD_RE.test(v) ? v : null);
 	const number = (v) => (whole(v) ? v : null);
@@ -95,14 +107,14 @@ export function councilRecordOf(value) {
 			// Its priority and how much it holds, as a run's record counts it (`requestRecordOf`): what a viewer reads of a request.
 			counts: requestRecordOf(r.counts) },
 		members: value.members.map((m) => ({ role: m.role, model: m.model })),
-		rounds: number(value.rounds), capMicros: number(value.capMicros), dayMicros: number(value.dayMicros), minutes: number(value.minutes),
+		rounds: value.rounds, capMicros: number(value.capMicros), dayMicros: number(value.dayMicros), minutes: number(value.minutes),
 		mandate: { classes: (value.mandate?.classes ?? []).filter(word), gates: (value.mandate?.gates ?? []).filter(word) },
 		// Which council this was (`councilSetupDigest`): how often one agreed is never counted across two.
 		setup: ID_RE.test(value.setup ?? "") ? value.setup : null,
 		at: value.at, startedAt: number(value.startedAt), endedAt: number(value.endedAt), deadlineAt: number(value.deadlineAt),
 		jobId: typeof value.jobId === "string" ? value.jobId : null,
 		read: plain(value.read) ? readOf(value.read) : null,
-		classed: plain(value.classed) && COUNCIL_CLASSED.every((text) => plain(value.classed[text]) && word(value.classed[text].category) && plain(value.classed[text].probabilities)) ? Object.fromEntries(COUNCIL_CLASSED.map((text) => [text, classOf(value.classed[text])])) : null,
+		classed: none(classed) ? null : Object.fromEntries(COUNCIL_CLASSED.map((text) => [text, classOf(classed[text])])),
 		// Whether a class was asked of this request at all, and how many votes were in when the worker last looked while they came.
 		asked: typeof value.asked === "boolean" ? value.asked : null,
 		voted: whole(value.voted) && value.voted <= value.members.length * 2 ? value.voted : null,
@@ -122,7 +134,7 @@ const outcomesOf = (list) => {
 	const said = [...new Set(Array.isArray(list) ? list.filter((w) => typeof w === "string" && WORD_RE.test(w)) : [])];
 	return [...COUNCIL_OUTCOMES.filter((w) => said.includes(w)), ...said.filter((w) => !COUNCIL_OUTCOMES.includes(w)).slice(0, 8)];
 };
-const classOf = (c) => ({ category: c.category, confidence: c.confidence, probabilities: Object.fromEntries(Object.entries(c.probabilities).filter(([name, p]) => WORD_RE.test(name) && typeof p === "number")) });
+const classOf = (c) => ({ category: c.category, confidence: c.confidence, probabilities: Object.fromEntries(Object.entries(c.probabilities).filter(([name, p]) => WORD_RE.test(name) && share(p))) });
 const readOf = (r) => ({
 	files: (Array.isArray(r.files) ? r.files : []).filter((f) => ["AGENTS.md", "README.md"].includes(f?.name)).map((f) => ({ name: f.name, bytes: whole(f.bytes) ? f.bytes : 0, cut: f.cut === true, missing: COUNCIL_FILE_MISSING.includes(f.missing) ? f.missing : null })),
 	base: /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(r.base ?? "") ? r.base : null,
@@ -198,6 +210,16 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 	}
 	return {
 		read,
+		/**
+		 * How long ago the requests of `ids` were put to their councils, by Valkey's clock alone, id to milliseconds: a record is given
+		 * `COUNCIL_KEPT_MS` to live as it is written and keeps that, so what is left of it says. The worker that wrote a record and the
+		 * console that reads it need not agree on the time. One that is gone, or whose life this release did not give, is left out.
+		 */
+		async ages(ids) {
+			const wanted = [...new Set(ids)].filter((id) => ID_RE.test(id ?? ""));
+			const left = await Promise.all(wanted.map((id) => redis.pttl(recordKey(id))));
+			return new Map(wanted.map((id, i) => [id, COUNCIL_KEPT_MS - left[i]]).filter(([, age], i) => whole(left[i]) && left[i] > 0 && age >= 0));
+		},
 		/** The councils of `ids` in one read, id to record: one that is not there is left out, one of a later release is `{ newer, id }`. */
 		async readMany(ids) {
 			const wanted = [...new Set(ids)].filter((id) => ID_RE.test(id ?? ""));

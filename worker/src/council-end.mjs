@@ -6,7 +6,7 @@
  * (`taken`). Either came first if it is there when the votes are counted, whatever the votes say, so a council that finishes at
  * the moment a person presses Decide now is one or the other and never both.
  */
-import { countCouncil } from "./council-count.mjs";
+import { councilCounts, countCouncil } from "./council-count.mjs";
 
 /** The count of a record as it stands: its conditions, outcomes, lean and what it would have settled. */
 export function councilCounted(record, { stop = null, race = null, votes = record.votes ?? [], classed = record.classed ?? null } = {}) {
@@ -31,15 +31,17 @@ export function councilEnded(record, { stop = null, race = null } = {}, { at, wh
  * its job by the cancel a person has, and the worker that runs it counts what came in, as advice, under `taken-over`.
  *
  * `{ ok: true, voting, record }`, or why nothing was written: `{ finished: true, record }` for one that finished first,
- * `{ decided: true, record }` where a person took or decided it already, `{ missing: true }`. A client fault throws.
+ * `{ decided: true, record }` where a person took or decided it already, `{ mode, record }` for one in a mode this build does not
+ * count (council-count.mjs refuses to guess, so it cannot be ended here), `{ missing: true }`. A client fault throws.
  */
 export async function takeCouncilOver({ store, id, now = Date.now }) {
 	const got = await store.update(id, (record) => {
-		if (record.state === "finished" || record.taken || record.person) return null;
+		if (record.state === "finished" || record.taken || record.person || !councilCounts(record.mode)) return null;
 		const taken = { ...record, taken: { at: now() } };
 		return record.state === "voting" ? { record: taken } : { record: councilEnded(taken, { stop: "unasked" }, { at: now(), why: "council-taken-over" }), open: null };
 	});
 	if (got.ok) return { ok: true, voting: got.record.state === "voting", record: got.record };
 	if (got.missing) return { missing: true };
-	return got.record.taken || got.record.person ? { decided: true, record: got.record } : { finished: true, record: got.record };
+	if (got.record.taken || got.record.person) return { decided: true, record: got.record };
+	return got.record.state === "finished" ? { finished: true, record: got.record } : { mode: got.record.mode, record: got.record };
 }

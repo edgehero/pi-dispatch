@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { councilEnded, takeCouncilOver } from "../../src/council-end.mjs";
-import { COUNCIL_DECISIONS_KEPT, COUNCIL_DECISIONS_KEPT_MS, COUNCIL_LISTED, councilId, councilJobId, councilRecordOf, councilTextOf, makeCouncilStore } from "../../src/council-record.mjs";
+import { COUNCIL_DECISIONS_KEPT, COUNCIL_DECISIONS_KEPT_MS, COUNCIL_KEPT_MS, COUNCIL_LISTED, councilId, councilJobId, councilRecordOf, councilTextOf, makeCouncilStore } from "../../src/council-record.mjs";
 
 const AT = Date.UTC(2026, 11, 13, 10, 0, 0);
 const hex = (text) => createHash("sha256").update(text).digest("hex");
@@ -152,6 +152,29 @@ export function councilStoreContract(test, where, connect) {
 		const got = await store.readMany([one.id, hex("none"), two.id, one.id, "../x", null]);
 		assert.deepEqual([...got].map(([id, r]) => [id, r.state]), [[one.id, "queued"], [two.id, "finished"]]);
 		assert.equal((await store.readMany([])).size, 0);
+	});
+
+	on("how long ago a request was put to its council, by the store's own clock, and nothing of one whose life nobody can tell", async (store, redis, prefix) => {
+		const [one, two] = [recordOf({}, "1"), recordOf({}, "2")];
+		await store.open(one, TEXT);
+		await store.open(two, TEXT);
+		const left = async (id, ms) => (redis.lives ? redis.lives.set(`${prefix}r:${id}`, ms) : ms === -1 ? redis.persist(`${prefix}r:${id}`) : redis.pexpire(`${prefix}r:${id}`, ms));
+		await left(one.id, COUNCIL_KEPT_MS - 90_000);
+		await left(two.id, -1);
+		const got = await store.ages([one.id, two.id, hex("none"), "../x"]);
+		assert.deepEqual([...got.keys()], [one.id], "one with no end and one that is gone say nothing");
+		assert.ok(got.get(one.id) >= 90_000 && got.get(one.id) < 95_000, String(got.get(one.id)));
+		await left(one.id, COUNCIL_KEPT_MS + 60_000);
+		assert.equal((await store.ages([one.id])).size, 0, "a life this release did not give");
+	});
+
+	on("a council in a mode this build does not count is never ended or marked here, and says which mode", async (store) => {
+		for (const state of ["queued", "voting"]) {
+			const record = recordOf({ state, mode: "decide" }, state);
+			await store.open(record, TEXT);
+			const got = await takeCouncilOver({ store, id: record.id, now: () => AT });
+			assert.deepEqual([got.ok, got.mode, (await store.read(record.id)).state, (await store.read(record.id)).taken], [undefined, "decide", state, null]);
+		}
 	});
 
 	on("a council a person takes over and one that finishes at that moment: one of the two is written", async (store) => {
