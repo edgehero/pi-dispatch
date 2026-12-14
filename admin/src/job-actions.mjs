@@ -1880,6 +1880,7 @@ export const RERUN_KEPT_SLACK_MS = DAY_MS;
  * In the planner's order:
  *   - a run id outside the run-id charset;
  *   - a record a newer pi-dispatch wrote (`fromNewerRelease`), which reaches here as its stable core alone;
+ *   - a project's council (issue #1240), which looks at one request once: asked again, pi's next request brings the next one;
  *   - a cron run (`repeat:`/`manual:` ids) is rebuilt from its trigger, never from data, so nothing here refuses it;
  *   - data a newer pi-dispatch queued (`jobDataNewer`: a `dataVersion` this build cannot read), whose fields the copy
  *     would drop, refused as a record a newer release wrote is;
@@ -1897,6 +1898,7 @@ export function rerunRefusalOf(record, now, data) {
   // Issue #761: a record a newer pi-dispatch wrote is read here as its stable core alone, and that release's job may
   // carry fields this build would drop on the copy, so the run is re-run from a console of that release.
   if (fromNewerRelease(record)) return `${jobId} was recorded by a newer pi-dispatch, whose run this console cannot rebuild, so it cannot be re-run from here; re-run it from a console of that release`;
+  if (record.purpose === "council" || data?.purpose === "council") return `${jobId} is a project's council, which looks at a request once: its votes are on its own page, and pi's next request gets a council of its own`;
   const kind = typeof data?.kind === "string" ? data.kind : record.kind;
   if (kind === "local" && cronTriggerId(jobId) !== null) return null;
   // Issue #834: a cron run on a repository is fired again from its trigger, by a person on its worker host. Its trigger's

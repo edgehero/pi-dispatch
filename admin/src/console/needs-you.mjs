@@ -270,8 +270,10 @@ export function markHtml(kind) {
   return html`<span class="mk mk--${mark}" role="img" aria-label="${words}" title="${words}">${inner}</span>`;
 }
 
-/** An item's mark, or the triangle of a request a member of its council flagged (#1240): it comes to a person marked. */
-export const itemMark = (item) => (item.flagged === true ? html`<span class="mk mk--fix" role="img" aria-label="Flagged by a council" title="Flagged by a council">${ui.icon("attention", { size: "sm" })}</span>` : markHtml(item.kind));
+/** What a request a member of its council flagged is marked with (#1240): an operator's row, card and task say it, and anyone else's row says the same in its sentence. */
+export const NEED_FLAGGED = "Flagged by the council";
+/** An item's mark, or the triangle of a flagged request, whose words stand beside it wherever it is drawn. */
+export const itemMark = (item) => (item.flagged === true ? html`<span class="mk mk--fix" aria-hidden="true">${ui.icon("attention", { size: "sm" })}</span>` : markHtml(item.kind));
 
 /** Priority as a glyph and a word on a neutral ground; only Blocking and High show. */
 function prioHtml(prio) {
@@ -303,7 +305,7 @@ function whenHtml(at, now, since) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**
@@ -462,6 +464,8 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   const ro = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
   const detail = item.detail ? html`<p class="ny__s">${item.detail}</p>` : null;
   if (size === "card") {
+    // Issue #1240: a council's advice is the choice its button marks, so it is said first, and pi's own stands beside it.
+    const advice = item.advice ? html`<p class="ny__s">The council advises ${item.advice}</p>` : null;
     const suggest = item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
     const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
@@ -474,7 +478,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);

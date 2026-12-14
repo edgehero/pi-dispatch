@@ -112,7 +112,7 @@ const LONG = () => {
   const members = Array.from({ length: 5 }, (_, i) => ({ role: `${"w".repeat(23)}${i}`, model: `openrouter/${"m".repeat(60)}${i}` }));
   const council = parseCouncilSettings({ ...API_COUNCIL, members, notes: "N".repeat(400) }, "council", "/p.json");
   const choices = ["k", "l", "m", "n"].map((c) => c.repeat(24));
-  const votes = [1, 2].flatMap((round) => members.map((_, i) => vote(i, round, choices[(i + round) % 4], "unsure", 60_000, { enough: i % 2 === 0 })));
+  const votes = [1, 2].flatMap((round) => members.map((_, i) => vote(i, round, choices[(i + round) % 4], "unsure", 24_000, { enough: i % 2 === 0 })));
   return {
     council, record: ended(voting(opened({ council, choices, item: `github:${"o".repeat(39)}/${"r".repeat(100)}#131`, runId: `gh-${"a".repeat(60)}` })), { votes, classed: PRODUCT }),
     text: { ask: "W".repeat(900), summary: "S".repeat(700), choices: choices.map((key) => ({ key, label: W, effect: "E".repeat(140) })), reasons: votes.map((v) => ({ member: v.member, round: v.round, text: "R".repeat(600) })) },

@@ -25,7 +25,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_WHY, needItemHtml, shortUtc } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
 import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
@@ -34,7 +34,7 @@ import { draftPart } from "./answerer.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
-import { councilHref, councilViewerText, standsText } from "../council-part.mjs";
+import { councilCameText, councilHref, councilViewerText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
@@ -579,7 +579,7 @@ function listSay(card, view, items) {
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const acts = canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person decides this`}${lead === null ? null : html`<small>${word}</small>`}`, mark: listMark(approval ? "decide" : "ask"), acts };
+  return { text: html`${lead ?? `${word}: a person decides this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: item.flagged === true ? itemMark(item) : listMark(approval ? "decide" : "ask"), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
@@ -718,7 +718,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   // Issue #1240: what its project's council did with a request that still waits: when it began to vote, and what came of it.
   for (const p of councilRequests(view, card?.item ?? record?.item)) {
     add(p.council.startedAt, "The council began to vote", "fleet");
-    add(p.council.endedAt, (councilViewerText(p.council, view.now) ?? "The council ended").replace(/\.$/, ""), "fleet");
+    add(p.council.endedAt, operatorOf(view) ? councilCameText(p.council, view.now) : (councilViewerText(p.council, view.now) ?? "The council ended").replace(/\.$/, ""), "fleet");
   }
   const inLine = new Set(card?.waits ?? []);
   for (const a of answers) if (a.at !== null) add(a.at, `${a.by} answered${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");

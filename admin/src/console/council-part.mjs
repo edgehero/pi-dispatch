@@ -137,13 +137,16 @@ export function mandateText(record, ok) {
 
 /** Each member's last vote, in the members' order. */
 export const lastVotes = (record) => record.members.map((_, i) => record.votes.filter((v) => v.member === i).at(-1)).filter(Boolean);
-const rolesOf = (record, members) => listed(members.map((i) => roleOf(record, i)));
+/** A member as a sentence names it: "the maintainer", and "the cost member" where its role is the thing it looks at. */
+const memberText = (record, i) => { const role = roleOf(record, i); return record.members[i]?.role === undefined || /(?:er|or|ist|ant|ian|lead)$/.test(role) ? `the ${role}` : `the ${role} member`; };
+export const membersText = (record, members) => listed(members.map((i) => memberText(record, i)));
 /** A choice's key in the reader's words: `labelOf`'s where the caller may show them, else the key itself. */
 export const keyWords = (key, labelOf) => (key === COUNCIL_PERSON ? "a person decides" : labelOf?.(key) ?? codeOf(key));
 
 /**
- * How the last votes stand, "2 for Per API key; maintainer chose Per account, unsure": the choice most named, then who chose
- * another, who was unsure and who left it to a person, each said once.
+ * How the last votes stand, "2 of 3 chose Per API key; the maintainer chose Per account, unsure": the choice most named, counted,
+ * then who chose another, who was unsure and who left it to a person. On a tie no side is the council's: each is counted, or, where
+ * each choice was named once, each member is named with its own.
  */
 export function chosenHtml(record, labelOf = null) {
   const last = lastVotes(record);
@@ -151,14 +154,22 @@ export function chosenHtml(record, labelOf = null) {
   if (last.length === 0) return "no vote to compare";
   if (picked.length === 0) return "every vote leaves it to a person";
   const people = (key) => last.filter((v) => v.choice === key).map((v) => v.member);
-  const unsure = (key) => last.filter((v) => v.choice === key && v.sure === "unsure").map((v) => v.member);
-  const most = record.lean ?? picked[0][0];
+  const unsureText = (key) => {
+    const [all, unsure] = [people(key), last.filter((v) => v.choice === key && v.sure === "unsure").map((v) => v.member)];
+    return unsure.length === 0 ? "" : unsure.length < all.length ? `, ${membersText(record, unsure)} unsure` : all.length === 1 ? ", unsure" : ", all unsure";
+  };
+  const top = Math.max(...picked.map(([key]) => people(key).length));
+  const counted = (key) => people(key).length === top && !(top === 1 && picked.length > 1);
+  const said = [...picked.filter(([key]) => counted(key)), ...picked.filter(([key]) => !counted(key))];
   const left = people(COUNCIL_PERSON);
-  return html`${count(people(most).length)} for ${keyWords(most, labelOf)}${unsure(most).length > 0 ? `, ${rolesOf(record, unsure(most))} unsure` : null}${picked.filter(([key]) => key !== most).map(([key]) => html`; ${rolesOf(record, people(key))} chose ${keyWords(key, labelOf)}${unsure(key).length === 0 ? null : unsure(key).length === people(key).length ? ", unsure" : `, ${rolesOf(record, unsure(key))} unsure`}`)}${left.length > 0 ? `; ${rolesOf(record, left)} left it to a person` : null}`;
+  return html`${said.map(([key], i) => html`${i === 0 ? null : "; "}${counted(key) ? `${count(people(key).length)} of ${count(record.members.length)}` : membersText(record, people(key))} chose ${keyWords(key, labelOf)}${unsureText(key)}`)}${left.length > 0 ? `; ${membersText(record, left)} left it to a person` : null}`;
 }
 
 /** `3 of 3`: how many members' last vote is for `key`. */
 const ofAll = (record, key) => `${count(lastVotes(record).filter((v) => v.choice === key).length)} of ${count(record.members.length)}`;
+
+/** What a council that advises would choose, to stand beside what pi suggests: `Per account, 3 of 3`, the choice in bold; null where it advises nothing. */
+export const councilAdvice = (record, labelOf) => (record?.outcomes?.includes("advised") && typeof record.would === "string" && Array.isArray(record.members) ? html`<b>${keyWords(record.would, labelOf)}</b>, ${ofAll(record, record.would)}` : null);
 
 /** Which of a record's outcomes says most of why a person decides: the first of these it holds, else whatever it does. */
 const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "floor", "outside-mandate"]);
@@ -185,7 +196,7 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
   const lead = councilLead(record);
   const would = record.would;
   switch (lead) {
-    case "flagged": { const by = conditionOf(record, "unflagged")?.by ?? []; return `${by.length > 0 ? rolesOf(record, by) : "a member"}, of ${whose}, flagged it: its text tries to steer whoever reads it`; }
+    case "flagged": { const by = conditionOf(record, "unflagged")?.by ?? []; return `${by.length > 0 ? membersText(record, by) : "a member"} of ${whose} flagged it: its text tries to steer whoever reads it`; }
     case "cap-reached": return `${whose} did not run: ${record.why === "council-day-cap" ? "it had no room left in its day" : "a cap had no room for it"}`;
     case "failed": return `${whose} failed${record.votes.length > 0 ? `, with ${count(record.votes.length)} of ${count(record.members.length * record.rounds)} votes in` : ""}`;
     case "request-changed": return `it changed while ${whose} looked at it`;
@@ -214,6 +225,9 @@ export function councilViewerText(record, now) {
   if (state !== "finished") return councilStandsWords(record, now).viewer;
   return VIEWER_SAYS[councilLead(record)] ?? "The council looked at it, and a person decides this.";
 }
+
+/** The same on a task's story, for the person who may answer: what the council came to, and that the request came to them with it. */
+export const councilCameText = (record, now) => councilViewerText(record, now)?.replace(/(?:, so a person decides this|, and a person decides this|, so a person does)\.$/, "; it came to you").replace(/\.$/, "") ?? "The council ended";
 
 /** What a council cost, beside what it was held to: "3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap". */
 export function councilFactHtml(record, now) {

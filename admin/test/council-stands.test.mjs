@@ -4,12 +4,12 @@ import { request } from "node:http";
 import { after, test } from "node:test";
 import { COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, agentCouncil, councilHas, councilIdOfRow, councilKindWord, councilStands, makeCouncilReads } from "../src/council-view.mjs";
-import { councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
+import { chosenHtml, councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { API_COUNCIL, CARD, COUNCIL_NOW as NOW, drawCouncil, hex, opened, parkedOf, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { API_COUNCIL, CARD, CARD_VOTES, COUNCIL_NOW as NOW, PRODUCT, drawCouncil, ended, hex, opened, parkedOf, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 import { councilWorld, drawWith } from "./helpers/council-requests.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, INT-COUNCIL-RECORD): where a council stands, one answer for every page: whose turn its request
@@ -148,6 +148,25 @@ test("the fold and the table of who has voted say what came of a council that co
   const table = async (over) => panel(await drawCouncil({ councils: [{ ...VOTING(), record: votes(over) }] }), "p-wco-votes");
   for (const over of [{ taken: { at: NOW } }, { person: { by: "person", at: NOW, choice: null, ended: null, agreed: null } }]) assert.ok((await table(over)).includes("cost claude-haiku-5-5 stopped stopped"), await table(over));
   assert.ok((await table({})).includes("cost claude-haiku-5-5 votes now waits"));
+});
+
+test("how the votes stand is said in words a person uses: the side that led, counted, and who chose otherwise; on a tie both sides alike", () => {
+  const of = (choices, roles = ["risk", "maintainer", "cost", "customer", "security"]) => {
+    const record = ended({ ...VOTING().record, rounds: 1, members: roles.slice(0, choices.length).map((role) => ({ role, model: "a/b" })) }, { votes: choices.map(([choice, sure = "likely"], member) => ({ ...CARD_VOTES[0], member, round: 1, choice, sure, enough: true, flagged: false })), classed: PRODUCT });
+    return text(chosenHtml(record, (key) => ({ key: "Per API key", account: "Per account", both: "Both" })[key])).trim();
+  };
+  const [A, B, C] = [["key"], ["account"], ["both"]];
+  for (const [votesIn, words] of [
+    [[A, ["account", "unsure"], A], "2 of 3 chose Per API key; the maintainer chose Per account, unsure"],
+    [[B, A, A], "2 of 3 chose Per API key; the risk member chose Per account"],
+    [[A, B, A, ["person"], B], "2 of 5 chose Per API key; 2 of 5 chose Per account; the customer left it to a person"],
+    [[A, B], "the risk member chose Per API key; the maintainer chose Per account"],
+    [[A, B, C], "the risk member chose Per API key; the maintainer chose Per account; the cost member chose Both"],
+    [[A, A, A, B, B], "3 of 5 chose Per API key; the customer and the security member chose Per account"],
+    [[A, ["key", "unsure"], A], "3 of 3 chose Per API key, the maintainer unsure"],
+    [[["key", "unsure"], ["key", "unsure"], B], "2 of 3 chose Per API key, all unsure; the cost member chose Per account"],
+    [[["person"], ["person"], ["person"]], "every vote leaves it to a person"],
+  ]) assert.equal(of(votesIn).replace(/ ([,;])/g, "$1"), words);
 });
 
 // ---- what a record does not say ------------------------------------------------------------------------------------------------------

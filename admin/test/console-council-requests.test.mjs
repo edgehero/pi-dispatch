@@ -40,12 +40,12 @@ const none = (html, words, where) => { for (const word of words) assert.ok(!text
 // ---- why it came to you --------------------------------------------------------------------------------------------------------
 
 const WHY = Object.freeze({
-  split: ["api's council split: 2 for Per API key; maintainer chose Per account, unsure.", "The council split, so a person decides this."],
+  split: ["api's council split: 2 of 3 chose Per API key; the maintainer chose Per account, unsure.", "The council split, so a person decides this."],
   advised: ["api's council advises Per account, 3 of 3, and you decide.", "The council advises, and a person decides this."],
   thin: ["api's council had too little to go on: api has no decision notes and 2 earlier decisions of the 5 it needs", "The council had too little to go on, so a person decides this."],
   capped: ["api's council did not run: it had no room left in its day", "The council did not run, so a person decides this."],
   failed: ["api's council failed, with 2 of 6 votes in.", "The council failed, so a person decides this."],
-  flagged: ["risk, of api's council, flagged it: its text tries to steer whoever reads it.", "A member of the council flagged it, so a person decides this."],
+  flagged: ["the risk member of api's council flagged it: its text tries to steer whoever reads it.", "A member of the council flagged it, so a person decides this."],
   voting: ["api's council votes on it now (round 1: 2 of 3 voted, 40s of 5m). You need not wait for it", "The council votes on it now. A person may decide it at any time."],
   waiting: ["api's council has not started on it yet, and you need not wait for it", "The council has not started on it yet. A person may decide it at any time."],
   taken: ["a person took it over from api's council", "A person took this over from the council."],
@@ -209,14 +209,35 @@ test("Decide now pressed in the list: the bar says what it waits for, and the pa
 
 test("a flagged request comes to a person marked, on Home, in the list and on its task, and a viewer's row says how its council decided", async () => {
   const world = await councilWorld({ came: { "gh-2f6a": "flagged" } });
-  const MARK = 'aria-label="Flagged by a council"';
-  for (const [page, query, id] of [["overview", "", "p-wh-you"], ["parked", "", "p-wrq-needs"], ["task", TASK.query, TASK.panel], ["tasks", "", "p-wb-board"]]) {
+  const MARK = "Flagged by the council";
+  for (const [page, query, id] of [["overview", "", "p-wh-you"], ["parked", "", "p-wrq-needs"], ["task", TASK.query, TASK.panel], ["tasks", "", "p-wb-board"], ["tasks", "view=list", "p-wb-board"]]) {
     const { html } = await drawWith(page, query, { world });
-    assert.equal(panel(html, id).split(MARK).length - 1, 1, page);
+    assert.equal(panel(html, id).split(MARK).length - 1, 1, `${page} ${query}: in words, once`);
     assert.ok(!panel((await drawWith(page, query, { world: await councilWorld({ came: { "gh-2f6a": "split" } }) })).html, id).includes(MARK), `${page}: another is not`);
   }
   const rows = said((await drawWith("parked", "", { world, role: "viewer" })).html, "p-wrq-needs");
   assert.ok(rows.includes("api#131 Question A member of the council flagged it, so a person decides this."), rows);
+});
+
+test("a flagged request marks no choice as the one to take: on its task none is picked, on Home and its card no button is solid, and what pi suggests stays as its words", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": "flagged" } });
+  const own = panel((await drawWith("task", TASK.query, { world })).html, TASK.panel);
+  assert.ok(!own.includes(" checked") && !own.includes("ny__opt--rec") && own.includes(" required"), "nothing is picked for the person");
+  assert.ok(text(own).includes("pi suggests Per API key, likely"));
+  for (const [page, id] of [["overview", "p-wh-you"], ["tasks", "p-wb-board"]]) {
+    const forms = [...panel((await drawWith(page, "", { world })).html, id).matchAll(/name="jobId" value="gh-2f6a">.*?<button class="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(forms.length > 0 && forms.every((c) => !c.includes("btn--answer")), `${page}: ${forms.join()}`);
+  }
+  const split = panel((await drawWith("task", TASK.query, { world: await councilWorld() })).html, TASK.panel);
+  assert.ok(split.includes(" checked") && split.includes("ny__opt--rec"), "one nobody flagged is as it was");
+});
+
+test("a lane's card says what the council advises beside what pi suggests, and its solid button is the council's", async () => {
+  const board = async (came) => panel((await drawWith("tasks", "", { world: await councilWorld({ came: { "gh-2f6a": came } }) })).html, "p-wb-board");
+  const own = await board("advised");
+  assert.ok(text(own).includes("The council advises Per account, 3 of 3 pi suggests Per API key, likely"), text(own).slice(0, 1200));
+  assert.match(own, /name="choice" value="per-account"><button class="btn btn--sm btn--answer"/);
+  for (const other of ["split", "flagged"]) assert.ok(!text(await board(other)).includes("The council advises"), other);
 });
 
 test("a live load of several tabs holds an operator's words, and a viewer's tab over it draws none of them in either list", async () => {
@@ -254,13 +275,14 @@ test("a question asked without a conversation says its council's reason too, and
 test("a task's story says when its council began to vote and what came of it, and under the hood is the way to it", async () => {
   const { html, world } = await task("split");
   const story = said(html, "p-wt-story");
-  assert.ok(story.indexOf("pi asked a question") < story.indexOf("The council began to vote") && story.indexOf("The council began to vote") < story.indexOf("The council split, so a person decides this"), story);
+  assert.ok(story.indexOf("pi asked a question") < story.indexOf("The council began to vote") && story.indexOf("The council began to vote") < story.indexOf("The council split; it came to you"), story);
+  assert.ok(said((await drawWith("task", TASK.query, { world, role: "viewer" })).html, "p-wt-story").includes("The council split, so a person decides this"), "and to anyone else, a person");
   const council = world.snapshot.parked.find((p) => p.jobId === "gh-2f6a").council;
   assert.ok(panel(html, "p-wt-props").includes(`href="/projects/api/council?run=${council.id}"><span class="code">${council.jobId}</span>`));
   const voting = said((await task("voting")).html, "p-wt-story");
   assert.ok(voting.includes("The council began to vote") && !voting.includes("so a person decides"));
   const capped = said((await task("capped")).html, "p-wt-story");
-  assert.ok(!capped.includes("began to vote") && capped.includes("The council did not run, so a person decides this"));
+  assert.ok(!capped.includes("began to vote") && capped.includes("The council did not run; it came to you"));
   assert.ok(!panel((await task("split", { role: "agent" })).html, "p-wt-props").includes("Council run"), "an agent's copy names no job of it");
   assert.ok(!said((await task(null)).html, "p-wt-story").includes("council"));
 });
@@ -314,7 +336,7 @@ test("Settled lists what the councils would have settled in the last seven days,
   const world = await councilWorld();
   const { html, data } = await drawWith("parked", "", { world });
   const own = said(html, "p-wrq-settled");
-  for (const words of ["Settled by the council, 7 days 5", "web#415 “Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h 57m ago would choose Approve, 3 of 3, in shadow Its votes you agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, 1d 5h ago would choose Approve, 3 of 3, in shadow Its votes you chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes you agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
+  for (const words of ["Settled by the council, 7 days 5", "web#415 “Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h 57m ago would choose Approve, 3 of 3, in shadow Its votes a person agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, 1d 5h ago would choose Approve, 3 of 3, in shadow Its votes a person chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes a person agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
   assert.deepEqual(data.councilsSettled.rows.map((r) => r.request.item.split("/")[1]), ["web#415", "web#430", "web#402", "web#399", "api#122"]);
   assert.ok(!own.includes("api#131"), "a council that split settled nothing");
   // A viewer reads keys, an agent when and the outcome's words, and neither a word of what was asked.
@@ -348,13 +370,27 @@ test("the reader keeps a settled request seven days, ten of them, over the proje
   assert.equal(COUNCIL_SETTLED_MS, 7 * 86_400_000);
   const { html } = await drawWith("parked", "", { world });
   assert.ok(said(html, "p-wrq-settled").includes(`Settled by the council, 7 days ${COUNCILS_SETTLED_SHOWN} of ${COUNCILS_SETTLED_SHOWN + 3}`));
+  // The rest are on their projects' own pages, and an agent's copy, which names no project, says how many.
+  assert.deepEqual((await world.councils.settledOf(["web", "api"])).rest, [["web", 3]]);
+  assert.ok(panel(html, "p-wrq-settled").includes('3 more in these 7 days, on its project&#39;s page: <a class="link" href="/projects/web/council">web\'s council</a> (3).'), panel(html, "p-wrq-settled").slice(-600));
+  assert.ok(said((await drawWith("parked", "", { world, role: "agent" })).html, "p-wrq-settled").includes("3 more in these 7 days."));
   // A record a later release wrote is counted as not shown, for a page that is whole all the same.
   world.redis.strings.set(`council:r:${old.record.id}`, JSON.stringify({ ...old.record, v: 99 }));
   const later = await drawWith("parked", "", { world: { ...world, councils: makeCouncilReads({ redis: world.redis, now: () => NOW }) } });
   assert.equal(later.data.councilsSettled.unreadable, 1);
   assert.ok(said(later.html, "p-wrq-settled").includes("1 council is not shown: a newer release wrote it, or its record is damaged."));
   assert.equal(dataUnread(later.data, "parked", "operator"), false);
-  assert.deepEqual(await world.councils.settledOf([]), { rows: [], more: 0, unreadable: 0, tallies: {} });
+  assert.deepEqual(await world.councils.settledOf([]), { rows: [], more: 0, rest: [], unreadable: 0, tallies: {} });
+});
+
+test("where the projects file does not load, what the councils settled is not known, and that is all it says; with no such file there is no council", async () => {
+  const of = async (projects) => said((await drawWith("parked", "", { world: await councilWorld({ snapshot: { projects } }) })).html, "p-wrq-settled");
+  for (const file of [{ invalid: "x" }, { unreadable: "EACCES" }]) {
+    const own = await of(file);
+    assert.ok(own.includes("7 days not known The projects file"), own);
+    for (const never of ["Nothing in the last", "In shadow"]) assert.ok(!own.includes(never), `${never}: ${own}`);
+  }
+  assert.ok((await of({ unset: true })).includes("7 days 0 Nothing in the last 7 days."));
 });
 
 test("with no council anywhere the two lists say so and how to turn one on; with one and nothing in them, none; unread, not known", async () => {
@@ -420,6 +456,18 @@ test("a council's own run is no work on an item: Home says that a council looked
   assert.ok(said(await of({ ofCouncil: undefined }), "p-wh-activity").includes("pi finished api#131"));
   const work = panel(await of({}, [{ jobId: id, queue: "pi-jobs", startedAt: NOW - MIN, host: "mini1", project: "api" }]), "p-wh-work");
   assert.ok(text(work).includes("A council Votes on what a run asked") && work.includes(`title="${id}"`) && !text(work).includes(id));
+});
+
+test("a council's job that waits is a council on Home, never its queue's name; its run page offers nothing to open, to try, to run again or to fork", async () => {
+  const world = await councilWorld();
+  const id = councilJobId("a1".repeat(32));
+  const waiting = { at: NOW, truncated: false, byQueue: [], rows: [{ jobId: id, queue: "pi-jobs", project: "api", state: "waiting", addedAt: NOW - MIN }, { jobId: "gh-9d0c", queue: "pi-jobs", project: "web", state: "waiting", addedAt: NOW - MIN }] };
+  const next = panel((await drawWith("overview", "", { world: { ...world, snapshot: { ...world.snapshot, waiting } } })).html, "p-wh-next");
+  assert.ok(text(next).includes("A council in line") && text(next).includes("gh-9d0c in line") && !next.includes(id), text(next));
+  const own = text(await drawPanelState("run-council.operator"));
+  assert.ok(own.includes("Nothing to open. A council reads a request and votes on it. It changes no file."), own.slice(0, 1500));
+  assert.ok(own.includes("is a project's council, which looks at a request once: its votes are on its own page"));
+  for (const never of ["Try it before you merge", "Fork this run", "Fork unavailable"]) assert.ok(!own.includes(never), never);
 });
 
 test("a project's page says whether a council votes on its requests first and leads to what its councils came to", async () => {

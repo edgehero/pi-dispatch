@@ -127,6 +127,10 @@ const STATES = Object.freeze({
   "task-council-flagged.operator": async () => drawn("task", API131, await asked("flagged")),
   "task-council-capped.operator": async () => drawn("task", API131, await asked("capped")),
   "task-council-voting.operator": () => drawn("task", WEB540),
+  "task-council-taken.operator": async () => drawn("task", API131, await asked("taken")),
+  "tasks-council-advised.operator": async () => drawn("tasks", "", await asked("advised")),
+  "needs-council-flagged.operator": async () => drawn("parked", "", await asked("flagged")),
+  "needs-council-no-file.operator": async () => drawn("parked", "", { world: await councilWorld({ snapshot: { projects: { invalid: "x" } } }) }),
   "task-council-voting.viewer": () => drawn("task", WEB540, { role: "viewer" }),
   "task-council-unread.operator": async () => drawn("task", API131, { world: await councilWorld({ unread: true }) }),
 });

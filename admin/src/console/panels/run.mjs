@@ -922,6 +922,8 @@ export function runWorkspaceState(view) {
   const active = data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
   if (active) return { kind: "running", id, title: "Opens when it ends.", text: "To change it now, steer it. The running job's container is never a browser terminal." };
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };
+  // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
+  if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
   if (refusedBeforeStart(r) || r.reason === "container-never-started") return { kind: "nothing", id, title: "Nothing to open.", text: r.reason === "container-never-started" ? "Its container never started." : "The run was refused before it started." };
   const published = data.workspace ?? {};
   const check = data.sandboxCheck;
@@ -1837,7 +1839,7 @@ function artifactsBody(r, a, view = null) {
 
 /** Only exact retained points are selectable; ids carry no transcript text into the page. */
 function forkLine(r, view) {
-  if (!canAct(view)) return null;
+  if (!canAct(view) || r.purpose === "council") return null;
   const points = view.data?.forkPoints;
   if (!points?.ok) return html`<p>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? forkRefusalWords("fork-source-unavailable")}.</p>`;
   const entries = points.entries.filter((e) => e.positions?.length);

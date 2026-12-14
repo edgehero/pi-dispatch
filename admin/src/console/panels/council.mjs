@@ -16,7 +16,7 @@ import { utcDay } from "@edgehero/pi-dispatch/council-record";
 import { councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
 import { councilHas, councilIdOfRow, councilKindWord, councilOutcomeWords, councilStands, councilStarted } from "../../council-view.mjs";
 import { docsHref, listed, shortRef } from "../../words.mjs";
-import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilStandsWords, decideNowForm, mandateText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
+import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilStandsWords, decideNowForm, mandateText, membersText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { shortUtc } from "../needs-you.mjs";
@@ -259,7 +259,7 @@ export function councilVotes(view) {
   if (record === null || agentOf(view)) return html``;
   const rounds = Array.from({ length: record.rounds ?? 1 }, (_, i) => i + 1);
   const sub = `${plural(record.members.length, "member")}, ${plural(rounds.length, "round")}`;
-  const member = (m) => html`<td><span class="wt__t"><b>${m.role}</b><small>${modelOf(m.model)}</small></span></td>`;
+  const member = (m) => html`<td><span class="wt__r"><b>${m.role}</b><small>${modelOf(m.model)}</small></span></td>`;
   if (record.state !== "finished") {
     // The runner asks the members in their order, round after round, so how many votes are in says whose.
     const at = record.voted ?? 0;
@@ -277,9 +277,9 @@ export function councilVotes(view) {
     const last = votesOf(i).at(-1) ?? null;
     const known = votesOf(i).every((v) => v.costMicros !== null);
     const cost = votesOf(i).reduce((n, v) => n + (v.costMicros ?? 0), 0);
-    return html`<tr>${member(m)}${rounds.map((r) => html`<td>${said(i, r)}</td>`)}${operator ? html`<td>${last?.sure ?? none}</td><td>${last === null ? none : votesOf(i).every((v) => v.enough) ? "yes" : "no"}</td><td class="num">${last === null ? "-" : known ? html`<span title="${usdText(cost)}">${centsText(cost)}</span>` : "not known"}</td>` : null}</tr>`;
+    return html`<tr>${member(m)}${rounds.map((r) => html`<td>${said(i, r)}</td>`)}${operator ? html`<td>${last === null ? none : html`<span class="wt__r">${last.sure}<small>${votesOf(i).every((v) => v.enough) ? "enough context" : "too little context"}</small></span>`}</td><td class="num">${last === null ? "-" : known ? html`<span title="${usdText(cost)}">${centsText(cost)}</span>` : "not known"}</td>` : null}</tr>`;
   });
-  const heads = [["Member"], ...rounds.map((r) => [`Round ${r}`]), ...(operator ? [["Sure"], ["Enough context"], ["Cost", true]] : [])];
+  const heads = [["Member"], ...rounds.map((r) => [`Round ${r}`]), ...(operator ? [["Sure"], ["Cost", true]] : [])];
   return card({ title: COUNCIL_WORDS.votes, sub, body: html`${table(heads, rows, "Each member's vote")}${operator ? reasonFolds(view, record) : null}${record.votes.some((v) => v.round === 2) ? line(COUNCIL_WORDS.rounds) : null}` });
 }
 /** A vote's cost: a tenth of a cent is a large part of one, so three decimals where the rest of the console has two. */
@@ -310,7 +310,7 @@ function conditionsOf(view, record) {
   const n = record.members.length;
   const day = dataOf(view)?.day ?? null;
   const dayText = day === null ? null : html`; ${record.project} ${day.at === utcDay(view.now) ? "today" : "that day"} ${moneyHtml(day.spent + day.held, { spent: true })} of ${moneyHtml(record.dayMicros)}`;
-  const roles = (list) => listed(list.map((i) => roleOf(record, i)));
+  const roles = (list) => membersText(record, list);
   const chose = chosenHtml(record, (key) => labelOf(view, key));
   const unsaid = started ? "not every member said" : "no member was asked";
   return [

@@ -445,7 +445,7 @@ export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
   const waiting = (w === null ? [] : w.rows).filter((r) => r && typeof r.jobId === "string").slice(0, HOME_NEXT_MAX);
   const lineRows = waiting.map((r) => {
     const short = explainWait(r, ctx)?.short ?? null;
-    return html`<li>${ptagHtml(r.project, s)}<span><b>${r.jobId}</b><small>in line${short ? `: ${short}` : ""}</small></span></li>`;
+    return html`<li>${ptagHtml(r.project, s)}<span><b>${COUNCIL_JOB_RE.test(r.jobId) ? "A council" : r.jobId}</b><small>in line${short ? `: ${short}` : ""}</small></span></li>`;
   });
   const read = view.data?.roadmapNow ?? null;
   const rows = Array.isArray(read?.rows) ? read.rows : [];

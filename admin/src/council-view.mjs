@@ -159,7 +159,10 @@ export function makeCouncilReads({ redis, now = Date.now }) {
       const read = await Promise.all([...new Set(projects)].map(listOf));
       const rows = read.flatMap(({ records, tallies }) => records.filter((r) => Number.isSafeInteger(r.endedAt) && r.endedAt >= since && ["settled", "would-settle"].some((word) => r.outcomes.includes(word))).map((record) => ({ record, tally: tallies[record.setup] ?? null }))).sort((a, b) => b.record.endedAt - a.record.endedAt);
       const shown = rows.slice(0, COUNCILS_SETTLED_SHOWN);
-      return { rows: shown.map(({ record }) => record), more: rows.length - shown.length, unreadable: read.reduce((n, r) => n + r.unreadable, 0), tallies: Object.fromEntries(shown.map(({ record, tally }) => [record.id, tally])) };
+      // Whose the rest are, so that a reader finds them where they are listed: each project's own page.
+      const rest = new Map();
+      for (const { record } of rows.slice(shown.length)) rest.set(record.project, (rest.get(record.project) ?? 0) + 1);
+      return { rows: shown.map(({ record }) => record), more: rows.length - shown.length, rest: [...rest].sort(([, a], [, b]) => b - a), unreadable: read.reduce((n, r) => n + r.unreadable, 0), tallies: Object.fromEntries(shown.map(({ record, tally }) => [record.id, tally])) };
     },
     async ofProject(project) {
       const t = now();

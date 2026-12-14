@@ -54,7 +54,7 @@ import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { councilHas } from "../../council-view.mjs";
-import { councilViewerText, councilWhy } from "../council-part.mjs";
+import { councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
@@ -769,9 +769,11 @@ export function needsItemsOf(need, view, projects) {
     const moved = endsOf(check) !== null;
     const rec = full && !moved ? request?.recommendation : null;
     // Issue #1240: what a council advises is the choice marked, over pi's own suggestion, which stays beside it in words. One in
-    // shadow marks nothing: it records, and the choice is the person's.
+    // shadow marks nothing: it records, and the choice is the person's. One a member flagged has no choice marked at all: its text
+    // tries to steer whoever reads it, and what pi suggests is of that text. The suggestion still stands in words.
     const advised = full && !moved && p.council?.outcomes?.includes("advised") && typeof p.council.would === "string" ? p.council.would : null;
-    const marked = advised ?? (typeof rec?.choice === "string" ? rec.choice : null);
+    const flagged = p.council?.outcomes?.includes("flagged") === true;
+    const marked = flagged ? null : advised ?? (typeof rec?.choice === "string" ? rec.choice : null);
     const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
     // The lane card's short forms (issue #1357): the choice and how sure, and the references alone.
     const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
@@ -832,7 +834,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[kind], council, withCouncil: councilHas(council, view.now), flagged: council?.outcomes?.includes("flagged") === true, said: councilViewerText(council, view.now), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: councilViewerText(council, view.now), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });
