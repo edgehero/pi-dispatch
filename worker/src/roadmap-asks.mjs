@@ -175,16 +175,23 @@ export function itemsNamed(text, members, { repository = null } = {}) {
 }
 
 /**
+ * Why `words`, what a person wrote in `field`, cannot be taken because they hold a character nobody sees (issue #1242), named as `field`
+ * and never echoed; null where they hold none. A line's end and a tab are seen; a control character has a refusal of its own.
+ */
+export function unseenIn(field, words) {
+	const character = typeof words === "string" ? hiddenCharacter(words.replace(/[\r\t]/g, "")) : null;
+	return character === null || /^U\+00[01789]/.test(character) ? null : `${field} holds a character nobody sees (${character}), so nobody could read all of it; take it out`;
+}
+
+/**
  * A new item's title and description as a person wrote them, held to what the host writes (issue #1294): `{ title, body }`
  * (the title trimmed, the body's line ends as `\n`, null for none) or `{ refusal }`. Neither holds a character the person cannot see,
  * since every run on the item reads them (issue #1242); gaps stay, which a code block is made of. `stored`: an ask that was taken before
  * that was refused is still carried out.
  */
 export function makeFieldsOf({ title, body, member }, { stored = false } = {}) {
-	for (const [field, words] of stored ? [] : [["title", title], ["body", typeof body === "string" ? body.replace(/[\r\t]/g, "") : body]]) {
-		const character = typeof words === "string" ? hiddenCharacter(words) : null;
-		if (character !== null && !/^U\+00[01789]/.test(character)) return { refusal: `${field} holds a character nobody sees (${character}), so nobody could read all of it; take it out` };
-	}
+	const unseen = stored ? null : unseenIn("title", title) ?? unseenIn("body", body);
+	if (unseen !== null) return { refusal: unseen };
 	const max = titleMaxOf(member);
 	const refusal = `title must be the new item's title, one line of 1 to ${max} characters${max === ROADMAP_ASK_TITLE_MAX ? "" : " on Azure DevOps"}`;
 	if (typeof title !== "string") return { refusal };

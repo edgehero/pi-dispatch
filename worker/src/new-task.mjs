@@ -22,7 +22,7 @@ import { imageRefProblem } from "./image-ref.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { JOB_ID_RE, isFlowName } from "./new-task-job.mjs";
-import { makeFieldsOf } from "./roadmap-asks.mjs";
+import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
@@ -101,7 +101,11 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 	if (body !== undefined && body !== null && typeof body !== "string") return { refusal: "body must be text, at most 8 KiB" };
 	const text = (body ?? "").replace(/\r\n?/g, "\n").trim();
 	const whole = [...(text === "" ? [] : [text]), ...(lines.length === 0 ? [] : [`## Done when\n\n${lines.map((line) => `- ${line}`).join("\n")}`])].join("\n\n");
-	return makeFieldsOf({ title, body: whole, member });
+	// By the name the form gives each, since a person is told where to look for what they cannot see; Done when is under the text by then.
+	const unseen = unseenIn("Title", title) ?? unseenIn("Your text", text) ?? unseenIn("Done when", lines.join("\n"));
+	if (unseen !== null) return { refusal: unseen };
+	const got = makeFieldsOf({ title, body: whole, member });
+	return got.refusal ? { refusal: got.refusal.replace(/^body /, "your text with Done when ") } : got;
 }
 
 /** What makes two asks the same task: the repository and the words, whoever asks and whatever starts it. */

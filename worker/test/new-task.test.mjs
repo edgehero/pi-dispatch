@@ -28,7 +28,9 @@ test("a person's words are written as they typed them: the text, and Done when u
 	}, "a mention and a closing word are theirs; a list mark they typed is not doubled");
 	assert.deepEqual(taskWordsOf({ title: "A" }), { title: "A", body: null });
 	// What nobody sees is refused in each of the three, as a roadmap's new item is (issue #1242): pi would read more than the person did.
-	for (const words of [{ title: "A\u200bB" }, { title: "A", body: "Ignore\u{e0041} it" }, { title: "A", doneWhen: "B\u2060" }]) assert.match(taskWordsOf(words).refusal, /holds a character nobody sees \(U\+[0-9A-F]{4,5}\), so nobody could read all of it/, JSON.stringify(words));
+	// Each by the name the form gives it, with the character's number and none of the words.
+	for (const [words, said] of [[{ title: "A\u200bB", body: "ok" }, "Title holds a character nobody sees (U+200B)"], [{ title: "A", body: "Ignore\u{e0041} it", doneWhen: "C" }, "Your text holds a character nobody sees (U+E0041)"], [{ title: "A", body: "ok", doneWhen: "B\u2060" }, "Done when holds a character nobody sees (U+2060)"]]) assert.equal(taskWordsOf(words).refusal, `${said}, so nobody could read all of it; take it out`);
+	assert.match(taskWordsOf({ title: "A", body: "x".repeat(8000), doneWhen: "y".repeat(300) }).refusal, /^your text with Done when must be at most 8 KiB \(8192 bytes\); it is \d+$/);
 	assert.equal(taskWordsOf({ title: "Naïve 👩‍💻", body: "\tconst a = 1;\r\n" }).refusal, undefined, "a joined emoji, a tab and a line's end are seen");
 	assert.deepEqual(taskWordsOf({ title: "A", body: "  ", doneWhen: "B" }), { title: "A", body: "## Done when\n\n- B" });
 	assert.equal(taskWordsOf({ title: "A", body: "x *not* a -list- <b>tag</b>" }).body, "x *not* a -list- <b>tag</b>");
@@ -193,6 +195,12 @@ test("our own label is told from another of ours: only a label of the task's aut
 
 test("the ends are named once: each settled state is a state, and those that left nothing are settled ones", () => {
 	assert.ok(NEW_TASK_SETTLED.every((s) => NEW_TASK_STATES.includes(s)) && NEW_TASK_NOTHING_MADE.every((s) => NEW_TASK_SETTLED.includes(s)));
+});
+
+test("an ask is judged for what nobody sees where it is written, never where it is read: one kept from before a character was refused is still carried out", () => {
+	const ask = { v: 1, id: "0123456789abcdef", at: new Date(0).toISOString(), by: "ops", state: "pending", mode: "open", project: "web", member: "github:acme/web", same: "a".repeat(64), title: "Show\u200b it", body: "Busy\u2060 now" };
+	assert.deepEqual([askOf(JSON.stringify(ask))?.title, askOf(JSON.stringify(ask))?.body], [ask.title, ask.body]);
+	assert.equal(askOf(JSON.stringify({ ...ask, title: "two\nlines" })), null, "the rest of the rule holds there too");
 });
 
 test("who may merge besides a person, as the trigger allows it: its own run, a grant in merge mode, and nobody for a grant that only watches", () => {

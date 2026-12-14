@@ -9295,8 +9295,9 @@ decision model is still refused under a cap as `unboundable`.
   A change whose own page is at another address (#1358: a new task's, a sandbox request's) is read there and lands the same way: the tab's
   own storage names that address, once, since an entry's state stays with the entry.
   The browser would put the old scroll back, over the banner, so the page that leaves asks it not to (`scrollRestoration`), until the next
-  page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage`, which the console keeps
-  for a gateway's proof alone; and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a
+  page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage` for a page that
+  is read again where it is, since it belongs to the tab and not to the entry, so it says nothing that the entry's own state does not say
+  better (it stays for the address above, which that state cannot reach, and is taken out as it is read); and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a
   form is drawn from a file that the press may have changed, so the press waits for a person instead. **An opt-out ends in the funnel's
   sight** (`writeProjects`, `followUpsBackOn`): whether a write ends one is asked of the list before and after it, not of the action, so a
   member dropped, a project deleted, an Undo and a writer nobody wrote yet are one case, and a writer that does not name the members is refused.
