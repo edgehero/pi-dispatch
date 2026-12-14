@@ -170,7 +170,8 @@ export function councilEnd(view) {
   if (record === null || !canAct(view) || record.person !== null) return null;
   const row = waitingRow(view, record);
   const href = row ? askHref(view, row) : null;
-  return href === null ? null : ui.btn({ href, kind: ["primary"], label: `Answer ${refText(record)}` });
+  // A button keeps to one line, and a repository's name may be 100 characters: the heading beside it says the whole of it.
+  return href === null ? null : ui.btn({ href, kind: ["primary"], label: refText(record).length > 30 ? "Answer it" : `Answer ${refText(record)}` });
 }
 
 // ---- where the council stands ----------------------------------------------------------------------------------------------------

@@ -321,6 +321,14 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   assert.deepEqual(await lost.take({ kind: "approval-end" }), { refusal: "not a council-take-over plan" });
 });
 
+test("the head's button names the request where its name fits a phone, and else leaves it to the heading", async () => {
+  const of = async (repo) => { const base = CARD(); const item = `github:acme/${repo}#131`; return drawCouncil({ councils: [{ ...base, record: { ...base.record, request: { ...base.record.request, item } } }] }); };
+  assert.match(await of("r".repeat(26)), />Answer r{26}#131<\/a>/);
+  const long = await of("r".repeat(27));
+  assert.match(long, /<a class="btn btn--primary"[^>]*>Answer it<\/a>/);
+  assert.match(long, /<h1>Council on r{27}#131<\/h1>/);
+});
+
 test("on a read-only console the page carries no choice of the request: the votes stand as keys, and neither a label nor an effect is loaded", async () => {
   const { data } = await councilData({ who: { readOnly: true } });
   assert.deepEqual(data.councils.text.choices, []);
