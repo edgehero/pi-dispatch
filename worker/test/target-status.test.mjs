@@ -35,7 +35,7 @@ test("the dedup id's item has one spelling: the queue, the console and the CLI a
 });
 
 test("status --target refuses an item it cannot read, and the flag belongs to status alone", async () => {
-	for (const bad of ["owner/repo", "https://github.com/owner/repo/issues/1", "owner/*#1"]) {
+	for (const [bad, why] of [["owner/repo"], ["https://github.com/owner/repo/issues/1"], ["owner/*#1"], ["local:ops#15", /a task pi-dispatch keeps itself: its page in the console says where it stands/]]) {
 		let err = "";
 		const original = process.stderr.write;
 		process.stderr.write = (chunk) => ((err += chunk), true);
@@ -44,7 +44,7 @@ test("status --target refuses an item it cannot read, and the flag belongs to st
 		} finally {
 			process.stderr.write = original;
 		}
-		assert.match(err, /--target takes an issue or pull request as the queue names it: owner\/repo#12/);
+		assert.match(err, why ?? /--target takes an issue or pull request as the queue names it: owner\/repo#12/);
 	}
 	for (const cmd of ["pause", "resume"]) assert.equal(await main([cmd, "--target", "o/r#1", "--valkey-url", "redis://127.0.0.1:1"], {}, { write: () => {}, valkeyRefusal: async () => assert.fail("never reached") }), 1, cmd);
 });

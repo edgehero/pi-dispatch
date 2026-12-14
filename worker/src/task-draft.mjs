@@ -20,6 +20,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
+import { SKILL_NAME_RE } from "./flow-gate.mjs";
+import { folderMember } from "./folder-tasks.mjs";
 import { valkeyClock } from "./new-task.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
@@ -105,8 +107,13 @@ export function draftWordsOf(raw, { stored = false } = {}) {
 	return { words: text };
 }
 
-/** What makes two presses the same draft: the repository and the words, whoever presses. */
-export const draftDigest = ({ member, words }) => sha256(JSON.stringify([String(member).toLowerCase(), words]));
+/** Where a draft is for, `{ kind, repo }` of a repository on a forge or `{ folder }`, or null for neither: a member of a project, as projects.json has it. */
+export function draftPlaceOf(member) {
+	const repo = memberRepo(member);
+	return repo ?? (folderMember(member) === null ? null : { folder: member });
+}
+/** What makes two presses the same draft: the repository, or the folder by its exact path, and the words, whoever presses. */
+export const draftDigest = ({ member, words }) => sha256(JSON.stringify([folderMember(member) ?? String(member).toLowerCase(), words]));
 
 // ---- what a model wrote --------------------------------------------------------------------------------------------------
 
@@ -141,7 +148,8 @@ export function draftOf(value, { member, keys = [] } = {}) {
 		if (text === "" || [...text].length > DRAFT_DONE_WHEN_CHARS || /\p{Cc}/u.test(text)) return null;
 		lines.push(text);
 	}
-	const fields = makeFieldsOf({ title, body, member });
+	// A folder's task is kept here, so it has no forge's rules for a title.
+	const fields = makeFieldsOf({ title, body, member: memberRepo(member) === null ? null : member });
 	if (fields.refusal) return null;
 	return { title: fields.title, body: fields.body ?? "", doneWhen: lines, automation, ...(heldBack === true && { heldBack: true }) };
 }
@@ -190,7 +198,7 @@ export function taskDraftOf(text) {
 		return null;
 	}
 	if (!isObject(a) || a.v !== 1 || !isTaskDraftId(a.id) || !TASK_DRAFT_STATES.includes(a.state) || !timeOf(a.at)) return null;
-	if (!isProjectId(a.project) || memberRepo(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
+	if (!isProjectId(a.project) || draftPlaceOf(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
 	if (modelIdProblem(a.model) || providerIdProblem(a.provider)) return null;
 	if (!Number.isSafeInteger(a.capMicros) || a.capMicros <= 0 || a.capMicros > TASK_DRAFT_CAP_MAX_MICROS) return null;
 	const said = draftWordsOf(a.words, { stored: true });
@@ -200,7 +208,7 @@ export function taskDraftOf(text) {
 		const read = draftOf({ version: 1, title: a.title, body: a.body, doneWhen: a.doneWhen, automation: null, ...(a.heldBack !== undefined && { heldBack: a.heldBack }) }, { member: a.member });
 		if (read === null) return null;
 		const auto = a.automation;
-		draft = { title: read.title, body: read.body, doneWhen: read.doneWhen, ...(read.heldBack && { heldBack: true }), ...(isObject(auto) && Number.isSafeInteger(auto.index) && auto.index >= 0 && DIGEST_RE.test(auto.digest ?? "") && { automation: { index: auto.index, digest: auto.digest } }) };
+		draft = { title: read.title, body: read.body, doneWhen: read.doneWhen, ...(read.heldBack && { heldBack: true }), ...(isObject(auto) && Number.isSafeInteger(auto.index) && auto.index >= 0 && DIGEST_RE.test(auto.digest ?? "") && { automation: { index: auto.index, digest: auto.digest } }), ...(folderMember(a.member) !== null && SKILL_NAME_RE.test(a.skill ?? "") && { skill: a.skill }) };
 	}
 	return {
 		v: 1, id: a.id, at: a.at, by: a.by, state: a.state, project: a.project, member: a.member, same: a.same,
@@ -271,6 +279,8 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
  *   `read(id)`           one draft as it stands now, or null
  *   `sameAs(fields)`     the id of the draft these words on this repository have, or null
  *   `add(fields, { again })`  `{ outcome: "added", draft }`, `{ outcome: "same", id }`, or `{ outcome: "full" | "busy" | "day" }`
+ *   `waiting()`          the drafts of a folder that nobody began, each as it is stored
+ *   `claim(id, host)`    the one step that lets a host put a folder's draft in line: true for the one host that has it, as often as it asks
  *   `begin(id, host)`    the one step that lets it be bought: the draft, now `running`, or null where it is not `pending` any more
  *   `end(id, next)`      write its end; true where this write is the one that ended it. A late end of one called `lost` counts, and
  *                        one that never began cost nothing, whatever ended it
@@ -336,6 +346,17 @@ export function makeTaskDrafts({ redis, now = valkeyClock(redis), newId = () => 
 			if (said.startsWith("same:")) return { outcome: "same", id: said.slice(5) };
 			if (["full", "busy", "day"].includes(said)) return { outcome: said };
 			throw Object.assign(new Error("a draft that could not be kept"), { code: "used" });
+		},
+		async waiting() {
+			const rows = Object.values((await redis.hgetall(key)) ?? {}).map(taskDraftOf).filter((d) => d !== null && d.state === "pending" && folderMember(d.member) !== null);
+			if (rows.length === 0) return [];
+			const at = await now();
+			return rows.filter((d) => draftStands(d, at) === d).map((d) => ({ ...d, waited: at - Date.parse(d.at) }));
+		},
+		async claim(id, host) {
+			const row = await rowOf(id);
+			if (row?.draft.host === host && row.draft.state === "pending") return true;
+			return (await change(id, (d, at) => (d.state === "pending" && d.host === undefined && draftStands(d, at) === d ? { ...d, host } : undefined))) !== null;
 		},
 		async begin(id, host) {
 			return change(id, (d, at) => (d.state === "pending" && draftStands(d, at) === d ? { ...d, state: "running", startedAt: iso(at), host } : undefined));

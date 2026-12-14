@@ -15,6 +15,10 @@
  *   - its cap is the one they confirmed, or the deployment's own where that is lower now; the whole of it is reserved before the
  *     first token (`CONST-BUDGET-BEFORE-TOKENS`) and given back down to what was used.
  *
+ * ON A FOLDER the same job reads the folder's last commit on the machine that has it: that machine alone puts it in line
+ * (folder-task-taker.mjs), checks the commit out beside the folder as a run's copy is (folder-clone.mjs) and offers the folder's own skills that
+ * may be started from here in place of automations. What is not committed is not read, so none of it is in a draft.
+ *
  * IT IS BOUGHT ONCE. `begin` takes the record from `pending` to `running` past every gate that can defer the job and right before
  * the reserve; only the pickup that did so goes on. One attempt, and a job picked up again after a worker died finds it
  * running: it buys nothing, and the record says that the first one's cost is not known.
@@ -24,7 +28,9 @@
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { checkOutHead } from "./folder-clone.mjs";
+import { folderMember } from "./folder-tasks.mjs";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { formatMicros } from "./money.mjs";
 import { taskAutomationsOf } from "./new-task.mjs";
@@ -57,9 +63,10 @@ export function draftWhyOf(reason) {
 /**
  * The runtime. `drafts` is `makeTaskDrafts`'s; `projects()` this host's projects.json; `readTriggers()` its triggers file as
  * `{ text, path }`; `capMicros` the deployment's cap (`taskDraftCap`); `mint(repo, kind)` a token that reads that one repository
- * (a throw is a forge that could not be reached) and `remoteUrlFor(repo, kind)` its clone URL; `redact` this worker's redactor.
+ * (a throw is a forge that could not be reached) and `remoteUrlFor(repo, kind)` its clone URL; `folderOf({ project, folder })` a folder as this host
+ * has it (folder-look.mjs `makeDraftFolder`) and `scratchRoot` where its commit is fetched to; `redact` this worker's redactor.
  */
-export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros, mint, remoteUrlFor, redact, host = "worker", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, log = () => {} }) {
+export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros, mint, remoteUrlFor, folderOf = async () => null, scratchRoot, redact, host = "worker", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, log = () => {} }) {
 	const refOf = (data) => {
 		const ref = data?.taskDraft;
 		return isTaskDraft(data) && ref !== null && typeof ref === "object" && isTaskDraftId(ref.id) ? ref.id : null;
@@ -81,22 +88,29 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		// Running: a pickup that died, or that is still at it. Its end is the only one there is, or the clock's (`draftStands`).
 		if (draft === null || draft.state !== "pending") return { result: policy("task-draft-not-needed"), ...(draft && { project: draft.project }) };
 		if (capMicros <= 0) return refuse(draft, "changed", "task-draft-not-needed");
+		const folder = folderMember(draft.member);
 		const entry = (projects() ?? []).find((p) => p?.id === draft.project);
-		if (!(entry?.members ?? []).includes(draft.member)) return refuse(draft, "changed", "task-draft-not-needed");
+		const named = (entry?.members ?? []).includes(draft.member);
+		// A host without the folder leaves its draft alone: the one that claimed it may still take it, or it ends with nothing bought.
+		const leave = { result: policy("task-draft-not-needed"), project: draft.project };
+		if (!named && folder !== null && draft.host !== host) return leave;
+		if (!named) return refuse(draft, "changed", "task-draft-not-needed");
 		if (redactAsRead(draft.words, redact) !== draft.words) return refuse(draft, "secret", "task-draft-not-needed");
-		let entries;
-		try {
+		const there = folder === null ? null : await folderOf({ project: draft.project, folder });
+		if (folder !== null && there === null) return leave;
+		if (there?.may === false) return refuse(draft, "repository", "task-draft-repository-unread");
+		let entries = [];
+		if (folder === null) try {
 			const file = readTriggers();
 			entries = parseTriggersDocument(file.text, file.path).triggers;
 		} catch (error) {
 			if (error?.newer === true) return { newer: "the triggers file" };
 			// Without the file there is no automation to propose; the rest of a draft needs none.
-			entries = [];
 		}
-		const automations = taskAutomationsOf(entries, draft.member).filter((a) => a.not === null).slice(0, 20).map((a) => ({ key: `automation-${a.index + 1}`, flow: a.flow, index: a.index, digest: a.digest }));
+		const automations = folder !== null ? there.skills.slice(0, 20).map((flow, i) => ({ key: `automation-${i + 1}`, flow })) : taskAutomationsOf(entries, draft.member).filter((a) => a.not === null).slice(0, 20).map((a) => ({ key: `automation-${a.index + 1}`, flow: a.flow, index: a.index, digest: a.digest }));
 		const taskDraft = { id };
 		// The person's words and what they are judged by live in memory alone: a deferral that persists this job writes the id.
-		Object.defineProperty(taskDraft, "input", { value: { project: draft.project, member: draft.member, words: draft.words, automations } });
+		Object.defineProperty(taskDraft, "input", { value: { project: draft.project, member: draft.member, words: draft.words, automations, ...(folder !== null && { folder, sha: there.sha }) } });
 		return {
 			data: {
 				kind: "local", purpose: TASK_DRAFT_KIND, provider: draft.provider, model: draft.model, models: [`${draft.provider}/${draft.model}`],
@@ -106,16 +120,22 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		};
 	}
 
-	/** The job folder: the default branch's newest commit with no history and no remote, and what the runner drafts from. The rules and the message are the runner's. */
-	async function prepare(job, { jobDir }) {
-		const input = job.taskDraft?.input;
-		if (!input) return policy("task-draft-invalid");
-		const workspace = join(jobDir, "workspace");
-		const outboxDir = join(jobDir, "outbox");
-		fs.mkdirSync(workspace, { recursive: true });
-		fs.mkdirSync(outboxDir, { recursive: true });
-		const { kind, repo } = memberRepo(input.member);
-		let sha;
+	/** The folder's last commit, with no history. Where it was fetched to is this host's alone, and goes. */
+	async function folderCommit({ folder, sha }, workspace) {
+		fs.mkdirSync(scratchRoot, { recursive: true, mode: 0o700 });
+		const scratch = fs.mkdtempSync(join(scratchRoot, ".run-"));
+		try {
+			const made = await checkOutHead({ folder, sha, workspace, scratch, branch: "draft" });
+			if (made.refused) throw Object.assign(new Error("the folder got another commit"), { code: "moved" });
+			fs.rmSync(join(workspace, ".git"), { recursive: true, force: true });
+			return sha;
+		} finally {
+			fs.rmSync(scratch, { recursive: true, force: true });
+		}
+	}
+
+	/** The repository's, fetched with a token that reads it and never leaves this host. */
+	async function repositoryCommit({ kind, repo }, workspace) {
 		const helper = askpass();
 		try {
 			const token = await mint(repo, kind);
@@ -127,13 +147,30 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 			await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", "HEAD"], true);
 			await run(["checkout", "-q", "--detach", "FETCH_HEAD"]);
 			const said = await run(["rev-parse", "HEAD"]);
-			sha = /^[0-9a-f]{40,64}/.exec(String(said?.stdout ?? said ?? "").trim())?.[0] ?? null;
 			fs.rmSync(join(workspace, ".git"), { recursive: true, force: true });
+			return /^[0-9a-f]{40,64}/.exec(String(said?.stdout ?? said ?? "").trim())?.[0] ?? null;
+		} finally {
+			fs.rmSync(helper.dir, { recursive: true, force: true });
+		}
+	}
+
+	/** The job folder: the default branch's newest commit with no history and no remote, and what the runner drafts from. The rules and the message are the runner's. */
+	async function prepare(job, { jobDir }) {
+		const input = job.taskDraft?.input;
+		if (!input) return policy("task-draft-invalid");
+		const workspace = join(jobDir, "workspace");
+		const outboxDir = join(jobDir, "outbox");
+		fs.mkdirSync(workspace, { recursive: true });
+		fs.mkdirSync(outboxDir, { recursive: true });
+		const place = input.folder === undefined ? memberRepo(input.member) : null;
+		// What the model is told it is: a folder by its own name, never by where it is on this machine.
+		const repo = place?.repo ?? (basename(input.folder).replace(/[`\p{Cc}]/gu, "") || "the folder");
+		let sha;
+		try {
+			sha = place === null ? await folderCommit(input, workspace) : await repositoryCommit(place, workspace);
 		} catch (error) {
 			log("task_draft_repository_unread", { draft: job.taskDraft.id, code: typeof error?.code === "string" ? error.code : "error" });
 			return policy("task-draft-repository-unread");
-		} finally {
-			fs.rmSync(helper.dir, { recursive: true, force: true });
 		}
 		fs.writeFileSync(join(jobDir, "prompt.md"), "", { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: TASK_DRAFT_KIND }), { mode: 0o444 });
@@ -166,7 +203,7 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		return { drafted: draft !== null };
 	}
 
-	function cleanDraft(value, { member, automations }) {
+	function cleanDraft(value, { member, automations, folder }) {
 		const keys = automations.map((a) => a.key);
 		const read = draftOf(value, { member, keys });
 		if (read === null) return null;
@@ -176,7 +213,7 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		if (safe === null) return null;
 		const { automation, ...words } = safe;
 		const found = automations.find((a) => a.key === automation);
-		return { ...words, ...(found && { automation: { index: found.index, digest: found.digest } }) };
+		return { ...words, ...(found && (folder === undefined ? { automation: { index: found.index, digest: found.digest } } : { skill: found.flow })) };
 	}
 
 	/** The job ended some other way: refused at a gate, stopped, or thrown (`result` the error). Its one attempt is over. */

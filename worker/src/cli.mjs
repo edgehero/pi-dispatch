@@ -451,7 +451,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		let item = null;
 		if (picked.values?.target !== undefined) {
 			const { parseSemanticItem } = await import("./forges.mjs");
+			const { parseLocalItem } = await import("./local-item.mjs");
 			item = parseSemanticItem(picked.values.target);
+			// Issue #1358: such a task has no window in the queue, and where it stands is on its own page.
+			if (parseLocalItem(picked.values.target) !== null) return fail("--target takes an issue or pull request of a forge, and this is a task pi-dispatch keeps itself: its page in the console says where it stands");
 			if (item === null) return fail("--target takes an issue or pull request as the queue names it: owner/repo#12, or group/project!7 for a GitLab merge request or an Azure DevOps pull request");
 		}
 		if (picked.urls.length > 1) {

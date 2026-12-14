@@ -1,4 +1,5 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
+import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
 import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
@@ -1639,6 +1640,20 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { outcome: "policy", reason: TASK_NOT_STARTED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
 		}
+		// Issue #1358: a run of a folder's task, which its task still waits for. One read of the task, FREE and before every reserve, for
+		// the reason above: a task that was dropped, or that a person ran again, has no use for this one.
+		if (folderTaskOfJob(job) !== null) {
+			let stands;
+			try {
+				stands = deps.folderTasks ? (await deps.folderTasks.stands(job)) === true : false;
+			} catch {
+				throw new InfraRetry("whether this task still waits for its run could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			if (!stands) {
+				log("refused_folder_task_moved_on", {});
+				return { outcome: "policy", reason: FOLDER_TASK_MOVED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+			}
+		}
 		// Issue #1309 part 3 (`CONST-TRIGGER-AUTHOR-GATE` "Follow-up"): a follow-up waited in line like any job, and nobody asked for
 		// this run by itself, so all it stands on is asked again: the trigger and the project still send it, the pull request is
 		// still the job's own, open and red the same way at the same head, nobody else pushed, the issue's author may still
@@ -2734,7 +2749,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
 		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.council && !job.dispatcherDecision && job.purpose !== "merge-review" && !job.taskDraft && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
-			const resolvedProject = folderProject(prepared.workspace);
+			// A folder's task mounts its copy (issue #1358): the folder it was made of is the one asked about.
+			const resolvedProject = folderProject(prepared.folderTask ? prepared.folder : prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
 				await comment(job, REFUSAL_COMMENTS["local-folder-project-changed"]);
 				log("refused_local_folder_project_changed", { pickup: pickupProject, resolved: resolvedProject });
@@ -3608,7 +3624,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #834: a merge review writes only its verdict; a request it left in the outbox queues nothing.
 				// Issue #1409: and the thinking level the parent RAN with, which the pickup may have read from its live trigger: the collector
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
-				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
+				// Issue #1358: nor does a folder's task, whose outbox holds its words for a person and starts nothing.
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
@@ -3992,6 +4009,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (prepared && job.council) await deps.councilRuntime?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), usage: watchUsage }).catch(() => log("council_collect_unavailable", {}));
 		// Issue #1358: a task's draft, read off the digest its runner signed. One that did not complete is index.mjs' to end.
 		if (prepared && job.taskDraft) await deps.taskDrafts?.collect({ job, prepared, completed: watchCompleted, usage: watchUsage, pastBound: billedPastBound }).catch(() => {});
+		// Issue #1358: what a folder's task changed in its copy, kept for a person, and the copy's scratch removed, whatever the run did.
+		if (prepared?.folderTask) await deps.folderTasks?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), completed: watchCompleted }).catch(() => log("folder_task_uncollected", {}));
 		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.
 		if (prepared && job.purpose === "merge-review" && prepared.outboxDir) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.

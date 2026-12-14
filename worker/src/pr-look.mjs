@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { issueBranch } from "./branch.mjs";
 import { checksSignature, conclusionWord, cutBytes, isFixable } from "./follow-up.mjs";
-import { WORK_ITEM_RE, workItemOf } from "./work-record.mjs";
+import { WORK_FORGE_ITEM_RE, workItemOf } from "./work-record.mjs";
 
 /** How soon the next look: while something is about to change, otherwise, and how long after the end it stops. */
 export const WORK_LOOK_BUSY_MS = 5 * 60_000;
@@ -36,7 +36,7 @@ const SHA = /^[0-9a-f]{40,64}$/;
 
 /** `github:acme/web#12` as `{ kind, repo, number }`, or null. The repository is lower case, as the item is. */
 export function parseWorkItem(item) {
-	if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return null;
+	if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return null;
 	const m = /^([a-z]+):(.+)[#!]([0-9]+)$/u.exec(item);
 	return m ? { kind: m[1], repo: m[2], number: Number(m[3]) } : null;
 }

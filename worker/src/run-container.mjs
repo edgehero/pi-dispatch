@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DOCKER_NEVER_STARTED_EXITS } from "./backends.mjs";
+import { folderTaskOfJob } from "./local-item.mjs";
 import { CONTAINER_GLOBAL_PI_DIR, CONTAINER_HOME, memoryBytesOfArgs } from "./container-spec.mjs";
 import { layoutFor } from "./job-layout.mjs";
 import { cpuCeilingCenti, cpuRangeRefusal, DEFAULT_JOB_SIZE } from "./job-size.mjs";
@@ -760,8 +761,8 @@ export function makeRunContainer({
 			// private label would take from every other container and from the operator's own labelling.
 			relabel: relabel === true,
 			// Both facts, the kind the preparers branch on AND containment in this job's own directory, so a kind added later
-			// that works on a folder in place fails closed rather than relabelling it.
-			workspaceOwned: job?.kind !== "local" && insideDir(prepared.jobDir, prepared.workspace),
+			// that works on a folder in place fails closed rather than relabelling it. A folder's task (issue #1358) runs on a copy.
+			workspaceOwned: (job?.kind !== "local" || folderTaskOfJob(job) !== null) && insideDir(prepared.jobDir, prepared.workspace),
 			// Issue #834: a merge review reads the pull request's head and writes only its verdict to the outbox.
 			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft),
 			// Issue #545: `-i`, so the container's stdin is the pipe the key is written to. Absent otherwise, and the argv is

@@ -3,7 +3,7 @@ import { mergePolicyDigest } from "../src/merge-policy.mjs";
 import { setDesired } from "../src/updates.mjs";
 import { DOCTOR_RETRY_AFTER_KILL_MS } from "../src/doctor-spawner.mjs";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { makeBackendRegistry as realRegistry } from "../src/backend-registry.mjs";
@@ -2886,7 +2886,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 17 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
+		assert.equal(captured.extraClosers.length, 19 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3340,7 +3340,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 12 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 14 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3367,7 +3367,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 13 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3551,7 +3551,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 12 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
+	assert.equal(second.captured.extraClosers.length, 14 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -9149,4 +9149,127 @@ test("issue #1358: a booted worker resolves pi's draft of a task by its own cap,
 	} finally {
 		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
 	}
+});
+
+test("issue #1358: a booted worker puts pi's draft on one of its folders in its own line, and prepares it from the last commit", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { makeTaskDrafts, draftSameKey, draftDayKey, taskDraftJobId } = await import("../src/task-draft.mjs");
+	const { folderSite } = await import("./helpers/folder-site.mjs");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const site = folderSite({ "index.html": "<h1>Home</h1>\n", ".pi/skills/tidy/SKILL.md": "---\nname: tidy\ndescription: d\nai-trigger: allow\n---\nTidy.\n" });
+	const project = `fd${process.pid}`;
+	const host = `fd-host-${process.pid}`;
+	const projects = join(site.root, "projects.json");
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: project, members: [site.folder] }] }));
+	writeFileSync(join(site.folder, "index.html"), "<h1>Mine, not committed</h1>\n");
+	await runStart({
+		env: { PI_PROJECTS_FILE: projects, PI_JOBS_DIR: join(site.root, "jobs"), PI_ARTIFACTS_DIR: join(site.root, "artifacts"), PI_WORKER_NAME: host, PI_DISPATCH_RUN_ROOTS: site.root, PI_DISPATCH_RUN_PER_HOUR: "1000", GITHUB_WEBHOOK_SECRET: "x" },
+		whileRunning: async ({ deps, captured }) => {
+			const { redis } = captured;
+			const drafts = makeTaskDrafts({ redis });
+			const queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL), { name: `pi-jobs@${host}` });
+			const { draft } = await drafts.add({ project, member: site.folder, by: "ops", provider: "anthropic", model: "claude-haiku-4-5", capMicros: 50_000, words: `words of ${host}` });
+			const jobId = taskDraftJobId(draft.id);
+			try {
+				let job;
+				for (let i = 0; i < 150 && !job; i += 1) {
+					await new Promise((r) => setTimeout(r, 100));
+					job = await queue.getJob(jobId);
+				}
+				assert.deepEqual(job?.data.taskDraft, { id: draft.id }, "on the queue of the host that has the folder, and no other");
+				const { data } = await deps.taskDrafts.resolve(job.data);
+				assert.deepEqual(data.taskDraft.input.automations.map((a) => a.flow), ["tidy"]);
+				const prepared = await deps.prepareWorkspace({ id: jobId, ...data, taskDraft: data.taskDraft }, null, {});
+				assert.deepEqual([prepared.sha, readFileSync(join(prepared.workspace, "index.html"), "utf8"), existsSync(join(prepared.workspace, ".git"))], [site.sha, "<h1>Home</h1>\n", false]);
+			} finally {
+				await (await queue.getJob(jobId))?.remove();
+				await queue.close();
+				await redis.hdel("tasks:drafts", draft.id);
+				await redis.del(draftSameKey(draft.same), draftDayKey(Date.parse(draft.at)));
+			}
+		},
+	});
+});
+
+test("issue #1358: a booted worker takes a folder's task by its own roots and projects, runs it on a copy, shows its change and applies it once a person says so", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { FOLDER_TASKS_KEY, askApplyStep, askPutBackStep, folderTaskCountKey, makeFolderTasks } = await import("../src/folder-tasks.mjs");
+	const { readFolderChange, readFolderKept, readFolderLook } = await import("../src/folder-apply-operation.mjs");
+	const { readLocalWorkspaceIdentity } = await import("../src/local-workspace.mjs");
+	const { folderSite } = await import("./helpers/folder-site.mjs");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const site = folderSite({ "index.html": "<h1>Home</h1>\n", ".pi/skills/tidy/SKILL.md": "---\nname: tidy\ndescription: d\nai-trigger: allow\n---\nTidy.\n" });
+	const project = `ft${process.pid}`;
+	const host = `ft-host-${process.pid}`;
+	const projects = join(site.root, "projects.json");
+	writeFileSync(projects, JSON.stringify({ version: 1, projects: [{ id: project, members: [site.folder] }] }));
+	await runStart({
+		env: { PI_PROJECTS_FILE: projects, PI_JOBS_DIR: join(site.root, "jobs"), PI_ARTIFACTS_DIR: join(site.root, "artifacts"), PI_WORKER_NAME: host, PI_DISPATCH_RUN_ROOTS: site.root, PI_DISPATCH_RUN_PER_HOUR: "1000", GITHUB_WEBHOOK_SECRET: "x" },
+		whileRunning: async ({ deps, captured }) => {
+			const { redis } = captured;
+			const tasks = makeFolderTasks({ redis });
+			writeFileSync(join(site.folder, "index.html"), "<h1>Mine, not committed</h1>\n");
+			// The worker answers on its channel a moment after it is up.
+			let work;
+			for (let i = 0; i < 100 && work === undefined; i += 1) ({ work } = await readFolderLook({ redis, hosts: [host], folder: site.folder, exact: true, timeoutMs: 1_000 }));
+			const { item } = await tasks.add({ project, folder: site.folder, by: "ops", title: "Shrink it", flow: "tidy", uncommitted: true, work: work.digest });
+			const queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL), { name: `pi-jobs@${host}` });
+			const until = async (ready) => {
+				for (let i = 0; i < 150; i += 1) {
+					const task = await tasks.read(item);
+					if (ready(task)) return task;
+					await new Promise((r) => setTimeout(r, 100));
+				}
+				return assert.fail(`the task stays ${JSON.stringify(await tasks.read(item))}`);
+			};
+			let jobId = null;
+			try {
+				const taken = await until((task) => task.run.state !== "asked");
+				jobId = taken.run.jobId;
+				assert.deepEqual([taken.run.state, taken.host, taken.run.queue, taken.run.why], ["queued", host, `pi-jobs@${host}`, undefined]);
+				const job = await queue.getJob(jobId);
+				assert.equal(await deps.folderTasks.stands(job.data), true);
+				const prepared = await deps.prepareWorkspace(job.data, null, { queueJobId: jobId });
+				assert.equal(prepared.workspace, join(prepared.jobDir, "workspace"));
+				writeFileSync(join(prepared.workspace, "index.html"), "<h1>Small</h1>\n");
+				await deps.folderTasks.collect({ job: job.data, prepared, containerRan: true, completed: true });
+				await deps.folderTasks.ended({ job, record: { outcome: "completed", reason: "stop", exitCode: 0 }, final: true });
+				const { change } = await readFolderChange({ redis, host, item });
+				assert.deepEqual([change.files.map((f) => f.path), change.misfits], [["index.html"], []]);
+				const press = () => tasks.step(item, (task, at) => askApplyStep(task, { digest: change.digest, expected: change.expected, by: "ops", at }));
+				const refused = async (why) => {
+					await press();
+					assert.equal((await until((task) => task.change.state === "waiting")).change.undone.why, why);
+					assert.equal(readFileSync(join(site.folder, "index.html"), "utf8"), "<h1>Mine, not committed</h1>\n");
+				};
+				// A job at work in the folder itself holds the one slot both go by, the processor's own.
+				const { key } = readLocalWorkspaceIdentity(site.folder);
+				assert.equal(captured.inFlight.tryAcquire(key, 1), true);
+				await refused("in-use");
+				captured.inFlight.release(key);
+				// And a record that names a folder none of this host's projects has says nothing of where a change goes.
+				const other = join(site.root, "other");
+				cpSync(site.folder, other, { recursive: true });
+				await tasks.step(item, (task) => ({ ...task, folder: other }));
+				await refused("folder-gone");
+				assert.equal(readFileSync(join(other, "index.html"), "utf8"), "<h1>Mine, not committed</h1>\n");
+				await tasks.step(item, (task) => ({ ...task, folder: site.folder }));
+				await press();
+				const done = await until((task) => task.closed !== null);
+				assert.deepEqual([done.closed.how, done.kept.files, readFileSync(join(site.folder, "index.html"), "utf8")], ["applied", 1, "<h1>Small</h1>\n"]);
+				const { kept } = await readFolderKept({ redis, host, item });
+				await tasks.step(item, (task, at) => askPutBackStep(task, { expected: kept.expected, by: "ops", at }));
+				await until((task) => task.kept.state === "back");
+				assert.equal(readFileSync(join(site.folder, "index.html"), "utf8"), "<h1>Mine, not committed</h1>\n");
+				assert.equal(existsSync(join(site.root, "artifacts", ".folder-changes")), true);
+			} finally {
+				if (jobId !== null) await (await queue.getJob(jobId))?.remove();
+				await queue.close();
+				await redis.hdel(FOLDER_TASKS_KEY, item);
+				await redis.hdel(folderTaskCountKey(), project);
+			}
+		},
+	});
 });

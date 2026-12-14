@@ -159,6 +159,12 @@ export const RESIDENT_PAGE_FILE = "page.json";
 /** A resident's name, as the residents block admits it (`RESIDENT_NAME_RE`, container-names.mjs), for this leaf's readers. */
 const RESIDENT_DIR_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 
+/**
+ * And what runs of folders' tasks changed, until a person applies or drops it (issue #1358, folder-change.mjs): one folder a task, read
+ * by this host alone. Out of every reaper's way for the same reason, and never served as a run's files are.
+ */
+export const FOLDER_CHANGES_STORE = ".folder-changes";
+
 /** The resident's folder under the store, relative (`.residents/<name>`), or null for a name that is no resident's. */
 export function residentPagesDirOf(name) {
 	return typeof name === "string" && RESIDENT_DIR_RE.test(name) && !name.includes("--") && !name.includes("pi-") ? `${RESIDENT_PAGES_STORE}/${name}` : null;

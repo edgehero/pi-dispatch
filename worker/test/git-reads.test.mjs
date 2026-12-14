@@ -42,12 +42,13 @@ const OWN = {
 	"worker/src/repository-skills.mjs": "a scratch clone that fetches: `hostCloneEnvironment`",
 	"worker/src/workspace-checkpoint.mjs": "the checkpoint store: `storeGitEnv`",
 	"worker/src/canary-runtime.mjs": "a repository made for one replay, its configuration git's own and empty",
+	"worker/src/folder-change.mjs": "the repositories a folder task's copy is made and compared with, each this host's own: `storeGitEnv`",
 };
 
 /** How each read is ended when it does not end itself: by its own limits, by doctor's two runners, or by the reading it is a part of. */
 const ENDS = [/\bgitReadLimits\(/, /\.\.\.limits(?:\(\)|,| )/, /^worker\/src\/doctor\.mjs: \(spawn, "git"/, /^worker\/src\/git-hardening\.mjs: \("git"/];
 
-test("every git that is started is one of the reads, with their flags, their environment and a time to end in, or one of the four that keep their own", () => {
+test("every git that is started is one of the reads, with their flags, their environment and a time to end in, or one of the five that keep their own", () => {
 	const own = {};
 	const wrong = [];
 	let reads = 0;
@@ -61,7 +62,7 @@ test("every git that is started is one of the reads, with their flags, their env
 	}
 	assert.deepEqual(wrong, [], "a git that reads a folder or a workspace is given GIT_READ_FLAGS, gitReadEnv() or gitFolderEnv() and gitReadLimits() (git-hardening.mjs)");
 	assert.deepEqual(own, Object.fromEntries(Object.keys(OWN).map((file) => [file, 1])), "one git each, and no other file keeps its own");
-	assert.equal(reads, 14, "the reads there are: a new one is counted here, so it is looked at");
+	assert.equal(reads, 15, "the reads there are: a new one is counted here, so it is looked at");
 	// The scan sees what it is meant to, in both spellings and over lines.
 	for (const bare of ['exec("git", ["status"], { env })', "spawn('git', args)", 'spawn(win ? "git.exe" : "git", args)', 'exec(\n\t"git",\n\t[...GIT_READ_FLAGS, "-C", folder], { stdio })']) assert.equal(gitCalls(bare).filter((call) => !call.includes("gitReadEnv(")).length, 1, bare);
 	assert.deepEqual(gitCalls('({ icon: "git", items })'), []);
@@ -77,6 +78,10 @@ const OBJECT_READERS = {
 	"worker/src/materialize.mjs": "ids",
 	"worker/src/trust-paths.mjs": "ids",
 	"worker/src/agent-snapshot.mjs": "ids",
+	"worker/src/folder-kept.mjs": "ids",
+	"worker/src/folder-clone.mjs": "the repository a folder task's copy was just fetched into, whose objects git itself named",
+	"worker/src/folder-task-runtime.mjs": "the same repository, for lines a person reads, each file held to the digest it had at the start",
+	"worker/src/folder-look.mjs": "names for a list a person reads; whether one of them may be started is the gate's to say",
 	"worker/src/repository-skills.mjs": "a clone this worker just made, for a list a person reads",
 	"worker/src/council-runtime.mjs": "a clone this worker just made, for what a council reads",
 	"worker/src/workspace-checkpoint.mjs": "the worker's own store, whose objects carry a digest of their own",

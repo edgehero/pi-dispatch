@@ -21,11 +21,11 @@
 import { followUpsOf, lastFollowUpEnded, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { RECOVERY_CAP, recoveryJobId } from "./recovery-queue.mjs";
-import { WORK_ITEM_RE } from "./work-record.mjs";
+import { WORK_FORGE_ITEM_RE } from "./work-record.mjs";
 
 export function makeFollowUpAsks({ store, now = Date.now }) {
 	async function ask(item, change) {
-		if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
+		if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
 		let why = "gone";
 		let project = null;
 		const answer = await store.update(item, (current) => {
@@ -50,7 +50,7 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 				if (!may.ok) return may.why;
 				return current.pr.number !== pullRequest || current.pr.head !== head ? "moved" : null;
 			};
-			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
 			const seen = await store.read(item);
 			if (seen.error !== undefined) return { ok: false, why: "unreachable" };
 			const refused = seen.newer ? "newer" : seen.record === null ? "gone" : judge(seen.record);

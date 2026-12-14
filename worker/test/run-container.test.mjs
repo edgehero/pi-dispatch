@@ -736,6 +736,15 @@ test("a job user without HOME=/home/pi is refused before docker is ever spawned 
 	}
 });
 
+test("issue #1358: the container of a folder's task mounts the worker's copy, relabelled as the worker's own, and nothing of its argv or its environment names the folder", { skip }, async () => {
+	const recorder = {};
+	const job = { ...JOB, folder: "/home/ops/site", flow: "tidy", folderTask: { item: "local:ops#15", n: 1 } };
+	const prepared = { workspace: "/host/jobs/j1/workspace", jobDir: "/host/jobs/j1", outboxDir: "/host/jobs/j1/outbox", folder: "/home/ops/site", folderTask: { item: "local:ops#15", n: 1, scratch: "/host/artifacts/.folder-changes/.run-x", start: new Map([["secret.txt", {}]]), gitlinks: [] } };
+	await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn(recorder) })({ job, prepared, name: "j1", signal: undefined, relabel: true });
+	assert.ok(recorder.args.includes("/host/jobs/j1/workspace:/workspace:Z") || recorder.args.includes("/host/jobs/j1/workspace:/workspace:rw,Z"), recorder.args.join(" "));
+	for (const word of ["/home/ops/site", ".folder-changes", "secret.txt", "local:ops"]) assert.ok(!recorder.args.join(" ").includes(word) && !JSON.stringify(containerEnvOf(recorder.args, recorder.opts)).includes(word), word);
+});
+
 test("relabel reaches the argv: a local job's own dirs carry :Z and its folder never does; a forge job's clone does (issue #355)", { skip }, async () => {
 	const local = {};
 	await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn(local) })({ job: JOB, prepared: { ...PREPARED, outboxDir: "/host/jobs/j1/outbox" }, name: "j1", signal: new AbortController().signal, relabel: true });

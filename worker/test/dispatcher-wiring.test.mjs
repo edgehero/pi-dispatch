@@ -54,7 +54,7 @@ test("issue #1097: pickup resolves a decision before any slot, gives a hold back
 
 test("issue #1097: a local job that names no folder skips the folder gate, and a decision model on another provider gets its key", async () => {
 	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
-	assert.match(index, /if \(job\.data\?\.kind === "local" && typeof job\.data\.folder === "string" && deps\?\.localWorkspaceIdentity\) \{/, "a grouping, a pool check or a decision names no folder: reading the identity of none threw");
+	assert.match(index, /if \(job\.data\?\.kind === "local" && typeof job\.data\.folder === "string" && folderTaskOfJob\(job\.data\) === null && deps\?\.localWorkspaceIdentity\) \{/, "a grouping, a pool check or a decision names no folder: reading the identity of none threw");
 	const { credentialRoutes } = await import("../src/provider-key.mjs");
 	const job = { provider: "anthropic", model: "claude-haiku-4-5", dispatcherDecision: ref, dispatcherDecisionModel: { provider: "openrouter", id: "typesafe/jev-1.13" } };
 	assert.deepEqual(credentialRoutes(job).roles, [{ provider: "openrouter", model: "typesafe/jev-1.13" }], "the pickup's credential gate asks the decision model's provider");
@@ -67,7 +67,7 @@ test("#1226's read: a decision's and a workflow step's collect give a hold back 
 	const processor = readFileSync(new URL("../src/processor.mjs", import.meta.url), "utf8");
 	assert.match(processor, /containerAsked = true;\n\t\tconst \{ canaryLoad: canaryLoadOfRun/, "set before the container is asked for");
 	assert.match(processor, /provedNotStarted = isNeverStartedRetry\(e\) \|\| \(e\?\.piDispatchConfig === true && !containerRan\);/);
-	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 3, "all three collects, a council's with them (issue #1240)");
+	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 4, "all four collects, a council's (issue #1240) and a folder task's (issue #1358) with them");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	// Issue #1397: the bound providers ride along (a Google AI Ultra plan asks its own capability); an unreadable binding
 	// still reads as bound, naming every subscription provider of the entry's models.

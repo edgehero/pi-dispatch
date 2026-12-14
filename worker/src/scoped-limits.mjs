@@ -56,6 +56,7 @@ import { formatMicros, parseUsdMicros } from "./money.mjs";
 import { parseScopeString, qualifiedScopeOf, scopeOf } from "./pause-windows.mjs";
 import { PROJECT_ID_RE, isProjectId } from "./project-id.mjs";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "./job-size.mjs";
+import { folderTaskOfJob } from "./local-item.mjs";
 
 /**
  * The highest schema version this build reads. A file declaring a higher one is refused loudly. The admin writes the
@@ -699,7 +700,8 @@ function isQualifiedScope(scope) {
 export function concurrencyFor(job, limits) {
 	const scope = canonicalScope(job);
 	if (scope === null) return Infinity;
-	const structural = job?.kind === "local" ? 1 : Infinity;
+	// Issue #1358: a run of a folder's task works on a copy, so it keeps nobody out of the folder; a limit written for the folder still holds.
+	const structural = job?.kind === "local" && folderTaskOfJob(job) === null ? 1 : Infinity;
 	const configured = limitFor(limits, job)?.concurrent ?? Infinity;
 	return Math.min(structural, configured);
 }

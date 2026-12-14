@@ -38,6 +38,10 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *   review  its pull request is open (a draft too) and nothing above holds
  *   done    its pull request merged or closed, or its issue closed with none open, in the last 24 hours
  *
+ * A task pi-dispatch keeps itself (issue #1358) has no pull request and no look: `facts.folder` (folder-tasks.mjs `folderTaskFacts`) says
+ * where it stands. What asks, runs or waits holds it as it holds any task; then it is in review while its change waits for a person,
+ * in line until a machine took its run, and a person's once a run ended with nothing to apply.
+ *
  * `since` is when the item entered what holds it, from times a look does not rewrite: when it was asked, when its job
  * started or was queued, when the gate decided, when its pull request was found or last pushed, when it ended. So the
  * longest waiting comes first and "how long in the lane" grows.
@@ -55,6 +59,7 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	if (live.asks === true) return { lane: "you", since: at(live.askedSince) ?? pushed };
 	if (live.running === true) return { lane: "work", since: at(live.runningSince) };
 	if (live.queued === true) return { lane: "line", since: at(live.queuedSince) };
+	if (facts?.folder) return folderLane(facts.folder, now);
 	// Before the follow-ups: one the setup refused leaves its state behind until a look comes, and the next meets the same.
 	if (refusedBySetup(facts)) return { lane: "you", since: at(facts.lastRunAt) };
 	// A gate that left it for its failed checks waits with the follow-up that goes back to the job for them.
@@ -71,6 +76,15 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const ended = pr !== null ? at(pr.closedAt) : facts?.itemState === "closed" ? at(facts.closedAt) : null;
 	if (ended !== null && now - ended < WORK_DONE_MS) return { lane: "done", since: ended };
 	return null;
+}
+
+/** Where a task pi-dispatch keeps itself stands by its own facts, once nothing asks, runs or waits on it. */
+function folderLane({ state, since, closed }, now) {
+	const at = Number.isSafeInteger(since) ? since : null;
+	if (state === "closed") return closed !== null && now - closed.at < WORK_DONE_MS ? { lane: "done", since: closed.at } : null;
+	// A run in line or at work that no queue shows yet, or any more: the machine that has it says how it ends.
+	if (state === "asked" || state === "queued") return { lane: "line", since: at };
+	return { lane: state === "change" ? "review" : "you", since: at };
 }
 
 /** Whether an item's open pull request is one nobody can merge as it is: its checks failed, or it conflicts. */

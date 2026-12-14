@@ -18,6 +18,9 @@ import { parseScopedLimits } from "../src/scoped-limits.mjs";
 import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, TASK_DRAFT_CAP_MICROS, TASK_DRAFT_RUN_MS, TASK_DRAFT_WAIT_MS, makeTaskDrafts, taskDraftJobId } from "../src/task-draft.mjs";
 import { makeTaskDraftRuntime } from "../src/task-draft-runtime.mjs";
 import { readTaskDraft } from "../../image/runner/src/task-draft.mjs";
+import { makeDraftFolder } from "../src/folder-look.mjs";
+import { FOLDER_TASK_AGREE_MS, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
+import { folderSite, git as gitIn, put } from "./helpers/folder-site.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1358 part 2 (REQ-TASK-DRAFT, DES-TASK-DRAFT), over a real Valkey, a real BullMQ queue, the worker's own processor and a
@@ -46,7 +49,8 @@ async function world(t) {
 	const redis = await queue.client;
 	const prefix = `test-td-${randomUUID()}`;
 	const root = tempDir("task-draft-");
-	const w = { at: START, queue, redis, root, events: [], records: [], logs: [], members: [MEMBER], text: JSON.stringify(FILE), capMicros: TASK_DRAFT_CAP_MICROS, agent: null, exit: {}, gate: null };
+	const w = { at: START, queue, redis, root, events: [], records: [], logs: [], members: [MEMBER], text: JSON.stringify(FILE), capMicros: TASK_DRAFT_CAP_MICROS, agent: null, exit: {}, gate: null, roots: [], perHour: 4 };
+	w.projects = () => [{ id: "web", members: w.members }, { id: "api", members: ["github:acme/api"] }];
 	t.after(async () => {
 		const keys = await redis.keys(`${prefix}*`);
 		if (keys.length > 0) await redis.del(...keys);
@@ -67,8 +71,9 @@ async function world(t) {
 	w.ask = (over = {}, opts) => w.drafts.add({ project: "web", member: MEMBER, by: "ops", provider: "openai", model: "gpt-x", capMicros: TASK_DRAFT_CAP_MICROS, words: WORDS, ...over }, opts);
 	w.runtime = (host = "mini1") => makeTaskDraftRuntime({
 		drafts: w.drafts, host, capMicros: w.capMicros, log: (event, fields) => w.logs.push({ event, ...fields }),
-		projects: () => [{ id: "web", members: w.members }, { id: "api", members: ["github:acme/api"] }], readTriggers: () => ({ text: w.text, path: "/t.json" }),
+		projects: () => w.projects(), readTriggers: () => ({ text: w.text, path: "/t.json" }),
 		mint: async (repo, kind) => { w.events.push(`mint ${kind} ${repo}`); if (w.mintFails) throw new Error("no"); return "read-token"; }, remoteUrlFor: () => w.origin, redact: publishRedactor([SECRET]),
+		folderOf: (at) => makeDraftFolder({ projects: () => w.projects(), roots: w.roots, perHour: w.perHour })(at), scratchRoot: join(root, "changes"),
 		// The hardened clone allows https alone; this test's origin is a folder.
 		git: (cwd, args, opts) => defaultHostGit(cwd, args, { ...opts, env: { ...opts.env, GIT_ALLOW_PROTOCOL: "file" } }),
 	});
@@ -83,7 +88,7 @@ async function world(t) {
 	} });
 	w.processor = (host = "mini1") => {
 		const taskDrafts = w.runtime(host);
-		return makeProcessor({ redis: ledger, now, projects: () => [{ id: "web", members: w.members }, { id: "api", members: ["github:acme/api"] }], getSettings: () => ({ provider: "anthropic", model: "other", maxTurns: 30, concurrency: 1, dailyCap: 10, dailyCostUsd: "1", maxCostUsd: "5", ...w.settings }), ...w.more, cancelJob() {}, stopContainer() {}, cancelPollMs: 60000, recordRun: (args) => w.records.push(buildRecord(args)), deps: {
+		return makeProcessor({ redis: ledger, now, projects: () => w.projects(), getSettings: () => ({ provider: "anthropic", model: "other", maxTurns: 30, concurrency: 1, dailyCap: 10, dailyCostUsd: "1", maxCostUsd: "5", ...w.settings }), ...w.more, cancelJob() {}, stopContainer() {}, cancelPollMs: 60000, recordRun: (args) => w.records.push(buildRecord(args)), deps: {
 			taskDrafts,
 			imagePreflight: async () => ({ ok: true, piVersion: "1.9.0", capabilities: ["taskDraft", "exitAuth", "costCap", "modelPolicy"] }),
 			checkProviderCredential: async (job) => { w.events.push(`credential ${job.provider}`); return { ok: true }; }, checkModelsKnown: () => ({ ok: true }),
@@ -403,4 +408,128 @@ test("a draft counts on its project and on its repository: their money and their
 	gone.capMicros = 0;
 	await gone.run(other.id);
 	assert.deepEqual([gone.records.at(-1).reason, gone.records.at(-1).project], ["task-draft-not-needed", "web"]);
+});
+
+// ---- on a folder -------------------------------------------------------------------------------------------------------------
+
+const skill = (may) => `---\nname: x\ndescription: x\n${may ? "ai-trigger: allow\n" : ""}---\nDo it.\n`;
+/** A project with a folder, a person's work in it that is not committed, and the host that has it. */
+async function onFolder(t, files = {}) {
+	const w = await world(t);
+	const site = folderSite({ "README.md": "# The site\n", "index.html": "<h1>Home</h1>\n", ".gitignore": "dist/\n", ".pi/skills/tidy/SKILL.md": skill(true), ".pi/skills/pages/SKILL.md": skill(true), ".pi/skills/mine/SKILL.md": skill(false), ...files });
+	Object.assign(w, { folder: site.folder, site, members: [site.folder], roots: [site.root] });
+	w.queued = [];
+	w.taker = (host, over = {}) => makeFolderTaskTaker({
+		tasks: { rows: async () => [], now: async () => w.at }, host, projects: () => w.projects(), roots: w.roots, perHour: w.perHour, queueName: w.queue.name, changesDir: join(w.root, `changes-${host}`), now: () => w.at,
+		drafts: w.drafts, enqueueDraft: async (queue, id) => { w.queued.push(`${host} ${id}`); return enqueueTaskDraftJob(w.queue, { id }); }, ...over,
+	});
+	w.askFolder = async (over = {}) => (await w.ask({ member: site.folder, ...over })).draft;
+	/** Asked for and in line, whoever put it there. */
+	w.inLine = async (over) => { const draft = await w.askFolder(over); await enqueueTaskDraftJob(w.queue, { id: draft.id }); return draft; };
+	return w;
+}
+
+test("on a folder: its host puts the draft in line, pi gets the last commit and the folder's own skills, and nothing that is not committed", { skip }, async (t) => {
+	const w = await onFolder(t);
+	put(w.folder, "index.html", "<h1>Not committed</h1>\n");
+	put(w.folder, "notes.txt", "not committed either\n");
+	put(w.folder, "dist/out.js", "built\n");
+	put(w.folder, "staged.txt", "staged\n");
+	gitIn(w.folder, "add", "staged.txt");
+	const before = gitIn(w.folder, "status", "--porcelain", "-uall", "--ignored");
+	const { id } = await w.askFolder();
+	assert.equal(await w.queue.getJob(taskDraftJobId(id)), undefined, "the press alone queues nothing: no other machine has the folder");
+	const taker = w.taker("mini1");
+	await taker.tick();
+	await taker.tick();
+	assert.deepEqual([w.queued, (await w.drafts.read(id)).state, (await w.drafts.read(id)).host], [[`mini1 ${id}`], "pending", "mini1"]);
+	w.agent = hands({ ...DRAFT, automation: "automation-1" });
+	const result = await w.run(id);
+	assert.equal(result.outcome, "completed", JSON.stringify([result, w.events, w.logs]));
+	const { job, prepared, files, input, token } = w.ran;
+	assert.deepEqual(files.sort(), [".gitignore", ".pi", "README.md", "index.html"], "the last commit: no new file, no staged one, nothing git ignores, and no .git");
+	assert.equal(readFileSync(join(prepared.workspace, "index.html"), "utf8"), "<h1>Home</h1>\n");
+	assert.deepEqual(input, { repo: "site", words: WORDS, automations: [{ key: "automation-1", flow: "pages" }, { key: "automation-2", flow: "tidy" }] }, "its name and not where it is, and the skills that may be started from here");
+	assert.deepEqual([prepared.workspaceReadOnly, prepared.sha, token, job.maxCostMicros, job.maxTurns, job.packages], [true, w.site.sha, null, 50_000, 1, false]);
+	assert.deepEqual(w.events, ["credential openai", "reserve 50000", "container"], "no token of a forge, and the whole cap held first");
+	const kept = await w.drafts.read(id);
+	assert.deepEqual([kept.state, kept.title, kept.skill, kept.automation, kept.costMicros], ["drafted", DRAFT.title, "pages", undefined, 12_000]);
+	const record = w.records.at(-1);
+	assert.deepEqual([record.purpose, record.kind, record.target, record.project], ["task-draft", "local", null, "web"], "on the folder's project");
+	for (const text of [JSON.stringify(w.records), JSON.stringify(w.logs), JSON.stringify(job.taskDraft)]) assert.ok(!text.includes(w.folder) && !text.includes("clicked twice"), "and where it is, or a word of the person's, is in no record and no log line");
+	assert.deepEqual([gitIn(w.folder, "status", "--porcelain", "-uall", "--ignored"), readdirSync(join(w.root, "changes"))], [before, []], "the folder is as it was, and nothing of the fetch is left");
+});
+
+test("one host puts a folder's draft in line: two at once, one that stopped in between, one without the folder, and one that may start nothing there", { skip }, async (t) => {
+	const w = await onFolder(t);
+	const one = await w.askFolder();
+	await Promise.all([w.taker("mini1").tick(), w.taker("mini2").tick()]);
+	assert.equal(w.queued.length, 1);
+	// It claimed the draft and stopped before it queued the job: the same host queues it when it is back, and no other does.
+	const two = await w.askFolder({ words: "two" });
+	const broken = w.taker("mini1", { enqueueDraft: async () => { throw new Error("gone"); } });
+	await broken.tick();
+	assert.equal((await w.drafts.read(two.id)).host, "mini1");
+	await w.taker("mini2").tick();
+	// A taker that starts anew puts the one it claimed in line again, under the same id: whichever of the two won the first.
+	assert.equal(new Set(w.queued).size, 1);
+	await w.taker("mini1").tick();
+	assert.ok(w.queued.includes(`mini1 ${two.id}`) && !w.queued.includes(`mini2 ${two.id}`));
+	assert.deepEqual((await w.queue.getJobs(["waiting"])).map((job) => job.id).sort(), [one.id, two.id].map(taskDraftJobId).sort(), "one job each");
+	// A host that does not have the folder never takes it; one that may start nothing there waits for another, then says why.
+	const three = await w.askFolder({ words: "three" });
+	await w.taker("mini3", { projects: () => [{ id: "web", members: ["/somewhere/else"] }] }).tick();
+	await w.taker("mini4", { roots: [] }).tick();
+	assert.equal((await w.drafts.read(three.id)).host, undefined);
+	w.at += FOLDER_TASK_AGREE_MS;
+	await w.taker("mini4", { roots: [] }).tick();
+	assert.equal((await w.drafts.read(three.id)).host, "mini4");
+	w.roots = [];
+	assert.equal(w.bought(), 0);
+	assert.equal((await w.run(three.id, "mini4")).reason, "task-draft-repository-unread");
+	assert.deepEqual([(await w.drafts.read(three.id)).why, (await w.drafts.read(three.id)).costMicros, w.bought()], ["repository", 0, 0]);
+});
+
+test("a folder that is no place for a draft buys none: no commit, no git, a job that came to another machine, and one that left the project", { skip }, async (t) => {
+	const w = await onFolder(t);
+	const other = await w.inLine();
+	const projects = w.projects;
+	w.members = [w.folder];
+	w.projects = () => [{ id: "web", members: ["/somewhere/else"] }];
+	assert.equal((await w.run(other.id, "mini9")).reason, "task-draft-not-needed");
+	assert.equal((await w.drafts.read(other.id)).state, "pending", "a machine without the folder ends nothing: the one that has it may still take it");
+	w.projects = projects;
+	const bare = join(w.site.root, "bare");
+	const empty = join(w.site.root, "empty");
+	for (const dir of [bare, empty]) mkdirSync(dir);
+	gitIn(empty, "init", "-q");
+	w.members = [w.folder, bare, empty];
+	for (const member of [bare, empty]) {
+		const { id } = await w.inLine({ member, words: member });
+		assert.equal((await w.run(id)).reason, "task-draft-repository-unread");
+		assert.equal((await w.drafts.read(id)).why, "repository");
+	}
+	const left = await w.inLine({ words: "left" });
+	await w.drafts.claim(left.id, "mini1");
+	w.members = [];
+	assert.equal((await w.run(left.id)).reason, "task-draft-not-needed");
+	assert.deepEqual([(await w.drafts.read(left.id)).why, w.bought()], ["changed", 0]);
+});
+
+test("two folders whose paths differ in capitals are two places, and a repository still is one however it is spelled", { skip }, async (t) => {
+	const w = await world(t);
+	const at = (member) => w.ask({ member });
+	assert.deepEqual([(await at("/srv/Site")).outcome, (await at("/srv/site")).outcome, (await at("/srv/site")).outcome], ["added", "added", "same"]);
+	assert.deepEqual([(await at("github:acme/web")).outcome, (await at("github:Acme/Web")).outcome], ["added", "same"]);
+	await assert.rejects(at("srv/site"), { code: "invalid" });
+});
+
+test("what a folder's host keeps its money and its windows by is the folder and its project", { skip }, async (t) => {
+	const w = await onFolder(t);
+	w.more = { scopedLimits: () => parseScopedLimits(JSON.stringify({ version: 1, limits: [{ scope: w.folder, day: 1 }] }), "/l.json") };
+	const first = await w.inLine();
+	const second = await w.inLine({ words: "two" });
+	await w.run(first.id);
+	await w.run(second.id);
+	assert.deepEqual([(await w.drafts.read(first.id)).state, (await w.drafts.read(second.id)).state, (await w.drafts.read(second.id)).why], ["drafted", "failed", "budget"]);
 });

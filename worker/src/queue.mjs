@@ -23,6 +23,7 @@ import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-an
 import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
+import { folderTaskOfJob } from "./local-item.mjs";
 
 // The close words in every forge's spelling, derived from the one table (never re-typed here): a
 // matched PR action in this set marks a close job for the semantic-key discriminant below.
@@ -150,6 +151,16 @@ export async function enqueueTaskDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
 	const jobId = taskDraftJobId(id);
 	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
+ * One run of a folder's task (issue #1358, folder-task-taker.mjs `folderTaskJobFields`), under the one id a task and its run have, so
+ * adding it twice queues one. It is tried again as any local run is: each attempt starts from a copy of its own.
+ */
+export async function enqueueFolderTaskJob(queue, fields, jobId) {
+	if (folderTaskOfJob(fields) === null || typeof jobId !== "string") throw Object.assign(new Error("invalid folder task job"), { code: "invalid" });
+	await queue.add("local", stampJobData(withModelSelectionGeneration(fields)), { jobId, attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } });
 	return jobId;
 }
 
