@@ -154,16 +154,47 @@ export function raisedKindOf(card) {
   return card?.mergeable === "conflict" && (!red || card.followUp?.cause === "conflict") ? "conflict" : "checks-failed";
 }
 
+/** The questions of automations that are always on that ask on a card (issue #1461), by their record's id; none on a card of an earlier read. */
+export const cardQuestions = (card) => (Array.isArray(card?.questions) ? card.questions : []);
+/** The record id of an always-on automation's question a parked row is (`readParkedRuns`), by its view or, in an agent's copy, which keeps no view, its own field; else null. */
+export const residentQuestionIdOf = (p) => (typeof p?.resident !== "string" ? null : typeof p.question?.id === "string" ? p.question.id : typeof p.questionId === "string" ? p.questionId : null);
+/** Whether anything asks on a card: a run's question or approval, or an always-on automation's question. */
+export const cardAsks = (card) => (Array.isArray(card?.asks) ? card.asks.length : 0) + cardQuestions(card).length > 0;
+
 /**
  * The tasks of the Needs you lane that nobody asked about, the ones that count beside the questions (issue #1309): not one a
- * question on its issue or its pull request already stands for (the lanes are kept a while, the questions are not), nor one whose
- * refused run is itself a failed job that is listed, which are one thing to a person.
+ * question on its issue or its pull request already stands for (the lanes are kept a while, the questions are not), nor one an
+ * always-on automation's question asks on (issue #1461: that question stands for it, as a run's does), nor one whose refused
+ * run is itself a failed job that is listed, which are one thing to a person.
  */
 export function raisedCardsOf(snapshot, { questions = [], failedRows = [] } = {}) {
   const cards = snapshot?.work?.cards?.you;
   const asking = new Set(questions.map(workItemOfRun).filter((item) => item !== null));
   const failed = new Set(failedRows.map((row) => row?.jobId));
-  return (Array.isArray(cards) ? cards : []).filter((card) => Array.isArray(card?.asks) && card.asks.length === 0 && !cardItems(card).some((item) => asking.has(String(item).toLowerCase())) && !(refusedBySetup(card) && failed.has(card.last?.runId)));
+  return (Array.isArray(cards) ? cards : []).filter((card) => Array.isArray(card?.asks) && !cardAsks(card) && !cardItems(card).some((item) => asking.has(String(item).toLowerCase())) && !(refusedBySetup(card) && failed.has(card.last?.runId)));
+}
+
+/**
+ * Issue #1461: how many of the things Needs you counts stand on no task of the board's Needs you lane, so Home's strip, which
+ * counts tasks, says what the list holds beside them: a failed job of no task there, a machine, a question of an always-on
+ * automation that names no item. `items` are Needs you's own (`needsItemsOf`), `listed` the one number (`needsCountOf`'s count), which also counts what
+ * no row could be drawn for (the questions and the failed jobs past the ones read). One that waits for a council is in neither.
+ * Null where the lanes were not read with their cards.
+ */
+export function needsOffTask(snapshot, items, listed) {
+  const cards = snapshot?.work?.cards?.you;
+  if (!Array.isArray(cards) || !Array.isArray(items)) return null;
+  const asks = new Set(cards.flatMap((card) => (Array.isArray(card?.asks) ? card.asks : [])));
+  const questions = new Set(cards.flatMap(cardQuestions));
+  // A request asked since the lanes were read stands on its item's card all the same, as `raisedCardsOf` reads it; and a failed
+  // job on the item of a card (its row names the target without its forge) is that task's too.
+  const own = new Set(cards.flatMap(cardItems).map((item) => String(item).toLowerCase()));
+  const targets = new Set([...own].map((item) => item.slice(item.indexOf(":") + 1)));
+  const refused = new Set(cards.filter((card) => refusedBySetup(card)).map((card) => card.last?.runId).filter((id) => typeof id === "string"));
+  const failedOn = new Map((Array.isArray(snapshot?.failed?.rows) ? snapshot.failed.rows : []).filter((row) => typeof row?.target === "string").map((row) => [row.jobId, row.target.toLowerCase()]));
+  const counted = items.filter((it) => it?.withCouncil !== true);
+  const onTask = (it) => it.raised === true || (typeof it.jobId === "string" && (asks.has(it.jobId) || (it.kind === "failed" && (refused.has(it.jobId) || targets.has(failedOn.get(it.jobId)))))) || (it.kind === "resident-question" && questions.has(residentQuestionIdOf(it.request))) || (it.request != null && own.has(workItemOfRun(it.request)));
+  return counted.filter((it) => !onTask(it)).length + Math.max(0, (Number.isSafeInteger(listed) ? listed : 0) - counted.length);
 }
 
 /** The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is asked for these. */

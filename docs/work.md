@@ -117,7 +117,7 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 
 | Lane | An item is here when |
 |---|---|
-| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that |
+| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on, an [always-on automation's question](residents.md#its-questions) that names it among them; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that |
 | Working (`work`) | a job of it runs |
 | In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job |
 | Ready to merge (`merge`) | its open pull request's checks passed and it is approved, or the merge gate would merge it or waits to |
@@ -138,7 +138,10 @@ worked. Home's strip draws them ([Home](console.md#home)), and the Tasks board d
 ([Tasks](console.md#tasks)); a project's views (#1328) will.
 
 **A question keeps its task here.** An item a question or an approval waits on is in Needs you for as long as it waits,
-also once the looks have stopped following it.
+also once the looks have stopped following it. So is an issue or a pull request that an always-on automation's open question
+names in its `item`, also when pi-dispatch keeps no record of it (nothing ran on it since 5.6.3, or ever): its card is then
+drawn from the question alone, with its reference, the project its repository is in and since when it waits. Several
+questions on one item are one task.
 
 **A run that could not start for the setup.** When an item's last run was refused for a reason a person mends on a
 host or in settings (a missing job image, a stopped egress proxy, a secret that does not resolve, a model nobody

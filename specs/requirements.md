@@ -2918,9 +2918,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   counts both); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
   agent's writes are in What pi did, Pinned and Coming up. What the clauses of (a) pin of the overview's panels holds
   of the panel of Home that took each over. A read behind a panel that failed is said there and marks the pill; a
-  panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. Tests:
+  panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. AMENDED
+  2026-12-14 (#1461): the strip's Needs you counts tasks, an item an always-on automation's question names among them
+  (`REQ-WORK-ITEMS`), and where the Needs you list holds more that stands on no task of it (a failed job, a machine, a
+  question that names no item), its line says how many, "and 2 more without a task", "at least" where a read behind the one
+  number was not made. Tests:
   `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
-  the WorkHome ledger (`admin/test/console-ledger.test.mjs`).
+  the WorkHome ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-resident-asks.test.mjs`.
 - **AMENDED 2026-12-13 (#1357), Tasks**: `/tasks` (viewer, live) shall be the WorkBoard card: every task in flight, an
   issue or a pull request, in the six lanes of `REQ-WORK-ITEMS`, each lane with its count and a line on what it means.
   - **A card** shall show its project, its reference, for an operator its title, one line on what is so now, how long it
@@ -2940,7 +2944,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (AMENDED 2026-12-13, #1405) are counted on its card and drawn in the task open beside the board alone, so that task's
     run is the one whose kept files are asked after.
   - **Beside the lanes**: the questions of residents stand under Needs you in their own words, outside its count, and one
-    line says how many other things need a person, with Home.
+    line says how many other things need a person, with Home. AMENDED 2026-12-14 (#1461): only those that name no item; one
+    whose block names an item on a forge is that item's card in Needs you, with a work record or none, its words an
+    operator's (a viewer and an agent's copy read its reference, kind and time), and its task, opened, draws it whole with
+    the way to answer it on its automation's page.
   - **Views and filters** are links, kept in the address: Board, List (`?view=list`), Timeline (`/projects/timeline`),
     project, and everyone, pi or people (a pull request the job's identity did not open).
   - **One task beside the board** (`?open=<item>`, `p-wb-panel`), with no script: what happens now, in
@@ -2965,7 +2972,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-13 (#1357), Needs you**: `/parked` (viewer, live) shall be the WorkRequests card, Tasks' second page, at
   the address the Parked inbox had: everything a person can clear, in one list.
   - **What is listed**: every Needs you item Home draws five of, in its order (`needsYouOrder`: Blocking, then High, then the
-    longest waiting): questions, approvals, a resident's questions in its words, waiting roadmaps, failed jobs, failing
+    longest waiting; AMENDED 2026-12-14, #1461: a resident's question has waited since it opened under its key, which a
+    rewording, asked again, does not move, in that order, its Asked time and its age): questions, approvals, a resident's questions in its words, waiting roadmaps, failed jobs, failing
     doctors, stopped residents, subscriptions and unreadable wait checks; and what the board's Needs you lane raises with
     nobody asking (a setup refusal, failed checks, a conflict, a merge left to a person). One thing is one row: a failed job
     whose task the setup refused is the job's, saying why. A waiting roadmap shall count as one, here, in Home's headline and
@@ -8189,7 +8197,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (2026-12-12, issue #1309 part 2, the lanes): each followed or running item is in one of six lanes, counted in
   `/api/state` and listed by `dispatch_work` with no reference; Home's strip draws them (#1356), the Tasks board
   draws each item as a card (2026-12-13, #1357), a first run that still waits and one refused for its setup among them,
-  and a project's views (#1328) will. **PARTIAL**
+  and a project's views (#1328) will; an item an always-on automation's open question names is in Needs you with or without
+  a record (2026-12-14, #1461). **PARTIAL**
   (2026-12-12, issue #1309 part 1, the pull request look): the
   record also says where the item's pull request stands, its checks, review and mergeability, and the merge gate's word,
   read every 5 to 30 minutes until 7 days after the item last moved (a run, a new head, the pull request or issue
@@ -13136,7 +13145,9 @@ says so in its own words.
   it marks the record delivered, every tick while the resident runs and before each start, so a stopped resident's
   answer waits for its next start; a holder whose lease lapsed delivers nothing. An entry that stops asking, or goes,
   withdraws its open and answered questions. Nothing else steers a resident: `PI_STEER` stays refused. A viewer reads a
-  question's state, time and cue words, never the resident's words; an agent its ids and states. Acceptance:
+  question's state, time and cue words, never the resident's words; an agent its ids and states. AMENDED 2026-12-14
+  (#1461): and, where its block names an item on a forge, that item as a task in Needs you on Home and the board (its
+  reference, its project, since when it waits), for every role; its time is since it opened under its key. Acceptance:
   `worker/test/resident-page.test.mjs`, `worker/test/question-record.test.mjs`, `worker/test/resident-questions.test.mjs`,
   `worker/test/resident-supervisor.test.mjs` and `worker/test/question-runtime.test.mjs` (issue #1166's tests),
   `worker/test/resident-container.test.mjs` ("the inbox: ..."), `worker/test/cli-control.test.mjs` (status --target),
@@ -14497,3 +14508,4 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1358, a draft inside its cap) | **`REQ-TASK-DRAFT` CORRECTED**: a draft comes out at five cents on the default model, and one that cannot is refused before the press with the cap it needs; nothing of the repository is an instruction; it counts on its project and its repository; what a person set is never changed under them; no automation is picked where pi found none. |
 | 2026-12-14 (#1358, all a draft is sent is shown) | **`REQ-TASK-DRAFT` AMENDED**: words with a character nobody sees are refused at the press, since the preview shows them and the model would read more. `REQ-NEW-TASK` UNCHANGED, checked: it refuses the same characters by the same rule. |
 | 2026-12-14 (#1358, a task with no forge) | **`REQ-FOLDER-TASK` NEW**: a task on a folder, kept by pi-dispatch, run on a copy and applied by a person. **`REQ-NEW-TASK` AMENDED**: its form on a folder. **`REQ-TASK-DRAFT` AMENDED**: a draft on one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: five person-only actions. |
+| 2026-12-14 (#1461, Needs you counts what a resident asks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's strip counts in Needs you an item an always-on automation's question names, and its line says how many of the list's stand on no task ("and 2 more without a task"); on Tasks such a question is its item's card, and Beside the lanes keeps those that name no item; a resident's question waits since it opened under its key. **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": that item is a task for every role, its words an operator's. **`REQ-WORK-ITEMS` AMENDED**, Status. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (no word of a question reaches a viewer, an agent, `/api/state` or a tool), `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-ROADMAPS` (the roadmap's mark stays an operator's). RESIDUAL: a skill's question asked again keeps its newest ask's time, which is also its asking run's. Acceptance: `admin/test/console-resident-asks.test.mjs`. |

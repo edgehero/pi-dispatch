@@ -202,8 +202,9 @@ Each item on the lanes says what it is doing now:
 - **held until** a date: its request waits for its time;
 - **parked: awaiting owner decision** (or another cue's words): a resident asks about it on its living page, a
   question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to the
-  question on the resident's page. Only an operator sees this one: which item a resident asks about is the resident's
-  own words, which a viewer and an agent token never read. It goes when the question is answered, withdrawn or expires;
+  question on the resident's page. Only an operator sees this one; a viewer and an agent token see the item as a task in
+  Needs you on Home and Tasks instead ([residents.md](residents.md#its-questions)). It goes when the question is answered,
+  withdrawn or expires;
 - **waits for you since** a day: the flow's update says the item waits for a person, such as a pull request waiting
   for your review ([What an item waits for](#what-an-item-waits-for)). An operator reads whom for in the flow's words and
   why; a viewer reads "waits for a person".

@@ -647,6 +647,9 @@ export function publicQuestion(record) {
 			id: record.id, state: record.state, mode: record.mode, resident: record.resident, cue: record.cue, options: record.options,
 			...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
 			generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [],
+			// Issue #1461: when it opened under its key, which a resident rewording it leaves as it was, so the console says how long it
+			// has waited rather than when it was last reworded. A time, never a word.
+			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};

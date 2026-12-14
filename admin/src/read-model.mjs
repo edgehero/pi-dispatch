@@ -32,7 +32,7 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
-import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
+import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
@@ -6888,12 +6888,14 @@ export function createFleetReader(
       // DOLLAR_RECORDS_TTL_MS). Caught as a unit: a failure here costs these two fields, never the snapshot.
       const nowMs = nowFn();
       const fold = await wideRuns().then(
-        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals }; },
+        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals, projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }; },
       ).then(
-        ({ w, questions, approvals }) => ({
+        ({ w, questions, approvals, projects }) => ({
           // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call. Issue
           // #917: a run that names a question is judged by its record, and open fresh questions are rows of their own.
-          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }),
+          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }),
+          // Issue #1461: the items the open questions of automations that are always on name, for the lanes alone.
+          residentAsks: residentAsksOf(questions, projects),
           // Issue #1357: the approval requests a person ended, for their tasks' stories.
           approvalsEnded: endedApprovalsOf(w.runs, approvals),
           // By the console's word (issue #737), as `refusalsIn` counts refusals: a recovery end is recorded `policy` and
@@ -6996,7 +6998,7 @@ export function createFleetReader(
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
       const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
-      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable) }) : null;
+      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const { councilsUnread: roadmapCouncilsUnread = false, ...roadmapsWaiting } = (await roadmapsRead) ?? { none: true };
       return {
@@ -10007,10 +10009,11 @@ export const OPEN_RESIDENT_QUESTIONS_MAX = 100;
  * so a resume-mode park is judged by its record). `more` counts the open questions this read did not see: the index's
  * total less every open one it read (off the index or by a run's id), so Needs you says how many are not
  * shown rather than cut them silently. A store that does not answer is `unreachable` with empty lists, and every
- * surface says so: never read as "nobody is asked anything".
+ * surface says so: never read as "nobody is asked anything". `residentItems` (issue #1461) maps an open resident's question
+ * to the forge item its block names, lower case, for the lanes alone: never in `records`, so no row carries it.
  */
 export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTIONS_MAX, residentLimit = OPEN_RESIDENT_QUESTIONS_MAX, prefix } = {}) {
-  const none = (why) => ({ unreachable: why, records: new Map(), open: [], more: 0 });
+  const none = (why) => ({ unreachable: why, records: new Map(), open: [], more: 0, residentItems: new Map() });
   try {
     const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
     // Issue #1166: the skills' questions and the residents' each to their own bound, so neither hides the other's.
@@ -10020,10 +10023,17 @@ export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTION
     const got = await store.readMany([...listed, ...(Array.isArray(ids) ? ids : [])]);
     if (!got.ok) return none("the question store could not be read");
     const records = new Map();
-    for (const [id, record] of got.records) records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
+    // Issue #1461: the forge item each open resident's question names, apart from the records, whose public view names none:
+    // the lanes alone read it (`residentAsksOf`), as a task's reference.
+    const residentItems = new Map();
+    for (const [id, record] of got.records) {
+      records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
+      const item = record?.newer !== true && record?.state === "open" ? residentQuestionWordsOf(record)?.item?.toLowerCase() : undefined;
+      if (typeof item === "string" && WORK_FORGE_ITEM_RE.test(item)) residentItems.set(id, item);
+    }
     const open = [...records.values()].filter((r) => r && r.newer !== true && r.state === "open").sort((a, b) => b.askedAt - a.askedAt);
     const seen = new Set([...listed, ...open.map((r) => r.id)]);
-    return { unreachable: null, records, open, more: Math.max(0, (index.skills.total ?? 0) + (index.residents.total ?? 0) - seen.size) };
+    return { unreachable: null, records, open, more: Math.max(0, (index.skills.total ?? 0) + (index.residents.total ?? 0) - seen.size), residentItems };
   } catch {
     return none("the question store could not be read");
   }
@@ -10121,7 +10131,7 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
     // Issue #1166: a resident's question names its resident, and no item or run.
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };
@@ -10188,7 +10198,9 @@ export function endedApprovalsOf(runs, approvals) {
  * asking run completed, so no run is parked for it): `jobId` the run that asked, `parkedAt` the ask, `project` the asking
  * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice. An OPEN
  * resident's question (issue #1166, mode `page`) is a row of its own too, with `resident` its name and no target, run or
- * project: a resident asked it on its living page.
+ * project: a resident asked it on its living page. Its `parkedAt` is when it opened under its key (`questionOpenSince`,
+ * issue #1461): a resident that rewords it asks it again, and a skill's re-ask keeps the newest ask's time, which is also
+ * its run's (the asking run's lookup reads it).
  *
  * ISSUE #1309, EVERY REQUEST THAT WAITS HAS A ROW. The run that asked leaves the run history long before its request ends, and the
  * request goes on holding its item; so an open question or approval no run of `runs` gave a row is one of its own, off its own
@@ -10196,6 +10208,43 @@ export function endedApprovalsOf(runs, approvals) {
  * is the newest runs, kept a while, so a run it does not hold may have ended a second ago or be past it: whether it LEFT the history
  * is its own record's to say, read by its id where the request is drawn (`parkedAnswerCheck`). What only the run's record said (its flow, its cost, how urgent it called it) is not there, and is never made up.
  */
+/**
+ * Issue #1461: since when an open question has waited, by its record's (or its view's) own times: since it opened under its
+ * key (`openedAt`, set when the record opens or opens again and never by a re-ask), else since it was first asked
+ * (`firstAskedAt`, kept for the record's whole life), whichever is later, else its latest ask. Each only where it is a time
+ * no later than the latest ask. A resident rewords a question by asking it again under the same key, which moves `askedAt`
+ * alone: by that time three questions first asked two days before read as asked today, and every failed job of those two
+ * days came before them in Needs you. `openedAt` and not `firstAskedAt` alone, since a question answered and then asked
+ * again under its key opens again: it did not wait for a person in between.
+ */
+export function questionOpenSince(record) {
+  const asked = record?.askedAt;
+  const known = [record?.openedAt, record?.firstAskedAt].filter((v) => Number.isSafeInteger(v) && Number.isFinite(asked) && v <= asked);
+  return known.length === 0 ? asked : Math.max(...known);
+}
+
+/**
+ * Issue #1461: the open questions of automations that are always on that name an item on a forge, for the lanes
+ * (`readWorkLanes`' `questions`): `[{ id, item, since, project }]`, `item` the reference as the work records spell one (lower
+ * case, `WORK_FORGE_ITEM_RE`), `since` when it opened (`questionOpenSince`), `project` the one the projects file puts its
+ * repository in (a member matched ignoring case, as a roadmap matches one), else null. From `readOpenQuestions`' answer,
+ * whose `residentItems` holds the items apart from the records' public view; nothing of the record but its id, its item and
+ * its times. A store that did not answer names none.
+ */
+export function residentAsksOf(questions, projects = null) {
+  if (questions === null || typeof questions !== "object" || questions.unreachable || !(questions.residentItems instanceof Map)) return [];
+  const members = (Array.isArray(projects) ? projects : []).map((p) => ({ id: p?.id, members: (Array.isArray(p?.members) ? p.members : []).filter((m) => typeof m === "string").map((m) => m.toLowerCase()) })).filter((p) => typeof p.id === "string" && PROJECT_ID_RE.test(p.id));
+  const out = [];
+  for (const record of Array.isArray(questions.open) ? questions.open : []) {
+    if (record?.mode !== "page" || typeof record.resident !== "string" || record.state !== "open") continue;
+    const item = questions.residentItems.get(record.id);
+    if (typeof item !== "string") continue;
+    const repo = item.slice(0, item.search(/[#!][0-9]+$/));
+    out.push({ id: record.id, item, since: questionOpenSince(record), project: members.find((p) => p.members.includes(repo))?.id ?? null });
+  }
+  return out;
+}
+
 export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null, approvals = null, projects = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
   const nowMs = typeof now === "function" ? now() : now;
@@ -10264,7 +10313,11 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     const byJob = new Map(list.map((r) => [r.jobId, r]));
     for (const record of Array.isArray(questions.open) ? questions.open : []) {
       if (record.mode === "page" && typeof record.resident === "string") {
-        out.push({ target: null, kind: null, jobId: null, resident: record.resident, project: null, parkedAt: record.askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - record.askedAt) : null, answered: false, question: questionViewOf(record), chainCount: null });
+        // Issue #1461: it waits since it opened under its key, however often the resident reworded it since.
+        const since = questionOpenSince(record);
+        // `questionId` beside its view: an agent's copy of a page keeps a request's ids and never its view (`agent-read.mjs`), and
+        // the board finds the task it asks on by it (issue #1461).
+        out.push({ target: null, kind: null, jobId: null, resident: record.resident, questionId: record.id, project: null, parkedAt: since, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, question: questionViewOf(record), chainCount: null });
         continue;
       }
       if (record.mode !== "fresh") continue;

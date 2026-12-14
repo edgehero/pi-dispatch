@@ -9200,6 +9200,25 @@ decision model is still refused under a cap as `unboundable`.
   laned item's lane, bounded by the items read (600), so Coming up says each roadmap reference's state by `laneOf`'s one
   rule. A snapshot not asked for the lanes says nothing of them; one whose read failed says so and marks the pill.
   REJECTED: reading each Now item's record (up to 32 KiB each) on a live tick.
+- **What an always-on automation asks puts its item in Needs you (NEW 2026-12-14, #1461).** A 5.7.0 deployment had three open
+  questions of a resident, each naming an issue, and Home's strip said Needs you 0 beside a list of 7: a resident's question has
+  no run and no target, so it asked on no item, and those items had no work record (no item last run before 5.6.3 has one). Now
+  an open question whose block names an item on a forge asks on that item as a park does: the item is in Needs you with a
+  record or none, one task however many ask on it, and drawn from the question alone where there is no record (its reference,
+  the project whose members hold its repository, since when it waits). Its card names the questions by their record's id, so
+  the board draws the question on its task and its words stay an operator's. The item is read off the record apart from its
+  public view, so no parked row and no other reader of the questions gains it. REJECTED: lanes for the items with a record
+  alone, which is the case that was found; keeping the item an operator's, with a viewer's lane counting it and naming no
+  reference, since a card is drawn by its reference and the one number is every role's (the roadmap's mark stays an
+  operator's, `DES-ROADMAPS`); and a record made for it, which the console does not write and which holds the runs on an item.
+  RESIDUAL: the reference is one a resident's model wrote. It is held to a forge item's shape (the page's rule, then
+  `WORK_FORGE_ITEM_RE`: letters, digits, `.`, `_`, `-` and `/`, a mark and a number), so it holds no space, markup or
+  sentence, but it may name a repository no project names, which a viewer and an agent then read as a task's reference.
+- **The strip says what stands on no task (NEW 2026-12-14, #1461).** Needs you on the strip counts tasks and the list of that
+  name everything a person can clear, a failed job and a machine among them, so one fleet read 0 and 7. The lane's line says
+  how many of the list's stand on no task of the lane (`needsOffTask`: not a request a card names, not a raised card, not a
+  failed job on a card's item), "and 2 more without a task". REJECTED: counting them in the lane, which would count on the board
+  what it draws no card for.
 
 ## DES-FOLLOW-UPS
 
@@ -19444,7 +19463,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     made here, and handed on by a page that read all of it, so a badge and the list beside it are one read. REJECTED: a count the
     worker writes, since half of what needs a person is judged by the console alone (a stale doctor, a resident, a subscription);
     and reading the lanes on every page's load, which pays 12 ms for a number. A request that leaves the count for a while, as one its
-    project's council has (#1240), leaves it in `needsOf`'s `questions` and nowhere else.
+    project's council has (#1240), leaves it in `needsOf`'s `questions` and nowhere else. AMENDED 2026-12-14 (#1461): a task an
+    always-on automation's question asks on is left out of `raisedCardsOf` too, as one a run's question asks on is.
+  - **A resident's question waits since it opened (NEW 2026-12-14, #1461).** A resident rewords a question by asking it
+    again under its key, which moves the record's `askedAt` and nothing else, so three questions first asked two days before
+    sorted as asked today and the failed jobs of those two days came first. Its row's time is `questionOpenSince`: when the
+    record opened under its key (`openedAt`, set at an open and a reopen, never at a re-ask), or its first ask where it names no
+    opening. REJECTED: `firstAskedAt` alone, which the record keeps for its whole life, so a question answered and then asked
+    again under its key would read as waiting since its first life. RESIDUAL: a skill's question asked again under its key keeps
+    the newest ask's time, since its row's time is also its asking run's, which the check of a run gone from the history
+    (`askingRunOf`) and a resume park's own run read; moving it needs a time of its own beside the run's.
   - **The Parked count is a shell panel.** It changes while a page is open, so it is
     `<span id="p-nav-parked" data-panel>` inside the Parked pill, and on a live page the hub sends it last among the
     page's panels (`panelIds`, `pagePanels`), swapped like any other (`INT-CONSOLE-EVENT-STREAM`). It is the one number
@@ -25964,7 +25992,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   when an update places the item without one, unlike a forecast that persists: a forgotten wait would mark an item
   parked for good, while a forgotten forecast only goes stale. A resident's item stays an operator's, read by its own
   operator-only load, because `publicQuestion` deliberately carries no item: making it a viewer's would widen #1166's
-  rule for a chart. A waiting item takes no Now slot in the estimate, since the slot model is work side by side and
+  rule for a chart. (AMENDED 2026-12-14, #1461: on the roadmap. The lanes now name the item as a task's reference for every
+  role, `DES-WORK-LANES`, read off the record apart from `publicQuestion`, which still carries none, and the roadmap's mark
+  with the way to its question stays an operator's.) A waiting item takes no Now slot in the estimate, since the slot model is work side by side and
   waiting is not work; it is drawn from when it began, so "starts when a Now slot frees" never describes it. What was
   done comes from each forge's closed lists, a few bounded pages each per read, kept in the facts with when the roadmap
   first held each item. Rejected: recording a close when an item leaves the open read (it cannot say how the item was
@@ -27076,3 +27106,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (a git that only reads) | **`DES-CLI-TRIGGER-FOR-LOCAL` AMENDED**: every git that only reads a folder or a workspace answers from what that holds, and an object of the commit it does not hold refuses a local job as `local-folder-unreadable-repo`, as a HEAD git cannot resolve does. `INT-WORKSPACE-CHECKPOINT-STORE` UNCHANGED, checked: the store and the clones keep their own environment. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: no reason is added. |
 | 2026-12-14 (what is read by a commit) | **`DES-AI-TRIGGER-FLOW-GATE` AMENDED**: a reading by a commit answers what that commit names or a no, here and for a job's instructions, its agents and the trust paths; and what a job may have written is read within bounds. `DES-CLI-TRIGGER-FOR-LOCAL` UNCHANGED, checked: its folder and commit checks stand, and a folder that holds something else is refused `repository-altered`. |
 | 2026-12-14 (#1358, a task with no forge) | **`DES-FOLDER-TASK` NEW**: a store of its own, steps that are one compare and set each, a copy made by a git that is not the folder's, a change that is two trees compared, an Apply that is all or nothing, loses no file of a person's and goes by its own disk's journal, what it writes over kept for 7 days, one answer to what of the uncommitted work goes along, and a question that ends the run. **`DES-AI-TRIGGER-FLOW-GATE` UNCHANGED, checked**: the same gates, read by one module (`dispatch-run.mjs`). |
+| 2026-12-14 (#1461, Needs you counts what a resident asks) | **`DES-WORK-LANES` AMENDED**: NEW bullets "What an always-on automation asks puts its item in Needs you" (with a record or none, one task, its card naming the questions by id; REJECTED: the items with a record alone, the item kept an operator's, a record made for it; RESIDUAL: a reference a resident's model wrote, held to a forge item's shape) and "The strip says what stands on no task" (`needsOffTask`). **`DES-OPERATOR-CONSOLE` AMENDED**: `raisedCardsOf` leaves out such a task; NEW bullet "A resident's question waits since it opened" (`questionOpenSince`; REJECTED: `firstAskedAt` alone). **`DES-ROADMAPS` AMENDED**, one parenthesis. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-WORK-RECORD`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |

@@ -22,7 +22,7 @@ import { WORK_NEWER } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
-import { cardOf, raisedKindOf, requestsOf } from "../task-board.mjs";
+import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { DECIDE_NOW_TEXT, decideNowForm, standsText } from "../council-part.mjs";
@@ -217,6 +217,9 @@ export function taskAsk(view) {
     const behind = s.work?.read !== "whole" ? null : (card?.waits ?? []).filter((id) => !requests.some((p) => answeringJobOf(p, view) === id));
     const title = titleOf(view, item);
     const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } }));
+    // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
+    const asked = cardQuestions(card);
+    if (asked.length > 0) parts.push(...needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
     return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.

@@ -17,7 +17,7 @@ import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { waitsForCouncil, withCouncilText } from "../task-board.mjs";
+import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
 import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
@@ -148,13 +148,23 @@ function laneLine(lane, l, now, untracked = 0) {
 }
 
 /**
+ * Issue #1461: what Needs you lists beside the lane's tasks, under the lane's count: "and 2 more without a task", "at least"
+ * where a read behind the one number was not made. Null for none.
+ */
+export const offTaskText = (n, atLeast = false) => (Number.isSafeInteger(n) && n > 0 ? `and ${atLeast ? "at least " : ""}${count(n)} more without a task` : null);
+
+/**
  * Where the work is: the six lanes of #1309 as one strip, each with its count, a line and up to three references, and
  * under it one line of health (the machines' problems Needs you counts, the hosts' slots, and the day's spend against
- * its cap).
+ * its cap). Needs you counts tasks; where the list of that name holds more that stands on no task (a failed job, a machine,
+ * an always-on automation's question that names no item), its line says how many (issue #1461), so the two numbers are read
+ * together.
  */
 export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
-  const health = healthLine(s, view);
+  const need = needsOf(s, { now: view.now });
+  const needItems = needsItemsOf(need, view, projectsByJob(s));
+  const health = healthLine(s, view, need, needItems);
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
@@ -164,13 +174,17 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const held = waitsForCouncil(s, view.now);
   const yours = Array.isArray(block.cards?.you) ? block.cards.you.filter((card) => !held(card)) : null;
   const withCouncil = yours === null ? 0 : block.cards.you.length - yours.length;
+  // Issue #1461: what the list counts beside the lane's tasks, by the one number (`needsCountOf`); not said where the questions were not read.
+  const listed = needsCountOf(need);
+  const off = listed === null ? null : offTaskText(needsOffTask(s, needItems, listed.count), listed.atLeast);
   const steps = WORK_LANES.map((lane) => {
     const read = block.lanes[lane] ?? { count: 0, refs: [] };
     const l = lane === "you" && withCouncil > 0 ? { ...read, count: yours.length, refs: yours.slice(0, WORK_LANE_REFS).map(({ item }) => ({ item })) } : read;
     const w = HOME_LANES[lane];
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${(lane === "you" ? withCouncilText(l.count, withCouncil) : null) ?? laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+    const youLine = lane === "you" ? [withCouncilText(l.count, withCouncil), off].filter((t) => t !== null).join(", ") : "";
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.
@@ -180,9 +194,8 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
 });
 
 /** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
-function healthLine(s, view) {
-  const need = needsOf(s, { now: view.now });
-  const items = needsItemsOf(need, view, projectsByJob(s)).filter((it) => HEALTH_KINDS.includes(it.kind));
+function healthLine(s, view, need = needsOf(s, { now: view.now }), listed = needsItemsOf(need, view, projectsByJob(s))) {
+  const items = listed.filter((it) => HEALTH_KINDS.includes(it.kind));
   const problems = [...(need.noWorker ? ["no worker is online"] : []), ...items.map((it) => String(it.title ?? ""))].filter((t) => t !== "");
   // What the line stands on and could not read is named, never "No problems." over it (the reads Needs you names).
   const unread = NEEDS_READS.filter(([key]) => ["doctor", "registry", "residents", "subscriptions", "waiting"].includes(key) && need.unread.includes(key)).map(([, label]) => label);

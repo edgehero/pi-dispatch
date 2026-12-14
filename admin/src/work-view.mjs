@@ -9,7 +9,7 @@
  */
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
-import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UP_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
 
@@ -181,6 +181,8 @@ export function workMergeText(record) {
 }
 
 const RUN_ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
+/** A question record's id (`question-record.mjs`): 64 hex. */
+const QUESTION_ID_RE = /^[a-f0-9]{64}$/;
 const FLOW_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const WORD_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -330,8 +332,14 @@ function targetOfItem(item) {
  * line has no record, so no look follows its item and only its own job says it is there. It also says since when a job
  * waits, which the scan of the queues does not. One not read whole leaves the lanes partial; left out (a caller that has
  * none), the read is judged without it.
+ *
+ * `questions` (issue #1461) is the open questions of automations that are always on that name an item on a forge
+ * (read-model.mjs `residentAsksOf`, `[{ id, item, since, project }]`): each asks on its item as a park does, so the item is in
+ * Needs you with or without a work record, once however many ask on it, and its card names them by id (`questions`) beside
+ * the runs. An item with no record is drawn from them alone: its reference, the project its repository is in, since when it
+ * waits. Nothing of a question but its id reaches the card: its words stay its page's.
  */
-export async function readWorkLanes({ redis, active = [], parked = [], pending = null, waiting = undefined, folder = undefined, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
+export async function readWorkLanes({ redis, active = [], parked = [], pending = null, waiting = undefined, folder = undefined, questions = [], now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
   try {
     const keyOpts = prefix === undefined ? [] : [prefix];
     const members = await Promise.all(DUE_KINDS.map((kind) => redis.zrange(workDueKey(kind, ...keyOpts), 0, -1)));
@@ -342,11 +350,12 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     // A park whose answer is being worked (`answering`, the job that took it) asks nobody: that job runs or waits.
     const parkedRows = (Array.isArray(parked) ? parked : []).filter((row) => row && row.answered !== true && typeof row.answering !== "string").map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
     const waitingRows = (Array.isArray(waiting?.rows) ? waiting.rows : []).filter((row) => row && typeof row.item === "string" && WORK_ITEM_RE.test(row.item) && RUN_ID_RE.test(row.jobId ?? "")).map((row) => ({ row, item: row.item }));
-    const rowItems = [...new Set([...activeRows, ...parkedRows, ...waitingRows].map((r) => r.item))];
+    const askedRows = (Array.isArray(questions) ? questions : []).filter((q) => q && QUESTION_ID_RE.test(q.id ?? "") && typeof q.item === "string" && WORK_FORGE_ITEM_RE.test(q.item)).map((q) => ({ row: q, item: q.item }));
+    const rowItems = [...new Set([...activeRows, ...parkedRows, ...waitingRows, ...askedRows].map((r) => r.item))];
     const aliases = rowItems.length > 0 ? await redis.mget(...rowItems.map((item) => workAliasKey(item, ...keyOpts))) : [];
     const joined = new Map(rowItems.map((item, i) => [item, typeof aliases[i] === "string" && WORK_ITEM_RE.test(aliases[i]) ? aliases[i] : item]));
     const live = new Map();
-    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, { jobs: [], waits: [], asked: [], project: null }), live.get(item)));
+    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, { jobs: [], waits: [], asked: [], questions: [], project: null }), live.get(item)));
     for (const { row, item: own } of activeRows) {
       const item = joined.get(own);
       items.add(item);
@@ -365,6 +374,16 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       l.asked.push(row);
       l.project ??= row.project ?? null;
       if (Number.isSafeInteger(row.parkedAt) && (l.askedSince === undefined || row.parkedAt < l.askedSince)) l.askedSince = row.parkedAt;
+    }
+    // Issue #1461: and an always-on automation's question that names an item, which is one task however many ask on it.
+    for (const { row, item: own } of askedRows) {
+      const item = joined.get(own);
+      items.add(item);
+      const l = liveOf(item);
+      l.asks = true;
+      if (!l.questions.some((q) => q.id === row.id)) l.questions.push(row);
+      l.project ??= typeof row.project === "string" && row.project !== "" ? row.project : null;
+      if (Number.isSafeInteger(row.since) && (l.askedSince === undefined || row.since < l.askedSince)) l.askedSince = row.since;
     }
     // A job in line puts its item there, known or not. An item another job of which runs is in Working all the same
     // (`laneOf` asks that first), and its card says what runs, not what waits behind it.
@@ -460,7 +479,8 @@ const oldestFirst = (rows, at) => [...rows].sort((a, b) => (at(a) ?? Infinity) -
 /**
  * One item as a card on the board (issue #1357): its facts with the runs that hold it there, by their ids, so a page finds
  * each in the snapshot it was drawn from (a running job's progress, a waiting job's reason, a request's words) rather than
- * in this read, which is kept 15 seconds. `jobs` runs now, `waits` waits, `asks` asked a person, each the oldest first.
+ * in this read, which is kept 15 seconds. `jobs` runs now, `waits` waits, `asks` asked a person, each the oldest first;
+ * `questions` the questions of automations that are always on that ask on it (issue #1461), by their record's id.
  */
 function workCardOf(lane, { item, since, facts: f, live }) {
   const ids = (rows, at) => oldestFirst(rows ?? [], at).map((row) => row.jobId).filter((id) => typeof id === "string" && RUN_ID_RE.test(id)).slice(0, 10);
@@ -484,6 +504,8 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     jobs: ids(live?.jobs, (r) => r.startedAt),
     waits: ids(live?.waits, (r) => r.queuedAt),
     asks: ids(live?.asked, (r) => r.parkedAt),
+    // Issue #1461: the questions of automations that are always on that ask on it, by id, the oldest first.
+    questions: oldestFirst(live?.questions ?? [], (q) => q.since).map((q) => q.id).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10),
     // Issue #1358: where a task pi-dispatch keeps itself stands, in closed words, numbers and times.
     folder: f?.folder ?? null,
   };
@@ -498,7 +520,9 @@ function agentWorkCard(card, lane) {
   const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, followUps: card.followUp ?? null, runs: card.last ? [card.last] : [] });
   const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of, ...followUpExtras(r.followUps) };
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
-  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
+  // Issue #1461: the always-on automations' questions on it by id alone, as an agent reads every question.
+  const questions = (Array.isArray(card.questions) ? card.questions : []).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10);
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks), questions };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
