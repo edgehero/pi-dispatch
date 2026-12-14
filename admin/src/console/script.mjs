@@ -1803,6 +1803,7 @@ ${FIT_JS}
   // A change whose own page is at another address (\`to\`, issue #1358) is read there, and lands there the same way: an entry's
   // state stays with the entry, so the tab's own storage tells the page at that address, once.
   var landing = false;
+  var landed = false;
   var LANDS_AT = "pd-lands-at";
   function reloadDone(to) {
     if (typeof to === "string") {
@@ -1837,6 +1838,7 @@ ${FIT_JS}
         if (!title) { if (back !== null) window.scrollTo(0, back); return; }
         title.setAttribute("tabindex", "-1");
         title.focus({ preventScroll: true });
+        landed = true;
         title.scrollIntoView({ block: "center" });
       } catch (e) { /* the banner is over the page all the same */ }
     };
@@ -1973,7 +1975,8 @@ ${FIT_JS}
   // Enter in a field names the form's first one: where that is no button a person sees (data-enter, issue #1358), it stands
   // for the form's primary one.
   function submitterOf(form, ev) {
-    var b = ev && ev.submitter && typeof form.contains === "function" && form.contains(ev.submitter) ? ev.submitter : form.querySelector("button[type=submit]");
+    // A button may stand outside its form and name it (its form attribute): the Draft button, among the words it sends.
+    var b = ev && ev.submitter && typeof form.contains === "function" && (form.contains(ev.submitter) || ev.submitter.form === form) ? ev.submitter : form.querySelector("button[type=submit]");
     return b && b.hidden === true ? form.querySelector("button[type=submit].btn--primary") || b : b;
   }
   function submitText(form, ev) {
@@ -2098,6 +2101,8 @@ ${FIT_JS}
         }
         // Issue #1358: a task was asked for, and what becomes of it is on its own page, which the console draws as a worker says.
         if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
+        // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
+        if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&")); return; }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
         // Some of it was made: what was not is read first, and the page its Reload reads lands as any other's.
@@ -2223,6 +2228,7 @@ ${FIT_JS}
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
+      if (el.id === "p-wn-pi") newTaskDrafted(true);
       if (el.id === "p-wh-new") homeHint();
     });
     if (keep) keepFocus(el, keep);
@@ -2792,9 +2798,10 @@ ${FIT_JS}
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;
       for (var r = 0; of && r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) on = true;
       if (!on) continue;
-      var v = el.value;
-      if (v === "") continue;
+      // What pi drafts from is the words in New task's box as it is asked, which stand in another form (issue #1358).
       var t = el.getAttribute("data-type");
+      var v = t === "nt-words" && newTaskWords ? newTaskWords.value : el.value;
+      if (v === "") continue;
       if (t === "int") {
         var n = Number(v);
         if (!isFinite(n)) throw new Error((el.getAttribute("data-says") || el.name) + " must be a number");
@@ -3147,30 +3154,47 @@ ${FIT_JS}
   // (its project, repository and automation) is the address's, and the server draws it.
   var NEW_TASK_KEY = "pd-new-task";
   var NEW_TASK_WORDS = ["title", "body", "doneWhen"];
+  // What else is kept beside them, where pi drafted the task (issue #1358 part 2): the draft the fields are edits of (\`of\`), the
+  // person's own words it was made from (\`words\`), and what they had written themselves before it came (\`mine\`). \`left\` is
+  // a draft's fields as the person left them, for when they come back to it.
   var NEW_TASK_OPTIONS = ["model", "maxTurns", "flow", "image"];
   function newTaskForget() {
+    newTaskLeft = null;
     try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
   }
   function newTaskKept() {
     try {
       var kept = JSON.parse(sessionStorage.getItem(NEW_TASK_KEY) || "null");
       if (kept === null) return null;
-      if (kept.person === pagePerson && kept.fields && typeof kept.fields === "object") return kept.fields;
+      if (kept.person === pagePerson && kept.fields && typeof kept.fields === "object") {
+        if (kept.draft && typeof kept.draft === "object") Object.defineProperty(kept.fields, "draft", { value: kept.draft });
+        if (kept.left && typeof kept.left === "object") newTaskLeft = kept.left;
+        return kept.fields;
+      }
     } catch (e) { /* read as none */ }
     newTaskForget();
     return null;
   }
-  function newTaskKeep(fields) {
-    try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify({ person: pagePerson, fields: fields })); return true; } catch (e) { return false; }
+  function newTaskKeep(fields, draft) {
+    var kept = { person: pagePerson, fields: fields };
+    if (draft) kept.draft = draft;
+    if (newTaskLeft) kept.left = newTaskLeft;
+    try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
   }
+  var newTaskLeft = null;
+  // What the person set that this form has no field for, as where no automation is picked yet: it waits for the one that has.
+  var newTaskRest = {};
   function newTaskFields(form, names) {
     var out = {};
+    // Of pi's draft an emptied field is an edit too: left out, the next load would fill it with the draft's again.
+    var drafted = form.getAttribute("data-nt-draft") !== null;
     for (var i = 0; i < names.length; i++) {
       var el = form.querySelector('[name="' + names[i] + '"]');
-      if (el && el.value !== "") out[names[i]] = el.value;
+      if (el && (el.value !== "" || (drafted && NEW_TASK_WORDS.indexOf(names[i]) >= 0))) out[names[i]] = el.value;
+      else if (!el && typeof newTaskRest[names[i]] === "string") out[names[i]] = newTaskRest[names[i]];
     }
     var start = form.querySelector('[name="start"]');
-    if (start && !start.checked) out.start = false;
+    if (start ? !start.checked : newTaskRest.start === false) out.start = false;
     return out;
   }
   // The task the page shows was made, so its words are on the forge and no longer a draft.
@@ -3199,40 +3223,178 @@ ${FIT_JS}
     var of = document.querySelector('form[data-new-task-from] select[name="project"]');
     if (of) for (var hint of document.querySelectorAll("[data-nt-of]")) hint.hidden = hint.getAttribute("data-nt-of") !== of.value;
   }
+  // ---- pi's draft in the form ----
+  var newTaskWords = newTaskForm ? newTaskForm.querySelector("[data-nt-words]") : null;
+  var newTaskDraftId = newTaskForm ? newTaskForm.getAttribute("data-nt-draft") : null;
+  // What the person had written themselves when this draft came in its place: kept beside the draft until the task is made, and
+  // not shown again once they put it back (\`back\`).
+  var newTaskMine = null;
+  function newTaskField(name) { return newTaskForm.querySelector('[name="' + name + '"]'); }
+  function newTaskAll() { return newTaskFields(newTaskForm, NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)); }
+  function newTaskDraftKept() {
+    return newTaskDraftId === null ? null : { of: newTaskDraftId, words: newTaskWords ? newTaskWords.value : "", mine: newTaskMine };
+  }
+  // Whether the person set an option of this task's own, and whether they set anything of the run: that, or Let pi start taken off.
+  function newTaskOptions() {
+    for (var name of NEW_TASK_OPTIONS) {
+      var el = newTaskField(name);
+      if (el && el.value.trim() !== "") return true;
+    }
+    return false;
+  }
+  function newTaskOwn() {
+    var start = newTaskField("start");
+    return newTaskOptions() || Boolean(start && !start.checked);
+  }
+  // The automation the person is set on, as an address says it: the one they picked (\`automation\`), or the one their options are for
+  // (\`options\`), which they did not pick: pi may suggest another, or none. "" for neither, whatever the form happens to show.
+  function newTaskSet(before) {
+    var at = newTaskForm ? newTaskField("automation") : null;
+    if (!at) return "";
+    var picked = new URLSearchParams(location.search).get("automation") !== null;
+    return picked || newTaskOptions() ? before + (picked ? "automation=" : "options=") + String(Number(at.value) + 1) : "";
+  }
+  // Whether the form holds nothing but the words the draft was asked for with: no title, no line of Done when, no option, the start
+  // as it was, and the project, the repository and the automation the draft came with.
+  function newTaskUntouched() {
+    for (var name of ["title", "doneWhen"]) {
+      var el = newTaskField(name);
+      if (el && el.value.trim() !== "") return false;
+    }
+    var now = new URLSearchParams(location.search);
+    if (newTaskOwn() || now.get("automation") || now.get("options") || now.get("repository") || now.get("project")) return false;
+    return !newTaskWords || newTaskWords.value.trim() === newTaskWords.defaultValue.trim();
+  }
+  // pi is done. The form is drawn anew with the draft in it, by itself only where nothing was written or set meanwhile and no
+  // preview is open; else the person is told it is there, and opens it when they like. By itself only as the news arrives: a
+  // page that was drawn with it already has nothing to load. It is said at the top, where pi was seen at it, and once more
+  // right above the options, which a person sets far below that.
+  function newTaskDrafted(arrived) {
+    var had = newTaskForm ? newTaskForm.querySelector("[data-nt-ready-here]") : null;
+    if (had) had.parentNode.removeChild(had);
+    var ready = typeof document.querySelector === "function" ? document.querySelector("template[data-nt-ready]") : null;
+    if (!ready || !ready.content || !newTaskForm || newTaskDraftId !== null) return;
+    if (arrived && newTaskUntouched() && (!slot || slot.hidden)) { location.reload(); return; }
+    outside(function () { ready.parentNode.appendChild(ready.content.cloneNode(true)); });
+    var fold = newTaskForm.querySelector("details.wf-fold");
+    if (!fold) return;
+    var here = document.createElement("div");
+    here.setAttribute("data-nt-ready-here", "");
+    here.appendChild(ready.content.cloneNode(true));
+    fold.parentNode.insertBefore(here, fold);
+  }
+  // Away from a draft, to write the task by hand or to have it drafted again: the person's own words go along, what they had written
+  // before it came, and what they set (\`bare\` for another repository, where no option of theirs holds). pi's text never does. The
+  // draft stays at its own address, and what they changed in it with it.
+  function newTaskLeaveDraft(bare) {
+    if (newTaskDraftId === null) return;
+    newTaskLeft = { fields: newTaskAll(), draft: newTaskDraftKept() };
+    var mine = newTaskMine || {};
+    var goes = newTaskFields(newTaskForm, bare ? [] : NEW_TASK_OPTIONS);
+    if (mine.title) goes.title = mine.title;
+    if (mine.doneWhen) goes.doneWhen = mine.doneWhen;
+    goes.body = newTaskWords && newTaskWords.value !== newTaskWords.defaultValue ? newTaskWords.value : mine.body || (newTaskWords ? newTaskWords.value : "");
+    newTaskKeep(goes, null);
+  }
+  // A text as a forge reads it (task-draft.mjs \`asForge\`), to find a marked phrase in.
+  function newTaskRead(text) {
+    return String(text).replace(/[\\p{Default_Ignorable_Code_Point}\\p{Cf}]/gu, "").replace(/&(?:#0*64|#x0*40|commat);/gi, "@").replace(/&(?:#0*35|#x0*23|num);/gi, "#").replace(/&(?:nbsp|#160|#x0*a0);/gi, " ").replace(/\\s+/g, " ").toLowerCase();
+  }
+  // A phrase that is in no field any more is marked no more, and one that is back is.
+  function newTaskMarks() {
+    if (!newTaskForm) return;
+    var all = NEW_TASK_WORDS.map(function (name) { var el = newTaskField(name); return el ? el.value : ""; }).join("\\n");
+    var text = newTaskRead(all + "\\n" + all.replace(/<!--[\\s\\S]*?-->/g, " "));
+    for (var box of newTaskForm.querySelectorAll("[data-nt-mark]")) {
+      var list = box.querySelector("[data-nt-marks]");
+      var phrases = [];
+      try { phrases = JSON.parse(list.getAttribute("data-nt-marks")); } catch (e) { continue; }
+      var left = phrases.filter(function (phrase) { return text.indexOf(newTaskRead(phrase)) >= 0; });
+      box.hidden = left.length === 0;
+      list.textContent = "";
+      for (var i = 0; i < left.length; i++) {
+        if (i > 0) list.appendChild(document.createTextNode(i === left.length - 1 ? " and " : ", "));
+        list.appendChild(document.createElement("b")).textContent = left[i];
+      }
+    }
+  }
   if (newTaskForm) {
     var draft = newTaskKept();
+    if (newTaskDraftId !== null && draft) {
+      var edits = draft.draft && draft.draft.of === newTaskDraftId ? draft.draft : null;
+      // Back at a draft the person left: as they left it.
+      if (!edits && newTaskLeft && newTaskLeft.draft && newTaskLeft.draft.of === newTaskDraftId && newTaskLeft.fields) { edits = newTaskLeft.draft; draft = newTaskLeft.fields; }
+      if (edits) {
+        newTaskMine = edits.mine && typeof edits.mine === "object" ? edits.mine : null;
+        if (newTaskWords && typeof edits.words === "string") newTaskWords.value = edits.words;
+      } else {
+        // Kept from before this draft came: what they wrote is put by, and what they set is set here too.
+        var wrote = draft.draft ? draft.draft.mine : draft;
+        if (wrote && ((wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "" || (newTaskWords && (wrote.body || "").trim() !== "" && wrote.body.trim() !== newTaskWords.value.trim()))) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
+        var set = {};
+        for (var ns of NEW_TASK_OPTIONS.concat(["start"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
+        draft = set;
+      }
+      var mineBox = newTaskForm.querySelector("[data-nt-mine]");
+      if (mineBox && newTaskMine && newTaskMine.back !== true) mineBox.hidden = false;
+    }
     if (draft) {
       for (var nf of NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)) {
-        var field = newTaskForm.querySelector('[name="' + nf + '"]');
+        var field = newTaskField(nf);
         if (field && typeof draft[nf] === "string") field.value = draft[nf];
+        else if (!field && typeof draft[nf] === "string") newTaskRest[nf] = draft[nf];
       }
-      var startBox = newTaskForm.querySelector('[name="start"]');
+      var startBox = newTaskField("start");
       if (startBox && draft.start === false) startBox.checked = false;
+      if (!startBox && draft.start === false) newTaskRest.start = false;
       var fold = newTaskForm.querySelector("details.wf-fold");
       if (fold) for (var no of NEW_TASK_OPTIONS) if (typeof draft[no] === "string") fold.setAttribute("open", "");
+      if (newTaskDraftId !== null) newTaskKeep(newTaskAll(), newTaskDraftKept());
     }
-    newTaskForm.addEventListener("input", function () {
-      newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)));
+    newTaskForm.addEventListener("input", function (ev) {
+      // A title is one line, however it was pasted.
+      var title = ev && ev.target && ev.target.name === "title" ? ev.target : null;
+      if (title && /[\\r\\n]/.test(title.value)) title.value = title.value.replace(/\\s*[\\r\\n]+\\s*/g, " ");
+      newTaskKeep(newTaskAll(), newTaskDraftKept());
       newTaskReadings();
+      newTaskMarks();
+    });
+    newTaskForm.addEventListener("keydown", function (ev) {
+      // Its field wraps, so Enter there does what it does in any field of one line: it asks for the preview.
+      if (!ev || ev.key !== "Enter" || ev.isComposing || !ev.target || ev.target.name !== "title") return;
+      ev.preventDefault();
+      if (typeof newTaskForm.requestSubmit === "function") newTaskForm.requestSubmit(newTaskForm.querySelector("[data-enter]") || undefined);
     });
     newTaskReadings();
-    // The first thing a person writes: the words where there are none yet, else the title.
-    var first = newTaskForm.querySelector(draft && draft.body ? '[name="title"]' : '[name="body"]');
-    if (first && typeof first.focus === "function") try { first.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
+    newTaskMarks();
+    newTaskDrafted(false);
+    // The first thing a person writes: the words where there are none yet, else the title. Not where a change was just made: what was
+    // done is read first (\`landDone\`).
+    var first = newTaskForm.querySelector((draft && draft.body) || (newTaskWords && newTaskWords.value !== "") ? '[name="title"]' : '[name="body"]');
+    if (first && typeof first.focus === "function" && !landed) try { first.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
   }
-  // Another project, repository or automation: the server draws the form for it. The words go along; the options were the
+  // Another project, repository or automation: the server draws the form for it. The words go along, and the start; the options were the
   // automation's that is left behind, so they do not.
   document.addEventListener("change", function (ev) {
     var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
     var go = list ? list.getAttribute("data-new-task-go") : null;
     if (go === null) { homeHint(); return; }
-    if (newTaskForm) newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS));
-    var to = new URLSearchParams();
+    if (list.value === "") return;
     var now = new URLSearchParams(location.search);
+    // One at work stays named whatever is picked, with its Stop: it is paid for. One that is open is for its own repository.
+    var named = now.get("draft");
+    var stays = named !== null && (go === "automation" || newTaskDraftId === null);
+    // Where none was picked, the options wait for this one.
+    var waits = go === "automation" && newTaskForm && !newTaskField("automation");
+    if (!waits) newTaskRest = { start: newTaskRest.start };
+    if (newTaskDraftId !== null && !stays) newTaskLeaveDraft(true);
+    else if (newTaskForm) newTaskKeep(newTaskFields(newTaskForm, waits ? NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS) : NEW_TASK_WORDS), stays ? newTaskDraftKept() : null);
+    var to = new URLSearchParams();
+    if (stays) to.set("draft", named);
     if (go !== "project" && now.get("project")) to.set("project", now.get("project"));
-    var project = newTaskForm ? newTaskForm.querySelector('[name="project"]') : null;
+    var project = newTaskForm ? newTaskField("project") : null;
     if (go !== "project" && project) to.set("project", project.value);
-    var repository = newTaskForm ? newTaskForm.querySelector('[name="repository"]') : null;
+    var repository = newTaskForm ? newTaskField("repository") : null;
     if (go === "automation" && repository) to.set("repository", repository.value);
     to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
     location.assign("/tasks/new?" + to.toString());
@@ -3256,6 +3418,30 @@ ${FIT_JS}
     if (!t) return;
     // Cancel gives the words up; Close, and Escape, leave them in the tab for when New task is opened again.
     if (t.closest("[data-new-task-drop]")) { newTaskForget(); return; }
+    // Written by hand again, or the draft opened: with the automation the person is set on, where the two are for one repository.
+    var leads = t.closest("[data-nt-own], [data-nt-use]");
+    if (leads && newTaskForm) {
+      if (leads.hasAttribute("data-nt-own")) newTaskLeaveDraft();
+      if (leads.getAttribute("data-nt-use") === "elsewhere") newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS), null);
+      else {
+        // Its own address, kept, since the same link may be pressed again with something else set.
+        if (leads.getAttribute("data-nt-to") === null) leads.setAttribute("data-nt-to", leads.getAttribute("href"));
+        var to0 = leads.getAttribute("data-nt-to");
+        leads.setAttribute("href", to0 + newTaskSet(to0.indexOf("?") < 0 ? "?" : "&"));
+      }
+      return;
+    }
+    if (t.closest("[data-nt-put-back]") && newTaskForm && newTaskMine) {
+      for (var back of NEW_TASK_WORDS) {
+        var into = newTaskField(back);
+        if (into && typeof newTaskMine[back] === "string" && newTaskMine[back].trim() !== "") into.value = newTaskMine[back];
+      }
+      newTaskMine.back = true;
+      t.closest("[data-nt-mine]").hidden = true;
+      newTaskKeep(newTaskAll(), newTaskDraftKept());
+      newTaskMarks();
+      return;
+    }
     var chip = t.closest("[data-new-task-words]");
     var home = document.querySelector("form[data-new-task-from] textarea");
     if (!chip || !home || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;

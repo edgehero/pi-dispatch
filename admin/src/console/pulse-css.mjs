@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "f81f3f853ce2fe84775bffe9be7c57611280153a4aa50fb87d83d32f540d6ee5";
+export const PULSE_CSS_SHA256 = "7cc48e7bb2ce6a7fdc5b9f6f9df13badcd9e4a90c3e2cf464b48c468117a49a7";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -573,6 +573,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .mk--fix { color: var(--failed); }
 .mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
 .mk--ready { color: var(--ok); }
+.mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
 .tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
@@ -1000,6 +1001,7 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-below { grid-row: 3; }  /* what a page draws under the dialog: the two above share row 2, and a phone has no top line */
 .wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
 .wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.wf-dlg > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
 .wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .wf-dlg__h .wf-x { margin-left: auto; }
 .wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
@@ -1028,6 +1030,13 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
 input.wf-box.wf-box--field { width: 100%; height: 42px; min-width: 0; border: 0; background: transparent; font-size: 13.5px; line-height: 19px; }  /* a field in the box its value stands in, as high as a .select */
 input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 500; }
+.wf-grow { field-sizing: content; max-height: 464px; }  /* as high as its words, from its rows to twenty */
+.wf-grow--3 { min-height: 90px; } .wf-grow--4 { min-height: 112px; }
+.wf-title { display: block; width: 100%; box-sizing: border-box; min-width: 0; min-height: 42px; max-height: 118px; padding-block: 11.5px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; line-height: 19px; field-sizing: content; resize: none; }  /* a title is one line that wraps, so all of it is seen */
+.wf-title::placeholder { color: var(--ink-faint); font-weight: 500; }
+.wf-props dd:has(> .wf-hint) { align-items: baseline; }
+.wf-props dd > .wf-hint { margin-top: 4px; font-weight: 500; }  /* a word on a value stands right under it, or on its link's line */
+.wf-props dd > .stt { margin-top: 8px; font-weight: 500; }
 .wf-pick:has(.wf-pick__s) { position: relative; max-width: 100%; box-sizing: border-box; overflow: hidden; }
 .wf-pick:has(.wf-pick__s:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .wf-pick:has(.wf-pick__s) .ic { pointer-events: none; }
@@ -1046,6 +1055,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
   .wf-dlg { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .wf-dlg__h > .seg { max-width: 100%; overflow-x: auto; }  /* what to add scrolls in its row on the narrowest phone */
   .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
+  .wf-dlg__cols--drafted > .wf-dlg__draft { order: -1; }  /* a finished draft is in the first screen */
   .wf-dlg__f > .btn:first-child, .wf-dlg__f > :not(.btn) + .btn { margin-left: 0; }
   .wf-dlg__f > .muted { flex-basis: 100%; }
 }

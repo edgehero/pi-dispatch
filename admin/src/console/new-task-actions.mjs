@@ -12,6 +12,7 @@
  */
 import { NEW_TASKS_IN_HAND_MAX } from "@edgehero/pi-dispatch/new-task";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
+import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, readTaskTriggers, taskMergeWords } from "../new-task-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
@@ -23,7 +24,7 @@ const modelOf = (run, env, overlay) => `${run.provider ?? overlay?.provider ?? e
 const ALREADY = (id) => `you asked for this same task a moment ago, so it is not made again: see what became of it at /tasks/new?ask=${id}, or change its words`;
 
 /** Whether this host's catalog or its own models file knows the model, and so its price; null where neither can be asked. */
-function modelKnown(ctx, provider, model) {
+export function modelKnown(ctx, provider, model) {
   if (typeof ctx.a.builtinModel !== "function") return null;
   if (ctx.a.builtinModel(provider, model)) return true;
   try {
@@ -83,6 +84,7 @@ export const NEW_TASK_ACTIONS = [
       const reserve = starts ? ctx.a.rm.estimateReserve?.({ ...plan.entry.run, kind: place.kind }, ctx.reserveInputs()) ?? null : null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was made` };
       const own = Object.keys(plan.options).length > 0;
+      const marks = draftMarks({ title: words.title, body: words.body ?? "" });
       const lines = [
         line(`Title: ${words.title}`, html`Title: <b>${words.title}</b>`),
         line(words.body === null ? "No text" : `Text: as below, ${bytes(words.body)} bytes, as you wrote it`),
@@ -93,6 +95,9 @@ export const NEW_TASK_ACTIONS = [
           runLine(plan, ctx),
           line(`Its pull request lands in In review. ${taskMergeWords(plan.ask.automation.merge, own)}${own ? " It gets no follow-ups." : ""}`),
         ] : [line("Nothing starts, and no label goes on it")]),
+        // What the text would do by itself once it is there, whoever wrote it: pi may have (issue #1358 part 2).
+        ...(marks.closing.length === 0 ? [] : [line(`It says ${marks.closing.join(", ")}: a pull request that repeats it closes that once it is merged`)]),
+        ...(marks.mentions.length === 0 ? [] : [line(`It names ${marks.mentions.join(", ")}, whom ${forge} tells`)]),
         line("A machine that holds this project takes it within 5 minutes, or nothing is made"),
       ];
       return {

@@ -678,7 +678,7 @@ const PAGE_UNREAD = Object.freeze({
   task: (d, operator) => draftsUnread(d.answerer) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
   // became of the task its address names. An operator's alone, as the page is.
-  "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable))),
+  "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
   // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
   // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.

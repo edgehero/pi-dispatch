@@ -103,6 +103,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-add": rule("unattended", "An operator's agent may add an existing item to a roadmap as a person does.", "dispatch_roadmap_add"),
   "roadmap-make": rule("confirm", "Making an item writes a new issue on the forge, so the person confirms it.", "dispatch_roadmap_make"),
   // Issue #1358: a task a person writes starts a paid run on a forge issue in their name: theirs alone, in their own session.
+  "task-draft": rule("person", "A draft sends a person's words to a model and costs money; only a person asks for one, on New task."),
+  "task-draft-stop": rule("person", "A person stops the draft they asked for, on New task."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
   "roadmap-pin": rule("unattended", "An operator's agent may pin an item as a person does.", "dispatch_roadmap_pin"),
   "roadmap-unpin": rule("unattended", "An operator's agent may take a pin off as a person does.", "dispatch_roadmap_unpin"),

@@ -40,6 +40,10 @@
  *   - and its form as a keyboard and a mouse have it: Enter in Title asks for Create task, Escape closes an open preview
  *     before the dialog, Let pi start right away taken off changes the steps and the cost, the project pill is its list
  *     wherever it is pressed (Home's too), every text box shows its focus, and the fields are one height;
+ *   - pi's draft of a task (issue #1358 part 2): the Draft button stands in one form and sends another, with the words as they
+ *     stand in the box; its REAL preview opens above the words at each size, its Confirm in the window; the confirm leads to the
+ *     draft's own page; a draft that is done opens by itself where nothing was written and never where something was, and what
+ *     was written comes back on Put mine back; and a panel with nothing to say takes no room;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -57,6 +61,8 @@ import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-asse
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
 const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/": "../overview" });
+const DRAFT_ID = "fedcba9876543210";
+const DRAFT_PAGE = `/tasks/new?draft=${DRAFT_ID}`;
 /** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
 const PREVIEWS = JSON.parse(readFileSync(new URL("../../admin/test/fixtures/console/answer-previews.json", import.meta.url), "utf8"));
 const ASKS = Object.freeze([
@@ -94,7 +100,7 @@ const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 async function listen() {
 	const requests = [];
 	const streams = new Set();
-	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false, hold: false, release: null };
+	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false, hold: false, release: null, draft: "task-draft-running" };
 	const server = createServer((req, res) => {
 		applySecurityHeaders(res);
 		const url = new URL(req.url, "http://127.0.0.1");
@@ -116,6 +122,9 @@ async function listen() {
 		}
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
 		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
+		// A draft's page is where that draft stands now, as the console's own is.
+		if (req.method === "GET" && (req.url === DRAFT_PAGE || req.url.startsWith(`${DRAFT_PAGE}&`))) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(serving.draft));
+		if (req.method === "POST" && url.pathname === "/api/act/task-draft/confirm") return json(200, { ok: true, taskDraft: DRAFT_ID });
 		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 		if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 		if (req.method === "GET" && url.pathname === "/api/whoami") return json(200, {});
@@ -124,7 +133,7 @@ async function listen() {
 			streams.add(res);
 			return req.on("close", () => streams.delete(res));
 		}
-		if (req.method === "POST" && ["/api/act/parked-answer/preview", "/api/act/task-create/preview"].includes(url.pathname)) {
+		if (req.method === "POST" && ["/api/act/parked-answer/preview", "/api/act/task-create/preview", "/api/act/task-draft/preview"].includes(url.pathname)) {
 			const chunks = [];
 			req.on("data", (chunk) => chunks.push(chunk));
 			return req.on("end", () => { entry.body = JSON.parse(Buffer.concat(chunks).toString("utf8")); json(200, { ticket: "t-1", html: serving.preview }); });
@@ -521,7 +530,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.deepEqual((await pill()).slice(0, 4), PILL, "the dialog's project pill");
 		await size(1440, 900);
 		await open("/tasks/new?project=billing&automation=4");
-		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft input, .wf-dlg__draft select')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
+		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft :is(input, select, .wf-title)')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
 		assert.deepEqual(new Set(Object.values(fields).map(([high]) => high)), new Set([42]), `the fields of the task are one height: ${JSON.stringify(fields)}`);
 		assert.equal(Object.keys(fields).length, 7, "the title, the repository, the automation and the four options");
 		for (const name of ["Model, as provider/model", "Image"]) assert.ok(fields[name][1] > fields["Turns at most"][1] * 2, `${name} has the row to itself: ${JSON.stringify(fields)}`);
@@ -540,6 +549,109 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.equal(new URL((await escaped).params.url).pathname, "/tasks", "with no preview open, Escape is the dialog's");
 		await open("/tasks/new?project=web");
 		assert.equal(await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').value"), "Export button: show it is busy", "the words are kept in this tab");
+
+		// pi's draft: the words go from the box they stand in, through a button of another form, to a preview above them.
+		const WORDS = "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.";
+		const left2 = (what) => browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", what, 20_000);
+		const settled = async () => { for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50)); };
+		const draftPanel = /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-done"))[1];
+		const fieldOf = (name) => evaluate(`document.querySelector('form[data-new-task] [name="${name}"]').value`);
+		server.serving.preview = PREVIEWS.draft;
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			await open("/tasks/new?project=web");
+			await evaluate("sessionStorage.clear()");
+			await open("/tasks/new?project=web");
+			assert.equal(await evaluate("document.getElementById('p-wn-pi').getClientRects().length"), 0, "a panel with nothing to say takes no room");
+			await typed("body", `${WORDS} At ${width}.`);
+			await click(await pressed('button[form="wn-ask"]'));
+			await previewed("the draft's preview");
+			const asked = server.requests.filter((r) => r.path === "/api/act/task-draft/preview").at(-1).body;
+			assert.deepEqual(asked, { project: "web", repository: "github:acme/web", words: `${WORDS} At ${width}.` }, "the words as they stand, and nothing else of the form");
+			const bar = await evaluate(BAR);
+			const said = `pi's draft at ${width}x${height}: ${JSON.stringify(bar)}`;
+			assert.ok(bar.before === "wf-dlg__form" && await evaluate("document.getElementById('confirm-slot').closest('.wf-dlg') !== null"), `in the dialog, above the words: ${said}`);
+			inView(bar, said);
+			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			previews.push(["pi's draft", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
+		}
+		await size(1280, 800);
+		const followed = left2("the draft's own page");
+		await click(await pressed("#confirm-slot [data-confirm]"));
+		await followed;
+		await settled();
+		assert.equal(await evaluate("location.pathname + location.search"), DRAFT_PAGE);
+		assert.match(await evaluate("document.getElementById('p-wn-pi').textContent"), /pi is drafting/);
+		// Something was written meanwhile: the page says the draft is there and takes nothing away. The tab has other words than the
+		// draft was asked for with, from the last size above, which is the same thing said.
+		await typed("title", "My own title");
+		server.serving.draft = "task-draft-done";
+		server.push("p-wn-pi", draftPanel);
+		await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", "the draft to be said ready");
+		assert.equal(await fieldOf("title"), "My own title", "and what was written stands");
+		const opened = left2("the draft, opened by hand");
+		await click(await pressed("#p-wn-pi a.btn"));
+		await opened;
+		await settled();
+		assert.match(await fieldOf("title"), /^Export button: show it is busy/);
+		assert.equal(await evaluate("document.getElementById('p-wn-pi').getClientRects().length"), 0, "what it said is done with");
+		await click(await pressed("[data-nt-put-back]"));
+		assert.deepEqual([await fieldOf("title"), await evaluate("document.querySelector('[data-nt-mine]').getClientRects().length")], ["My own title", 0], "put back, and the offer gone");
+		// Nothing written: the draft opens by itself, once.
+		server.serving.draft = "task-draft-running";
+		await evaluate("sessionStorage.clear()");
+		await open(DRAFT_PAGE);
+		const arrived = left2("the draft, by itself");
+		server.serving.draft = "task-draft-done";
+		server.push("p-wn-pi", draftPanel);
+		await arrived;
+		await settled();
+		assert.match(await fieldOf("title"), /^Export button: show it is busy/);
+		const loads = server.requests.filter((r) => r.path === "/tasks/new").length;
+		server.push("p-wn-pi", draftPanel);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.equal(server.requests.filter((r) => r.path === "/tasks/new").length, loads, "a page that shows it loads nothing again");
+		assert.equal(await evaluate("document.activeElement.getAttribute('name')"), "title", "and a person goes on from its title");
+
+		// What a person sets while pi drafts stays set: the page waits with the draft, and takes each of them into the draft's form.
+		const SET = { start: "(e) => e.click()", model: "anthropic/claude-haiku-5-5", maxTurns: "15", flow: "other-skill", image: "pi-job:5.6.0" };
+		const isSet = (name) => evaluate(`(() => { const e = document.querySelector('form[data-new-task] [name="${name}"]'); return e.type === "checkbox" ? !e.checked : e.value !== ""; })()`);
+		for (const [name, value] of Object.entries(SET)) {
+			server.serving.draft = "task-draft-running";
+			await evaluate("sessionStorage.clear()");
+			await open(DRAFT_PAGE);
+			if (name === "start") await evaluate(`(${value})(document.querySelector('form[data-new-task] [name="start"]'))`);
+			else await typed(name, value);
+			server.serving.draft = "task-draft-done";
+			server.push("p-wn-pi", draftPanel);
+			await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", `the draft to wait for ${name}`);
+			assert.equal(await isSet(name), true, `${name} stands while the draft waits`);
+			const used = left2(`the draft with ${name}`);
+			await click(await pressed("[data-nt-use]"));
+			await used;
+			await settled();
+			assert.match(await fieldOf("title"), /^Export button: show it is busy/);
+			assert.equal(await isSet(name), true, `${name} is set in the draft's form`);
+		}
+		for (const picked of ["&automation=2", "&project=web&repository=github%3Aacme%2Fweb"]) {
+			server.serving.draft = "task-draft-running";
+			await evaluate("sessionStorage.clear()");
+			await open(`${DRAFT_PAGE}${picked}`);
+			server.push("p-wn-pi", draftPanel);
+			await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", `the draft to wait for ${picked}`);
+		}
+		// On a phone a finished draft is in the first screen, its title whole; and a field is as high as its words.
+		server.serving.draft = "task-draft-done";
+		await size(390, 844);
+		await evaluate("sessionStorage.clear()");
+		await open(DRAFT_PAGE);
+		const seen = await evaluate("(() => { const t = document.querySelector('.wf-title'), r = t.getBoundingClientRect(); return [r.top > 0 && r.bottom < innerHeight, t.scrollHeight <= t.clientHeight]; })()");
+		assert.deepEqual(seen, [true, true], "the draft's title is in the first screen, and all of it");
+		const high = () => evaluate("document.querySelector('form[data-new-task] [name=\"body\"]').getBoundingClientRect().height");
+		const short = await high();
+		await typed("body", Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n"));
+		assert.ok((await high()) > short + 60, "the text's field grows with its words");
+		await size(1280, 800);
 
 		// What became of a press, on every kind of page: pressed far down it, the page read again shows its banner.
 		const lands = [];

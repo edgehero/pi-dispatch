@@ -11,8 +11,11 @@
  * drawn by the server from the files as they are, with no copy of them in the page. The browser script takes the person's
  * words along when one changes, in this tab's own storage, never in an address.
  *
- * WHAT IS NOT BUILT YET DRAWS NO CONTROL: pi's draft of the task and a project with no forge each say so in the card's
- * place for them (#1358), a goal names #1310.
+ * PI'S DRAFT OF THE TASK is asked for under the person's words and stands in a live panel of its own (`p-wn-pi`,
+ * task-draft.mjs); the form is filled with it when the page is drawn anew, at the draft's own address (`?draft=`).
+ *
+ * WHAT IS NOT BUILT YET DRAWS NO CONTROL: a project with no forge says so in the card's place for it (#1358), a goal names
+ * #1310.
  */
 import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -22,6 +25,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
+import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";
 import { tasksBoard, tasksHeadline, tasksTools } from "./tasks.mjs";
 
 /** The page's own words, the card's, exported for the tests. */
@@ -32,9 +36,8 @@ export const NEW_TASK_WORDS = Object.freeze({
   goalText: "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue.",
   words: "1 · In your words",
   wordsFor: "Say what should happen, in a sentence or a few.",
-  byHand: "You write the task yourself, which is free.",
   kept: "Where the task is kept follows its project",
-  keptNote: "Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. A project with no forge, and a draft by pi, come with the next part of #1358.",
+  keptNote: "Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. A project with no forge comes with the next part of #1358.",
   task: "2 · The task",
   doneWhen: "Done when",
   doneWhenFor: "One line for each thing that is then true.",
@@ -64,7 +67,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   noneTitle: "No automation takes it",
   triggersUnreadTitle: "Not known which automation takes it",
   composer: "What should pi do next?",
-  composerFor: "Describe a task in a sentence. You write the issue from it and confirm it.",
+  composerFor: "Describe a task in a sentence. pi drafts the issue from it, or you write it. You confirm it.",
   composerGo: "Write the task",
 });
 
@@ -76,16 +79,13 @@ const NOT_OFFERED = Object.freeze({
   shadowed: "never gets its label: one above it in the file takes it first",
 });
 
-const FIX = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
-const PLAIN = html`<span class="mk" aria-hidden="true"></span>`;
-const tile = (title, text, { fix = false, acts = null } = {}) => html`<article class="stt">${fix ? FIX : PLAIN}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
 const code = (text) => html`<code class="wf-mono">${text}</code>`;
 const listed = (words) => (words.length < 2 ? html`${words}` : html`${words.slice(0, -1).map((w, i) => html`${i === 0 ? null : ", "}${w}`)} and ${words.at(-1)}`);
 
 /** This page's address with the choices of `over` put over the ones it was asked with. */
 function newTaskHref(view, over = {}) {
   const q = view?.query ?? {};
-  const kept = { project: q.project ?? null, repository: q.repository ?? null, automation: q.automation ?? null, ...over };
+  const kept = { project: q.project ?? null, repository: q.repository ?? null, automation: q.automation ?? null, draft: q.draft ?? null, ...over };
   return hrefTo(view, "task-new", { ...kept, automation: Number.isSafeInteger(kept.automation) ? kept.automation + 1 : null }) ?? "/tasks/new";
 }
 const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
@@ -148,18 +148,22 @@ function leftOut(nt, view) {
 
 function taskSection(nt, view) {
   const { repository: r, repositories, automation: a } = nt;
+  const shown = draftShown(nt) !== null;
+  const fields = draftFields(nt);
   const forge = FORGE_WORDS[r.kind];
   const offered = nt.automations.filter((x) => x.not === null);
   const where = repositories.length === 1 ? html`<span>${r.repo}</span>` : repositoryPick(nt);
   const rows = [
-    ["Title", html`<input class="wf-box wf-box--field" name="title" aria-label="Title" required maxlength="${String(titleMaxOf(r.member))}" autocomplete="off" placeholder="One line that says what is then different">`],
+    ["Title", html`<textarea class="wf-box wf-title" name="title" rows="1" aria-label="Title" required maxlength="${String(titleMaxOf(r.member))}" autocomplete="off" placeholder="One line that says what is then different">${ui.textareaText(fields.title)}</textarea>`],
     ["Project", html`${ptag(view, nt.project.id)} ${where}`],
     ["Kept as", r.kind === "azure" ? `a work item on Azure DevOps, in ${r.repo.split("/")[0]}` : `an issue on ${forge}, in ${r.repo}`],
   ];
   if (a !== null) {
     const trigger = html`<a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">${automationName(a)}</a>`;
-    rows.push(["Picked up by", offered.length === 1 ? html`<span>${trigger}, ${a.labels.length === 1 ? "label" : "labels"} ${listed(a.labels.map(code))}</span>` : html`${pick({ go: "automation", label: "Automation", value: String(a.index), options: offered.map((x) => ({ value: String(x.index), label: automationText(x) })) })} <a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">Open this automation</a>`]);
+    rows.push(["Picked up by", html`${offered.length === 1 ? html`<span>${trigger}, ${a.labels.length === 1 ? "label" : "labels"} ${listed(a.labels.map(code))}</span>` : html`${pick({ go: "automation", label: "Automation", value: String(a.index), options: offered.map((x) => ({ value: String(x.index), label: automationText(x) })) })} <a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">Open this automation</a>`}${draftPlaced(nt)}`]);
     rows.push(["Limit", limitHtml(limitOf(a, view))]);
+  } else if (nt.unplaced === true) {
+    rows.push(["Picked up by", html`${pick({ go: "automation", label: "Automation", value: "", options: [...unpicked(null), ...offered.map((x) => ({ value: String(x.index), label: automationText(x) }))] })}${draftPlaced(nt)}`]);
   }
   const run = a?.run ?? null;
   const own = (value, none) => (value === null ? none : String(value));
@@ -170,11 +174,12 @@ function taskSection(nt, view) {
     ["Skill", box({ name: "flow", label: "Skill", placeholder: a.flow })],
     ["Image", box({ name: "image", label: "Image", placeholder: own(run.image, "the deployment's"), mono: true })],
   ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote} A task with one of its own leaves its pull request to you, with no follow-ups.</p></div></details>`;
-  const none = a !== null ? null : tile(nt.triggersUnread ? NEW_TASK_WORDS.triggersUnreadTitle : NEW_TASK_WORDS.noneTitle, nt.triggersUnread ? NEW_TASK_WORDS.triggersUnread : `${nt.automations.length === 0 ? `No automation of ${nt.project.id} starts on a label.` : `No automation of ${nt.project.id} that starts on a label can be started from here.`} Open the issue alone, or add an automation first.`, { fix: nt.triggersUnread === true, acts: nt.triggersUnread ? null : ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) });
-  return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="The task"><h3 class="wf-h3">${NEW_TASK_WORDS.task}</h3>${props(rows)}${none}${leftOut(nt, view)}${r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}"></textarea></div>${options}</section>`;
+  const none = a !== null || nt.unplaced === true ? null : tile(nt.triggersUnread ? NEW_TASK_WORDS.triggersUnreadTitle : NEW_TASK_WORDS.noneTitle, nt.triggersUnread ? NEW_TASK_WORDS.triggersUnread : `${nt.automations.length === 0 ? `No automation of ${nt.project.id} starts on a label.` : `No automation of ${nt.project.id} that starts on a label can be started from here.`} Open the issue alone, or add an automation first.`, { fix: nt.triggersUnread === true, acts: nt.triggersUnread ? null : ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) });
+  return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${shown ? "pi's draft" : "The task"}"><h3 class="wf-h3">${shown ? html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>` : NEW_TASK_WORDS.task}</h3>${props(rows)}${none}${leftOut(nt, view)}${r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null}${shown ? html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>` : null}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${options}</section>`;
 }
 
 function formHtml(nt, view, next) {
+  const draft = draftShown(nt);
   const a = nt.automation;
   const { holds } = limitOf(a, view);
   const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="repository" value="${nt.repository.member}">${a === null ? null : html`<input type="hidden" name="automation" value="${String(a.index)}" data-type="int"><input type="hidden" name="digest" value="${a.digest}">`}`;
@@ -184,7 +189,7 @@ function formHtml(nt, view, next) {
   // before them all that no one sees, and the script reads it as the form's primary one (`submitterOf`).
   const enter = a === null ? null : html`<button type="submit" data-enter hidden></button>`;
   const foot = html`<div class="wf-dlg__f">${start}<a class="btn btn--sm btn--ghost" href="${closeHref(view)}" data-new-task-drop>Cancel</a>${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}</div>`;
-  return html`<form class="wf-dlg__form" data-action="task-create" data-new-task autocomplete="off">${enter}${hidden}<div class="wf-dlg__cols"><section class="wf-dlg__in" aria-label="Your words"><h3 class="wf-h3">${NEW_TASK_WORDS.words}</h3><textarea class="wf-compose__t wf-box" name="body" rows="5" aria-label="The task" placeholder="${NEW_TASK_WORDS.wordsFor}"></textarea>${projectPick(nt)}<p class="wf-hint">${NEW_TASK_WORDS.byHand}</p>${keptHtml(nt, view)}</section>${taskSection(nt, view)}</div>${next}${foot}</form>`;
+  return html`<form class="wf-dlg__form" data-action="task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${enter}${hidden}<div class="wf-dlg__cols${draft === null ? "" : " wf-dlg__cols--drafted"}"><section class="wf-dlg__in" aria-label="Your words"><h3 class="wf-h3">${NEW_TASK_WORDS.words}</h3><textarea class="wf-compose__t wf-box"${draft === null ? html` name="body"` : null} rows="5" aria-label="${draft === null ? "The task" : "Your words"}" placeholder="${NEW_TASK_WORDS.wordsFor}" data-nt-words>${ui.textareaText(draftFields(nt).words)}</textarea>${projectPick(nt)}${draftOffer(nt, view)}${keptHtml(nt, view)}</section>${taskSection(nt, view)}</div>${next}${foot}</form>`;
 }
 
 /** A list's first entry where nothing is chosen, so that picking any of them is a change. */
@@ -248,8 +253,8 @@ function afterHtml(asked, view) {
   const http = Number.isSafeInteger(a.status) ? ` (HTTP ${a.status})` : "";
   const board = made === null ? null : `${hrefTo(view, "tasks", { open: a.ref.toLowerCase() })}#task-open`;
   // The one thing to do where nothing was made; beside Look on the forge, which comes first where that is not known.
-  const again = ui.btn({ kind: a.state === "unknown" ? ["sm"] : ["sm", "primary"], icon: "edit", label: "Edit it and try again", href: newTaskHref(view, { project: a.project, repository: a.member, automation: a.automation?.index ?? null }) });
-  const another = ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "Another task", href: newTaskHref(view, { project: a.project, repository: null, automation: null }) });
+  const again = ui.btn({ kind: a.state === "unknown" ? ["sm"] : ["sm", "primary"], icon: "edit", label: "Edit it and try again", href: newTaskHref(view, { project: a.project, repository: a.member, automation: a.automation?.index ?? null, draft: null }) });
+  const another = ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "Another task", href: newTaskHref(view, { project: a.project, repository: null, automation: null, draft: null }) });
   const look = issueHref(view, a.member);
   const lookAt = look === null ? null : ui.outLink({ href: look, label: html`Look on ${forge}`, btn: ["sm", "primary"] });
   const onBoard = board === null ? null : ui.btn({ kind: ["sm", "primary"], icon: "layers", label: "Open the task", href: board });
@@ -304,16 +309,17 @@ function insteadOf(view, nt) {
 }
 
 /**
- * The page under its top line: the board behind, dimmed and out of reach, and the dialog over it. `next` is the live panel's
- * section, which the form takes in before its buttons, as the card has it; `said` the shell's own banners, drawn under its title.
+ * The page under its top line: the board behind, dimmed and out of reach, and the dialog over it. `next` and `pi` are the live
+ * panels' sections: the form takes `next` in before its buttons, as the card has it, and `pi` stands above the form. `said` is
+ * the shell's own banners, drawn under its title.
  */
-export function newTaskDialog(view, next, said = null) {
+export function newTaskDialog(view, next, pi, said = null) {
   const nt = view.data?.newTask ?? null;
   const asked = typeof view.query?.ask === "string" && canAct(view);
   const goal = view.query?.goal === true;
   const instead = asked ? null : insteadOf(view, nt);
   // The live panel is always on the page, where it has nothing to say too, so the stream finds it.
-  const body = asked ? next : instead === null ? formHtml(nt, view, next) : html`${instead}${next}`;
+  const body = asked ? html`${pi}${next}` : instead === null ? html`${pi}${draftAsk(nt, view)}${formHtml(nt, view, next)}` : html`${pi}${instead}${next}`;
   const seg = asked || !canAct(view) ? null : ui.seg([{ label: NEW_TASK_WORDS.one, href: newTaskHref(view), on: !goal }, { label: NEW_TASK_WORDS.goal, href: `${newTaskHref(view)}${newTaskHref(view).includes("?") ? "&" : "?"}goal=1`, on: goal }], { label: "What to add" });
   return html`<div class="wf-scrim"><div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-dlg-t" id="p-wn-dialog"><div class="wf-dlg__h"><h2 id="wf-dlg-t">${NEW_TASK_WORDS.title}</h2>${seg}<a class="roundbtn wf-x" href="${closeHref(view)}" aria-label="Close" data-new-task-close>${ui.icon("failed", { size: "sm" })}</a></div>${said}${body}</div></div>`;
 }
