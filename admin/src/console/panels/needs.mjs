@@ -20,6 +20,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, councilFactHtml, councilHref, councilOutcomeText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -365,7 +366,7 @@ export function needsSettled(view) {
   // An agent's copy holds when each was asked and what it came to, and no choice, project or run.
   const named = got.rows.every((record) => Array.isArray(record.members));
   const rows = got.rows.map((record) => {
-    if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record)}</td></tr>`;
+    if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
     const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
     const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
     const ref = record.request.item === null ? "a run's request" : shortRef(record.request.item);
@@ -373,7 +374,7 @@ export function needsSettled(view) {
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;
     const votes = lastVotes(record).filter((v) => v.choice === key).length;
-    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${record.request.kind === "approval" ? "Approval" : "Question"}, ${ageText(Math.max(0, view.now - record.endedAt))} ago</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${ageText(Math.max(0, view.now - record.endedAt))} ago</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
   });
   const heads = named ? [["Request"], ["Choice"], ["Council run"], [operatorOf(view) ? "You" : "A person"]] : [["Asked"], ["What it came to"]];
   return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${unshown}${under}`);
@@ -439,7 +440,7 @@ function heldText(view, it) {
 }
 
 /** The council that looked at a request, as one fact and the way to its page; an agent's copy holds what it came to alone. */
-const councilFact = (view, record) => (Array.isArray(record.members) ? html`<a class="link" href="${councilHref(record.project, record.id)}">${councilFactHtml(record, view.now)}</a>` : councilOutcomeText(record));
+const councilFact = (view, record) => (Array.isArray(record.members) ? html`<a class="link" href="${councilHref(record.project, record.id)}">${councilFactHtml(record, view.now)}</a>` : councilOutcomeText(record, view.now));
 
 /** `p-wrq-checked`: pi-dispatch's own facts of the most urgent question or approval, whichever page its row is on. */
 export function needsChecked(view) {

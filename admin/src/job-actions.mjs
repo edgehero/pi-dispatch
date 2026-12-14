@@ -36,6 +36,7 @@ import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgeher
 import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
+import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
@@ -62,6 +63,7 @@ import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
 import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
@@ -2853,22 +2855,27 @@ const COUNCIL_TAKE_REFUSED = Object.freeze({
   decided: "a person was first: this request was taken over or decided already. Nothing was changed",
   missing: "no council has this id any more. Nothing was changed",
   newer: "a newer release wrote this council's record, so this console cannot take its request over. Nothing was changed",
+  mode: "a newer release runs this council in a mode this console does not know, so it cannot take its request over: answer the request itself. Nothing was changed",
   unread: "the council could not be read. Nothing was changed; try again",
 });
 const COUNCIL_TAKE_UNKNOWN = "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page";
 
 /**
  * Plan a person's Decide now (the `council-take-over` action, person-only and audited): `{ plan }` with the council's project, its
- * request, whether it votes and what it holds, or `{ refusal }`. Reads the record alone.
+ * request, whether it votes, whether its worker is gone (`overdue`) and what it holds, or `{ refusal }`. Reads the record alone.
  */
 export async function planCouncilTakeOver({ url, council, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (typeof council !== "string" || !/^[a-f0-9]{64}$/.test(council)) return { refusal: "a council is named by its own id; nothing was changed" };
   const redis = boundedClient(redisFn, url);
   try {
-    const record = await within(makeCouncilStore({ redis, now }).read(council), timeoutMs, () => "unread").catch(() => "unread");
-    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : record.state === "finished" ? "finished" : record.taken !== null || record.person !== null ? "decided" : null;
+    const store = makeCouncilStore({ redis, now });
+    const record = await within(store.read(council), timeoutMs, () => "unread").catch(() => "unread");
+    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : record.state === "finished" ? "finished" : record.taken !== null || record.person !== null ? "decided" : !councilCounts(record.mode) ? "mode" : null;
     if (why !== null) return { refusal: COUNCIL_TAKE_REFUSED[why], ...(why === "unread" ? { status: 503 } : {}) };
-    return { plan: { kind: "council-take-over", council, project: record.project, jobId: record.jobId, item: record.request.item, runId: record.request.runId, voting: record.state === "voting", voted: record.voted, capMicros: record.capMicros, minutes: record.minutes } };
+    // Its age by Valkey's clock, as every page that lists it tells it: without it, by this console's own.
+    const ages = record.state === "voting" ? await within(store.ages([council]), timeoutMs, () => new Map()).catch(() => new Map()) : new Map();
+    const overdue = councilStands(councilAhead(record, ages, now()), now()) === "overdue";
+    return { plan: { kind: "council-take-over", council, project: record.project, jobId: record.jobId, item: record.request.item, runId: record.request.runId, voting: record.state === "voting", overdue, voted: record.voted, capMicros: record.capMicros, minutes: record.minutes } };
   } finally {
     try {
       redis.disconnect?.();
@@ -2890,7 +2897,7 @@ export async function takeCouncil(plan, { url, redisFn = makeRedisClient, now = 
     const out = await within(takeCouncilOver({ store: makeCouncilStore({ redis, now }), id: plan.council, now }), timeoutMs * 2, () => null).catch(() => null);
     if (out === null) return { invalid: COUNCIL_TAKE_UNKNOWN, partial: true };
     if (out.ok) return { ok: true, voting: out.voting };
-    return { invalid: COUNCIL_TAKE_REFUSED[out.finished ? "finished" : out.decided ? "decided" : "missing"] };
+    return { invalid: COUNCIL_TAKE_REFUSED[out.finished ? "finished" : out.decided ? "decided" : out.mode !== undefined ? "mode" : "missing"] };
   } finally {
     try {
       redis.disconnect?.();

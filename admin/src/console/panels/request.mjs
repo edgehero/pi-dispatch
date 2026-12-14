@@ -427,7 +427,7 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     title: operator && typeof facts.title === "string" ? facts.title : approval ? item.title : null,
     by: operator ? html`pi asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
-    counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council),
+    counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),
     ...(p.question?.mode === "fresh" && !item.council ? { why: NEED_WHY["question-fresh"] } : {}),
     detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,

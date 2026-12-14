@@ -284,7 +284,7 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   };
   const voting = await at(VOTING());
   const { plan } = await voting.plan();
-  assert.deepEqual(plan, { kind: "council-take-over", council: voting.id, project: "api", jobId: VOTING().record.jobId, item: "github:acme/api#131", runId: "gh-2f6a", voting: true, voted: 2, capMicros: 300_000, minutes: 5 });
+  assert.deepEqual(plan, { kind: "council-take-over", council: voting.id, project: "api", jobId: VOTING().record.jobId, item: "github:acme/api#131", runId: "gh-2f6a", voting: true, overdue: false, voted: 2, capMicros: 300_000, minutes: 5 });
   assert.equal((await voting.store.read(voting.id)).taken, null, "a preview takes nothing over");
   assert.deepEqual(await voting.take(plan), { ok: true, voting: true });
   assert.deepEqual((await voting.store.read(voting.id)).taken, { at: COUNCIL_NOW });
@@ -319,6 +319,12 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   const unknown = await lost.take(planned);
   assert.deepEqual([unknown.partial, /may or may not have been taken over/.test(unknown.invalid)], [true, true], "never said as nothing changed");
   assert.deepEqual(await lost.take({ kind: "approval-end" }), { refusal: "not a council-take-over plan" });
+});
+
+test("a day's money is what its councils spent and what one that votes now holds, beside the day's cap, in the list's head and in the count", async () => {
+  const day = { spent: 410_000, held: 300_000 };
+  assert.ok(text(await drawCouncil({ run: null, day })).includes("api in shadow · 3 members · $0.71 of $3.00 today"));
+  assert.ok(said(await drawCouncil({ day }), "p-wco-count").includes("$0.05 of $0.30 ; api today $0.71 of $3.00"));
 });
 
 test("the head's button names the request where its name fits a phone, and else leaves it to the heading", async () => {

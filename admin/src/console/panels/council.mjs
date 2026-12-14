@@ -14,9 +14,9 @@
 import { COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, COUNCIL_PERSON, councilClass } from "@edgehero/pi-dispatch/council-count";
 import { utcDay } from "@edgehero/pi-dispatch/council-record";
 import { councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
-import { councilIdOfRow, councilOutcomeWords, councilStarted } from "../../council-view.mjs";
+import { councilHas, councilIdOfRow, councilKindWord, councilOutcomeWords, councilStands, councilStarted } from "../../council-view.mjs";
 import { docsHref, listed, shortRef } from "../../words.mjs";
-import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, decideNowForm, mandateText, modelOf, noClassText, roleOf, shortText, votedText } from "../council-part.mjs";
+import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilStandsWords, decideNowForm, mandateText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { shortUtc } from "../needs-you.mjs";
@@ -133,8 +133,8 @@ const tookOf = (record) => (councilStarted(record) && record.endedAt !== null ? 
 const spentHtml = (record) => (!councilStarted(record) ? "nothing spent" : record.state !== "finished" ? html`up to ${moneyHtml(record.capMicros)}` : record.costMicros === null ? "cost not known" : moneyHtml(record.costMicros, { spent: true }));
 
 /** What the votes came to for the person it goes to, in a few words: the headline's end and the list's column. */
-function wentText(record) {
-  if (record.state !== "finished") return record.taken ? "taken over" : record.state === "voting" ? "voting now" : "waits for its turn";
+function wentText(record, now) {
+  if (record.state !== "finished") return councilStandsWords(record, now)?.fact ?? "not known";
   if (record.outcomes.includes("would-settle")) return "in shadow: it would have settled it";
   if (record.outcomes.includes("settled")) return "settled";
   if (record.outcomes.includes("taken-over")) return record.person?.by === null ? "the request ended first" : "a person was first";
@@ -147,8 +147,8 @@ export function councilHeadline(view) {
   const slot = projectSlot(id, view?.data?.snapshot);
   const tag = html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${id}</span>`;
   const record = recordOf(view);
-  if (record !== null && !agentOf(view)) return html`${tag} ${plural(record.members.length, "member")} · ${plural(record.rounds ?? 1, "round")} · ${spentHtml(record)} · ${wentText(record)}`;
-  if (record !== null) return html`${tag} ${record.outcomes.length === 0 ? wentText({ ...record, taken: null }) : record.outcomes.join(", ")}`;
+  if (record !== null && !agentOf(view)) return html`${tag} ${plural(record.members.length, "member")} · ${plural(record.rounds ?? 1, "round")} · ${spentHtml(record)} · ${wentText(record, view.now)}`;
+  if (record !== null) return html`${tag} ${record.outcomes.length === 0 ? councilOutcomeText(record, view.now) : record.outcomes.join(", ")}`;
   const council = settingsOf(view);
   if (view?.query?.run || council === null) return tag;
   if (council.mode === "off") return html`${tag} off now`;
@@ -170,8 +170,10 @@ export function councilEnd(view) {
   if (record === null || !canAct(view) || record.person !== null) return null;
   const row = waitingRow(view, record);
   const href = row ? askHref(view, row) : null;
+  // While the council has it, Decide now is the act here, and answering is one a person may go to all the same.
+  const has = councilHas(record, view.now);
   // A button keeps to one line, and a repository's name may be 100 characters: the heading beside it says the whole of it.
-  return href === null ? null : ui.btn({ href, kind: ["primary"], label: refText(record).length > 30 ? "Answer it" : `Answer ${refText(record)}` });
+  return href === null ? null : ui.btn({ href, kind: has ? [] : ["primary"], label: refText(record).length > 30 ? "Answer it" : `Answer ${refText(record)}` });
 }
 
 // ---- where the council stands ----------------------------------------------------------------------------------------------------
@@ -189,6 +191,8 @@ export function councilNow(view) {
     const act = canAct(view) && record.taken === null ? decideForm(record) : null;
     if (record.taken !== null) return tile(NO_MARK, "A person took it over", html`At ${hhmm(record.taken.at)} UTC. Its job is stopping, and the votes it has stay as advice.`);
     if (record.person !== null) return tile(NO_MARK, record.person.by === null ? "The request ended" : "A person decided it", "The votes that come in stay as advice, and settle nothing.");
+    const stands = councilStands(record, view.now);
+    if (stands === "overdue") return tile(FIX_MARK, councilStandsWords(record, view.now).title, html`Its worker never ended it, so ${to(view, "the request is yours", "the request is a person's")} now. ${votedText(record, view.now)}, and they were never counted.`, act);
     if (record.state === "voting") return tile(NO_MARK, "It votes now", html`${votedText(record, view.now)}.${act === null ? null : ` ${COUNCIL_WORDS.stops}`}`, act);
     return tile(NO_MARK, "It waits for its turn", html`It starts when a machine has room, and nothing is spent until then.${act === null ? null : ` ${COUNCIL_WORDS.waits}`}`, act);
   }
@@ -259,9 +263,10 @@ export function councilVotes(view) {
   if (record.state !== "finished") {
     // The runner asks the members in their order, round after round, so how many votes are in says whose.
     const at = record.voted ?? 0;
-    const cell = (i, round) => { const n = (round - 1) * record.members.length + i; return record.state === "voting" && n < at ? "voted" : record.taken !== null ? "stopped" : record.state === "voting" && n === at ? "votes now" : "waits"; };
+    const stands = councilStands(record, view.now);
+    const cell = (i, round) => { const n = (round - 1) * record.members.length + i; return record.state === "voting" && n < at ? "voted" : stands === "taken" || stands === "decided" ? "stopped" : stands === "overdue" ? "never voted" : record.state === "voting" && n === at ? "votes now" : "waits"; };
     const body = table([["Member"], ...rounds.map((r) => [`Round ${r}`])], record.members.map((m, i) => html`<tr>${member(m)}${rounds.map((r) => html`<td>${cell(i, r)}</td>`)}</tr>`), "Who has voted");
-    return card({ title: COUNCIL_WORDS.votes, sub, body: html`${body}${line("What each chose shows once the votes are in and counted.")}` });
+    return card({ title: COUNCIL_WORDS.votes, sub, body: html`${body}${stands === "overdue" ? null : line("What each chose shows once the votes are in and counted.")}` });
   }
   const votesOf = (i) => record.votes.filter((v) => v.member === i);
   const none = html`<span class="muted">no vote</span>`;
@@ -444,7 +449,7 @@ export function councilList(view) {
   const setup = file && !file.unreadable && !file.invalid && (council === null || council.mode === "off") ? html`<article class="stt">${NO_MARK}<div><b>${project} ${COUNCIL_WORDS.off}</b><p>${to(view, COUNCIL_WORDS.offText.replace("to a person", "to you"), COUNCIL_WORDS.offText)}</p>${operatorOf(view) ? html`<div class="tk__acts">${outLink(COUNCIL_WORDS.turnOn, "#turn-it-on")}</div>` : null}</div></article>` : null;
   const trouble = setup !== null || council !== null ? null : line(fileTrouble(file, "projects file", view.data?.snapshot) ?? snapshotMissingText(view));
   if (got === null || got.unreachable) return card({ title: COUNCIL_WORDS.latest, body: html`${setup}${trouble}${line(COUNCIL_WORDS.unread)}` });
-  const rows = got.rows.map((record) => html`<tr>${agentOf(view) ? html`<td>${agoHtml(record.at, view.now)}</td><td>${record.outcomes.join(", ") || record.state}</td><td>${record.request?.priority ?? "not known"}</td>` : html`<td><span class="wt__t"><a class="link" href="${councilHref(project, record.id)}">${refText(record)}</a><small>${record.request.kind === "approval" ? "Approval" : "Question"}, ${agoHtml(record.at, view.now)}</small></span></td><td><span class="wt__t">${leanText(view, record)}<small>${record.outcomes.length > 0 ? record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") : record.state === "voting" ? votedText(record, view.now) : "nothing spent until it starts"}</small></span></td><td>${choseText(record)}</td><td class="num">${councilStarted(record) ? (record.state === "finished" && record.costMicros === null ? "not known" : spentHtml(record)) : moneyHtml(0)}</td>`}</tr>`);
+  const rows = got.rows.map((record) => html`<tr>${agentOf(view) ? html`<td>${agoHtml(record.at, view.now)}</td><td>${record.outcomes.join(", ") || councilOutcomeText(record, view.now)}</td><td>${record.request?.priority ?? "not known"}</td>` : html`<td><span class="wt__t"><a class="link" href="${councilHref(project, record.id)}">${refText(record)}</a><small>${councilKindWord(record.request.kind)}, ${agoHtml(record.at, view.now)}</small></span></td><td><span class="wt__t">${leanText(view, record)}<small>${record.outcomes.length > 0 ? record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") : record.state === "voting" ? votedText(record, view.now) : record.taken ? "nothing spent" : "nothing spent until it starts"}</small></span></td><td>${choseText(record)}</td><td class="num">${councilStarted(record) ? (record.state === "finished" && record.costMicros === null ? "not known" : spentHtml(record)) : moneyHtml(0)}</td>`}</tr>`);
   const heads = agentOf(view) ? [["Asked"], ["Outcome"], ["Priority"]] : [["Request"], ["What it came to"], ["A person"], ["Cost", true]];
   const now = council === null || council.mode === "off" ? null : got.tallies?.[councilSetupDigest(council)] ?? null;
   const tally = now !== null && now.would > 0 ? line(`Of ${plural(now.would, "request")} its present council would have settled and a person then decided, they chose the same on ${count(now.agreed)}.`) : null;
@@ -454,7 +459,7 @@ export function councilList(view) {
 /** What a council leaned to, by key: the list reads no request's words, whoever looks. */
 function leanText(view, record) {
   const key = record.would ?? record.lean;
-  if (record.state !== "finished") return record.state === "voting" ? "Voting now" : "Waits for its turn";
+  if (record.state !== "finished") return councilStandsWords(record, view.now)?.title ?? "Not known";
   if (key === null) return record.votes.length > 0 ? "No lean" : "No vote";
   const n = record.members.filter((_, i) => record.votes.filter((v) => v.member === i).at(-1)?.choice === key).length;
   return html`${record.would !== null && record.mode === "shadow" ? "Would choose " : ""}${code(key)}, ${count(n)} of ${count(record.members.length)}`;

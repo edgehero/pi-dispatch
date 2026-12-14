@@ -718,7 +718,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   // Issue #1240: what its project's council did with a request that still waits: when it began to vote, and what came of it.
   for (const p of councilRequests(view, card?.item ?? record?.item)) {
     add(p.council.startedAt, "The council began to vote", "fleet");
-    add(p.council.endedAt, councilViewerText(p.council).replace(/\.$/, ""), "fleet");
+    add(p.council.endedAt, (councilViewerText(p.council, view.now) ?? "The council ended").replace(/\.$/, ""), "fleet");
   }
   const inLine = new Set(card?.waits ?? []);
   for (const a of answers) if (a.at !== null) add(a.at, `${a.by} answered${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");

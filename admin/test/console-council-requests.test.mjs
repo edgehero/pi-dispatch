@@ -73,12 +73,12 @@ test("an approval its council would give says so and stays the person's; a counc
   assert.ok(said415.includes("Why you web's council is in shadow: it would choose Approve, 3 of 3, and leaves the choice to you."));
   assert.ok(said415.includes("Council the council · Approve, 3 of 3, in shadow"));
   const late = await task("voting", { over: { deadlineAt: NOW - COUNCIL_OVERDUE_MS - 1 } });
-  assert.ok(said(late.html, TASK.panel).includes("Why you api's council did not finish in its time, and you need not wait for it"));
+  assert.ok(said(late.html, TASK.panel).includes("Why you api's council did not finish in its time pi suggests"));
   // A record whose fields another release cut is no reason to fall over.
   assert.equal(councilWhy(null), null);
   assert.equal(councilWhy({ state: "finished", outcomes: [] }), null, "an agent's copy names no member");
-  assert.equal(councilViewerText({ state: "finished", outcomes: [] }), "The council looked at it, and a person decides this.");
-  assert.equal(councilOutcomeText({ state: "finished", outcomes: [] }), "not known, so it went to a person");
+  assert.equal(councilViewerText({ state: "finished", outcomes: [] }, NOW), "The council looked at it, and a person decides this.");
+  assert.equal(councilOutcomeText({ state: "finished", outcomes: [] }, NOW), "not known, so it went to a person");
 });
 
 // ---- the fold, the mark and who reads them -------------------------------------------------------------------------------------------

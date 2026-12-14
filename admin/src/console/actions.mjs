@@ -2262,7 +2262,9 @@ const jobActions = [
         summary: [
           `Decide ${councilItem(p)} yourself, as ${ctx.session.name}, without waiting for ${p.project}'s council`,
           p.voting ? `Its job ${p.jobId} is stopped. The votes it has${Number.isSafeInteger(p.voted) && p.voted > 0 ? `, ${p.voted} so far,` : ""} stay beside the request as advice.` : `It has not started, so it never will: no member is asked.`,
-          p.voting ? `This costs nothing. What its votes cost so far is spent, and the rest of its ${usd2(p.capMicros)} goes back to ${p.project}'s day.` : "This costs nothing, and nothing was spent.",
+          !p.voting ? "This costs nothing, and nothing was spent."
+            : p.overdue ? `This costs nothing. It ran out of time long ago and its worker never said what its votes cost, so its whole ${usd2(p.capMicros)} stays counted in ${p.project}'s day.`
+              : `This costs nothing. What its votes cost so far is spent, and the rest of its ${usd2(p.capMicros)} goes back to ${p.project}'s day when its worker ends it.`,
           "The request still waits for your answer, on its task. If the council finishes before you confirm, nothing is stopped and its votes stand.",
         ],
       };
@@ -2274,7 +2276,7 @@ const jobActions = [
       if (!taken.voting) return { ok: true, jobId: plan.jobId };
       const stop = await Promise.resolve().then(() => ctx.a.fleet.cancelActive({ jobId: plan.jobId })).catch(() => null);
       if (stop?.ack !== undefined) return { ok: true, jobId: plan.jobId, ack: stop.ack === "" ? "the worker" : String(stop.ack) };
-      return { ok: true, jobId: plan.jobId, note: `no worker said that it stopped the job: it ends by itself within its ${plural(plan.minutes, "minute")}, and what it says settles nothing.` };
+      return { ok: true, jobId: plan.jobId, note: plan.overdue ? `no worker answered for the job: it settles nothing, and its whole ${usd2(plan.capMicros)} stays counted in ${plan.project}'s day.` : `no worker said that it stopped the job: it ends by itself within its ${plural(plan.minutes, "minute")}, and what it says settles nothing.` };
     },
   },
   {

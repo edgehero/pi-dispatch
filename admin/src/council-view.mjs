@@ -50,9 +50,17 @@ export function councilOutcomeWords(word) {
   return { short, you, person };
 }
 
-/** The council a parked row's request has or would have, or null: a row of the snapshot names its request, never its council. */
+/** What a request is, by the store it waits in. One a later release puts to a council is shown as its own word. */
+const KINDS = Object.freeze({ approval: "Approval", question: "Question", roadmap: "Roadmap" });
+export const councilKindWord = (kind) => (Object.hasOwn(KINDS, kind ?? "") ? KINDS[kind] : String(kind ?? "Request"));
+
+/**
+ * The council a waiting row's request has or would have, or null: a row of the snapshot names its request, never its council. A
+ * roadmap's request (#1242) is named by its row's `roadmap.requestId`, and has a council once the worker's store knows that kind.
+ */
 export function councilIdOfRow(row) {
   if (row === null || typeof row !== "object") return null;
+  if (typeof row.roadmap?.requestId === "string") return councilId({ kind: "roadmap", id: row.roadmap.requestId });
   if (row.reason === "awaiting-approval") return councilId({ kind: "approval", id: row.approval?.requestId });
   return Number.isSafeInteger(row.question?.generation) ? councilId({ kind: "question", id: row.question.id, generation: row.question.generation }) : null;
 }
@@ -61,12 +69,38 @@ export function councilIdOfRow(row) {
  * a full queue, or a worker that died, must not hide what only a person can clear now. */
 export const COUNCIL_LINE_MS = 10 * 60_000;
 export const COUNCIL_OVERDUE_MS = 15 * 60_000;
-/** Whether a council has the request now, so that it is not a person's yet: it votes, or it was asked a moment ago and waits to start. */
-export function councilHas(record, now) {
-  if (record === null || typeof record !== "object" || record.taken || record.person) return false;
-  if (record.state === "voting") return !(Number.isFinite(now) && Number.isSafeInteger(record.deadlineAt) && now > record.deadlineAt + COUNCIL_OVERDUE_MS);
-  return ["pending", "queued"].includes(record.state) && Number.isFinite(now) && Number.isSafeInteger(record.at) && now - record.at < COUNCIL_LINE_MS;
+/** How far ahead of its reader a record may be before the two clocks are not compared at all. */
+export const COUNCIL_CLOCK_MS = 60_000;
+const DAY = 86_400_000;
+/**
+ * The time now on the clock a record was written by, its worker's. `aheadMs` is how far that clock is ahead of this one, told by
+ * Valkey's own (`council-record.mjs` `ages`, which `makeCouncilReads` adds to a council that is not over). Without it, or with one no
+ * two machines are apart, the reader's own clock is all there is.
+ */
+export const councilClock = (record, now) => (Number.isSafeInteger(record?.aheadMs) && Math.abs(record.aheadMs) <= DAY ? now + record.aheadMs : now);
+/** `record` with that beside it, out of Valkey's own count of its age (`ages`), read at `now`. */
+export const councilAhead = (record, ages, now) => (ages.has(record?.id) ? { ...record, aheadMs: record.at + ages.get(record.id) - now } : record);
+
+/**
+ * Where a council stands, one word for every page that says it: `waiting` for its turn, `late` (it waited too long to keep its
+ * request), `voting`, `overdue` (its end is long past, or it has none: its worker is gone), `unclear` (it says it began later than
+ * now, so how long it has it nobody here can tell), `taken` over by a person, `decided` while it looked, `finished`; null for what is
+ * no council's state.
+ */
+export function councilStands(record, now) {
+  if (record === null || typeof record !== "object" || !COUNCIL_STATES.includes(record.state)) return null;
+  if (record.state === "finished") return "finished";
+  if (record.taken) return "taken";
+  if (record.person) return "decided";
+  const voting = record.state === "voting";
+  if (voting && !Number.isSafeInteger(record.deadlineAt)) return "overdue";
+  const t = councilClock(record, now);
+  if ([record.at, record.startedAt].some((at) => Number.isSafeInteger(at) && !(t >= at - COUNCIL_CLOCK_MS)) || !Number.isSafeInteger(record.at)) return "unclear";
+  if (voting) return t > record.deadlineAt + COUNCIL_OVERDUE_MS ? "overdue" : "voting";
+  return t - record.at < COUNCIL_LINE_MS ? "waiting" : "late";
 }
+/** Whether a council has the request now, so that it is not a person's yet: it votes, or it was asked a moment ago and waits to start. */
+export const councilHas = (record, now) => ["voting", "waiting"].includes(councilStands(record, now));
 
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;
@@ -85,7 +119,8 @@ function alikeOf(decisions, record) {
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
  * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
  * `ofRows(rows)` the records of the parked rows' requests by council id, and `textsOf(ids)` the private halves of councils by id, an
- * operator's read alone. Each throws on a client fault, which its callers say.
+ * operator's read alone. For the settings page (#1242), off the same kept read: `recordsOf(project)` every record its index names,
+ * `{ records, unreadable }`, and `decisionsOf(project)` its earlier decisions. Each throws on a client fault, which its callers say.
  */
 export function makeCouncilReads({ redis, now = Date.now }) {
   const store = makeCouncilStore({ redis, now });
@@ -105,7 +140,20 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     if (lists.size > 50) lists.delete(lists.keys().next().value);
     return got;
   };
+  /** The same records, each that is not over with how far its worker's clock is ahead of this one; without that where nobody can say. */
+  const clocked = async (records) => {
+    const open = records.filter((r) => r && r.newer !== true && r.state !== "finished" && !r.taken);
+    if (open.length === 0) return records;
+    const ages = await Promise.resolve().then(() => store.ages(open.map((r) => r.id))).catch(() => new Map());
+    const t = now();
+    return records.map((r) => councilAhead(r, ages, t));
+  };
   return {
+    async recordsOf(project) {
+      const { records, unreadable } = await listOf(project);
+      return { records, unreadable };
+    },
+    decisionsOf: (project) => store.decisions(project),
     async settledOf(projects) {
       const since = now() - COUNCIL_SETTLED_MS;
       const read = await Promise.all([...new Set(projects)].map(listOf));
@@ -116,7 +164,7 @@ export function makeCouncilReads({ redis, now = Date.now }) {
     async ofProject(project) {
       const t = now();
       const { records, unreadable, day, tallies } = await listOf(project);
-      return { rows: records.slice(0, COUNCILS_SHOWN), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day }, tallies };
+      return { rows: await clocked(records.slice(0, COUNCILS_SHOWN)), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day }, tallies };
     },
     async one(project, id, { texts = false } = {}) {
       const record = await store.read(id);
@@ -124,11 +172,14 @@ export function makeCouncilReads({ redis, now = Date.now }) {
       if (record.newer) return { newer: true };
       if (record.project !== project) return { none: true };
       const [day, text, decisions] = await Promise.all([dayOf(project, record.startedAt ?? record.at), texts ? store.readText(id) : undefined, texts ? store.decisions(project) : undefined]);
-      return { council: record, day, ...(texts ? { text, alike: alikeOf(decisions, record) } : {}) };
+      return { council: (await clocked([record]))[0], day, ...(texts ? { text, alike: alikeOf(decisions, record) } : {}) };
     },
     async ofRows(rows) {
       const ids = (Array.isArray(rows) ? rows : []).map(councilIdOfRow).filter((id) => id !== null);
-      return ids.length === 0 ? new Map() : store.readMany(ids);
+      if (ids.length === 0) return new Map();
+      const records = await store.readMany(ids);
+      const told = await clocked([...records.values()]);
+      return new Map([...records.keys()].map((id, i) => [id, told[i]]));
     },
     async textsOf(ids) {
       const all = [...new Set(ids)];
@@ -159,6 +210,7 @@ export function agentCouncil(record) {
     at: at(record.at), startedAt: at(record.startedAt), endedAt: at(record.endedAt), deadlineAt: at(record.deadlineAt),
     // When a person took the request over, so that a copy's lists hold what a person's do.
     taken: Number.isSafeInteger(record.taken?.at) ? { at: record.taken.at } : null,
+    ...(Number.isSafeInteger(record.aheadMs) ? { aheadMs: record.aheadMs } : {}),
   };
 }
 

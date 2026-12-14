@@ -8,7 +8,7 @@
  * choice, no member and no reason.
  */
 import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, councilClass } from "@edgehero/pi-dispatch/council-count";
-import { councilHas, councilOutcomeWords } from "../council-view.mjs";
+import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
 import { listed } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
@@ -37,23 +37,49 @@ export const NO_CLASS_WORDS = Object.freeze({
   cut: "it, or its issue, was too long to be read whole",
 });
 export function noClassText(record) {
-  if (record.read === null) return "its council never started";
+  if (record.read === null) return councilStarted(record) ? "why is not known" : "its council never started";
   if (record.read.classed !== "whole") return NO_CLASS_WORDS[record.read.classed] ?? "it could not be classed";
-  return record.asked === true ? "the decision model left a reading without an answer" : "the project names no decision model its council can ask";
+  // Whether a decision model was asked is written with the votes: a record without it does not say, and neither does this.
+  if (typeof record.asked !== "boolean") return "why is not known: its record does not say whether a decision model was asked";
+  return record.asked ? "the decision model left a reading without an answer" : "the project names no decision model its council can ask";
 }
 
-/** `2 of 3 voted, 40s of 5m`, the round named where there are two; the time alone where the count of votes is not known. */
+/**
+ * `2 of 3 voted, 40s of 5m`, the round named where there are two; the time alone where the count of votes is not known. Its minutes
+ * over, it says so, and where it is not known how long it has been at it (`councilStands`), or it votes no more, no time is said.
+ */
 export function votedText(record, now) {
-  const time = `${durText(Math.max(0, now - record.startedAt))} of ${record.minutes}m`;
+  const took = councilStands(record, now) === "voting" && councilStarted(record) ? Math.max(0, councilClock(record, now) - record.startedAt) : null;
+  const time = took === null ? "" : took > record.minutes * 60_000 ? `, past its ${plural(record.minutes, "minute")}` : `, ${durText(took)} of ${record.minutes}m`;
   const n = record.members.length;
-  if (record.voted === null) return `No vote in yet, ${time}`;
+  if (record.voted === null) return `No vote in yet${time}`;
   const round = Math.min(record.rounds, Math.floor(record.voted / n) + 1);
   const said = `${count(record.voted - (round - 1) * n)} of ${count(n)} voted`;
-  return `${record.rounds === 2 ? `Round ${round}: ` : ""}${said}, ${time}`;
+  return `${record.rounds === 2 ? `Round ${round}: ` : ""}${said}${time}`;
 }
 
-/** Where a council that has a request stands, in one line: its votes so far, or that it waits to start. */
-export const standsText = (record, now) => (record.state === "voting" ? (Array.isArray(record.members) ? votedText(record, now) : "It votes now") : "It waits for its turn");
+/**
+ * Where a council that is not over stands, by `councilStands`' own word: `[as a tile's title, in a fact, a sentence to anyone]`.
+ * Every page that says it says it with these, so that one whose worker is gone, or whose request a person took, votes nowhere.
+ */
+const STANDS = Object.freeze({
+  voting: ["It votes now", "votes now", "The council votes on it now. A person may decide it at any time."],
+  waiting: ["It waits for its turn", "has not started", "The council has not started on it yet. A person may decide it at any time."],
+  overdue: ["It did not finish in its time", "did not finish in its time, so it went to a person", "The council did not finish in its time, so a person decides this."],
+  taken: ["A person took it over", "a person took it over", "A person took this over from the council."],
+  decided: ["It was decided while it looked", "it was decided first", "It was decided while the council looked at it."],
+});
+/** `STANDS` of a record, or null for one that is over or that is no council's: one late for its turn still waits, and one whose times nobody here can read is in the state it says. */
+export function councilStandsWords(record, now) {
+  const state = councilStands(record, now);
+  const [title, fact, viewer] = STANDS[state === "late" ? "waiting" : state === "unclear" ? (record.state === "voting" ? "voting" : "waiting") : state] ?? [];
+  return title === undefined ? null : { title, fact, viewer };
+}
+/** The same in one line: its votes so far while it votes, else the tile's words. */
+export function standsText(record, now) {
+  const words = councilStandsWords(record, now);
+  return words === null ? "Where it stands is not known" : words.fact === "votes now" && Array.isArray(record.members) ? votedText(record, now) : words.title;
+}
 /** What Decide now does, wherever it stands (the WorkNeedsYou and WorkTask cards' sentence). */
 export const DECIDE_NOW_TEXT = "Decide now stops its job; the votes so far stay as advice.";
 
@@ -146,11 +172,15 @@ export const councilLead = (record) => LEADS.find((word) => record?.outcomes?.in
 export function councilWhy(record, { labelOf = null, now = null, choices = true } = {}) {
   if (record === null || record === undefined || !Array.isArray(record.members)) return null;
   const whose = `${record.project}'s council`;
-  if (record.state !== "finished") {
-    if (record.taken) return `a person took it over from ${whose}`;
-    if (record.person) return `it was decided while ${whose} looked at it`;
-    if (record.state !== "voting") return `${whose} has not started on it yet, and you need not wait for it`;
-    return councilHas(record, now) ? `${whose} votes on it now (${votedText(record, now).replace(/^./, (c) => c.toLowerCase())}). You need not wait for it` : `${whose} did not finish in its time, and you need not wait for it`;
+  switch (councilStands(record, now)) {
+    case "finished": break;
+    case "taken": return `a person took it over from ${whose}`;
+    case "decided": return `it was decided while ${whose} looked at it`;
+    case "overdue": return `${whose} did not finish in its time`;
+    case "unclear": if (record.state !== "voting") return `${whose} has not started on it yet, and you need not wait for it`;
+    // falls through: it votes, and for how long is not known
+    case "voting": return `${whose} votes on it now (${votedText(record, now).replace(/^./, (c) => c.toLowerCase())}). You need not wait for it`;
+    default: return `${whose} has not started on it yet, and you need not wait for it`;
   }
   const lead = councilLead(record);
   const would = record.would;
@@ -177,9 +207,11 @@ const VIEWER_SAYS = Object.freeze({
   "request-changed": "It changed while the council looked at it, so a person decides this.", "taken-over": "A person took this over from the council.", "would-settle": "The council is in shadow, so a person decides this.", advised: "The council advises, and a person decides this.",
   split: "The council split, so a person decides this.", unsure: "The council was not sure, so a person decides this.", "thin-context": "The council had too little to go on, so a person decides this.", floor: "The council may not decide this, so a person does.", "outside-mandate": "The council may not decide this, so a person does.",
 });
-export function councilViewerText(record) {
-  if (record === null || record === undefined || typeof record !== "object") return null;
-  if (record.state !== "finished") return record.taken ? VIEWER_SAYS["taken-over"] : record.state === "voting" ? "The council votes on it now. A person may decide it at any time." : "The council has not started on it yet. A person may decide it at any time.";
+export function councilViewerText(record, now) {
+  const state = councilStands(record ?? null, now);
+  // One a later release wrote, or no record at all: it says nothing this build can read.
+  if (state === null) return null;
+  if (state !== "finished") return councilStandsWords(record, now).viewer;
   return VIEWER_SAYS[councilLead(record)] ?? "The council looked at it, and a person decides this.";
 }
 
@@ -187,17 +219,17 @@ export function councilViewerText(record) {
 export function councilFactHtml(record, now) {
   const who = `${plural(record.members.length, "member")}, ${plural(record.rounds, "round")}`;
   if (record.state !== "finished") return `${who}: ${standsText(record, now).toLowerCase()}`;
-  if (record.startedAt === null) return `${councilOutcomeText(record).replace(/, so it went to a person$/, "")}: no member was asked, and nothing was spent`;
+  if (record.startedAt === null) return `${councilOutcomeText(record, now).replace(/, so it went to a person$/, "")}: no member was asked, and nothing was spent`;
   return html`${who}, ${durText(Math.max(0, record.endedAt - record.startedAt))}, ${record.costMicros === null ? html`all of its ${moneyHtml(record.capMicros)} cap, since what it spent is not known` : html`${moneyHtml(record.costMicros, { spent: true })} of its ${moneyHtml(record.capMicros)} cap`}`;
 }
 
 /** Its outcomes in a few words, for a viewer's facts: "split, a member was unsure, so it went to a person". */
-export const councilOutcomeText = (record) => (record.state !== "finished" ? (record.state === "voting" ? "votes now" : "has not started") : `${record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") || "not known"}, so it went to a person`);
+export const councilOutcomeText = (record, now) => (record.state !== "finished" ? councilStandsWords(record, now)?.fact ?? "not known" : `${record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") || "not known"}, so it went to a person`);
 
 /** "2 per API key, 1 per account", "flagged": what stands beside the fold's title. */
-function tallyHtml(record, labelOf) {
+function tallyHtml(record, labelOf, now) {
   const lead = councilLead(record);
-  if (record.state !== "finished") return councilOutcomeText(record);
+  if (record.state !== "finished") return councilOutcomeText(record, now).replace(/, so it went to a person$/, "");
   if (record.would !== null) return html`${keyWords(record.would, labelOf)}, ${ofAll(record, record.would)}${record.mode === "shadow" ? ", in shadow" : null}`;
   const picked = lead === "flagged" ? [] : conditionOf(record, "agree")?.choices ?? [];
   return picked.length === 0 ? councilOutcomeWords(lead ?? "").short : html`${picked.map(([key, n], i) => html`${i > 0 ? ", " : null}${count(n)} ${keyWords(key, labelOf)}`)}`;
@@ -213,12 +245,14 @@ export function councilFold(record, { reasons = null, labelOf = null, now = null
   const why = (v) => reasons?.find((r) => r.member === v.member && r.round === v.round)?.text ?? "";
   const link = html`<a class="link" href="${councilHref(record.project, record.id)}">The council's own page</a>`;
   const list = votes.length === 0 ? null : html`<ul class="ny__list">${votes.map((v) => html`<li><b>${roleOf(record, v.member)}</b>, ${modelOf(record.members[v.member].model)}: ${keyWords(v.choice, labelOf)}, ${v.flagged ? "flagged it" : v.sure}.${why(v) === "" ? null : ` ${why(v)}`}</li>`)}</ul>`;
-  const said = record.state !== "finished" ? (record.state === "voting" ? `${votedText(record, now)}. What each chose shows once the votes are counted.` : "No member was asked yet.")
+  const stands = councilStands(record, now);
+  const said = stands !== "finished" ? (["voting", "unclear"].includes(stands) && record.state === "voting" ? `${votedText(record, now)}. What each chose shows once the votes are counted.`
+    : record.state !== "voting" ? "No member was asked yet." : `${councilStandsWords(record, now)?.title ?? "Where it stands is not known"}. ${stands === "overdue" ? "No vote came of it that this page can show." : "The votes that come in stay as advice."}`)
     : votes.length === 0 ? "No member voted."
       : votes.every((v) => v.round === 2) ? "The votes after round 2, in which each member saw the others' first votes." : "Each member's last vote.";
   // Reasons this page does not hold (their read failed, or their days are over) are never drawn as none given.
   const bare = votes.length > 0 && !votes.some((v) => why(v) !== "") ? " Why each chose it is not on this page." : "";
-  return { sub: html`the council · ${tallyHtml(record, labelOf)}`, body: html`${list}<p class="ny__s">${said}${bare} ${link}</p>` };
+  return { sub: html`the council · ${tallyHtml(record, labelOf, now)}`, body: html`${list}<p class="ny__s">${said}${bare} ${link}</p>` };
 }
 
 /** Records no reader here can read for good: said as what they are, so a page is not marked as one whose read failed. */

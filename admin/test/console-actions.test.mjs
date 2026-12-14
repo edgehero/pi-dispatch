@@ -3882,7 +3882,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   const c = await start({ paths, a: { rm, fleet } });
   const preview = (await c.act("council-take-over", { council })).json();
   assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Decide now", false]);
-  for (const said of ["Decide api#131 (gh-2f6a) yourself, as alice, without waiting for api's council", `Its job ${jobId} is stopped. The votes it has, 2 so far, stay beside the request as advice.`, "This costs nothing. What its votes cost so far is spent, and the rest of its $0.30 goes back to api's day.", "If the council finishes before you confirm, nothing is stopped and its votes stand.", UNDO_SENTENCES.councilTaken]) assert.ok(preview.html.includes(esc(said)), `${said} in ${preview.html}`);
+  for (const said of ["Decide api#131 (gh-2f6a) yourself, as alice, without waiting for api's council", `Its job ${jobId} is stopped. The votes it has, 2 so far, stay beside the request as advice.`, "This costs nothing. What its votes cost so far is spent, and the rest of its $0.30 goes back to api's day when its worker ends it.", "If the council finishes before you confirm, nothing is stopped and its votes stand.", UNDO_SENTENCES.councilTaken]) assert.ok(preview.html.includes(esc(said)), `${said} in ${preview.html}`);
   assert.deepEqual(calls.splice(0), [["plan", council]], "a preview stops nothing");
   const done = await c.confirm("council-take-over", preview.ticket);
   assert.equal(done.status, 200, done.text);
@@ -3899,6 +3899,13 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
     assert.equal(late.status, 200, late.text);
     assert.ok(late.json().change.summary.endsWith("answer it on its task, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
   }
+  // Its worker is gone: nothing goes back, before the confirm or after it.
+  planned = { plan: { ...plan, overdue: true } };
+  const gone = (await c.act("council-take-over", { council })).json();
+  assert.ok(gone.html.includes(esc("This costs nothing. It ran out of time long ago and its worker never said what its votes cost, so its whole $0.30 stays counted in api's day.")) && !gone.html.includes("goes back"), gone.html);
+  const nobody = await again();
+  assert.ok(nobody.json().change.summary.endsWith("but no worker answered for the job: it settles nothing, and its whole $0.30 stays counted in api's day."), nobody.text);
+  planned = { plan };
   // It finished first: nothing is stopped.
   taken = { invalid: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed" };
   const lost = await again();
