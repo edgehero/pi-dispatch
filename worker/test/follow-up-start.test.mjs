@@ -517,6 +517,15 @@ test("an ask that no look would come for is answered no and leaves nothing behin
 	assert.deepEqual(late.schedules.slice(first), [[ITEM, "forgejo", late.at], [ITEM, "forgejo", late.at]]);
 	await late.look();
 	assert.equal(late.queued.length, 2);
+	// One that lets the item go in between, and no other to be had after it: the ask stands and nothing may come for it, so nobody is
+	// told that one does.
+	for (const last of ["capped", { error: "ECONNRESET" }]) {
+		const lost = await stoppedWorld();
+		let asked = 0;
+		lost.store.schedule = async () => (++asked === 1 ? "ok" : last);
+		assert.deepEqual(await lost.asksOf.again({ item: ITEM, pullRequest: 40, head: lost.record().pr.head }), { ok: false, why: "unsure" });
+		assert.equal(asked, 2);
+	}
 });
 
 test("a Stop following taken back says at once what holds then: the stop it had, or nothing until a look says it", async () => {

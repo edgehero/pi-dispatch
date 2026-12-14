@@ -1790,8 +1790,9 @@ limit, over 3 follow-ups") and what a person can do:
 - **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
   only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
 - **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. Where a failure can go back by itself again its preview is
-  paid and says what each may cost. Where the task's own stop still holds, nothing goes back even so: then it is free, and its preview
-  says which stop that is and what does start a run. After it the task says that stop again.
+  paid and says what each may cost. Where nothing can, it is free, and its preview says why and what sends the task back to pi: the
+  task's own stop still holds or its tries are used, its issue or its pull request is closed, it merged, or nobody knows what was last
+  pushed. After it the task says its own stop again.
 
 After someone else's push, at the task's limit and once a task had the 20 runs one ever gets, only Stop following is offered: a comment
 or the label hands the task back to pi. One that was asked for

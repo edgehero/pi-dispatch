@@ -11,7 +11,7 @@
  *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted.
  *
  * Each answers `{ ok: true }` or `{ ok: false, why }`: `unreachable` where Valkey did not answer and nothing was written, and
- * `unsure` where it did not answer the write itself, which may stand. A module of its own, light enough for the console's
+ * `unsure` where it did not answer the write itself, which may stand, or where what was asked for stands and no look may come. A module of its own, light enough for the console's
  * bundle: the part that acts carries the forge reads and the queue.
  */
 import { followUpsOf, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
@@ -57,9 +57,9 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 				return why !== null ? { why } : { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
 			});
 			if (!got.ok) return got;
-			// That look may have been taken in between. The item is followed by now, so one comes in any case: this brings it forward.
-			await store.schedule(item, kind, now(), got.project);
-			return { ok: true };
+			// That look may have been taken in between, and it may have let the item go: so the look that comes is the one asked for here.
+			// Where that one could not be had, whether the ask is ever sent is not known, and nobody is told that it is.
+			return coming(await store.schedule(item, kind, now(), got.project)) ? { ok: true } : { ok: false, why: "unsure" };
 		},
 		stop: async ({ item }) => {
 			const got = await ask(item, (f) => (f.off !== null ? { why: "already" } : { next: { ...f, off: { at: now() }, again: null, state: f.state === null ? null : { ...f.state, word: "stopped", why: "person" } } }));

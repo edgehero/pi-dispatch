@@ -327,19 +327,31 @@ function stopHolds(record) {
 }
 
 /**
- * What a look would decide if a person's Stop following were taken back, by `judgeFollowUp`'s own rule: what the preview of Follow
- * it again says may start, and whether anything can. Where it would stop nothing now (nothing is wrong, or checks still run), the
- * same rule is asked of a failure nobody saw yet: a stop that still holds, tries that are used, the item's limit and another's push
- * meet that one too, and then nothing goes back by itself.
+ * What keeps an item from ever getting a follow-up as it stands, whatever fails on it next, beside the stops: its pull request is none
+ * of a job's own or is over, its issue is closed, nobody knows what the last run pushed, or it has more checks than a look reads.
+ */
+export const FOLLOW_AGAIN_NONE = Object.freeze(["no-own-pull-request", "pull-request-merged", "pull-request-closed", "item-closed", "push-unread", "too-many-checks"]);
+
+/**
+ * Whether a follow-up could start by itself once a person's Stop following is taken back, under `policy`, one that is on: null where
+ * one could, now or for a failure to come, else `{ why, stop }`, `why` one of `FOLLOW_AGAIN_NONE` or null, and `stop` the verdict of the
+ * stop that holds it or null. `judgeFollowUp`'s own answer to what is wrong now and, where that stops nothing, to a failure nobody saw
+ * yet: a stop that still holds, tries that are used, the item's limit and another's push meet that one too. Asked as though the pull
+ * request were ready and the item open, since a person changes either at any time and the stop stands after it as before.
  */
 export function followAgainVerdict(record, policy, at) {
 	const f = followUpsOf(record);
-	const free = { ...record, followUps: { ...f, off: null } };
-	const now = judgeFollowUp(free, policy, { at });
-	if (now?.word === "stopped" || policy?.mode !== "on") return now;
-	const unseen = policy.on.includes("checks") ? { mergeable: null, checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "0".repeat(64) } } : { mergeable: "conflict", baseTip: "0".repeat(40) };
-	const next = judgeFollowUp({ ...free, ...unseen }, policy, { at });
-	return next?.word === "stopped" ? { ...next, cause: now?.cause ?? f.state?.cause ?? next.cause } : now;
+	const pr = record?.pr ?? null;
+	if (record?.type !== "issue" || pr === null || pr.ours !== true || f.made === null) return { why: "no-own-pull-request", stop: null };
+	const known = typeof f.pushed?.head === "string";
+	const causes = policy.on.filter((cause) => cause !== "checks" || record.checks?.tooMany !== true);
+	const why = pr.state === "merged" ? "pull-request-merged" : pr.state !== "open" ? "pull-request-closed" : record.itemState === "closed" ? "item-closed" : !known ? "push-unread" : causes.length === 0 ? "too-many-checks" : null;
+	const ready = { ...record, itemState: "open", pr: { ...pr, state: "open", draft: false }, followUps: { ...f, off: null, ...(known ? {} : { pushed: { head: pr.head } }) } };
+	const UNSEEN = { checks: { mergeable: null, checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "0".repeat(64) } }, conflict: { mergeable: "conflict", baseTip: "0".repeat(40) } };
+	const now = judgeFollowUp(ready, policy, { at });
+	const said = now?.word === "stopped" ? now : causes.map((cause) => judgeFollowUp({ ...ready, ...UNSEEN[cause] }, policy, { at })).find((next) => next?.word === "stopped") ?? null;
+	const stop = said === null ? null : { ...said, cause: now?.cause ?? f.state?.cause ?? said.cause };
+	return why === null && stop === null ? null : { why, stop };
 }
 
 /**

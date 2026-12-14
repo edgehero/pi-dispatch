@@ -415,6 +415,7 @@ export function needsUnreadText(need) {
  * its owner's row is there. A snapshot with no status field at all (a caller that holds none) is not a failed read.
  */
 export function subscriptionsReadFor(s, waiting) {
+  if (typeof s?.subscriptionsRead === "boolean") return s.subscriptionsRead;
   const state = s?.subscriptionAuth?.state;
   // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
   // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
@@ -432,6 +433,7 @@ export function subscriptionsReadFor(s, waiting) {
  * connection is one need however many hosts publish a row for it. A wait that clears by itself is not here.
  */
 export function waitsNeedingAPerson(s, now = null) {
+  if (Array.isArray(s?.personWaits)) return s.personWaits;
   const w = waitingOf(s);
   if (w === null) return [];
   const ctx = waitContextOf(s, "operator", now);
@@ -451,6 +453,16 @@ export function waitsNeedingAPerson(s, now = null) {
   }
   return [...needs.values()];
 }
+
+/**
+ * What an agent's copy of snapshot `s` takes beside it (issue #1309), so that the one number is the same for it. Its copy names no
+ * subscription on a waiting job, and by that name these waits are judged: so they are worked out here, over the snapshot as it was read,
+ * and handed on without it. With them whether the subscriptions were read for every wait, and the machines that make the number a floor.
+ */
+export const needsForAgent = (s, now = null) => ({
+  personWaits: waitsNeedingAPerson(s, now).map(({ id, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
+  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers } : {}),
+});
 
 /**
  * Whether the snapshot's residents were read whole (issue #1136): a snapshot without the field (no block was read for
@@ -856,8 +868,10 @@ export function needsItemsOf(need, view, projects) {
       continue;
     }
     const page = hrefTo(view, "connections");
+    // An agent reads the kind; a person the connection's id, as Connections names it.
+    const name = typeof w.id === "string" ? w.id : "A subscription";
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
-    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: w.id, title: `${w.id} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:

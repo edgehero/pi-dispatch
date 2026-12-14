@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_UNABLE, TRY_AGAIN_REFUSALS, checksSignature, conflictSignature, cutBytes, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayTryAgain, validateFollowUp } from "../src/follow-up.mjs";
+import { FOLLOW_AGAIN_NONE, FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_UNABLE, TRY_AGAIN_REFUSALS, checksSignature, conflictSignature, cutBytes, followAgainVerdict, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayTryAgain, validateFollowUp } from "../src/follow-up.mjs";
 import { parseTriggers, triggersFileVersionFor } from "../src/triggers.mjs";
 import { followUpsOptedOut, parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
 
@@ -345,4 +345,44 @@ test("a project opts out with followUps: false, read without case, in a file tha
 	assert.equal(projectsVersionFor([{ id: "web", members: [] }]), 1, "every other file keeps its version");
 	const without = parseProjects(JSON.stringify({ version: 1, projects: [{ id: "web", members: ["forgejo:Acme/Web"] }] }), "/p.json");
 	assert.notEqual(projectsFingerprint(opted), projectsFingerprint(without), "two hosts that disagree on it are told apart");
+});
+
+test("whether following an item again can start anything, over every combination of what its record can say: none where no failure to come would be sent, and why", () => {
+	const SIG = "c".repeat(64);
+	const sentOf = (n, sig) => Array.from({ length: n }, (_, i) => ({ sig: i === 0 && sig ? SIG : `${i}`.padStart(64, "0").replace(/^0/, "d"), cause: "checks", pr: 40, try: i + 1, jobId: `j${i}`, at: AT - 1_000, passed: true }));
+	const CHECKS = {
+		failed: { state: "failed", failed: 1, pending: 0, fixable: true, signature: SIG }, running: { state: "failed", failed: 1, pending: 1, fixable: true, signature: SIG },
+		passed: { state: "passed", failed: 0, pending: 0 }, unfixable: { state: "failed", failed: 1, pending: 0, fixable: false, signature: SIG }, many: { state: "unreadable", tooMany: true }, none: null,
+	};
+	const DIMS = {
+		type: ["issue", "pull_request"], itemState: ["open", "closed"], pr: ["open", "draft", "merged", "closed", "theirs"], pushed: [HEAD, "e".repeat(40), null], checks: Object.keys(CHECKS), conflict: [false, true],
+		sent: [0, 1, 3], seen: [false, true], stopped: [null, "holds", "over"], spent: [0, 5_000_000], tries: [1, 3], on: [["checks"], ["conflict"], ["conflict", "checks"]],
+	};
+	const each = (dims, pick = {}) => { const [[key, values], ...rest] = Object.entries(dims); return values.flatMap((value) => (rest.length === 0 ? [{ ...pick, [key]: value }] : each(Object.fromEntries(rest), { ...pick, [key]: value }))); };
+	const FAILURES = { checks: { mergeable: "clean", checks: { state: "failed", failed: 1, pending: 0, fixable: true, signature: "f".repeat(64) } }, conflict: { mergeable: "conflict", baseTip: "f".repeat(40) } };
+	const met = { free: 0, paid: 0, why: new Set(), stop: new Set() };
+	for (const c of each(DIMS)) {
+		if (c.seen && c.sent === 0) continue;
+		const record = {
+			type: c.type, itemState: c.itemState, spentMicros: c.spent, spentEarlierMicros: 0, checks: CHECKS[c.checks], mergeable: c.conflict ? "conflict" : "clean", ...(c.conflict && { baseTip: TIP }),
+			pr: { number: 40, head: HEAD, state: ["merged", "closed"].includes(c.pr) ? c.pr : "open", draft: c.pr === "draft", ours: c.pr !== "theirs" },
+			runs: c.stopped === "over" ? [{ runId: "r", cause: "comment", outcome: "completed", endedAt: AT - 10 }] : [],
+			followUps: { made: { runId: "r", repo: "o/r", flow: "fix" }, pushed: c.pushed === null ? null : { head: c.pushed, at: AT - 1_000 }, sent: sentOf(c.sent, c.seen), off: { at: AT }, state: { word: "stopped", why: "person", cause: "checks", try: 1, of: 3, at: AT }, stopped: c.stopped === null ? null : { why: "follow-up-cap", pr: 40, at: AT - 100 } },
+		};
+		const policy = { mode: "on", why: null, on: c.on, maxTries: c.tries, capMicros: 2_000_000, maxItemMicros: 6_000_000 };
+		const got = followAgainVerdict(record, policy, AT);
+		// What a look would send once the stop is gone: for what is wrong now, or for any failure to come, with a draft made ready.
+		const after = { ...record, pr: { ...record.pr, draft: false }, followUps: { ...record.followUps, off: null } };
+		const sends = [after, ...c.on.filter((cause) => cause !== "checks" || c.checks !== "many").map((cause) => ({ ...after, ...FAILURES[cause] }))].map((r) => judgeFollowUp(r, policy, { at: AT }));
+		const now = sends[0]?.word;
+		const could = now !== "stopped" && sends.some((verdict) => verdict?.word === "send");
+		assert.equal(got === null, could, JSON.stringify(c));
+		met[got === null ? "paid" : "free"] += 1;
+		if (got === null) continue;
+		assert.ok(got.why !== null || got.stop !== null, "never free without a reason");
+		if (got.why !== null) { assert.ok(FOLLOW_AGAIN_NONE.includes(got.why), got.why); met.why.add(got.why); }
+		if (got.stop !== null) { assert.ok(got.stop.word === "stopped" && FOLLOW_UP_STOPS.includes(got.stop.why), JSON.stringify(got.stop)); met.stop.add(got.stop.why); }
+	}
+	assert.deepEqual([[...met.why].sort(), [...met.stop].sort()], [[...FOLLOW_AGAIN_NONE].sort(), [...FOLLOW_UP_STOPS].sort()], "each reason there is was met");
+	assert.ok(met.free > 100 && met.paid > 100, JSON.stringify({ free: met.free, paid: met.paid }));
 });

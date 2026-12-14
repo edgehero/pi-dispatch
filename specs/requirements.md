@@ -2724,7 +2724,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   board's Needs you lane nobody asked about, a task and the request on it once. Where a part was not read, or a live machine runs a
   release that keeps no list of open approvals (`APPROVAL_OPEN_SINCE`, never the console's own), it shall read as a floor ("at
   least", "4+") and the lane, as Home and Needs you do, shall say which part that is; where the questions were not read there shall be
-  no number, never 0. Where Home shows no more of what is to fix it shall lead to Needs you, which lists it all. The fleet reader keeps the count for the pages that do not read what it stands on (`parkedCount`, at most 5 seconds), and a page that
+  no number, never 0. An agent's copy of a page names no subscription on a waiting job, so the waits a person clears are worked out
+  before that copy is made and handed on without the name (`needsForAgent`): its number is a person's. Where Home shows no more of what is to fix it shall lead to Needs you, which lists it all. The fleet reader keeps the count for the pages that do not read what it stands on (`parkedCount`, at most 5 seconds), and a page that
   does counts from its own snapshot. **Every request that waits shall have a row**, also one whose run has left the run history, from
   the stores' own lists: its item, its project, its run's id, when and what it asked, and nothing made up for the rest. Whether its run
   left shall be read of the run's own record by its id, on this host and in the fleet's mirror (`askingRunOf`), never from the runs a
@@ -8271,8 +8272,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
   writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
   (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo: paid where the worker's own verdict says one
-  could start by itself after it (`followAgainVerdict`), else free, with the stop that holds and what starts a run, and after it the
-  task says that stop and never that a person stopped it. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
+  could start by itself after it (`followAgainVerdict`), now or for a failure to come, a draft counted as ready; else free, with
+  what stands in the way (a stop, its tries or its limit used, another's push, an issue or a pull request that is closed or merged, a
+  push nobody knows) and what starts a run. After it the task says its stop and never that a person stopped it. A Try once more whose
+  look could not be had after the ask was written is said as not known, never as asked for. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
   `admin/test/console-follow-up-asks.test.mjs`, `console-actions.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed

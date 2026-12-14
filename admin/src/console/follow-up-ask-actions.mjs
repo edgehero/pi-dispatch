@@ -21,7 +21,7 @@ import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followUpCostText, followUpProblemText, followUpStartsText, followUpStopWhyText } from "../follow-up-words.mjs";
+import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainNoneText, followUpCostText, followUpPastText, followUpProblemText, followUpWhyText } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
@@ -38,6 +38,7 @@ const CANNOT = Object.freeze({
   off: "Its automation does not send follow-ups. Turn them on under Follow-ups on its page first.",
   shadow: "Its automation's follow-ups are in shadow, which records and sends nothing. Turn them on under Follow-ups on its page first.",
   forge: "Follow-ups are recorded on this forge and not sent yet. A comment or the label asks for a run.",
+  closed: "Its issue is closed, and a closed issue gets no follow-up. Open it again first.",
   gone: "Nothing is wrong with its pull request now, so there is nothing to send it back for.",
 });
 
@@ -86,14 +87,16 @@ async function atConfirm(entry, ctx) {
 }
 
 /**
- * The stop that holds a task as it stands once nobody stops it any more, by the worker's own verdict, or null where one could start:
- * now, or for a failure to come. What the words of a stopped task are made from, so this says what its card will.
+ * Why nothing can start on a task as it stands once nobody stops it any more, by the worker's own verdict (`followAgainVerdict`), its
+ * stop in the words its card will say, or null where one could start: now, or for a failure to come.
  */
 function standsStill(record, live, ctx) {
   if (live.why !== undefined) return null;
-  const verdict = followAgainVerdict(record, live.policy, ctx.now());
-  return verdict?.word === "stopped" ? { ...verdict, ...followUpNumbers(followUpsOf(record)) } : null;
+  const none = followAgainVerdict(record, live.policy, ctx.now());
+  return none === null ? null : { why: none.why, stop: none.stop === null ? null : { ...none.stop, ...followUpNumbers(followUpsOf(record)) } };
 }
+/** Why one more is refused where the rule sends none: the state it found, in the card's words, or that nothing is wrong any more. */
+const refusedBy = (verdict, record) => TRY_AGAIN_REFUSALS[verdict?.why] ?? (verdict?.word === "unable" ? followUpWhyText(verdict) : record.itemState === "closed" ? CANNOT.closed : CANNOT.gone);
 
 const spentText = (record, policy) => `The task cost $${formatMicros(record.spentMicros ?? 0)} so far${policy.maxItemMicros === null ? "" : ` of the $${formatMicros(policy.maxItemMicros)} it may cost in all`}`;
 
@@ -108,8 +111,7 @@ const again = {
     const live = policyOfTask(item, record, ctx);
     if (live.why) return refuse(CANNOT[live.why]);
     const verdict = tryAgainVerdict(record, live.policy, ctx.now());
-    if (verdict === null) return refuse(CANNOT.gone);
-    if (verdict.word !== "send" && verdict.word !== "held") return refuse(TRY_AGAIN_REFUSALS[verdict.why] ?? CANNOT.gone);
+    if (verdict?.word !== "send" && verdict?.word !== "held") return refuse(refusedBy(verdict, record));
     const { number, head } = record.pr;
     const ref = shortRef(item);
     const what = followUpProblemText({ cause: verdict.cause, checks: record.checks?.failed ?? null, pr: `PR #${number}` });
@@ -121,7 +123,7 @@ const again = {
       summary: [
         `Try once more on ${ref}`,
         `pi goes back to it once, in the same session, for ${what} at commit ${head.slice(0, 12)}`,
-        followUpsOf(record).state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : `It had the ${live.policy.maxTries} ${live.policy.maxTries === 1 ? "try" : "tries"} its automation allows, so it goes once more only because a person asks`,
+        followUpsOf(record).state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(followUpsOf(record).state, live.policy.maxTries),
         "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
         "It is dropped when anything else is pushed, when it cannot go, or after an hour",
         spentText(record, live.policy),
@@ -179,7 +181,9 @@ const resume = {
         `Follow ${ref} again`,
         ...(starts ? ["A red pull request goes back to its job again, by itself, within the tries it has left and never for a failure sent before"]
           : live.why !== undefined ? [`Nothing goes back by itself even so. ${CANNOT[live.why]}`]
-          : [`Nothing goes back by itself as it stands. ${followUpStopWhyText(stood)}`, followUpStartsText(stood)]),
+          : followAgainNoneText(stood, { draft: record.pr?.draft === true })),
+        ...(starts && record.pr?.draft === true ? ["Its pull request is a draft now, and no follow-up goes to one until it is ready"] : []),
+        ...(starts && record.checks?.tooMany === true ? ["It has more checks than one read holds, so only a conflict goes back to pi"] : []),
         ...(live.policy ? [spentText(record, live.policy)] : []),
       ],
       costNote: starts ? followUpCostText({ each: live.each, maxTries: live.policy.maxTries, itemMicros: live.policy.maxItemMicros }) : null,
@@ -205,8 +209,8 @@ const ASK_FAILED = Object.freeze({
   contended: "Other writes to this task's record kept winning, so nothing was changed. Try again.",
   newer: "A newer release of pi-dispatch wrote this task's record; upgrade the console.",
 });
-/** Where Valkey did not answer the write itself: it may stand, so this never says that nothing changed. */
-const ASK_UNSURE = "Valkey did not answer as this was written, so it may or may not stand. Look at the task again before you press once more.";
+/** Where Valkey did not answer the write itself, or the look after it: it may stand, so this never says that nothing changed. */
+const ASK_UNSURE = "Valkey did not answer for all of this, so it may or may not stand. Look at the task again before you press once more.";
 function answerOf(got) {
   if (got?.ok === true) return { ok: true };
   if (got?.why === "unreachable") return { unreachable: true };

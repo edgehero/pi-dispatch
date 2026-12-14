@@ -164,8 +164,9 @@ test("a viewer, an agent and a live load's viewer read marks, references, kinds,
     const said = text(page.slice(page.indexOf("<main"), page.indexOf("</main>")));
     for (const secret of secrets) assert.ok(!said.includes(secret), `${role}: ${secret}`);
     assert.ok(!listOf(page).includes("<form") && !listOf(page).includes('class="btn'), `${role}: nothing to press`);
-    // An agent's copy of the snapshot holds no subscription's state (`agent-read.mjs`), so that wait is no row of its page, as on Home.
-    assert.equal(rowsOf(page).length, rowsOf(await drawNeeds({ snapshot: s })).length - (role === "agent" ? 1 : 0), `${role}: the same rows`);
+    assert.equal(rowsOf(page).length, rowsOf(await drawNeeds({ snapshot: s })).length, `${role}: the same rows`);
+    // A subscription's wait is a row of each; an agent reads that it is one, and never which.
+    for (const { id } of s.subscriptionAuth.connections) assert.equal(listOf(page).includes(id), role !== "agent" && operator.includes(id), `${role}: ${id}`);
     for (const word of ["api#131", "Question", "blocking", "2 items", "An operator decides each of these"]) assert.ok(said.includes(word), `${role}: ${word}`);
     assert.doesNotMatch(text(listOf(page)).replace("Needs you, most urgent first", ""), /\byour?\b/i, `${role}: nothing here is theirs to do`);
   }
