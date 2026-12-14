@@ -184,7 +184,7 @@ T = {
     "you": [
         dict(ref="api#131", p="api", title="Export limit: per API key or per account?", mk="ask", kind="Question", quote=True,
              ask="Per API key, or per account? The issue mentions both.", run="gh-2f6a", auto="Triage new api issues", host="mini1", at="15:13", since="26m",
-             came="api&#39;s council split: 2 for Per API key; maintainer chose Per account, unsure",
+             came="api&#39;s council split: 2 of 3 chose Per API key; the maintainer chose Per account, unsure",
              suggest="Per API key", sure="likely", reason="the issue&#39;s example counts requests per key, and billing meters per key",
              blocks="api#140 and billing#270, on the launch path: 15 Jan, 7 days of slack", blocks_short="api#140, billing#270",
              spent="$0.12 of its $1.00 limit; it holds no slot while it waits", spent_short="$0.12 of $1.00",
@@ -1028,7 +1028,7 @@ def task_page():
     story = [("30 Nov", "issue", "lee opened the issue"), ("6 Dec 15:01", "tag", "the triage automation added <b>pi:triage</b>"),
              ("15:02", "running", "pi started (attempt gh-2f6a)"), ("15:09", "edit", "pi read the code and wrote its plan"),
              ("15:13", "parked", "pi asked a question"), ("15:13", "fleet", "The council began to vote"),
-             ("15:16", "fleet", "The council split, so a person decides this")]
+             ("15:16", "fleet", "The council split; it came to you")]
     st = "".join(f'<li><span>{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in story)
     story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order, in UTC")
     hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")),
@@ -1075,7 +1075,7 @@ def undo_answer(run):
 
 def answer_bar():
     """What Send answer opens: the bar every write goes through (WorkConfirm), in the answer's own words."""
-    return confirm("paid", "Answer api#131: per API key", [
+    return confirm("paid", "Answer api#131: Per API key", [
         "Posts your answer on api#131 as a reply, with your name, once the run passes its checks",
         f"{code('gh-2f6a')} goes on in the same session, on the next free slot",
         "Audited as parked-answer, with your name"], undo_answer("gh-2f6a"), "Post and resume for up to $1.00", about="pi asked: &#8220;Per API key, or per account? The issue mentions both.&#8221;",
@@ -1095,8 +1095,8 @@ def approve_bar():
 def answered_banners():
     """After Confirm: Withdraw while the run has not started; after that no undo, in words that are true once it runs."""
     a = code("gh-2f6a")
-    return (banner("ok", "done", "Answered api#131: per API key", f"Sent by ops. {a} is in line on mini1. Audit row 45.", btn("Withdraw", "ghost"), small=True) +
-            banner("ok", "done", "Answered api#131: per API key", f"Sent by ops. {a} started again at 15:42. Audit row 45. No undo: pi has your answer and goes on with it.", small=True))
+    return (banner("ok", "done", "Answered api#131: Per API key", f"Sent by ops. {a} is in line on mini1. Audit row 45.", btn("Withdraw", "ghost"), small=True) +
+            banner("ok", "done", "Answered api#131: Per API key", f"Sent by ops. {a} started again at 15:42. Audit row 45. No undo: pi has your answer and goes on with it.", small=True))
 
 
 def task_preview(id_="p-wt-preview"):
@@ -1251,12 +1251,13 @@ def task_states(id_="p-wt-states"):
     #1309 parts 3 and 4, follow-ups and a closed item. Each leads with one sentence and at most one action."""
     tiles = "".join([
         state_tile(None, "With the council", "Round 1: 2 of 3 voted, 40s of 5m. Decide now stops its job; the votes so far stay as advice.", btn("Decide now", "", "steer")),
+        state_tile("fix", "Flagged by the council", "Its top line says so beside the mark. No choice is picked, and Send answer is no solid button until you pick one: the words that ask are what a member flagged.", ""),
         state_tile(None, "A draft is on its way", "The draft job is in line or running. You can answer without it.", ""),
         state_tile("ask", "Not answered for you", "Not answered for you: a product decision. Yours to answer. Jev said product, 0.88.", '<a class="link" href="#">Open the draft run</a>'),
         state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
         state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
         state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
-        state_tile("ready", "Settled by the council", "3 of 3 chose per API key, so pi went on at 15:16 and you were not asked. A reply on its issue still steers it.", ""),
+        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 and you were not asked. A reply on its issue still steers it.", ""),
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
         state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
@@ -1957,7 +1958,7 @@ README = {
 | The answer rule, `/parked/rules` | `p-wt-rule`, `p-wt-standing` | its own page, opened from a drafted answer and from Don't draft these |
 
 **How a person uses a task's page.**
-- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the suggested one marked; Something else, the last one, opens a box for an answer in your own words once it is picked; on each part the agent wrote, that it did; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
+- **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the one pi suggests or the council advises marked; Something else, the last one, opens a box for an answer in your own words once it is picked; on each part the agent wrote, that it did; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
 - **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
 - **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
 - **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (seven fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
@@ -1968,7 +1969,7 @@ README = {
 - **The preview**, the one part WorkNeedsYou and the run's page draw too: which question it answers, quoted; where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm the page says the answer, who sent it and its audit row, and offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
 - **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
 - **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this. An approval whose automation changed or moved since pi asked takes no answer here or on the forge: End this request stands in place of every one, as in Needs you (WorkRequests).
-- **The table of states**: with the council, with Decide now; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back, in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
+- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back, in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
 
 **The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 

@@ -4,13 +4,13 @@ A council's run: the request it judged, what it knew, each member's vote, the co
 
 **How a person uses it.**
 - **The request**, quoted as the agent wrote it, its choices with their keys and what each does, its priority, and its class with the probabilities.
-- **Votes**: each member's role and model, its vote in each round, how sure, enough context or not, its cost; each reason folds open under the table.
+- **Votes**: each member's role and model, its vote in each round, how sure and whether it had enough context, its cost; each reason folds open under the table.
 - **The count**: seven conditions, each with its fact, decided by worker code: every member answered, inside its caps, enough context, not flagged, not on the floor, all agree, inside the mandate. When one fails it goes to a person with the council's lean.
 - **What it knew**: the project's files at the run's base and its standing answers, the issue's thread as data, earlier decisions on the project, what the person chose before on requests like it, and their decision notes.
 - **The job**: its run, what started it, how long, its cost and what it held first; read only, with no forge token.
 - **What a council can record**: 13 outcome words, each in a sentence; the ones this run recorded are checked. The word stays on this page; a person reads the sentence.
 - **As a viewer**: votes as the choices' keys, the outcome and counts; no request text, reasons or notes.
-- **Other states**, a tile above the page: it votes or waits for its turn, with Decide now; a person took it over; a member flagged it; too little context; it did not run; it failed. Settled is decide mode's (#1241).
+- **Other states**, a tile above the page: it votes or waits for its turn, with Decide now, and until it is done Answer is no solid button; it did not finish in its time, so the request is a person's; a person took it over; a member flagged it; too little context; it did not run; it failed. Settled is decide mode's (#1241).
 - **Latest councils**: the page with no council named, the project's latest, newest first: what each came to, what a person then chose and what it cost.
 
 **Panels.** `p-wco-request`, `p-wco-votes`, `p-wco-count`, `p-wco-knew`, `p-wco-records`, `p-wco-run`, `p-wco-viewer`, `p-wco-states`, `p-wco-list`.
