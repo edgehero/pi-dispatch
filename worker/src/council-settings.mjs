@@ -15,17 +15,20 @@ import { configError } from "./config.mjs";
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { formatMicros, parseUsdMicros } from "./money.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { holdsTokenShape } from "./redact-secrets.mjs";
+import { hiddenCharacter } from "./unseen.mjs";
 
 /**
  * The words a council's settings may hold, each with the version of projects.json that brought it
  * (`DES-STORE-VERSION-WHEN-NEEDED`, the value rule): the modes this build runs, the request classes a mandate may name, each a class
- * the decision model answers with (`ANSWER_CLASSIFICATIONS`), and the gates it may name, today the one pi-dispatch itself
+ * the decision model answers with (`ANSWER_CLASSIFICATIONS`) but `roadmap`, which a request is by what it is (a project's roadmap
+ * asks it, council-roadmap.mjs) and no model has to say, and the gates it may name, today the one pi-dispatch itself
  * enforces, and only up to the cap its trigger declares. An older build refuses a word it does not know and with it the whole
  * file, so a release that adds one gives it that release's version here, and a file holding it is written at that version and
  * refused below it. `decide` (issue #1241) is refused by name: a build that does not know it must not guess.
  */
 export const COUNCIL_MODE_VERSIONS = Object.freeze({ off: 4, advise: 4, shadow: 4 });
-export const COUNCIL_MANDATE_CLASS_VERSIONS = Object.freeze({ convention: 4, "how-to": 4, decided: 4, scope: 4, product: 4 });
+export const COUNCIL_MANDATE_CLASS_VERSIONS = Object.freeze({ convention: 4, "how-to": 4, decided: 4, scope: 4, product: 4, roadmap: 4 });
 export const COUNCIL_MANDATE_GATE_VERSIONS = Object.freeze({ "budget-raise": 4 });
 export const COUNCIL_MODES = Object.freeze(Object.keys(COUNCIL_MODE_VERSIONS));
 export const COUNCIL_MANDATE_CLASSES = Object.freeze(Object.keys(COUNCIL_MANDATE_CLASS_VERSIONS));
@@ -53,6 +56,17 @@ export const COUNCIL_FIELDS = Object.freeze(["mode", "members", "rounds", "maxCo
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 /** Text a person wrote: new lines allowed, no other control character, not blank. */
 const prose = (v, max) => typeof v === "string" && v.trim() !== "" && v.length <= max && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(v) && v.isWellFormed();
+/**
+ * Why a text the members are given is not one a person can have read whole, or null (issue #1242): a character nobody sees, or a gap
+ * that puts what follows out of sight. The notes are drafted by the fleet chat too, and the person's Confirm is what makes them theirs,
+ * so what a screen does not show is refused here, for the page, the chat and the file by hand alike, and never taken out in silence.
+ */
+function outOfSight(text) {
+	const hidden = hiddenCharacter(text);
+	if (hidden !== null) return `a character nobody sees (${hidden}), so nobody could read all of what the members are given; take it out`;
+	if (/\n(?:[^\S\n]*\n){3}/.test(text)) return "more than two empty lines in a row, which puts what follows out of sight; take them out";
+	return /[^\S\n]{9}/.test(text) ? "a gap of more than 8 spaces, which puts what follows out of sight; take them out" : null;
+}
 
 /**
  * Parse one project's `council` block, or throw a `configError` naming where it sits. Any key it does not know refuses the
@@ -82,6 +96,8 @@ export function parseCouncilSettings(raw, at, path) {
 	const [capMicros, dayMicros] = [usd("maxCostUsd"), usd("dayUsd")];
 	if (capMicros > dayMicros) refuse("maxCostUsd is above dayUsd, so no council could ever start");
 	if (raw.notes !== undefined && raw.notes !== null && !prose(raw.notes, COUNCIL_NOTES_MAX)) refuse(`notes, when given, must be 1 to ${COUNCIL_NOTES_MAX} characters with no control character but a new line`);
+	const unseen = typeof raw.notes === "string" ? outOfSight(raw.notes) : null;
+	if (unseen !== null) refuse(`notes hold ${unseen}`);
 	if (raw.decisionModel !== undefined && splitModelEntry(raw.decisionModel) === null) refuse("decisionModel must be provider/model");
 	return Object.freeze({
 		mode: raw.mode,
@@ -109,9 +125,11 @@ function parseMembers(raw, refuse) {
 		if (splitModelEntry(member.model) === null) refuse(`${which}'s model must be provider/model`);
 		// Issue #1240 asks for members on different models: one model asked three times agrees with itself, and all of them
 		// agreeing is what the count reads as proof. The model itself is compared, not the way to it (`sameCouncilModel`).
-		if (models.some((model) => sameCouncilModel(model, member.model))) refuse(`${which} is on an earlier member's model; a council's members are on different models`);
+		if (models.some((model) => sameCouncilModel(model, member.model))) refuse(`${which} is on an earlier member's model; a council's members are on different models, since one model asked twice agrees with itself`);
 		models.push(member.model);
 		if (member.looksFor !== undefined && (!prose(member.looksFor, COUNCIL_LOOKS_FOR_MAX) || /\n/.test(member.looksFor))) refuse(`${which}'s looksFor, when given, must be one line of 1 to ${COUNCIL_LOOKS_FOR_MAX} characters`);
+		const unseen = typeof member.looksFor === "string" ? outOfSight(member.looksFor) : null;
+		if (unseen !== null) refuse(`${which}'s looksFor holds ${unseen}`);
 		return Object.freeze({ role: member.role, model: member.model, looksFor: member.looksFor ?? null });
 	});
 }
@@ -149,6 +167,16 @@ function parseMandate(raw, refuse) {
 		return Object.freeze([...value]);
 	};
 	return Object.freeze({ classes: list("classes", COUNCIL_MANDATE_CLASSES), gates: list("gates", COUNCIL_MANDATE_GATES) });
+}
+
+/**
+ * Where a council's own words hold what looks like a key or a token: `notes`, or a member's `looksFor` by its role (issue #1242).
+ * They go to every member's provider with each council, so no writer takes one (the project's page, the fleet chat), and one that
+ * stands in the file is taken out of what the members are handed (`council-runtime.mjs`). Never a reason to refuse the file:
+ * a worker that stopped over a note would stop every project's jobs.
+ */
+export function councilHeldWords(c) {
+	return [...(holdsTokenShape(c?.notes) ? ["notes"] : []), ...(Array.isArray(c?.members) ? c.members : []).filter((m) => holdsTokenShape(m?.looksFor)).map((m) => `what ${m.role} looks for`)];
 }
 
 /** The settings as the file stores them: every set field and no null, so a writer that rebuilds an entry carries them whole. */

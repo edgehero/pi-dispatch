@@ -1,5 +1,5 @@
 /** The failover price verdict shared with operator displays. Looking never reserves or calls a provider. */
-import { builtinChatModels, builtinModel, checkModelsKnown } from "./model-catalog.mjs";
+import { builtinChatModels, builtinClassifier, builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { modelEntryOf } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { outputCapView, outputUnboundable } from "./output-cap.mjs";
@@ -23,6 +23,20 @@ export const runnerPricesApi = (api) => typeof api === "string" && FAILOVER_PRIC
  * runner would refuse.
  */
 export const inputOnlyClassifier = (model) => model !== null && typeof model === "object" && model.type === "classifier" && runnerPricesApi(model.api) && Number.isFinite(model.cost?.input) && model.cost.input >= 0 && model.cost.output === 0;
+
+/**
+ * The decision model as a job resolves it, or null: an entry of the overlay's own first (`models`, `readOverlayModels`' answer), else the
+ * catalog's classifier of that id, not whichever model the catalog lists first under it (`builtinClassifier`), with the overlay's
+ * override over it. Shared by the pickups that ask one (issue #1097) and the console's preview of a council's settings (issue #1242).
+ */
+export function decisionModelIn(models, { provider, id }) {
+	const entry = models?.providers?.[provider];
+	const custom = entry?.models?.find((model) => model.id === id);
+	if (custom) return custom;
+	const base = builtinClassifier(provider, id);
+	const override = entry?.modelOverrides?.[id];
+	return base ? { ...base, ...override, cost: { ...base.cost, ...override?.cost } } : null;
+}
 
 /** Catalog/overlay composition is shared with the existing output-cap gate, rather than guessed from a URL or id. */
 export function failoverModelView(ref, { models = null, lookup = builtinModel } = {}) {

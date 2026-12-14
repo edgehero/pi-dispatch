@@ -38,6 +38,29 @@ const IDLE_RE = new RegExp(`(${FLAG})|(?![${SHAPING}])\\p{Default_Ignorable_Code
 export const withoutIdle = (text) => text.replace(IDLE_RE, (_, flag) => flag ?? "");
 
 /**
+ * The three flags that are built of tag characters: England's, Scotland's and Wales's. No other run of them draws anything a reader
+ * could tell from a plain black flag, so here a flag is one of these and no spelling of a word.
+ */
+const FLAGS_WHOLE = "\\u{1f3f4}\\u{e0067}\\u{e0062}(?:\\u{e0065}\\u{e006e}\\u{e0067}|\\u{e0073}\\u{e0063}\\u{e0074}|\\u{e0077}\\u{e006c}\\u{e0073})\\u{e007f}";
+/** The scripts that spell with the two joiners. */
+const JOINED = ["Arabic", "Syriac", "Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala", "Khmer", "Mongolian"].map((name) => `\\p{Script=${name}}`).join("");
+const PICTURE = "\\p{Extended_Pictographic}";
+/** What is drawn by what stands beside it: one joiner inside a word of those scripts or inside an emoji, one variation selector after what it picks a form of. */
+const SEEN_BESIDE_RE = new RegExp(`${FLAGS_WHOLE}|(?<=[${PICTURE}\\p{Emoji_Modifier}\\ufe0f])\\u200d(?=${PICTURE})|(?<=[${JOINED}])[\\u200c\\u200d](?![\\u200c\\u200d])|(?<=[${PICTURE}0-9#*])[\\ufe0e\\ufe0f](?!\\p{Variation_Selector})|(?<=\\p{Script=Han})\\p{Variation_Selector}(?!\\p{Variation_Selector})`, "gu");
+/** Everything else a reader does not see, or sees in another order: UNSEEN_RE, the controls, the fillers that draw a blank, private and half characters, and the two separators. */
+const HIDDEN_RE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}\ufffc\u05c2\u2800]/u;
+
+/**
+ * The first character of `text` that a reader does not see, as `U+E0041`, or null where there is none (issue #1242). For words one person
+ * signs and a model reads: a sentence in tag characters, behind a direction mark or in a row of variation selectors is in the text
+ * and on nobody's screen. A new line is a person's own and passes. Emoji, and the scripts that spell with joiners, pass as they are written.
+ */
+export function hiddenCharacter(text) {
+	const found = HIDDEN_RE.exec(String(text).replace(/\n/g, " ").replace(SEEN_BESIDE_RE, ""));
+	return found === null ? null : `U+${found[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/**
  * `text` with its secrets taken out by `redact`, judged as it is read (`asRead`). Where that reading holds a secret, the
  * redacted reading is the answer: putting the characters back around a mark would need to know where the secret was, and
  * redacting the text as written first left the end of a split key behind. Where it holds none, the text stays as written,
