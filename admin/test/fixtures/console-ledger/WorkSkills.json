@@ -32,7 +32,7 @@
     {"el":"A folder's committed skills at HEAD, on the console's own machine","kind":"provides","status":"new","source":"admin/src/read-model.mjs#makeFolderSkills"},
     {"el":"The overlay, the staged packages and the triggers' skills folders, as each machine says them","kind":"provides","status":"new","source":"worker/src/skill-ask-taker.mjs#readHostSkills"},
     {"el":"Every file is read by the rules a run's own is: the loader's order, the name pi gives it, and a strict parser for steps:","kind":"provides","status":"new","source":"worker/src/skill-file.mjs#skillFileOf"},
-    {"el":"The project's other tabs (Board, Timeline, Knowledge) and New task","kind":"readme","status":"illustrative","reason":"none is a page of the project's: the Tasks board draws one project's tasks under its own filter, New task is #1358's, and the Timeline view is on the project's Roadmap page; the tab row draws the pages there are, with the card's marks"},
+    {"el":"The project's other tabs (Board, Timeline, Knowledge) and New task","kind":"readme","status":"illustrative","reason":"none is a page of the project's: the Tasks board draws one project's tasks under its own filter, New task stands in the sidebar (#1358), and the Timeline view is on the project's Roadmap page; the tab row draws the pages there are, with the card's marks"},
     {"el":"The December story: frontend-fix and the seven skills beside it, sam, 9c1e2f4, the times","kind":"sample","status":"illustrative","reason":"sample data; the panel goldens draw the same skills from real SKILL.md text through the worker's own listing"}
   ]
 }

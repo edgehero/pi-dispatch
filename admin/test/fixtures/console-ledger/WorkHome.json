@@ -1,10 +1,10 @@
 {
   "card": "WorkHome",
   "pr": 1356,
-  "words": "d8f089eb176831c42b64cba2d9a42385987e6c0678e43830ba77617bd53e9a10",
+  "words": "40d5d403c43bb301ec289b5b918899ed8609926a9268a4b57b77a71ef45edd56",
   "elements": [
     {"el":"p-wh-flow","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator","overview.viewer"],"shows":["Where the work is","Open the board"],"reason":"each lane opens the board at that lane (#1357); a lane counts tasks, so Working's line says the runs that work on no task (a local or scheduled run), which pi is working on lists; Done holds what ended in the last 24 hours (WORK_DONE_MS), so its line says so where the card says today"},
-    {"el":"p-wh-new","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeNew","golden":["overview.operator"],"shows":"Waits for #1358","reason":"the composer is #1358's: until then the card's waiting tile (its states table), hidden to a viewer and on a read-only console"},
+    {"el":"p-wh-new","kind":"panel","status":"new","source":"admin/src/console/panels/new-task.mjs#homeComposer","golden":["overview.operator"],"shows":["What should pi do next?","data-new-task-from","Review a pull request"],"reason":"it takes the sentence and the project to New task, where the rest is written: pi's draft of it, and Draft the task, come with #1358's second part, so its button is Write the task; hidden to a viewer and on a read-only console"},
     {"el":"p-wh-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":"All on Tasks","reason":"All on Tasks opens Tasks' Needs you; the ? behind which the card keeps Needs you's definition is #1325's"},
     {"el":"p-wh-work","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeWork","golden":["overview.operator","overview.viewer"],"shows":"spent: shown when the run ends","reason":"no task's title: titles are the board's alone (#1357); for an operator its sentence is the tool the run has running now; On the board opens Tasks"},
     {"el":"p-wh-suggest","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeSuggest","golden":["overview.operator"],"shows":"Waits for #1314, #1268 and #1313","reason":"#1314, #1268 and #1313 fill it: until then the card's waiting tile, an operator's; it says what you start yourself for the card's by hand, which the console keeps for a step a person takes outside it"},
