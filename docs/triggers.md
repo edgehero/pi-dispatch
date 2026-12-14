@@ -788,6 +788,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   job directory when the run ends, whatever its outcome. Only a cron trigger that runs a `command`, or a forge event
   that starts a local command, takes it. See [keeping no sandbox](#keeping-no-sandbox-for-a-local-command).
 
+- `"council": false` leaves the project's [council](council.md#leave-it-out-of-one-automation) out of this trigger's runs, and of
+  runs they start: each of their requests comes straight to a person. `true`, or nothing, means the project's settings decide;
+  no trigger starts a council. It must be `true` or `false`. A watch rule and a trigger that runs a `command` refuse it, since
+  neither asks a person anything. The console's switch for it is **When it asks**, on the trigger's page.
+
 - `"portfolio": true` on a cron trigger makes its jobs portfolio jobs: the one kind of job that may send a
   budget priorities plan back ([`docs/allocation.md`](allocation.md)). Cron only. The file refuses it on a webhook
   trigger, and beside `"command"`, because a plan should come from a flow you reviewed. It must be `true` or `false`.

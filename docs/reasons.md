@@ -2374,6 +2374,14 @@ spent. The council's record says `thin-context`.
 What to do: Give the repository an `AGENTS.md` or a `README.md` that is a plain file, not a link, of at most 64 KB. If it has
 one, shorten the council's notes. See [councils](council.md#what-it-looks-at).
 
+### council-no-class
+
+The decision model the council names is none this worker can ask, so nothing would have said what kind of thing a roadmap's
+request is. Nobody was asked and nothing was spent. The council's record says `no-class`.
+
+What to do: Check the council's `decisionModel`: a decision model this worker has an entry and a key for. See
+[councils](council.md#the-roadmaps-requests).
+
 ### council-day-cap
 
 The project's councils have no room left in their day for another, so this one did not start and nothing was spent. Its

@@ -22850,11 +22850,64 @@ file is the last problem, after every one the card orders. No golden draws it: t
   the words a person reads must not say free for one that was paid.
 - **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`
 
+## DES-COUNCIL-NARROWS-ALONE
+
+- **Decision** (#1242): whether a change of a council narrows it is answered by one function over the settings before and after
+  (`councilChange`, `worker/src/council-change.mjs`), and only what it PROVES narrower applies without a person. The fleet chat's act, the
+  page's at-once press and the policy's judge all ask it; none of them looks at which act asked, what it is called or what was said
+  about it.
+- **What is proved.** A change narrows where it only sends more to a person: whatever is asked, and however much of the day is spent or
+  held when it is asked, a request the council could not settle before, it cannot settle after. That is a mode further down `off`,
+  `advise`, `shadow`, `decide`, fewer words in the mandate, a lower cap on the day or on the minutes. Every part of the change has to be one of
+  those. Held by a search over made-up councils, votes, classes and days down to their last cents, through the count and the store's own
+  rule at the hold, and walked over every pair of values of every field. It is said of each request as the day stands when it is asked: what
+  an earlier one no longer spends is there for a later one, as it is after a quiet morning.
+- **A lower cap on ONE council asks (CORRECTED 2026-12-14, #1242).** It was proved against one council alone, where less money settles less. Each
+  council holds its whole cap on the day, so a lower one lets one more start near the day's end: with $2.85 of $3.00 spent a request is
+  `cap-reached` at $0.30 a council, and `would-settle` at $0.10.
+- **What asks though it looks like less.** The members by any part: one fewer is one fewer that has to agree, another model or another
+  line is another judge. One more has to agree as well and costs more, so it is neither, and asks. The rounds: without the second nobody
+  reads the others' reasons, and with it a council costs more. The notes, shorter ones too: the members take them for the person's own will,
+  and a sentence taken out ("never approve a raise") widens more than any class does. The decision model: another one gives the same
+  request another class. And a field, a word or a value this release does not know, so a setting a later one adds asks until somebody
+  has said here what it does.
+- **The quorum is no setting.** It is all of them. A quorum below that would be the one setting that makes every other look narrower.
+- **Two acts and not one with two directions.** A mark in the action table is static, and one action that may go either way would need
+  its mark decided per call, which is how a widening gets through as a narrowing. So `council-narrow` is an act of its own whose planner refuses
+  all of a change that does more, and `evaluateAgentAction` judges the two files again at the write, over the whole document: another
+  project's line, or two councils in one act, is no narrowing. REJECTED: one `council-mandate` that applies at once when it happens to
+  narrow.
+- **Applied at once is still previewed.** On the page the press asks the server for its preview like any other, and the script confirms it only
+  where the server's answer says so (`atOnce`): every check, the single-use ticket, the audit row and the Undo are as for any other change.
+- **Silent only when nothing else happens.** A narrowing that also turns the council off, starts its shadow record again or ends a council that
+  waits or votes now asks first and says which (the plan's `quiet`, over `admin/src/council-live.mjs`). What could not be read counts as
+  happening. The chat's narrowing is then `confirm` for that one call, so it becomes a card. Nobody read a preview of one that did apply at once,
+  so its banner carries the preview's own lines. REJECTED: applying it and telling afterwards. An Undo brings back the settings and neither the
+  vote that ended nor the record's count.
+- **What is priced is the runner's bound, copied and held.** The worker does not ship the runner, so `councilCostOf`
+  (`worker/src/council-cost.mjs`) counts a vote again as `councilCostBound` does, over a request that fills the members' room, and a test
+  holds the two together over every model of pi's catalog, and the models to pi's own composer over an overlay. It gates nothing: the
+  runner's bound refuses. REJECTED: refusing a cap that does not hold every vote. A vote costs a fraction of its bound, and the person may
+  want the small cap and the council that sometimes stops.
+- **The Undo puts back the one change**: a field as it was, and of a list only the words or members that moved (`add`, `remove`, `put`, `drop`,
+  `order`), so what somebody changed since stays, in the same list too. From no council at all it is the council turned off. One that would write
+  back words that hold a key is none, and says so.
+- **The chat's Undo is an act of its own**, `council-undo` (`chat-card`). The console keeps its body where a card's is kept, under the person, the
+  conversation and the call, and the press opens for that body and no other, once, marked as the fleet chat's. REJECTED: opening
+  `council-settings` from a line of the chat, which is a person's alone and takes every field.
+- **What a roadmap's request is worth as a record** (#1242): it has no record of its own, so its id is a digest of what it would change
+  (`roadmapRequestId`), without the reason or the update that gave it. What became of it is what was written down when it was settled
+  (`answers`), with a role and no name. REJECTED: reading the answer off the roadmap as it stands later, which takes an agent's move and a
+  later update's silence for a person's choice, and would never see a person keep it as it was: the record would then lean towards
+  agreement. REJECTED: an id per asking, which buys a council for the same question at every update.
+- **Traces to**: `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `INT-PROJECTS-FILE-CONTRACT`, `INT-ROADMAP-STATE`
+
 ## DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN
 
 - **Decision** (#1240): a council is one job, queued by the worker's own park beside the place the answer draft is queued
   (`processor.mjs`), as a reference to its record (`worker/src/council-runtime.mjs`). It is a stage of the run that asked, which its
-  trigger admitted: nothing but a park starts one, and nothing anyone writes does. REJECTED: the approval's and the
+  trigger admitted: nothing but a park, or a kept roadmap update whose requests wait for a person (#1242, the roadmap's run then being the
+  one that asked), starts one, and nothing anyone writes does. REJECTED: the approval's and the
   question's own runtimes asking one, which a sweep or an expiry also runs.
 - **One container for the whole council** (`image/runner/src/council.mjs`): the members are calls, not jobs, so the cap, the
   minutes and the meter of one job hold all of them, and the second round reads the first without a store between. REJECTED:
@@ -25147,6 +25200,12 @@ read the row as invalid).
   drawing the outside text in the box (a tool's answer is JSON for the model, and drawing it as the chat's words would
   let a run's text dress as the console's); links to any `https` address (a model that read hostile text could lead a
   person off the console with words of the chat's).
+- **A council's acts** (ADDED 2026-12-13, #1242, `DES-COUNCIL-NARROWS-ALONE`). The three tools are planned when they are called
+  (`worker/src/council-change.mjs` behind `admin/src/council-plans.mjs`), by the planner the confirm runs again, and a card's rows are the
+  console's words over that plan (`admin/src/council-chat.mjs`), never the model's. A write made at once answers what it did and the act that
+  puts it back (`tells`, `council-undo`), which only a person's press on that line opens, marked as the chat's and held to the body the console
+  kept for that call. The notes that stand in the file are in nothing
+  the model is handed: it drafts from what the person tells it.
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -26805,3 +26864,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "The settings on the console": one rule and one list of words for the worker, the guide and the page; a change judged by what it moves, never by its button; what only stops paid runs applies at once; the sums read from the records in one command. `DES-WORK-LANES` UNCHANGED, checked: a project's board in short draws the lanes the one rule gives. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the pages take the design's stylesheet, pasted with its new hash. After two reviews, the same day: the bullet names the one way for such a press, and why an opt-out's end is judged in the projects file's funnel. |
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "A person's asks", and what a restore starts again. **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "One number of what needs a person", and the badge's. **`DES-OPEN-APPROVALS-LISTED` NEW**: the list of open approval requests, how it is filled and tidied, and what an earlier release leaves out of it. `DES-WORK-LANES` AMENDED in one case: an item with a person's unused Try once more goes back to its job, so it is In line. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: an open question without its run takes its row from the store's own index. |
 | 2026-12-14 (#1240, the council's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW "A council on the console": one reader and one leaf of words, the record before the job, and what keeps a request from being hidden. **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` AMENDED**: Decide now stops a vote that has begun. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: the console counts nothing, and ends a council by the worker's own function. |
+| 2026-12-13 (#1242, the council's settings) | **`DES-COUNCIL-NARROWS-ALONE` NEW**: one judgement of what narrows over the settings before and after, what asks though it looks like less, what is silent only when nothing else happens, two acts for two directions and one for the chat's Undo, the cost copied from the runner's bound and held to it, and what a roadmap's request is known by. **`DES-FLEET-CHAT` AMENDED**: a council's three tools. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: a roadmap's request is inside the mandate by its kind and every other condition is judged as before. |

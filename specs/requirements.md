@@ -9840,8 +9840,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 ## REQ-PROJECT-COUNCIL
 
 - **Status**: **PARTIAL** (2026-12-14, issue #1240): the project's setting, the job, its runner, the count, the record, the
-  earlier decisions and the console's pages. In this release a council settles nothing: `decide` is refused by name and every
-  request still waits for a person. The settings form (#1242) and `decide` (#1241) are later pieces of #1232.
+  earlier decisions and the console's pages; its settings on the project's page, by the fleet chat and off for one trigger, and the
+  roadmap's requests (2026-12-13, issue #1242). In this release a council settles nothing: `decide` is refused by name and every
+  request still waits for a person. `decide` (#1241) is a later piece of #1232.
 - **Statement**: A project may have a **council**: 2 to 5 members, each a role on a model of its own, who vote on what the
   project's runs ask before a person does. The models vote; code counts.
 - **Off unless written.** `council` in the project's entry (`INT-PROJECTS-FILE-CONTRACT`) with a mode: `off`, `advise` (the
@@ -9890,7 +9891,7 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   `approval` or one the mandate names, as likely. Every rule is judged as if the council already decided
   alone: a doubt, a missing word or a vote that does not add up is on the person's side. The outcome words, all that apply,
   in one fixed order: `settled` (never in this release), `would-settle`, `advised`, `split`, `unsure`, `thin-context`,
-  `flagged`, `outside-mandate`, `floor`, `cap-reached`, `failed`, `taken-over`, `request-changed`.
+  `flagged`, `outside-mandate`, `floor`, `cap-reached`, `no-class`, `failed`, `taken-over`, `request-changed`.
 - **The floor is code.** Security and money, by the decision model's class of any text or where it holds the two TOGETHER for at
   least a fifth likely, for an approval as for a question; every gate pi-dispatch does not enforce itself; and an approval that
   offers any choice beyond approve and decline, since the agent named that choice. No setting, role, note or vote moves it, and
@@ -9952,7 +9953,47 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   minutes, with the console an hour ahead of and behind the worker, and the same count on every list; a project's list and its
   waiting requests with one record damaged and one of a later release among them, over HTTP
   (`admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs`, `admin/test/council-stands.test.mjs`).
-- **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
+- **Every setting is a person's, on the project's page (ADDED 2026-12-13, #1242).** Its Settings hold the mode, the members with what
+  each looks for, the rounds, the caps, the decision model, the mandate and the decision notes in one form with one preview, one
+  Confirm, one audit row (`council-settings`) and an Undo that puts back that one change and nothing changed since. The quorum is said and
+  not offered: all members choose the same. The floor is drawn as a row with no control. The form carries the settings it was
+  drawn from, and one drawn from others is refused (409), as is a Confirm after the file changed.
+- **One validator and one judgement, whoever asks (ADDED 2026-12-13, #1242, `DES-COUNCIL-NARROWS-ALONE`).** The page, the fleet
+  chat's tools, an Undo and the file by hand are judged by `parseCouncilSettings`, which refuses the floor by name; and whether a change
+  narrows is `councilChange`'s answer over the settings before and after. Only what is proved to narrow applies without a person's
+  Confirm, and its banner says what it did in the preview's words. One that also stops the council, starts its record again or ends a council
+  that waits or votes asks first, as does an automation's switch while one does. Words nobody sees (tag characters, zero width ones, direction marks, rows of variation selectors, a gap that pushes what follows
+  off the screen) are refused in the notes and in what a member looks for, by place, and never taken out in silence. No setting, file or
+  tool puts `security`, `money` or a word this release does not know in a mandate.
+- **The preview says what one council may cost (ADDED 2026-12-13, #1242)**: at most its cap, and whether the cap holds every vote of
+  the chosen models, each counted at its longest as the runner will count it (`councilCostOf`), with one press that puts the amount that
+  does in the form and asks again. It says too what a council of these settings can never do: an empty mandate, no decision model and no notes
+  each send every request to a person. Settings under which none starts say so first in the preview and on the card while it is true.
+- **The notes reach every member's provider**, which the page says. A key or a token in them or in what a member looks for is refused
+  by every writer, and one that stands in the file is taken out of what the members are handed (`councilHeldWords`). No agent, viewer,
+  audit row or refusal is given either text.
+- **A trigger may leave the council out (ADDED 2026-12-13, #1242)**: `run.council: false` (`INT-TRIGGERS-FILE-CONTRACT`), asked of the
+  live file when a run of it parks and again before and after the vote. Its requests, and those of a run it started, go to a person.
+- **The roadmap's requests (ADDED 2026-12-13, #1242, the owner's decision of 2026-12-06).** `roadmap` is a word of the mandate.
+  Where it is named, what a kept roadmap update may not change alone (`REQ-ROADMAPS`: into or out of Now, a drop, the goals, a lane its
+  settings do not leave to it) goes to the council, the update's run as the run that asked (`worker/src/council-roadmap.mjs`): those that had a
+  council already are left out, then at most `COUNCIL_ROADMAP_MAX` (10) go, and the log says how many are left for the next update. Such a request is inside the mandate by its kind and not by its class; the floor by its words, the
+  agreement, the context and the caps hold unchanged. So none starts without a decision model (`council-no-class` where this worker can ask none
+  by the council's name for it), and one whose votes came in without a class ends `no-class`. It is named by what it would change, so the next
+  update's same request is the same one and is not bought twice. It has ONE more council, its last, where the first ended for a reason that
+  is gone: `request-changed`, or a `thin-context` nobody was asked under, once what was short is there. The members read the item as it was when it was asked about and the project's files at the newest commit. What
+  became of it is what a PERSON chose on the roadmap; an agent's answer, and a request a later update dropped, count neither way. A
+  project whose mandate does not name it has no council for them, and neither has an update a person applies whole (the roadmap's own
+  `advise` mode).
+- **The shadow record is shown against its bar (ADDED 2026-12-13, #1242)**: of the requests this council would have settled and a person
+  decided, how many the person chose the same on, the misses, what it sent on and why, and what councils cost in 30 days. The bar is at least
+  9 the same of the newest 10 (`councilBar`, one function for the page and for a later decide mode); it opens nothing in this release (#1241).
+- **Acceptance (#1242)**: a test walks every pair of values of every field through the judgement and holds a narrowing to the count over
+  thousands of made-up councils; each floor word, in each list, is refused at each door; over a thousand made-up changes the fleet chat's
+  act narrows or does nothing; a key is refused at each writer; the page's form sent back untouched changes nothing, and each Undo leaves
+  the settings as they were; the preview's cost is held to the runner's own bound over pi's whole catalog.
+- **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-NARROWS-ALONE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
+  `REQ-FLEET-CHAT`, `REQ-ROADMAPS`, `INT-ROADMAP-STATE`,
   `INT-PROJECTS-FILE-CONTRACT`, `REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
 
@@ -13216,6 +13257,16 @@ says so in its own words.
   (`REQ-SUBSCRIPTION-AUTHENTICATION` "Residents"). Its states add *No model login yet*, *Login expired* and *Waiting for
   the subscription's limit to reset*. Not built: signing in from the fleet chat itself (never: a sign-in is a person's,
   on Setup).
+- **A project's council (ADDED 2026-12-13, #1242).** Three tools, chat only, over two marks, so that one act never holds both
+  directions. `dispatch_council_narrow` (`council-narrow`, `unattended`) takes kinds of request out of the mandate, a mode further down, or a
+  lower cap on the day or the minutes, at once; its planner and the policy's own judge both refuse anything that is not proved to narrow, all
+  of it. One that also turns the council off, starts its record again or ends a vote is a card. Its line on the page says what it did with an
+  **Undo** (`council-undo`, `chat-card`), which widens again and so opens a preview in the person's session, for that line's change alone.
+  `dispatch_council_mandate` (`council-mandate`) and `dispatch_council_notes` (`council-notes`) are `confirm`: a card with what it adds, from
+  when, what is never in a mandate and where it is written, or the drafted notes whole, shorter ones too. Each draft is planned when the tool
+  is called, so what the confirm would refuse is refused to the model. In a conversation that read text from outside, and on a page nobody
+  watches, a narrowing is a card as well. Members, models, a higher mode or cap and starting a council are `person` (`council-settings`).
+  `dispatch_projects` names each project's council settings, and whether it has notes, never their words.
 - **CORRECTED 2026-12-13 (#1441)**: a card opens the preview of an action whose mark is `unattended`, `confirm` or `chat-card`, in the
   conversation of the person it was asked in, and of no action that is a person's alone (`person`), whichever the card names: refused first,
   over the whole action table. Both halves were wrong. The list of what a kept PAGE may not ask (`PAGE_ASKABLE_ACTIONS`) was held against the
@@ -13550,6 +13601,9 @@ since every value in it is the console's and the person's.
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
   prepare, before the reserve. `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked: an update is collected only on the
   completed branch.
+- **Its requests may go to the project's council first (ADDED 2026-12-13, #1242)**, where the mandate names `roadmap`
+  (`REQ-PROJECT-COUNCIL`). They wait for their person as before, who applies or keeps them here; what a person or an agent chose for each is kept
+  beside the roadmap (`roadmap:<p>:answers`, `INT-ROADMAP-STATE`).
 
 ## Revision History
 
@@ -14213,3 +14267,4 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`REQ-FOLLOW-UPS` AMENDED**, LANDED on the console: NEW bullet "On a task", a person's Try once more, Stop following and Follow it again. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW top bullet, one number of what needs a person in its four places, and a row for every request that waits, answered wherever its run's own record is there. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the three actions, nothing paid confirmed by a page, what a stop leaves going, a job cap that starts follow-ups, and a restore that does. **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose run has left the run history. `REQ-WORK-ITEMS` AMENDED in its status alone. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer reads no title and no check's name, no pull request's number more than before, and the new acts are refused to every role but an operator's. |
 | 2026-12-14 (#1240, #1239, the council's pages) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: the console draws it; a person takes a request over, whose a request is while its council has it (ten minutes before it starts, fifteen past its end, by Valkey's clock), one set of words for where a council stands, what a person is told of a flagged and an advised request and on a tie, and an outcome word of a later release kept. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW dated bullet "a project's council" (`/projects/<id>/council`), Needs you's With the council and Settled, the council in a request in full and the choice an advising council marks. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `council-take-over`, and an answer's preview says what it is to the council. **`REQ-CONSOLE-SECURITY` (l) AMENDED**: who reads what of a council. `REQ-ADMIN-VIA-PI-EXTENSION` and `REQ-PARKED-ANSWERER` UNCHANGED, checked: no tool takes a request over, and who drafts is as it was. `REQ-WORK-ITEMS` UNCHANGED, checked: a task whose request a council has stays in the lane it had. |
 | 2026-12-14 (#1441, the chat's refused cards) | **`REQ-FLEET-CHAT` CORRECTED**: a card of the fleet chat opens every action an agent may make or a person confirms, where the list of what a kept page may not ask refused one that adds an always-on automation or applies a starter; and it opens nothing that is a person's alone, where a person's action on that list did open. Tests: `admin/test/console-actions.test.mjs` (the preview and the Confirm of four such cards, a kept page, another person's conversation, and the whole action table). |
+| 2026-12-13 (#1242, the council's settings) | **`REQ-PROJECT-COUNCIL` AMENDED**, still PARTIAL: every setting on the project's page with one preview and an Undo, one validator and one judgement of what narrows for every door, the preview's cost, `run.council` for one trigger, `roadmap` in the mandate and the roadmap's requests, the shadow record against its bar. **`REQ-FLEET-CHAT` AMENDED**: narrowing a council at once with an Undo that opens its own line's change and no other, more to decide and the decision notes as cards. **`REQ-ROADMAPS` AMENDED**: its requests may go to the council first. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no answer rule is asked of a roadmap's request. CORRECTED before it merged (2026-12-14): a lower cap on one council asks; words nobody sees are refused; a narrowing that does more than narrow asks. Tests: `admin/test/console-actions.test.mjs`, `worker/test/council-count.test.mjs`, `worker/test/council-change.test.mjs`, `worker/test/council-cost.test.mjs`, `worker/test/council-roadmap.test.mjs`, `worker/test/council-switch.test.mjs`, `image/runner/test/council-cost.test.mjs`, `admin/test/council-plans.test.mjs`, `admin/test/council-settings-page.test.mjs`, `admin/test/chat-service.test.mjs`. |
