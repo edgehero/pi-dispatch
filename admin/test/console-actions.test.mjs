@@ -5,8 +5,8 @@ import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixtur
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
-import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { request } from "node:http";
@@ -72,6 +72,8 @@ import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
+import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-task";
+import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
 // route, preview then confirm, against the read model's real funnels and the tools' real planners. File actions run on
@@ -389,6 +391,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
     "start-now": "start-now",
+    "task-create": "task-create",
     "cooldown-clear": "cooldown-clear",
     "retry-failed": "failed-retry",
     "remove-failed": "failed-remove",
@@ -443,7 +446,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -465,6 +468,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
+    "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after"],
@@ -499,10 +503,11 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
-  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now.
+  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now;
+  // issue #1358: Create task.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
-  assert.equal(ACTIONS.length, 162 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 163 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -718,6 +723,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["retry-failed", { payload: { jobId: "gh-5d10" }, reserve: uncapped }, twice(U.retried), null, "Retry, 1 job slot", "Retried failed job gh-5d10"],
     ["cancel-queued", { payload: { jobId: "gh-q1", queue: "pi-jobs" } }, twice(U.cancelledQueued), null, "Cancel the queued job", "Cancelled queued job gh-q1"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: r(1_500_000) }, twice(U.startedNow), null, "Start now for up to $1.50", "Asked held job gh-s1 to start now"],
+    ["task-create", { target: "github:acme/web", reserve: r(2_000_000) }, twice("The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Create task for up to $2.00", "Asked a machine to open an issue on github:acme/web and start its run"],
+    ["task-create", { target: "github:acme/web", free: true, reserve: null }, twice("The issue stays on its forge, where nothing is deleted from here: close it there."), null, "Open the issue", "Asked a machine to open an issue on github:acme/web"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
     ["cooldown-clear", { payload: { model: "openai/gpt-a" } }, twice(U.cooldownCleared), null, "Clear the cooldown", "Cleared the cooldown of openai/gpt-a"],
     ["remove-failed", { payload: { jobId: "gh-5d10" } }, twice(U.removed), null, "Remove the job", "Removed failed job gh-5d10"],
@@ -2325,7 +2332,7 @@ test("an Undo is the way back as it was: a key that had no value is unset again,
 
 /** The browser script's own `bodyOf`, cut out of the bundle, so a test reads a form exactly as the page will. */
 function scriptBodyOf() {
-  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form) {");
+  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form, opener) {");
   assert.ok(at >= 0, "the script reads a form with bodyOf");
   const end = CONSOLE_SCRIPT.indexOf("\n  }\n", at);
   return new Function(`${CONSOLE_SCRIPT.slice(at, end + 4)}; return bodyOf;`)();
@@ -3829,7 +3836,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -4133,7 +4140,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
@@ -4198,7 +4205,7 @@ test("rerun and parked-answer previews show the forge run fields the plan takes 
 // Issue #1357: the bars the Tasks board opens for its story's own question and approval, as the console draws them over plans
 // of the planner's shape, kept as a fixture so the board's browser check (`.github/scripts/console-tasks-browser.mjs`)
 // measures the real words, never a shorter stand-in. UPDATE_CONSOLE_FIXTURES=1 writes it again.
-test("the Tasks board's browser check opens the real previews of a choice and of an approval", async () => {
+test("the Tasks board's browser check opens the real previews of a choice, of an approval and of a new task", async () => {
   const { paths } = deployment();
   const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "1.00", secretsProfile: "api-prod", image: "ghcr.io/acme/job:2026-10-01", backend: "docker" };
   const plan = (jobId, body, { ask, ...over }) => ({ ask, plan: { kind: "parked-answer", forge: "github", jobId, target: jobId === "gh-2f6a" ? "acme/api#131" : "acme/web#415", deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", parkedReply: true, console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false }, ...over } });
@@ -4217,6 +4224,12 @@ test("the Tasks board's browser check opens the real previews of a choice and of
   const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html };
   assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
+  // Issue #1358: and New task's, over the card's own words, which its dialog opens under its form.
+  writeFileSync(paths.triggersPath, triggersFileText([{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 60, maxCostUsd: "2.00" } }], {}));
+  const dlg = await start({ paths, a: { newTask: { sameAs: async () => ({ id: null }) } } });
+  const { automation } = taskPlaces({ projects: [{ id: "web", members: ["github:acme/web"] }], triggers: readTaskTriggers({ path: paths.triggersPath, fs: nodeFs }), query: {} });
+  drawn.task = (await dlg.act("task-create", { project: "web", repository: "github:acme/web", automation: automation.index, digest: automation.digest, title: "Export button: show it is busy, and ignore a second click", body: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.", doneWhen: "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", start: true, maxTurns: 40 })).json().html;
+  assert.ok(drawn.task.includes("Create task for up to $2.00") && drawn.task.includes("40 turns at most"), drawn.task);
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
   if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(drawn, null, 2)}\n`);
@@ -7579,13 +7592,14 @@ test("issue #1294: a new item is made only through a preview that shows what is 
   assert.equal(made.status, 200, made.text);
   assert.equal(lastWrite(c).kind, "roadmap-make");
   assert.deepEqual(state.asks.map(({ kind, member, title, body: text, lane, position, by, role }) => ({ kind, member, title, body: text, lane, position, by, role })), [{ kind: "make", member: "gitlab:grp/ui", title: "Retry exports on 429", body: "Back off, then try again.\nAt most three times.", lane: "next", position: 1, by: "alice", role: "person" }]);
+  assert.match((await c.act("roadmap-make", { ...body, repository: "azure:Proj/repo" })).json().summary.join(" "), /the jobs' Azure DevOps token.*Azure DevOps is not tested yet: the work item is made from its documented API/);
   // Making writes on the forge: an agent's token proposes, never makes (policy confirm).
+  assert.match((await c.act("roadmap-make", { ...body, repository: "azure:Proj/repo", title: "x".repeat(256) })).json().error, /1 to 255 characters on Azure DevOps; nothing was made/);
   assert.equal((await c.act("roadmap-make", body, await c.cookieFor(AGENT_TOKEN))).status, 403);
   const tool = { paths, env: {}, grantsEnv: {}, granted: true, audit: { append() {} }, actor: { name: "automation", role: "agent", session: null }, roadmap: fake, fleet: {} };
   await assert.rejects(executeToolAction("dispatch_roadmap_make", { project: "web", repository: "github:acme/web", title: "T", lane: "next" }, {}, tool), /roadmap-make is confirm/);
   assert.equal(state.asks.length, 1, "nothing more was asked");
   for (const [b, said] of [
-    [{ ...body, repository: "azure:Proj/repo" }, /Azure DevOps has no lab yet, so pi-dispatch makes no work item there/],
     [{ ...body, repository: undefined }, /web has several repositories: say which one to make the item on \(github:acme\/web, gitlab:grp\/ui, azure:Proj\/repo\)/],
     [{ ...body, repository: "github:acme/other" }, /github:acme\/other is not one of web's repositories/],
     [{ ...body, project: "off", repository: undefined }, /off's roadmap is off, so no host keeps it to make it/],
@@ -11099,6 +11113,168 @@ test("issue #1441: no card of the fleet chat opens an action that is a person's 
   assert.deepEqual(c.audit.rows.filter((row) => row.action === "write" && row.outcome === "ok"), [], "nothing was written");
 });
 
+// ---- Create task (issue #1358, REQ-NEW-TASK): what a person's confirm asks a worker for, and who may never ask -------------------
+
+const TASK_TRIGGERS = [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", maxCostUsd: "2.00" } }, { on: { type: "label", any: ["pi:ui"] }, run: { kind: "github", flow: "ui" } }];
+/** A console whose New task asks over the test's own keys, with the body its form would send for the first automation. */
+async function newTaskConsole(t, { triggers = TASK_TRIGGERS, a = {}, ...over } = {}) {
+  const { paths } = deployment();
+  const write = (list) => writeFileSync(paths.triggersPath, triggersFileText(list, { triggers: list }));
+  write(triggers);
+  // Keys of its own, so it empties no database another file's test is using.
+  const redis = makeRedisClient(BASE);
+  const key = `test-console-task-${randomUUID()}`;
+  t.after(async () => {
+    const mine = await redis.keys(`${key}*`);
+    if (mine.length > 0) await redis.del(...mine);
+    redis.disconnect();
+  });
+  let now = T0;
+  const tasks = makeNewTasks({ redis, now: () => now, key });
+  const service = makeNewTaskService({ redis, tasks });
+  const c = await start({ paths, a: { newTask: service, ...a }, ...over });
+  const { automations } = taskPlaces({ projects: [{ id: "web", members: ["github:acme/web"] }], triggers: readTaskTriggers({ path: paths.triggersPath, fs: nodeFs }), query: { project: "web" } });
+  const body = (extra = {}) => ({ project: "web", repository: "github:acme/web", automation: automations[0].index, digest: automations[0].digest, title: "Show it is busy", body: "A spinner.", start: true, ...extra });
+  return { c, paths, write, redis, tasks, service, body, asks: async () => (await tasks.rows()).map((r) => r.ask ?? r), automations, later: (ms) => (now += ms) };
+}
+
+test("issue #1358: Create task's preview says the place, the run and its cost and keeps nothing; its confirm keeps one ask, named to its person, audited first", live, async (t) => {
+  const { c, body, asks } = await newTaskConsole(t);
+  const p = (await c.act("task-create", body({ body: "Use <b>a spinner</b>, @mona", doneWhen: "a test covers it" }))).json();
+  assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["task-create", true, "Create task for up to $2.00"]);
+  const said = p.summary.join("\n");
+  for (const re of [/Title: Show it is busy/, /Opened on acme\/web with pi-dispatch's own GitHub account, and recorded as yours/, /Then triage \(Trigger 1\) is put in line on it, as the label pi would/, /skill triage/, /within 5 minutes, or nothing is made/]) assert.match(said, re);
+  assert.ok(p.html.includes("Use &lt;b&gt;a spinner&lt;/b&gt;, @mona") && !p.html.includes("<b>a spinner</b>"), "the words are text, never markup");
+  assert.deepEqual(await asks(), [], "a preview keeps nothing");
+  const done = await c.confirm("task-create", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  const [ask, ...more] = await asks();
+  assert.deepEqual([more.length, done.json().taskAsk ?? done.json().change?.taskAsk, ask.by, ask.mode, ask.member, ask.title, ask.body, ask.automation.flow, ask.state], [0, ask.id, "alice", "start", "github:acme/web", "Show it is busy", "Use <b>a spinner</b>, @mona\n\n## Done when\n\n- a test covers it", "triage", "pending"]);
+  const rows = c.audit.rows.filter((r) => r.kind === "task-create");
+  assert.deepEqual(rows.filter((r) => r.action.startsWith("write")).map((r) => [r.action, r.target, r.outcome]), [["write", "github:acme/web", "ok"], ["write-applied", "github:acme/web", "ok"]]);
+  assert.ok(!JSON.stringify(c.audit.rows).includes("spinner"), "the words are on the ask, never in the audit log");
+  // The audit row goes first: where it cannot be written, no ask is kept.
+  const q = (await c.act("task-create", body({ title: "Another" }))).json();
+  c.audit.failNext = 1;
+  assert.notEqual((await c.confirm("task-create", q.ticket)).status, 200);
+  assert.equal((await asks()).length, 1);
+});
+
+test("issue #1358: one press is one task: the same confirm twice, two confirms at once, and the same words from another tab", live, async (t) => {
+  const { c, body, asks } = await newTaskConsole(t);
+  const one = (await c.act("task-create", body())).json();
+  const two = (await c.act("task-create", body())).json();
+  const [a, b, d] = await Promise.all([c.confirm("task-create", one.ticket), c.confirm("task-create", one.ticket), c.confirm("task-create", two.ticket)]);
+  assert.equal([a, b, d].filter((r) => r.status === 200).length, 1, `${a.text} ${b.text} ${d.text}`);
+  assert.equal((await asks()).length, 1);
+  const id = (await asks())[0].id;
+  const again = await c.act("task-create", body());
+  assert.equal(again.status, 400);
+  assert.match(again.json().error, /already, so it is not made again|is not made again/);
+  assert.ok(again.json().html.includes(`href="/tasks/new?ask=${id}"`), "and it names the one there is");
+  // Another person's same words are the same task too: the repository would hold it twice.
+  assert.equal((await c.act("task-create", body({ title: " Show it is busy " }))).status, 400);
+  assert.equal((await c.act("task-create", body({ title: "Show it is done" }))).status, 200, "other words are another task");
+});
+
+test("issue #1358: only a signed-in person's own confirm: no viewer, no agent token, no kept page, no read-only console, no ticket of another", live, async (t) => {
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { c, body, asks, service, paths } = await newTaskConsole(t);
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("task-create", body(), await c.cookieFor(token))).status, 403);
+  const mine = (await c.act("task-create", body())).json();
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.notEqual((await c.confirm("task-create", mine.ticket, await c.cookieFor(token))).status, 200, "a person's ticket is theirs");
+  const asked = await c.post("/api/act/task-create/preview", body(), { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+  assert.notEqual(asked.status, 200, "a kept page never asks for one");
+  const ro = await start({ paths, a: { newTask: service }, readOnly: true });
+  assert.equal((await ro.act("task-create", body())).status, 403);
+  assert.deepEqual(await asks(), []);
+  const { actionAgentPolicy } = await import("../src/action-policy.mjs");
+  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no fleet chat card makes one");
+});
+
+test("issue #1358: an automation edited or removed between the page and the preview is refused, and no other is taken in its place", live, async (t) => {
+  const { c, body, asks, write, automations } = await newTaskConsole(t);
+  write([{ ...TASK_TRIGGERS[0], run: { ...TASK_TRIGGERS[0].run, maxCostUsd: "20.00" } }, TASK_TRIGGERS[1]]);
+  const edited = await c.act("task-create", body());
+  assert.deepEqual([edited.status, /changed since the page was drawn/.test(edited.json().error)], [400, true], edited.text);
+  write([TASK_TRIGGERS[1]]);
+  const shifted = await c.act("task-create", body());
+  assert.match(shifted.json().error, /changed since the page was drawn/, "another automation now stands at its place");
+  write(TASK_TRIGGERS);
+  assert.match((await c.act("task-create", body({ automation: automations[1].index }))).json().error, /changed since/, "the digest of one and the place of another");
+  for (const [over, re] of [[{ project: "nope" }, /pick one of the projects/], [{ repository: "github:acme/other" }, /say which one this task is for/], [{ automation: 9 }, /no automation of acme\/web stands there/], [{ title: "" }, /title/], [{ maxTurns: 0 }, /Turns at most must be a whole number/]]) {
+    const r = await c.act("task-create", body(over));
+    assert.equal(r.status >= 400 && re.test(r.json().error), true, r.text);
+  }
+  assert.deepEqual(await asks(), []);
+});
+
+test("issue #1358: the run's own options are in the preview, and a model with no known price is refused", live, async (t) => {
+  const { c, body, asks } = await newTaskConsole(t, { a: { builtinModel: (p, m) => (p === "anthropic" && m === "claude-haiku-4-5" ? {} : null) } });
+  const said = (await c.act("task-create", body({ model: "anthropic/claude-haiku-4-5", maxTurns: 12 }))).json();
+  assert.match(said.summary.join("\n"), /model anthropic\/claude-haiku-4-5, for this task alone; 12 turns at most, for this task alone/);
+  assert.match(said.summary.join("\n"), /Its pull request lands in In review\. Merging stays yours\. It gets no follow-ups\./);
+  assert.equal((await c.confirm("task-create", said.ticket)).status, 200);
+  assert.deepEqual((await asks())[0].options, { provider: "anthropic", model: "claude-haiku-4-5", maxTurns: 12 });
+  const unknown = await c.act("task-create", body({ title: "x", model: "acme/private-1" }));
+  assert.match(unknown.json().error, /no price is known here for acme\/private-1/);
+});
+
+test("issue #1358: the preview says who may merge, as the automation allows and until an option takes it away, and its summary is plain text", live, async (t) => {
+  const gate = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", mergeGrant: { mode: "merge", from: ["label"], paths: ["src/**"], maxFiles: 5, maxLines: 200 } } };
+  const { c, body, asks } = await newTaskConsole(t, { triggers: [gate, { on: { type: "label", any: ["pi:ui"] }, run: { kind: "github", flow: "ui", mayMerge: true } }] });
+  const preview = async (over) => (await c.act("task-create", body({ title: "It's <b>busy</b> & more", ...over }))).json();
+  const as = await preview({});
+  const text = as.summary.join("\n");
+  assert.match(text, /and start triage \(Trigger 1\) on it/);
+  assert.match(text, /Its pull request lands in In review\. pi-dispatch may merge it, once the forge's checks and this automation's merge grant allow it\./);
+  // What an API reader and the audit's change read is text: no entity, no tag taken out of the person's own words.
+  assert.ok(text.includes("Title: It's <b>busy</b> & more") && text.includes("the deployment's turns"), text);
+  assert.ok(!/&amp;|&#39;|&lt;/.test(text), text);
+  assert.ok(as.html.includes("It&#39;s &lt;b&gt;busy&lt;/b&gt; &amp; more") && !/&amp;#39;|&amp;lt;/.test(as.html), "and the bar escapes it once");
+  assert.match((await preview({ maxTurns: 12 })).summary.join("\n"), /Merging stays yours: this task has an option of its own\. It gets no follow-ups\./);
+  assert.equal((await c.confirm("task-create", as.ticket)).status, 200);
+  assert.equal((await asks())[0].automation.merge, "gate", "and the ask keeps it for the page that says what became of it");
+});
+
+test("issue #1358: only open the issue is free, names no automation and asks for no run", live, async (t) => {
+  const { c, body, asks } = await newTaskConsole(t);
+  const { start: _start, ...off } = body();
+  const p = (await c.act("task-create", { ...body(), only: "open" })).json();
+  assert.deepEqual([p.paid, p.confirmLabel], [false, "Open the issue"]);
+  assert.match(p.summary.join("\n"), /Nothing starts, and no label goes on it/);
+  // Nor does the line above it say that a run starts, by that button or with Let pi start right away off.
+  const POLICY = /Person only:<\/b> A new task opens an issue; only a person makes one, on New task\./;
+  assert.match(p.html, POLICY);
+  assert.match((await c.act("task-create", { ...off, title: "Off" })).json().html, POLICY);
+  assert.match((await c.act("task-create", body({ title: "On" }))).json().html, /Person only:<\/b> A new task opens an issue and starts a paid run;/);
+  assert.equal((await c.confirm("task-create", p.ticket)).status, 200);
+  const [ask] = await asks();
+  assert.deepEqual([ask.mode, ask.automation, Object.keys(ask.options ?? {})], ["open", undefined, []]);
+  assert.equal((await c.act("task-create", { ...off, title: "With the box off" })).json().paid, false, "Let pi start right away taken off is the same");
+});
+
+test("issue #1358: where Valkey does not answer nothing is said to be made: unread before the preview, unknown after the confirm, and full is refused", live, async (t) => {
+  const { c: ok, body, tasks, service, paths } = await newTaskConsole(t);
+  assert.ok(ok);
+  let mode = "read";
+  const flaky = { ...service, sameAs: (f) => (mode === "read" ? { unreadable: "ETIMEDOUT" } : service.sameAs(f)), ask: () => ({ unreadable: "ETIMEDOUT" }) };
+  const c = await start({ paths, a: { newTask: flaky } });
+  const unread = await c.act("task-create", body());
+  assert.deepEqual([unread.status, /Nothing was made/.test(unread.json().error)], [503, true], unread.text);
+  mode = "write";
+  const p = (await c.act("task-create", body())).json();
+  const lost = await c.confirm("task-create", p.ticket);
+  assert.equal(lost.status, 409, lost.text);
+  assert.match(lost.json().error, /may or may not be made/);
+  const d = await start({ paths, a: { newTask: service } });
+  for (let i = 0; i < NEW_TASKS_IN_HAND_MAX; i += 1) assert.equal((await d.both("task-create", body({ title: `Task ${i}` }))).confirm.status, 200);
+  const full = await d.both("task-create", body({ title: "One more" }));
+  assert.equal(full.confirm.status, 409, full.confirm.text);
+  assert.match(full.confirm.json().error, /was not made/);
+  assert.equal((await tasks.rows()).length, NEW_TASKS_IN_HAND_MAX);
+});
+
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
   assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.previewed.has(n)), [], "every action previewed through act()");
 });
@@ -11954,4 +12130,3 @@ test("issue #1254: an agent never keeps new goals as they are for the person: it
   assert.equal((await c.both("roadmap-dismiss", { project: "web" })).confirm.status, 200);
   assert.equal(state.proposal, null, "a person drops it whole");
 });
-

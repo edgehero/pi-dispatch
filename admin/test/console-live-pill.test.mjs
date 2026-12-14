@@ -69,7 +69,8 @@ function liveDom({ copyOk = true } = {}) {
     getElementById: (id) => ({ "live-status": status, "p-x": panel })[id] ?? null,
     querySelector: (s) => ({ "details.wf-menu": more, ".wf-me": who })[s] ?? null,
     querySelectorAll: () => [],
-    addEventListener: (type, fn) => docListeners.set(type, fn),
+    // A document has as many listeners of one event as were added: each is called, in order.
+    addEventListener: (type, fn) => { const before = docListeners.get(type); docListeners.set(type, before ? (e) => { before(e); fn(e); } : fn); },
     activeElement: null,
   };
   const streams = [];

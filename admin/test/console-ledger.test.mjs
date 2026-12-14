@@ -76,6 +76,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
+  // Issue #1358: New task, written by hand.
+  WorkNewTask: 1358,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built

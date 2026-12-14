@@ -558,7 +558,9 @@ function laneHtml(lane, board, view, items) {
   const own = l.total - (l.council ?? 0);
   const council = withCouncilText(own, l.council ?? 0);
   const hint = council === null ? TASK_WORDS.hints[lane] : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
-  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
+  // Issue #1358: a task is added where it lands. An operator's, on a console that takes changes.
+  const add = lane === "line" && canAct(view) ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
+  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
 }
 
 /** A mark as the list draws it: the shape and words the Needs you card gives the same thing. */

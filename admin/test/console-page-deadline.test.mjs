@@ -1,3 +1,4 @@
+import { makeNewTaskService } from "../src/new-task-view.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -124,6 +125,9 @@ const READS = {
   "fleetChat.state": ["valkey", () => ({ running: true, state: "running", name: "fleet-chat" })],
   "fleetChat.conversations": ["valkey", () => [{ id: "c0123456789abcdef", title: "why did gh-1 park?", at: NOW, outsideSince: null }]],
   "fleetChat.conversation": ["valkey", () => ({ id: "c0123456789abcdef", title: "why did gh-1 park?", outsideSince: null, messages: [] })],
+  // Issue #1358: New task: the places from this host's files, and what became of the task its address names.
+  newTask: ["files", () => ({ projects: [], project: null, repositories: [], repository: null, automations: [], automation: null })],
+  "newTask.read": ["valkey", () => ({ ask: null })],
   // Issue #1193: the starters, from the release's files and the ledgers on this computer.
   starters: ["files", () => ({ builtins: [], applied: [] })],
 };
@@ -201,6 +205,7 @@ function outageAnswers() {
   return (name) => {
     if (Object.hasOwn(real, name)) return real[name];
     if (name.startsWith("fleet.")) return (...args) => reader[name.slice("fleet.".length)](...args);
+    if (name === "newTask.read") return (...args) => makeNewTaskService({ redis: downRedis() }).read(...args);
     if (name === "skills.read") return (...args) => reader.skills.read(...args);
     if (name.startsWith("councils.")) return (...args) => reader.councils[name.slice("councils.".length)](...args);
     if (name.startsWith("watch.")) return (...args) => reader.watch[name.slice("watch.".length)](...args);
@@ -246,7 +251,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     if (verdict === "refuse") return Promise.reject(refused());
     return new Promise((_, reject) => { time.timers.setTimeout(() => reject(refused()), verdict); });
   };
-  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") }, councils: { ofProject: read("councils.ofProject"), one: read("councils.one") } };
+  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") }, councils: { ofProject: read("councils.ofProject"), one: read("councils.one") }, newTask: { read: read("newTask.read") } };
   for (const name of Object.keys(READS)) if (name.startsWith("fleet.") && !without.includes(name)) fleet[name.slice("fleet.".length)] = read(name);
   const deps = {
     now: () => NOW, env: {}, fleet,
@@ -278,6 +283,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     devices: () => ({ devices: [] }),
     fleetChat: { state: read("fleetChat.state"), conversations: read("fleetChat.conversations"), conversation: read("fleetChat.conversation") },
     starters: read("starters"),
+    newTask: read("newTask"),
     setupGranted: () => false,
     selfHost: () => "build3",
     killSwitchPlan: () => ({ disagreement: null, refused: null }),
@@ -344,6 +350,8 @@ const CASES = [
   { page: "tasks", qs: "open=github:acme/web%237", label: "a running task open", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), active: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", startedAt: NOW }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [{ item: "github:acme/web#7", lane: "work", since: NOW, project: "web", jobs: ["gh-7"], waits: [], asks: [] }], you: [], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runLiveFacts": [1] } },
   // Its own page: the same reads for that one task, then what its request needs, once the lanes name it.
   { page: "task", qs: "item=github:acme/web%237", label: "a task that asks", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), parked: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", parkedAt: NOW, answered: false, pendingScan: { jobId: null }, question: { id: "e".repeat(64), state: "open", mode: "resume", options: "free-text", generation: 1 } }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [], you: [{ item: "github:acme/web#7", lane: "you", since: NOW, project: "web", jobs: [], waits: [], asks: ["gh-7"] }], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runById": [1, 2], "answerer.read": [2], "fleet.answerBackCheck": [2] } },
+  // Issue #1358: the same board behind New task, with its form, and with what became of one.
+  { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
   { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
@@ -384,6 +392,8 @@ function asDrawn(data) {
   const drawn = { ...data };
   // What the load told of a run's places (`runPlaces`) is told from the reads below, and is compared through them.
   delete drawn.runPlaces;
+  // New task keeps why its read failed in the reader's own word, and its page draws only that it did.
+  if (drawn.newTask?.asked?.unreadable) drawn.newTask = { asked: { unreadable: true } };
   if (drawn.hostLoads?.unreachable === true && drawn.hostLoads.hosts?.length === 0) Object.assign(drawn, { hostLoads: null, hostLoadsUnread: true });
   if (typeof drawn.progress?.unreachable === "string") drawn.progress = { ...drawn.progress, unreachable: true };
   if (typeof drawn.recoveryProgress?.progress?.unreachable === "string") drawn.recoveryProgress = null;
@@ -691,6 +701,8 @@ const STARTS = {
   // Issue #1191: the fleet chat page's three reads, together.
   "fleetChat.state": [0], "fleetChat.conversations": [0], "fleetChat.conversation": [0],
   starters: [0],
+  // Issue #1358: New task's own two, beside the board's snapshot.
+  newTask: [0], "newTask.read": [0],
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
   // Issue #1394: the Locks tab's read, beside the snapshot.
   "fleet.locks": [0],

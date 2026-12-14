@@ -56,9 +56,6 @@ export const HOME_WORDS = Object.freeze({
   workBoard: "On the board",
   flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
-  newTitle: "What should pi do next?",
-  newWaits: "Waits for #1358",
-  newText: "The composer drafts a task once New task lands. Until then, add a trigger's label on the forge, as before.",
   suggestTitle: "pi suggests",
   suggestWaits: "Waits for #1314, #1268 and #1313",
   suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
@@ -201,12 +198,6 @@ function healthLine(s, view) {
     ? html`<span>${notRead === null ? HOME_WORDS.noProblems : notRead.trim()}</span>`
     : html`<span><b>${plural(problems.length, "problem")}:</b> ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? `; and ${count(problems.length - 3)} more` : ""}.${notRead}</span>`;
   return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? "ok" : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
-}
-
-/** What should pi do next? The composer is #1358's: until then its tile, never a form that does nothing. */
-export function homeNew(view) {
-  if (!canAct(view)) return html``;
-  return wfCard({ title: HOME_WORDS.newTitle, body: stateTile(HOME_WORDS.newWaits, HOME_WORDS.newText) });
 }
 
 /**

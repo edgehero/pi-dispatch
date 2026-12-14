@@ -400,6 +400,7 @@ class Element extends Node {
   }
 
   set value(v) {
+    if (this.localName === "select") for (const o of this.querySelectorAll("option")) o.liveSelected = (o.getAttribute("value") ?? o.textContent) === String(v);
     this.liveValue = String(v);
   }
 
@@ -918,7 +919,13 @@ export function fakeEventSource() {
  * Every name the script may reach beyond the language: each is a parameter of the function it runs in, so none is
  * ever Node's own.
  */
-export const GLOBALS = Object.freeze(["document", "location", "history", "fetch", "EventSource", "AbortController", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "navigator", "isSecureContext", "Date", "URL", "URLSearchParams", "getComputedStyle", "ResizeObserver", "MouseEvent", "window", "innerHeight"]);
+export const GLOBALS = Object.freeze(["document", "location", "history", "fetch", "EventSource", "AbortController", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "navigator", "isSecureContext", "Date", "URL", "URLSearchParams", "getComputedStyle", "ResizeObserver", "MouseEvent", "window", "innerHeight", "sessionStorage"]);
+
+/** A tab's own storage (issue #1358): hand one store to two pages and they are the same tab. */
+export function fakeStorage() {
+  const held = new Map();
+  return { held, getItem: (k) => held.get(String(k)) ?? null, setItem: (k, v) => void held.set(String(k), String(v)), removeItem: (k) => void held.delete(String(k)) };
+}
 
 /**
  * Run `script` (the console's `CONSOLE_SCRIPT`) over `markup` (a whole page) at `url` (its path, query and fragment).
@@ -929,7 +936,7 @@ export const GLOBALS = Object.freeze(["document", "location", "history", "fetch"
  * `state` is the history entry's own, as a page read again finds what the one before it left there, and `scrollY` how far
  * down the reader is.
  */
-export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null, scrollY = 0 } = {}) {
+export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null, scrollY = 0, sessionStorage = fakeStorage() } = {}) {
   const document = parseDocument(markup);
   const at = new URL(url, "http://127.0.0.1:4790");
   const location = {
@@ -1004,6 +1011,7 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
     MouseEvent: undefined,
     window,
     innerHeight,
+    sessionStorage,
   };
   new Function(...GLOBALS, script)(...GLOBALS.map((k) => values[k]));
   return {

@@ -24,7 +24,7 @@ import { ROADMAP_LANE_NAMES, ROADMAP_PERSON_REFS_MAX, personItems, planPersonMov
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
 import { ROADMAP_ITEMS_MAX, memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
-import { ROADMAP_ASKS_MAX, ROADMAP_MAKE_AZURE, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
+import { ITEM_MAKE_AZURE_UNTESTED, ROADMAP_ASKS_MAX, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { html } from "./html.mjs";
 import { textHtml } from "./confirm-view.mjs";
 
@@ -214,7 +214,7 @@ function repositoryOf(value) {
 }
 
 /** Whose forge identity opens a new issue, in words. */
-const IDENTITY_WORDS = Object.freeze({ github: "its GitHub identity (with the GitHub App, a token minted with Issues write for that repository alone; with a PAT or the gh CLI, that token as it is)", gitlab: "the jobs' GitLab token", forgejo: "the jobs' Forgejo token" });
+const IDENTITY_WORDS = Object.freeze({ github: "its GitHub identity (with the GitHub App, a token minted with Issues write for that repository alone; with a PAT or the gh CLI, that token as it is)", gitlab: "the jobs' GitLab token", forgejo: "the jobs' Forgejo token", azure: "the jobs' Azure DevOps token" });
 
 /** A preview's read: `{ read }` or the refusal it answers. */
 async function readFor(ctx, project) {
@@ -395,7 +395,7 @@ export const ROADMAP_ACTIONS = [
   },
   // Issue #1294: make a new issue and add it. It writes on the forge, so it is previewed and confirmed as every action is
   // (never at once, and a card the person confirms in the fleet chat): the host that keeps the roadmap opens it with its
-  // own forge identity, then reads it and places it as the person's move. Azure DevOps has no lab yet, so none is made there.
+  // own forge identity, then reads it and places it as the person's move. Azure DevOps has no lab yet, which the preview says.
   {
     name: "roadmap-make",
     kind: "roadmap-make",
@@ -417,7 +417,9 @@ export const ROADMAP_ACTIONS = [
       const member = repository ?? repos[0];
       if (!repos.includes(member)) return { refusal: `${member} is not one of ${project}'s repositories (${repos.join(", ")}); nothing was made` };
       const kind = memberRepo(member).kind;
-      if (kind === "azure") return { refusal: `${ROADMAP_MAKE_AZURE}. Nothing was made` };
+      // Again now its forge is known: a title on Azure DevOps holds one character fewer.
+      const own = makeFieldsOf({ ...fields, member });
+      if (own.refusal) return { refusal: `${own.refusal}; nothing was made` };
       const settings = entry.roadmap ?? null;
       const kept = keptRefusal(ctx, project, settings, "make it");
       if (kept !== null) return { refusal: kept };
@@ -430,6 +432,7 @@ export const ROADMAP_ACTIONS = [
         html`Title: <b>${fields.title}</b>`,
         fields.body === null ? "No description" : `Description: as below, ${Buffer.byteLength(fields.body, "utf8")} bytes, as you wrote it`,
         `Opened on ${member} with pi-dispatch's own identity (${IDENTITY_WORDS[kind]}), and recorded as yours`,
+        ...(kind === "azure" ? [ITEM_MAKE_AZURE_UNTESTED] : []),
         `Then put ${where0} as your move, by the host that keeps the roadmap, within about a minute; this page shows it being made, then the new issue's reference`,
         ...(overNow !== null ? [`Now then holds ${overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
         "Undo takes it off the lanes again; the issue stays open on the forge, since nothing is deleted on a forge",

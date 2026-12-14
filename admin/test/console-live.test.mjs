@@ -296,7 +296,7 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children),
   // and a resident's page as it is since issue #1167 (its living page, its questions' records, its files and its run
   // checks).
-  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, parked: 5000, resident: 2000, "project-skills": 3000, council: 2000 });
+  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "project-skills": 3000, council: 2000 });
   const now = clock();
   const h = hubOn({ now, pageMinMs: undefined });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "runs", query: { q: "zz1" } });

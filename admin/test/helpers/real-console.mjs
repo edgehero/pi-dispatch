@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assignCheckIds, buildDoctorRecord, doctorKey } from "@edgehero/pi-dispatch/doctor-results";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
@@ -9,9 +9,10 @@ import { makeAnswererService } from "../../src/answerer-data.mjs";
 import { readHostLoadsView } from "../../src/host-loads-view.mjs";
 import { assembleHostCapacity } from "../../src/insights-assembly.mjs";
 import { readProjectView } from "../../src/project-view.mjs";
+import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
 import { planTriggerFire } from "../../src/trigger-fire.mjs";
-import { configLocationsOf, createFleetReader, readCapacity, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
+import { configLocationsOf, createFleetReader, readCapacity, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
 import { makeSandboxService } from "../../src/sandbox-data.mjs";
 import { triggerListOf } from "../../src/trigger-list.mjs";
 import { answeredWith, downQueue, downRedis, keyedRedis, quietQueue, registryKeys } from "./fleet-reader-fakes.mjs";
@@ -71,6 +72,8 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     answerer: makeAnswererService(services),
     sandboxes: makeSandboxService({ ...services, deploymentDir: dir, fleet }),
     hostLoads: () => readHostLoadsView(redis, { now }),
+    // Issue #1358: New task's places, from this folder's projects and triggers files.
+    newTask: async (query) => taskPlaces({ projects: projectsRead(readProjects({ projectsPath: paths.projectsFile })), triggers: readTaskTriggers({ path: paths.triggersPath, fs: { readFileSync } }), query }),
     // The console's own wiring of the browser terminals, with no gateway file: nothing is asked of Valkey for it.
     gatewayView: gateway,
     hostCapacity: (host) => assembleHostCapacity(paths, host, now(), { envFn: () => env, readCapacityFn: (opts) => readCapacity({ ...opts, redisFn: () => redis }) }),

@@ -46,12 +46,13 @@ export function workItemOfRun(record) {
 
 /**
  * The record as every page and tool shows it: the look's own notes (its ETags, the base commit, what it waits to settle)
- * and the checks' names left out, the failed ones' among them, and its follow-ups as `workFollowUps` says them. Null for
+ * and the checks' names left out, the failed ones' among them, and who a task was opened for, which names an operator (issue
+ * #1358); its follow-ups as `workFollowUps` says them. Null for
  * anything that is not a record.
  */
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
-  const { etags, gen, checks, baseTip, refusedSeen, followUps, ...rest } = record;
+  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, ...rest } = record;
   return { ...rest, followUps: workFollowUps(followUps), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
 }
 

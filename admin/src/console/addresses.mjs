@@ -33,6 +33,8 @@ export const PAGE_PATHS = Object.freeze({
   tasks: "/tasks",
   // Issue #1357: one task's own page, its item as one segment (`github:acme/web#12`, percent-encoded).
   task: "/tasks/:item",
+  // Issue #1358: New task, the WorkNewTask card's dialog over the board.
+  "task-new": "/tasks/new",
   parked: "/parked",
   "answer-rules": "/parked/rules",
   insights: "/spend",

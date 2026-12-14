@@ -33,6 +33,7 @@ import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
+import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1511,6 +1512,7 @@ const DRAW = {
     const done = await councilWorld().both("council-settings", councilForm({ dayUsd: "2.00" }));
     return councilSettingsPage({ council: councilOf({ dayUsd: "2.00" }), flash: done.body.change });
   },
+  ...NEW_TASK_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

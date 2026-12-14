@@ -1,0 +1,354 @@
+/**
+ * New task (issue #1358, the WorkNewTask card): the dialog over the board where a person writes a task, picks its project and
+ * the automation that takes it up, and creates it; then, in the same dialog, what became of it. And Home's composer (the
+ * WorkHome card's), which opens the dialog with the sentence already in it.
+ *
+ * THE FORM IS DRAWN ONCE AND NEVER SWAPPED. It is no panel of the live stream: nothing a machine does replaces a field under
+ * the person typing in it. What moves is `p-wn-next`, what happens when the task is created, which holds no field: before,
+ * the four steps with what the machines are free for now; after, the same four with how far each is.
+ *
+ * WHICH PROJECT, REPOSITORY AND AUTOMATION is the address's (`?project=`, `?repository=`, `?automation=`), so each choice is
+ * drawn by the server from the files as they are, with no copy of them in the page. The browser script takes the person's
+ * words along when one changes, in this tab's own storage, never in an address.
+ *
+ * WHAT IS NOT BUILT YET DRAWS NO CONTROL: pi's draft of the task and a project with no forge each say so in the card's
+ * place for them (#1358), a goal names #1310.
+ */
+import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
+import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { forgeLinkOf } from "../../read-model.mjs";
+import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from "../../new-task-view.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
+import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
+import { tasksBoard, tasksHeadline, tasksTools } from "./tasks.mjs";
+
+/** The page's own words, the card's, exported for the tests. */
+export const NEW_TASK_WORDS = Object.freeze({
+  title: "New task",
+  one: "One task",
+  goal: "A goal, as several tasks",
+  goalText: "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue.",
+  words: "1 · In your words",
+  wordsFor: "Say what should happen, in a sentence or a few.",
+  byHand: "You write the task yourself, which is free.",
+  kept: "Where the task is kept follows its project",
+  keptNote: "Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. A project with no forge, and a draft by pi, come with the next part of #1358.",
+  task: "2 · The task",
+  doneWhen: "Done when",
+  doneWhenFor: "One line for each thing that is then true.",
+  options: "Options for this one task",
+  optionsSub: "model, turns, skill, image",
+  optionsNote: "An empty one is the automation's own. A model needs a known price, and an image its pinned name.",
+  next: "3 · What happens when you create it",
+  now: "What happens now",
+  start: "Let pi start right away",
+  nothing: "Nothing starts. Whoever picks it up there does the rest.",
+  unstartedHint: "With Let pi start right away taken off, or with Only open the issue, the issue is opened with no label and nothing starts.",
+  create: "Create task",
+  only: "Only open the issue",
+  readOnlyTitle: "No task is added here",
+  readOnlyText: "An operator adds one on a console that takes changes.",
+  noForgeTitle: "No forge yet",
+  noForgeText: "This project has no repository on a forge. Keeping its tasks here, and running each on a copy of its folder, comes with the next part of #1358.",
+  noProjectTitle: "No project yet",
+  noProjectText: "A task belongs to a project, and this deployment has none. Add one with its repositories first.",
+  projectsUnread: "The projects file could not be read, so where a task may go is not known. Reload to try again.",
+  triggersUnread: "The triggers file could not be read, so which automation would take this task is not known. You can open the issue alone.",
+  azureTitle: "Azure DevOps, not tested yet",
+  azureText: "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253). A label the project does not have yet needs the Create tag definition permission.",
+  pickProjectTitle: "That project is not here",
+  pickRepositoryTitle: "That repository is not in this project",
+  pickText: "The address names one this deployment does not have now. Pick another: your words are kept.",
+  noneTitle: "No automation takes it",
+  triggersUnreadTitle: "Not known which automation takes it",
+  composer: "What should pi do next?",
+  composerFor: "Describe a task in a sentence. You write the issue from it and confirm it.",
+  composerGo: "Write the task",
+});
+
+/** Why New task leaves out an automation that starts on a label here, as the rest of a sentence after its name. */
+const NOT_OFFERED = Object.freeze({
+  command: "runs a command of pi's, which takes no task's words",
+  replicas: "starts several runs at once",
+  dated: "starts on a date",
+  shadowed: "never gets its label: one above it in the file takes it first",
+});
+
+const FIX = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+const PLAIN = html`<span class="mk" aria-hidden="true"></span>`;
+const tile = (title, text, { fix = false, acts = null } = {}) => html`<article class="stt">${fix ? FIX : PLAIN}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
+const code = (text) => html`<code class="wf-mono">${text}</code>`;
+const listed = (words) => (words.length < 2 ? html`${words}` : html`${words.slice(0, -1).map((w, i) => html`${i === 0 ? null : ", "}${w}`)} and ${words.at(-1)}`);
+
+/** This page's address with the choices of `over` put over the ones it was asked with. */
+function newTaskHref(view, over = {}) {
+  const q = view?.query ?? {};
+  const kept = { project: q.project ?? null, repository: q.repository ?? null, automation: q.automation ?? null, ...over };
+  return hrefTo(view, "task-new", { ...kept, automation: Number.isSafeInteger(kept.automation) ? kept.automation + 1 : null }) ?? "/tasks/new";
+}
+const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
+
+/** An issue's page on its forge, and the repository's list of them, or null where this deployment does not know the forge. */
+function issueHref(view, member, n = null) {
+  const m = memberRepo(member);
+  const href = m === null ? null : forgeLinkOf({ kind: m.kind, target: `${m.repo}#${n ?? 1}` }, view.data?.env ?? {});
+  return href === null || n !== null ? href : href.replace(/(?:\/edit)?\/1$/, "");
+}
+/** An issue's short name: its repository's own name and its number, "web#530". */
+const shortIssue = (ref) => /([^/:#]+#[0-9]+)$/.exec(String(ref ?? ""))?.[1] ?? String(ref ?? "");
+const numberOf = (ref) => Number(/#([1-9][0-9]*)$/.exec(String(ref ?? ""))?.[1]);
+
+const ptag = (view, id) => {
+  const slot = projectSlot(id, view.data?.snapshot ?? null);
+  return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${id}</span>`;
+};
+const props = (rows) => html`<dl class="wf-props">${rows.map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl>`;
+
+// ---- the form --------------------------------------------------------------------------------------------------------------
+
+/** An automation as a list offers it: its name and the labels that start it. */
+const automationText = (a) => `${automationName(a)}, ${a.labels.length === 1 ? "label" : "labels"} ${a.labels.length < 2 ? a.labels : `${a.labels.slice(0, -1).join(", ")} and ${a.labels.at(-1)}`}`;
+
+/** What one run of it may spend, what it holds meanwhile, and what today's limit leaves, from the newest read of them. */
+function limitOf(automation, view) {
+  const rows = Array.isArray(view.data?.snapshot?.dollars?.rows) ? view.data.snapshot.dollars.rows : [];
+  const row = rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null;
+  const left = row !== null && Number.isSafeInteger(row.capMicros) && Number.isSafeInteger(row.counterMicros) ? Math.max(0, row.capMicros - row.counterMicros) : null;
+  const of = (v) => (automation !== null && Number.isSafeInteger(v) ? v : null);
+  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left };
+}
+function limitHtml({ cap, left }) {
+  const run = cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
+  return html`<span>${run}${left === null ? null : html`; today has ${moneyHtml(left)} left`}</span>`;
+}
+
+/** A list in the form, as the card's box; `go` names what the script takes to the address, so it is no field of the body. */
+const pick = ({ go, label, options, value, cls = "select", id = null }) => html`<select class="${cls}"${id === null ? null : html` id="${id}"`} data-new-task-go="${go}" aria-label="${label}">${options.map((o) => html`<option value="${o.value}"${o.value === value ? html` selected` : null}>${o.label}</option>`)}</select>`;
+const box = ({ name, label, placeholder = null, type = null, mono = false, says = null }) => html`<input class="${`wf-box wf-box--field${mono ? " wf-mono" : ""}`}" name="${name}" aria-label="${label}" autocomplete="off" spellcheck="false"${type === "int" ? html` inputmode="numeric" data-type="int"` : null}${says === null ? null : html` data-says="${says}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}>`;
+
+/** Where each project's tasks are kept: the one chosen first, then the rest, five at most. */
+const KEPT_SHOWN = 5;
+function keptHtml(nt, view) {
+  const rows = [...nt.projects].sort((a, b) => Number(b.id === nt.project?.id) - Number(a.id === nt.project?.id)).slice(0, KEPT_SHOWN);
+  const where = (p) => {
+    const kinds = [...new Set(p.repositories.map((r) => FORGE_WORDS[r.kind]))];
+    return kinds.length === 0 ? "no forge yet" : html`an issue on ${listed(kinds)}`;
+  };
+  return html`<div class="wf-kept" id="p-wn-kept" aria-label="Where the task is kept"><h4 class="wf-h4">${NEW_TASK_WORDS.kept}</h4><ul>${rows.map((p) => html`<li${p.id === nt.project?.id ? html` class="wf-kept--on"` : null}>${ui.icon(p.repositories.length === 0 ? "folder" : "git", { size: "sm" })}<span><b>${p.id}</b> ${where(p)}</span></li>`)}</ul>${nt.projects.length > rows.length ? html`<p class="wf-hint">And ${plural(nt.projects.length - rows.length, "more project")}.</p>` : null}<p class="wf-hint">${NEW_TASK_WORDS.keptNote}</p></div>`;
+}
+
+/** The automations that start on a label here and are not offered, and why, in one line. */
+function leftOut(nt, view) {
+  const out = nt.automations.filter((a) => a.not !== null);
+  if (out.length === 0) return null;
+  return html`<p class="wf-hint">Not from here: ${out.map((a, i) => html`${i === 0 ? null : "; "}<a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">${automationName(a)}</a> ${NOT_OFFERED[a.not]}`)}.</p>`;
+}
+
+function taskSection(nt, view) {
+  const { repository: r, repositories, automation: a } = nt;
+  const forge = FORGE_WORDS[r.kind];
+  const offered = nt.automations.filter((x) => x.not === null);
+  const where = repositories.length === 1 ? html`<span>${r.repo}</span>` : repositoryPick(nt);
+  const rows = [
+    ["Title", html`<input class="wf-box wf-box--field" name="title" aria-label="Title" required maxlength="${String(titleMaxOf(r.member))}" autocomplete="off" placeholder="One line that says what is then different">`],
+    ["Project", html`${ptag(view, nt.project.id)} ${where}`],
+    ["Kept as", r.kind === "azure" ? `a work item on Azure DevOps, in ${r.repo.split("/")[0]}` : `an issue on ${forge}, in ${r.repo}`],
+  ];
+  if (a !== null) {
+    const trigger = html`<a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">${automationName(a)}</a>`;
+    rows.push(["Picked up by", offered.length === 1 ? html`<span>${trigger}, ${a.labels.length === 1 ? "label" : "labels"} ${listed(a.labels.map(code))}</span>` : html`${pick({ go: "automation", label: "Automation", value: String(a.index), options: offered.map((x) => ({ value: String(x.index), label: automationText(x) })) })} <a class="link" href="${hrefTo(view, "trigger", { index: a.index })}">Open this automation</a>`]);
+    rows.push(["Limit", limitHtml(limitOf(a, view))]);
+  }
+  const run = a?.run ?? null;
+  const own = (value, none) => (value === null ? none : String(value));
+  const model = run === null ? null : run.pool ? "drawn from its pool" : run.model === null ? "the deployment's" : run.provider === null ? run.model : `${run.provider}/${run.model}`;
+  const options = a === null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>${NEW_TASK_WORDS.optionsSub}</span></summary><div class="wf-fold__b">${props([
+    ["Model", run.pool ? html`<span>${model}</span>` : box({ name: "model", label: "Model, as provider/model", placeholder: model })],
+    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: own(run.maxTurns, "the deployment's"), type: "int", says: "Turns at most" })],
+    ["Skill", box({ name: "flow", label: "Skill", placeholder: a.flow })],
+    ["Image", box({ name: "image", label: "Image", placeholder: own(run.image, "the deployment's"), mono: true })],
+  ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote} A task with one of its own leaves its pull request to you, with no follow-ups.</p></div></details>`;
+  const none = a !== null ? null : tile(nt.triggersUnread ? NEW_TASK_WORDS.triggersUnreadTitle : NEW_TASK_WORDS.noneTitle, nt.triggersUnread ? NEW_TASK_WORDS.triggersUnread : `${nt.automations.length === 0 ? `No automation of ${nt.project.id} starts on a label.` : `No automation of ${nt.project.id} that starts on a label can be started from here.`} Open the issue alone, or add an automation first.`, { fix: nt.triggersUnread === true, acts: nt.triggersUnread ? null : ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) });
+  return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="The task"><h3 class="wf-h3">${NEW_TASK_WORDS.task}</h3>${props(rows)}${none}${leftOut(nt, view)}${r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}"></textarea></div>${options}</section>`;
+}
+
+function formHtml(nt, view, next) {
+  const a = nt.automation;
+  const { holds } = limitOf(a, view);
+  const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="repository" value="${nt.repository.member}">${a === null ? null : html`<input type="hidden" name="automation" value="${String(a.index)}" data-type="int"><input type="hidden" name="digest" value="${a.digest}">`}`;
+  const start = a === null ? null : html`<label class="wf-check"><input type="checkbox" name="start" checked> ${NEW_TASK_WORDS.start}</label><span class="muted" data-nt-when="start">Creating it is free; its run ${holds === null ? "has no limit of its own" : html`holds up to ${moneyHtml(holds)}`}.</span>`;
+  const only = ui.btn({ type: "submit", kind: a === null ? "primary" : "sm", label: NEW_TASK_WORDS.only, name: "only", value: "open" });
+  // Enter in a field sends a form's first submit button, which as the card orders them is Only open the issue. So one comes
+  // before them all that no one sees, and the script reads it as the form's primary one (`submitterOf`).
+  const enter = a === null ? null : html`<button type="submit" data-enter hidden></button>`;
+  const foot = html`<div class="wf-dlg__f">${start}<a class="btn btn--sm btn--ghost" href="${closeHref(view)}" data-new-task-drop>Cancel</a>${only}${a === null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}</div>`;
+  return html`<form class="wf-dlg__form" data-action="task-create" data-new-task autocomplete="off">${enter}${hidden}<div class="wf-dlg__cols"><section class="wf-dlg__in" aria-label="Your words"><h3 class="wf-h3">${NEW_TASK_WORDS.words}</h3><textarea class="wf-compose__t wf-box" name="body" rows="5" aria-label="The task" placeholder="${NEW_TASK_WORDS.wordsFor}"></textarea>${projectPick(nt)}<p class="wf-hint">${NEW_TASK_WORDS.byHand}</p>${keptHtml(nt, view)}</section>${taskSection(nt, view)}</div>${next}${foot}</form>`;
+}
+
+/** A list's first entry where nothing is chosen, so that picking any of them is a change. */
+const unpicked = (chosen) => (chosen === null ? [{ value: "", label: "pick one" }] : []);
+const repositoryPick = (nt, id = null) => pick({ go: "repository", id, label: "Repository", value: nt.repository?.member ?? "", options: [...unpicked(nt.repository), ...nt.repositories.map((x) => ({ value: x.member, label: x.repo }))] });
+/** The project as the card's pill, with its list inside. */
+const projectPick = (nt) => html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project ${pick({ go: "project", label: "Project", cls: "wf-pick__s", value: nt.project?.id ?? "", options: [...unpicked(nt.project), ...nt.projects.map((p) => ({ value: p.id, label: p.id }))] })}${ui.icon("chev", { size: "sm" })}</label>`;
+
+// ---- what happens, before and after --------------------------------------------------------------------------------------------
+
+/** When the run starts, from the machines as the newest read has them. */
+function whenHtml(view) {
+  const s = view.data?.snapshot ?? null;
+  if ((Array.isArray(s?.queueCounts) ? s.queueCounts : []).find((q) => q?.queue === "pi-jobs")?.paused === true) return "pi is paused, so it waits in line until you resume.";
+  const hosts = (Array.isArray(s?.hostBudgets) ? s.hostBudgets : []).filter((h) => beatFresh(h));
+  if (hosts.length === 0) return "It starts when a machine is free.";
+  return hosts.some((h) => slotsOf(h).free > 0) ? "A machine is free, so it starts in about a minute." : "Every machine is busy, so it waits its turn in line.";
+}
+
+const step = (n, icon, text, done = false) => html`<li><span class="wf-n">${n}</span>${ui.icon(done ? "done" : icon, { size: "sm" })}<span>${text}</span></li>`;
+const steps = (title, rows) => html`<div class="wf-next2"><h3 class="wf-h3">${title}</h3>${flow(rows)}</div>`;
+/**
+ * A reading of the form that holds only as it stands: `when` is `start` or `open` (Let pi start right away), `plain` or `own`
+ * (an option of the task's own). The script shows the one that holds at every change; with no script the form is as it was
+ * drawn, started and with no option, and a `<noscript>` line beside it says the other.
+ */
+const flow = (rows, when = null) => html`<ol class="wf-flow"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows}</ol>`;
+/** Step 4: where the pull request goes, and who merges it: by the automation as it is, and by the options the person gives. */
+const mergeStep = (merge, own = null) => step(4, "pr", html`Its pull request lands in <b>In review</b>. ${own !== null || merge === null
+  ? taskMergeWords(merge, own)
+  : html`<span data-nt-when="plain">${TASK_MERGE_WORDS[merge]}</span><span data-nt-when="own" hidden>${TASK_MERGE_WORDS.own}</span><noscript> With an option of its own, merging stays yours.</noscript>`}`);
+const openSteps = (repo) => html`${step(1, "issue", html`pi-dispatch opens <b>the issue</b> on ${repo}, with no label.`)}${step(2, "eye", NEW_TASK_WORDS.nothing)}`;
+
+function beforeHtml(nt, view) {
+  const a = nt.automation;
+  const { repo } = nt.repository;
+  if (a === null) return steps(NEW_TASK_WORDS.next, openSteps(repo));
+  const started = html`${step(1, "issue", html`pi-dispatch opens <b>the issue</b> on ${repo}, with the ${a.labels.length === 1 ? "label" : "labels"} ${listed(a.labels)}.`)}${step(2, "bolt", html`Your Create task starts <b>${automationName(a)}</b> on it. ${whenHtml(view)}`)}${step(3, "running", html`You see it under <b>Working</b>, with what pi does in words. If it gets stuck, it asks you.`)}${mergeStep(a.merge)}`;
+  return html`<div class="wf-next2"><h3 class="wf-h3">${NEW_TASK_WORDS.next}</h3>${flow(started, "start")}${flow(openSteps(repo), "open")}<noscript><p class="wf-hint">${NEW_TASK_WORDS.unstartedHint}</p></noscript></div>`;
+}
+
+/**
+ * What became of an ask: one tile that says where it stands, the steps as far as they are known, and the one thing to do next.
+ * Every end says whether something was made and whether something started, in that order, and nothing is said that no worker
+ * said.
+ */
+function afterHtml(asked, view) {
+  if (asked?.unreadable) return tile("Not known now", "What became of this task could not be read. The next refresh tries again.");
+  const ask = asked?.ask ?? null;
+  if (ask === null) return tile("No longer kept", "What became of this task is kept here for a day, and that is over. The issue, if it was made, is on its forge.", { acts: ui.btn({ kind: ["sm"], label: NEW_TASK_WORDS.title, href: newTaskHref(view) }) });
+  // As the read has it, which judged its age by Valkey's clock: this machine's own is never asked whether it is over.
+  const a = ask;
+  const m = memberRepo(a.member);
+  const forge = FORGE_WORDS[m.kind];
+  const starts = a.mode === "start";
+  const made = a.ref === undefined ? null : shortIssue(a.ref);
+  const at = made === null ? null : issueHref(view, a.member, numberOf(a.ref));
+  const madeHtml = at === null ? html`<b>${made}</b>` : html`<b>${ui.outLink({ href: at, label: made })}</b>`;
+  const labels = a.automation?.labels ?? [];
+  const named = html`the ${labels.length === 1 ? "label" : "labels"} ${listed(labels.map(code))}`;
+  const http = Number.isSafeInteger(a.status) ? ` (HTTP ${a.status})` : "";
+  const board = made === null ? null : `${hrefTo(view, "tasks", { open: a.ref.toLowerCase() })}#task-open`;
+  // The one thing to do where nothing was made; beside Look on the forge, which comes first where that is not known.
+  const again = ui.btn({ kind: a.state === "unknown" ? ["sm"] : ["sm", "primary"], icon: "edit", label: "Edit it and try again", href: newTaskHref(view, { project: a.project, repository: a.member, automation: a.automation?.index ?? null }) });
+  const another = ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "Another task", href: newTaskHref(view, { project: a.project, repository: null, automation: null }) });
+  const look = issueHref(view, a.member);
+  const lookAt = look === null ? null : ui.outLink({ href: look, label: html`Look on ${forge}`, btn: ["sm", "primary"] });
+  const onBoard = board === null ? null : ui.btn({ kind: ["sm", "primary"], icon: "layers", label: "Open the task", href: board });
+  const said = {
+    pending: () => tile("Waiting for a machine", html`A machine that holds ${a.project} and reaches ${forge} takes it within 5 minutes, or nothing is made.`),
+    taken: () => tile("Opening the issue", html`${a.host} is writing it on ${m.repo}.`),
+    made: () => tile(html`${madeHtml} is open`, "Its run is being put in line."),
+    started: () => tile(html`${madeHtml} is open and its run is in line`, a.theirs ? "Someone put its label on first, so the run they started is the one." : a.why === "label-failed" ? html`${forge} did not take ${named}${http}, so there it looks as if nothing picked it up. The run is in line all the same.` : whenHtml(view), { fix: a.why === "label-failed", acts: html`${onBoard}${another}` }),
+    opened: () => tile(html`${madeHtml} is open`, "Nothing started, and no label is on it.", { acts: html`${at === null ? null : ui.outLink({ href: at, label: html`Open on ${forge}`, btn: ["sm", "primary"] })}${another}` }),
+    unstarted: () => tile(html`${madeHtml} is open, and its run was not started`, html`${a.why === "automation-changed" ? "Its automation changed after you confirmed it." : "No machine put its run in line in time."} Put ${named} on it on ${forge} to start it.`, { fix: true, acts: at === null ? another : html`${ui.outLink({ href: at, label: html`Open on ${forge}`, btn: ["sm", "primary"] })}${another}` }),
+    refused: () => tile(a.why === "forge-refused" ? "The forge refused it" : a.why === "no-credential" ? `No way to ${forge}` : "Not made", html`${{
+      "forge-refused": `${forge} did not open the issue${http}: the account on ${a.host ?? "the machine that asked"} may not write issues in ${m.repo}, or ${forge} does not take one like this.`,
+      "no-credential": `${a.host ?? "The machine that took it"} could not sign in on ${forge} for ${m.repo}.`,
+      "automation-changed": "The automation you picked changed after you confirmed it.",
+      "member-gone": `${m.repo} is no longer in ${a.project}.`,
+    }[a.why] ?? "It was refused."} Nothing was made and nothing started. Your words are kept in this tab.`, { fix: true, acts: html`${again}${["forge-refused", "no-credential"].includes(a.why) ? ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open Connections", href: hrefTo(view, "connections") ?? "/settings/connections" }) : null}` }),
+    unknown: () => tile(`Not known whether ${forge} made it`, html`${a.why === "host-stopped" ? `${a.host ?? "The machine that took it"} stopped before it said.` : `${forge} gave no answer that says so${http}.`} Look there before you ask again: it is never asked twice by itself, and nothing started.`, { fix: true, acts: html`${lookAt}${again}` }),
+    expired: () => tile("No machine took it", html`No machine that holds ${a.project} and reaches ${forge} answered within 5 minutes. Nothing was made. Your words are kept in this tab.`, { fix: true, acts: html`${again}${ui.btn({ kind: ["sm", "ghost"], icon: "fleet", label: "Open Fleet", href: hrefTo(view, "fleet") ?? "/fleet" })}` }),
+  }[a.state];
+  const there = made !== null;
+  const inLine = a.state === "started";
+  // The steps go with a task that is on its way or there; one that ended with nothing has none to show.
+  const rows = ["refused", "unknown", "expired", "unstarted"].includes(a.state) ? null : starts
+    ? html`${step(1, "issue", there ? html`pi-dispatch opened ${madeHtml} on ${m.repo}.` : html`pi-dispatch opens <b>the issue</b> on ${m.repo}.`, there)}${step(2, "bolt", inLine ? html`Its run is in line: ${automationName(a.automation)}.` : html`Its run is put in line: ${automationName(a.automation)}.`, inLine)}${step(3, "running", html`You see it under <b>Working</b>, with what pi does in words. If it gets stuck, it asks you.`)}${mergeStep(a.automation.merge ?? null, a.theirs !== true && Object.keys(a.options ?? {}).length > 0)}`
+    : html`${step(1, "issue", there ? html`pi-dispatch opened ${madeHtml} on ${m.repo}, with no label.` : html`pi-dispatch opens <b>the issue</b> on ${m.repo}, with no label.`, there)}${step(2, "eye", NEW_TASK_WORDS.nothing)}`;
+  // `data-new-task-end` tells the browser script whether the words kept in the tab are on the forge now, and so may go.
+  return html`<div class="wf-stack"${["started", "opened", "unstarted"].includes(a.state) ? html` data-new-task-end="made"` : null}>${said()}${rows === null ? null : steps(NEW_TASK_WORDS.now, rows)}</div>`;
+}
+
+/** `p-wn-next`: what happens when it is created, or what became of the one the address names. The page's one live panel. */
+export function newTaskNext(view) {
+  const nt = view.data?.newTask ?? null;
+  if (!canAct(view)) return html``;
+  if (typeof view.query?.ask === "string") return afterHtml(nt?.asked, view);
+  return nt?.repository && view.query?.goal !== true && changesOffered(view) ? beforeHtml(nt, view) : html``;
+}
+
+// ---- the dialog ----------------------------------------------------------------------------------------------------------------
+
+/** What stands in the form's place where there is no form to fill. */
+function insteadOf(view, nt) {
+  if (!canAct(view)) return tile(NEW_TASK_WORDS.readOnlyTitle, NEW_TASK_WORDS.readOnlyText);
+  if (view.query?.goal === true) return tile(NEW_TASK_WORDS.goal, NEW_TASK_WORDS.goalText);
+  // Issue #988's rule: a page that could not read the deployment offers no change.
+  if (!changesOffered(view)) return tile("Not known now", unreadText(view, { then: "so no task can be added from here now", retry: RELOAD_TEXT }), { fix: true });
+  if (nt === null || nt.projects === null) return tile("Not known now", NEW_TASK_WORDS.projectsUnread, { fix: true });
+  if (nt.projects.length === 0) return tile(NEW_TASK_WORDS.noProjectTitle, NEW_TASK_WORDS.noProjectText, { acts: ui.btn({ kind: ["sm", "primary"], icon: "folder", label: "Open Projects", href: hrefTo(view, "projects") ?? "/projects" }) });
+  if (nt.project === null) return html`${projectPick(nt)}${tile(NEW_TASK_WORDS.pickProjectTitle, NEW_TASK_WORDS.pickText)}`;
+  if (nt.repository === null && nt.repositories.length > 0) return html`${projectPick(nt)}<div class="wf-dlg__cols"><div class="field"><label for="p-wn-repository">Repository</label>${repositoryPick(nt, "p-wn-repository")}</div></div>${tile(NEW_TASK_WORDS.pickRepositoryTitle, NEW_TASK_WORDS.pickText)}`;
+  if (nt.repository === null) return html`${projectPick(nt)}${tile(NEW_TASK_WORDS.noForgeTitle, NEW_TASK_WORDS.noForgeText)}`;
+  return null;
+}
+
+/**
+ * The page under its top line: the board behind, dimmed and out of reach, and the dialog over it. `next` is the live panel's
+ * section, which the form takes in before its buttons, as the card has it; `said` the shell's own banners, drawn under its title.
+ */
+export function newTaskDialog(view, next, said = null) {
+  const nt = view.data?.newTask ?? null;
+  const asked = typeof view.query?.ask === "string" && canAct(view);
+  const goal = view.query?.goal === true;
+  const instead = asked ? null : insteadOf(view, nt);
+  // The live panel is always on the page, where it has nothing to say too, so the stream finds it.
+  const body = asked ? next : instead === null ? formHtml(nt, view, next) : html`${instead}${next}`;
+  const seg = asked || !canAct(view) ? null : ui.seg([{ label: NEW_TASK_WORDS.one, href: newTaskHref(view), on: !goal }, { label: NEW_TASK_WORDS.goal, href: `${newTaskHref(view)}${newTaskHref(view).includes("?") ? "&" : "?"}goal=1`, on: goal }], { label: "What to add" });
+  return html`<div class="wf-scrim"><div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-dlg-t" id="p-wn-dialog"><div class="wf-dlg__h"><h2 id="wf-dlg-t">${NEW_TASK_WORDS.title}</h2>${seg}<a class="roundbtn wf-x" href="${closeHref(view)}" aria-label="Close" data-new-task-close>${ui.icon("failed", { size: "sm" })}</a></div>${said}${body}</div></div>`;
+}
+
+/** The board behind the dialog, as the Tasks page draws it with no filter: to look at, not to use. */
+export function newTaskUnder(view) {
+  const board = { ...view, query: {} };
+  return html`<div class="wf-head"><div class="wf-head__lead"><h1>Tasks</h1><p class="wf-sub">${tasksHeadline(board)}</p></div>${canAct(view) ? html`<div class="wf-head__end">${ui.btn({ kind: "primary", icon: "plus", label: NEW_TASK_WORDS.title, href: "/tasks/new" })}</div>` : null}</div>${tasksTools(board)}<div id="p-wn-board">${tasksBoard(board)}</div>`;
+}
+
+// ---- Home's composer --------------------------------------------------------------------------------------------------------------
+
+/** What each Start from chip puts in the box, for the person to go on from. */
+const STARTS = Object.freeze([["failed", "Fix a bug", "Fix a bug: "], ["done", "Add tests", "Add tests for "], ["rerun", "Update dependencies", "Update the dependencies of "], ["pr", "Review a pull request", "Review pull request #"], ["edit", "Write docs", "Write docs for "]]);
+
+/** The label that starts a project's first label automation, as the triggers file orders them, or null: by its repositories' forges. */
+function projectLabel(project, triggers) {
+  const members = (Array.isArray(project.members) ? project.members : []).map((member) => memberRepo(member)).filter((m) => m !== null);
+  return (Array.isArray(triggers) ? triggers : []).find((t) => t?.type === "label" && typeof t.flow === "string" && Array.isArray(t.any) && typeof t.any[0] === "string" && members.some((m) => m.kind === t.forge))?.any[0] ?? null;
+}
+
+/**
+ * `p-wh-new`, What should pi do next? (the WorkHome card's composer): the sentence and its project, taken to New task, where
+ * the rest is written and nothing is made before its Confirm. An operator's, on a console that takes changes.
+ */
+export function homeComposer(view) {
+  if (!canAct(view)) return html``;
+  const s = view.data?.snapshot ?? null;
+  const projects = (Array.isArray(s?.projects?.projects) ? s.projects.projects : []).filter((p) => typeof p?.id === "string");
+  const go = "/tasks/new";
+  const project = projects.length === 0 ? null : html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project <select class="wf-pick__s" name="project" aria-label="Project">${projects.map(({ id }) => html`<option value="${id}">${id}</option>`)}</select>${ui.icon("chev", { size: "sm" })}</label>`;
+  // The label that starts an automation of the project chosen, which the script follows as another is picked; none for a project
+  // with no such automation, and none at all without a script where the projects' labels differ, since it could not follow.
+  const labels = projects.map((p) => [p.id, projectLabel(p, s?.triggers?.triggers)]);
+  const same = new Set(labels.map(([, label]) => label)).size === 1;
+  const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge, as before</span>`));
+  return html`<form class="wf-compose wf-compose--big" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="p-wh-new-t"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="p-wh-new-t" rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
+}

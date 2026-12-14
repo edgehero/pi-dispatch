@@ -221,6 +221,9 @@ test("a markup-laden title reaches an operator's board escaped, and no viewer, a
   assert.equal(chat.page, "tasks");
   assert.match(chat.text, /web#520/, "the chat reads the board");
   for (const word of ["TITLE-TEXT", "Changing the date formatter"]) assert.ok(!chat.text.includes(word), `the chat reads no ${word}`);
+  // Issue #1358: nor from the board behind New task.
+  const behind = await pageForChat({ path: "/tasks/new" }, { pages, pageDeps: { fleet, now: () => TASKS_NOW } }, { role: "operator", person: "ops" });
+  for (const word of ["TITLE-TEXT", "Changing the date formatter"]) assert.ok(!String(behind.text ?? "").includes(word), `the chat reads no ${word} behind New task`);
   assert.deepEqual(asked, [], "none of them asked for a title");
 
   // One live load for every role's tab reads it for the operator's; the others' views of the same data draw none of it.
