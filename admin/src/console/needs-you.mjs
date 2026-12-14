@@ -62,6 +62,8 @@ export const NEED_KINDS = Object.freeze({
   conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
   setup: Object.freeze({ mark: "fix", word: "Setup problem", request: false, since: "Refused" }),
+  // Issue #1358: and a task pi-dispatch keeps itself whose run is over with no change that waits.
+  "folder-ended": Object.freeze({ mark: "fix", word: "Its run is over", request: false, since: "Ended" }),
 });
 
 /** A kind's word for who reads it: a viewer clears nothing, so nothing is said to wait for them. */
@@ -89,6 +91,7 @@ export const NEED_WHY = Object.freeze({
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
   setup: "the next run on it meets the same refusal until a person changes the setup",
   "setup-rerun": "nothing runs on it until a person acts",
+  "folder-ended": "its run is over and nothing starts again by itself",
 });
 
 /** What a viewer reads of a request in place of its words; `needViewerText` says its council's outcome first where it has one (#1240). */
@@ -394,7 +397,7 @@ function moreParts(more, checked = null, folds = null) {
 }
 
 /** A detail's text with its line breaks (the card keeps them): each line escaped on its own, the break the page's own. */
-function linesOf(text) {
+export function linesOf(text) {
   return String(text ?? "").split("\n").map((line, i) => (i === 0 ? line : html`
 ${line}`));
 }

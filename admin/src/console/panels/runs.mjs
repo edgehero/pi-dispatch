@@ -33,7 +33,7 @@ import { RUN_FILTER_FIELDS, runVenueOf, triggerIdentityOf, triggerRowOnly } from
 import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, rowNumber } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, utcText } from "./common.mjs";
+import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, utcText, ownTaskLink } from "./common.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
@@ -308,7 +308,7 @@ function jobCell(jobId) {
  */
 function targetCell(r, env) {
   const target = typeof r?.target === "string" && r.target !== "" ? r.target : null;
-  let shown = target ?? "-";
+  let shown = ownTaskLink(target) ?? target ?? "-";
   const url = target === null ? null : forgeLinkOf(r, env ?? {});
   if (typeof url === "string") {
     try {

@@ -36,6 +36,8 @@ import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
+import { makeFolderTaskService } from "./folder-task-view.mjs";
+import { itemOfFolderJob, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
@@ -136,6 +138,7 @@ import { councilFlagged, councilIdOfRow, makeCouncilReads } from "./council-view
 import { listedFacts, listSkills } from "@edgehero/pi-dispatch/skill-listing";
 import { readingTime, skillFileOf } from "@edgehero/pi-dispatch/skill-file";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
+import { DISPATCH_RUN_COUNT_SCRIPT, DISPATCH_RUN_TTL_SECONDS, dispatchRunHourKey, folderUnderRoots } from "@edgehero/pi-dispatch/dispatch-run";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } from "@edgehero/pi-dispatch/packages";
 // The skill enumeration reuses the worker's OWN listing parsers (issue #54), the same anti-drift rule
 // as parseTriggers/readOverlay above: selectEntries keeps only regular blobs at allowed paths, and
@@ -989,9 +992,6 @@ export async function setQueuePaused({ url, paused, alsoNames = [], makeQueueFn 
   }
 }
 
-// ~2h so a rolling-hour bucket outlives its hour and is reclaimed shortly after (mirrors budget's TTL idiom).
-const DISPATCH_RUN_TTL_SECONDS = 2 * 60 * 60;
-
 /**
  * Resolve a folder's committed HEAD sha via `git -C <folder> rev-parse HEAD`, trimmed, or `null` on any
  * error (mirrors gitDirty's shape). Operator-host-trusted and pre-enqueue: the sha pins the flow-gate read
@@ -1036,14 +1036,7 @@ export function revParseHead(folder, { exec = execFileSync, time = gitPageTime()
   }
 }
 
-/**
- * One paid start counted against its hour (issue #961): KEYS[1] the hour's key, ARGV[1] its lifetime in seconds. The
- * count and the expiry in one step: as two commands, an EXPIRE whose answer was lost left the hour's key with no end,
- * and the allowance closed for good. A key found without an expiry is given one. Returns the count.
- */
-export const DISPATCH_RUN_COUNT_SCRIPT = `local n = redis.call('INCR', KEYS[1])
-if n == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-return n`;
+export { DISPATCH_RUN_COUNT_SCRIPT } from "@edgehero/pi-dispatch/dispatch-run";
 
 /** What a paid start says when its count against the hour was sent and not answered: nothing is given back. */
 export const DISPATCH_RUN_ALLOWANCE_LOST = "Nothing was queued. The dispatch_run hourly allowance was sent this start and did not answer, so one start of this hour may have been used";
@@ -1135,7 +1128,7 @@ export async function checkDispatchRun({
     let sent = false;
     try {
       redis = await writeClient(valkeyUrl, redisFn, connectTimeoutMs);
-      const key = hourKey(now());
+      const key = dispatchRunHourKey(now());
       let count;
       if (consumeRate) {
         sent = true;
@@ -1244,37 +1237,6 @@ export async function enqueueDispatchRun({
     // Started, never awaited: the answer does not wait for a QUIT.
     void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
   }
-}
-
-/**
- * Fail-closed folder allowlist for the AI-invoked path: resolve the target's realpath and each root's
- * realpath, and admit only when the target IS a root or is nested under one. Realpath defeats a symlink
- * pointing out of a root; the `+ sep` containment defeats a sibling-prefix match (`/a/rootX` vs `/a/root`).
- * Empty roots or any realpath error refuses (DES-ADMIN-VIA-PI-EXTENSION control 1).
- */
-function folderUnderRoots(folder, roots) {
-  if (!Array.isArray(roots) || roots.length === 0) return false;
-  let realTarget;
-  try {
-    realTarget = nodeFs.realpathSync(folder);
-  } catch {
-    return false;
-  }
-  for (const root of roots) {
-    let realRoot;
-    try {
-      realRoot = nodeFs.realpathSync(root);
-    } catch {
-      continue; // an unresolvable root cannot admit anything; try the next
-    }
-    if (realTarget === realRoot || realTarget.startsWith(realRoot + sep)) return true;
-  }
-  return false;
-}
-
-/** Rolling-hour bucket key for the dispatch_run rate limit: `dispatch-run:YYYY-MM-DD-HH` (UTC). */
-function hourKey(nowMs) {
-  return `dispatch-run:${new Date(nowMs).toISOString().slice(0, 13).replace("T", "-")}`;
 }
 
 /**
@@ -6477,6 +6439,7 @@ export function createFleetReader(
   // Issue #1309 part 2: the last lanes read and when, kept WORK_LANES_KEEP_MS (a lane moves when a run starts or ends or a
   // look writes, every few minutes at most: a page's ticks every few seconds need not list the queues each time).
   let workLanesCache = null;
+  const folderTaskService = makeFolderTaskService({ redis });
   // Issue #1357: `waitingNow` answers the waiting jobs (`waitingOf`, its own five seconds kept), asked only where the lanes
   // are read again, so a call that draws no waiting job pays for one read of them every fifteen seconds.
   const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}) => {
@@ -6490,6 +6453,8 @@ export function createFleetReader(
     const waiting = await Promise.resolve().then(waitingNow).catch(() => ({ unreachable: true }));
     const got = await readWorkLanes({
       redis, active, parked, waiting, now: nowMs, ...unread,
+      // Issue #1358: the tasks pi-dispatch keeps itself, whose record is where they stand.
+      folder: await withTimeout(folderTaskService.rows(), FLEET_READ_TIMEOUT_MS, null).catch(() => null),
       pending: (targets) => readPendingOnTargets({ queues, targets: targets.map((t) => ({ kind: t.kind, target: t.target, runId: null })), timeoutMs: FLEET_READ_TIMEOUT_MS }).catch(() => ({ byKey: new Map(), complete: false })),
     });
     if (epoch === lanesEpoch) workLanesCache = { at: nowMs, got };
@@ -6552,7 +6517,7 @@ export function createFleetReader(
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
-    work: makeWorkService({ redis }),
+    work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
     // whole for the preview to judge: `{ record }` (null for none), `{ newer }` or `{ unread }`, a pull request read as its issue.
     followUpAsks: {
@@ -6585,8 +6550,14 @@ export function createFleetReader(
     // for an operator's Tasks page and nothing else. A reader of its own, off the `work` service above, which the run page,
     // `/api/state` and `dispatch_work` read for every role, so a title is never in an answer nobody asked it of.
     async workTitles(items) {
-      const got = await withTimeout(makeWorkStore({ redis }).titlesOf(items), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
-      return got?.titles !== undefined ? { titles: got.titles, openedBy: got.openedBy ?? {} } : { unreachable: true };
+      const forge = items.filter((item) => parseLocalItem(item) === null);
+      const [got, own] = await Promise.all([
+        forge.length === 0 ? { titles: {}, openedBy: {} } : withTimeout(makeWorkStore({ redis }).titlesOf(forge), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" })),
+        // Issue #1358: the titles of tasks pi-dispatch keeps itself stand on the tasks, with who asked for each.
+        forge.length === items.length ? { titles: {}, openedBy: {} } : withTimeout(folderTaskService.titlesOf(items), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" })),
+      ]);
+      if (got?.titles === undefined || own?.titles === undefined) return { unreachable: true };
+      return { titles: { ...got.titles, ...own.titles }, openedBy: { ...got.openedBy, ...own.openedBy } };
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
@@ -6596,6 +6567,8 @@ export function createFleetReader(
     newTask: makeNewTaskService({ redis }),
     // And pi's drafts of one (task-draft-view.mjs).
     taskDrafts: makeTaskDraftService({ redis }),
+    // And the tasks of a project with no forge, which stand in a store of their own (folder-task-view.mjs).
+    folderTasks: folderTaskService,
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
@@ -6825,8 +6798,9 @@ export function createFleetReader(
             size: hostOfJob.get(String(j?.id))?.size ?? null,
           };
           // Issue #1254: which item it works on, by its id-only label (the run record's own `targetFor`), so a roadmap can
-          // say an item is being worked. A forge job's alone; never a title.
-          const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : null;
+          // say an item is being worked: a forge job's, and a task's that pi-dispatch keeps itself (issue #1358), read off the job's own
+          // id; never a title, and never a folder a run works in.
+          const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
           // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
@@ -8734,6 +8708,8 @@ function projectIdOf(id) {
  * through the triggers file, else none (the console says it is not known until the job starts).
  */
 function waitingProjectOf({ record, kind, deid, jobId, projectList, triggerList }) {
+  const own = kind === "local" ? parseLocalItem(itemOfFolderJob(jobId)) : null;
+  if (own !== null) return { project: own.project, from: "task" };
   if (record?.project) return { project: record.project, from: "record" };
   if (projectList !== null && kind !== null && isForgeKind(kind) && typeof deid === "string" && deid.length <= DEID_MAX) {
     const item = semanticItemOfId(deid);
@@ -8755,7 +8731,9 @@ function waitingProjectOf({ record, kind, deid, jobId, projectList, triggerList 
  * repository above, or null. Two kinds of forge job carry no such id, a recovery and a late message's, and both follow a
  * run of the item, whose record the looks then follow: the lanes find them by that.
  */
-function waitingItemOf(kind, deid) {
+function waitingItemOf(kind, deid, jobId) {
+  // Issue #1358: a run of a task pi-dispatch keeps itself has no window, and names its task in its id.
+  if (kind === "local") return itemOfFolderJob(jobId);
   if (kind === null || !isForgeKind(kind) || typeof deid !== "string" || deid.length > DEID_MAX) return null;
   const named = semanticItemOfId(deid);
   const item = named === null ? null : `${kind}:${named}`.toLowerCase();
@@ -8870,7 +8848,7 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       stalled: stc === null || stc === undefined || stc === "" ? 0 : decimalOf(stc),
       kind,
       // Issue #1357: the issue or pull request it waits on, as its work record names it, off the same dedup id.
-      item: waitingItemOf(kind, deid),
+      item: waitingItemOf(kind, deid, e.jobId),
       recovery: RECOVERY_JOB_ID_RE.test(e.jobId),
       schedulerNext,
       held,

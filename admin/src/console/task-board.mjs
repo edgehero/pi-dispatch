@@ -72,7 +72,9 @@ export function boardOf(snapshot, query = {}) {
     if (lane === "you") kept.sort((a, b) => held(a) - held(b) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
     if (lane === "done") kept.reverse();
     const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" ? 0 : TASK_LANE_SHOWN;
-    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
+    // Issue #1358: `own`, how many have no forge, drawn or not, for what the lane says of itself.
+    const own = kept.filter((card) => card.folder).length;
+    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown), ...(own > 0 && { own }), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
     total += kept.length;
     of += all.length;
   }
@@ -137,12 +139,14 @@ export function cardItems(card) {
 }
 
 /**
- * What puts a task that nobody asked about in Needs you, read in `laneOf`'s order: `setup` (its last run could not start for the
+ * What puts a task that nobody asked about in Needs you, read in `laneOf`'s order: `folder-ended` (issue #1358: a task with no forge, whose
+ * run is over and left nothing to apply), `setup` (its last run could not start for the
  * setup), `merge-left` (its merge gate left it to a person), `follow-ups-stopped` (issue #1309: pi went back as often as it may, and
  * a person has it), else `conflict` or `checks-failed`. A gate that left it for its failed checks says what the checks say: there
  * is nothing to merge yet. Where both are wrong, what its follow-ups were about is what is said.
  */
 export function raisedKindOf(card) {
+  if (card?.folder) return "folder-ended";
   if (refusedBySetup(card)) return "setup";
   const red = card?.checks?.state === "failed";
   if (card?.gate?.mode === "merge" && card.gate.outcome === "left" && !(red && card.gate.reason === "checks-failed")) return "merge-left";

@@ -19,13 +19,15 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { STOP_FOLLOWING_DOES, followUpAgainNote, followUpDoingText, followUpFactText, followUpMayAgain, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
-import { FORGE_LABELS, shortRef } from "../../words.mjs";
+import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
-import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
+import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
+import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
@@ -47,6 +49,8 @@ export const TASK_WORDS = Object.freeze({
   pi: "pi",
   people: "People",
   hints: Object.freeze({ line: "Started, waiting its turn", work: "pi is on it", you: "Only a person can move these", review: "A pull request is open", merge: "Checks passed and approved", done: "Merged or closed today" }),
+  hintsOwn: Object.freeze({ review: "A change waits for a person", done: "Applied or dropped today" }),
+  hintsBoth: Object.freeze({ review: "A pull request is open, or a change waits", done: "Merged, applied or closed today" }),
   partial: "Part of the work could not be read, so a lane may hold more. The next refresh tries again.",
   unread: "The tasks could not be read, so where each one stands is not known. The next refresh tries again.",
   titlesUnread: "The titles could not be read, so each task shows its reference. The next refresh tries again.",
@@ -337,8 +341,8 @@ const metaHtml = (parts) => {
 
 /** How and when a task ended, "merged 11:20 UTC"; `first` where it begins its line. */
 export function endedHtml(card, view, first = false) {
-  const word = card.pr?.state === "merged" ? "merged" : "closed";
-  const ended = at(card.pr?.closedAt) ?? at(card.closedAt) ?? at(card.since);
+  const word = folderEnded(card) ?? (card.pr?.state === "merged" ? "merged" : "closed");
+  const ended = at(card.folder?.back?.at) ?? at(card.pr?.closedAt) ?? at(card.closedAt) ?? at(card.since);
   return html`${first ? cap(word) : word}${ended === null ? null : html` ${whenHtml(ended, view.now)}`}`;
 }
 
@@ -350,7 +354,7 @@ export function sayOf(card, view, { solid = true } = {}) {
   const operator = operatorOf(view);
   const tone = HOME_LANES[card.lane].tone;
   if (card.lane === "line") {
-    const wait = waitLine(card, view);
+    const wait = folderSaid(card) ?? waitLine(card, view);
     return { icon: wait.icon, tone, text: wait.text, mark: wait.ex?.needsPerson ? FIX_MARK : NO_MARK, acts: waitActs(wait, view), under: wait.tries ?? null, meta: [wait.tries ?? null, laneTime(card, view, wait), spentHtml(card)] };
   }
   if (card.lane === "work") {
@@ -370,13 +374,14 @@ export function sayOf(card, view, { solid = true } = {}) {
   if (card.lane === "done") {
     return { icon: "done", tone, text: endedHtml(card, view), mark: READY_MARK, meta: [spentHtml(card)] };
   }
+  if (card.folder) return { ...folderSaid(card), tone, mark: card.folder.change?.undone || card.folder.change?.blocked ? FIX_MARK : NO_MARK, meta: [laneTime(card, view), spentHtml(card)] };
   return { icon: "pr", tone, text: reviewLine(card, view), mark: NO_MARK, meta: [laneTime(card, view), spentHtml(card)] };
 }
 
 /** A card's reference, which opens the task beside the board; where a title does that, the reference repeats it. */
 function refLink(card, view) {
   const short = shortRef(card.item);
-  return html`<a class="tk__ref" href="${openHref(view, card.item)}" title="${card.item.replace(/^[a-z]+:/, "")}">${short}</a>`;
+  return html`<a class="tk__ref" href="${openHref(view, card.item)}" title="${wholeRef(card.item)}">${short}</a>`;
 }
 
 /**
@@ -400,7 +405,7 @@ function taskCard(card, view, say = sayOf(card, view)) {
 // ---- Needs you ---------------------------------------------------------------------------------------------------------------------
 
 /** What each thing pi-dispatch raises is called over the open task; an operator's and a viewer's, whom nothing is left to. */
-export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), "follow-ups-stopped": Object.freeze(["Follow-ups stopped", "Follow-ups stopped"]), setup: Object.freeze(["A setup problem", "A setup problem"]) });
+export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), "follow-ups-stopped": Object.freeze(["Follow-ups stopped", "Follow-ups stopped"]), setup: Object.freeze(["A setup problem", "A setup problem"]), "folder-ended": Object.freeze(["Its run is over", "Its run is over"]) });
 
 /** Each raised kind's own acts on a task whose follow-ups stopped (issue #1309), a person's alone: one more try, and no more. */
 export function followActs(card, view, solid) {
@@ -470,11 +475,12 @@ function setupNeed(card, view, solid = true) {
  * badge count it as: what its card says, its title for an operator, and its task's page behind its reference.
  */
 export function raisedNeedItem(card, view) {
-  const setup = raisedKindOf(card) === "setup";
-  const item = setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
+  const kind = raisedKindOf(card);
+  const setup = kind === "setup";
+  const item = kind === "folder-ended" ? folderNeed(card, view, hrefTo(view, "task", { item: card.item }), false) : setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
   const open = openHref(view, card.item);
   return {
-    ...item, raised: true, forge: itemParts(card.item)?.kind ?? null, target: card.item.slice(card.item.indexOf(":") + 1), runId: item.runId ?? null, project: card.project, at: at(card.since), ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: open, rowHref: open, act: item.acts, title: titleOf(view, card.item),
+    ...item, raised: true, forge: itemParts(card.item)?.kind ?? null, target: card.item.slice(card.item.indexOf(":") + 1), runId: item.runId ?? null, project: card.project, at: at(card.since), ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, rowHref: open, act: item.acts, title: titleOf(view, card.item),
     say: setup ? html`${card.last.outcome === "failed" ? "Could not start" : "Refused"}: ${item.says}` : item.lead, saysMore: setup ? null : item.detail ?? null,
   };
 }
@@ -494,7 +500,8 @@ export function needOf(card, view, items, solid = true) {
     if (rows.some((p) => typeof p.answering === "string")) return { said: TASK_WORDS.answering };
     return { said: s?.parkedUnreachable ? TASK_WORDS.asksUnread : TASK_WORDS.asksNoMore };
   }
-  const item = raisedKindOf(card) === "setup" ? setupNeed(card, view, solid) : pullRequestNeed(card, view, solid);
+  const kind = raisedKindOf(card);
+  const item = kind === "folder-ended" ? folderNeed(card, view, view.query?.item === card.item ? null : hrefTo(view, "task", { item: card.item }), solid) : kind === "setup" ? setupNeed(card, view, solid) : pullRequestNeed(card, view, solid);
   return { item, runId: item.runId ?? null, more: 0 };
 }
 
@@ -515,7 +522,7 @@ function needCard(card, view, items) {
   const spent = needSpent(card);
   const run = need.runId === null ? null : html`<span><span class="code">${need.runId}</span></span>`;
   const meta = operator && (spent !== null || run !== null || need.more > 0) ? html`${spent}${run}${need.more > 0 ? html`<span>and ${count(need.more)} more asked</span>` : null}` : null;
-  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: open, refOut: false, beside: card.asks.length > 0 ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
+  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, refOut: false, beside: card.asks.length > 0 ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
   return needItemHtml(item, { size: "card", now: view.now, viewer: !operator, solid: true, open: view.query?.open === card.item });
 }
 
@@ -557,7 +564,7 @@ function laneHtml(lane, board, view, items) {
   // The lane's number is of the tasks only a person can move; the ones a council has for now are said beside it (#1240).
   const own = l.total - (l.council ?? 0);
   const council = withCouncilText(own, l.council ?? 0);
-  const hint = council === null ? TASK_WORDS.hints[lane] : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
+  const hint = council === null ? laneHint(lane, l) : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
   // Issue #1358: a task is added where it lands. An operator's, on a console that takes changes.
   const add = lane === "line" && canAct(view) ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
   return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
@@ -685,6 +692,12 @@ export function storyTime(ms, now) {
   return html`<time datetime="${iso}" title="${utcText(ms)}" data-ago>${sameDay(ms, now) ? iso.slice(11, 16) : iso.slice(5, 10)}</time>`;
 }
 
+/** A lane's line under its name: with a task that has no forge in it, it speaks of its change too, or of nothing else. */
+function laneHint(lane, { own = 0, total }) {
+  if (own === 0 || (lane !== "review" && lane !== "done")) return TASK_WORDS.hints[lane];
+  return own === total ? TASK_WORDS.hintsOwn[lane] : TASK_WORDS.hintsBoth[lane];
+}
+
 /** Each cause as the subject of a sentence. */
 const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
 
@@ -702,12 +715,17 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0 ? html`, ${moneyHtml(run.settledMicros, { spent: true })}` : null;
-    add(run.endedAt, html`${CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
+    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
   const label = pr === null || (card ?? record) === null ? null : pullRequestOf({ item: (card ?? record).item, type: (card ?? record).type, pr }, view)?.label ?? "Its pull request";
   if (pr !== null && pr.state === "open") add(pr.movedAt, `${label} last changed`, "pr");
   if (pr !== null && (pr.state === "merged" || pr.state === "closed")) add(pr.closedAt, `${label} ${pr.state}`, "pr");
+  // Issue #1358: what a person made of the change of a task pi-dispatch keeps itself.
+  if (folderEnded(card ?? {}) !== null) {
+    add(card.folder.closed.at, card.folder.closed.how === "applied" ? "A person applied its change to the folder" : "A person dropped it", "done");
+    if (card.folder.back) add(card.folder.back.at, "A person had their files put back as they were before the Apply", "rerun");
+  } else if (card?.folder?.state === "change") add(card.folder.since, "Its change was kept for a person", "pr");
   const gate = card?.gate ?? record?.gate ?? null;
   if (gate?.outcome === "left") add(gate.at, "Its merge gate left it to a person", "flag");
   if (gate?.outcome === "would-merge") add(gate.at, "Its merge gate would merge it", "done");
@@ -793,7 +811,7 @@ export function taskPanel(view) {
   const requests = requestsOf(s, item);
   const runId = [card?.jobs[0], card?.asks[0], requests[0]?.jobId, card?.waits[0], card?.last?.runId, record?.runs?.[0]?.runId].find((id) => typeof id === "string" && RUN_ID_RE.test(id)) ?? null;
   const href = hrefTo(view, "task", { item });
-  const top = html`<div class="wf-panel__top" id="${TASK_OPEN_ANCHOR}"><span class="tk__ref" title="${item.replace(/^[a-z]+:/, "")}">${short}</span>${href === null ? null : html`<a class="btn btn--sm btn--ghost" href="${href}">Open page${ui.icon("chev-r", { size: "sm" })}</a>`}${close}</div><h2 class="wf-panel__t">${title ?? short}</h2>`;
+  const top = html`<div class="wf-panel__top" id="${TASK_OPEN_ANCHOR}"><span class="tk__ref" title="${wholeRef(item)}">${short}</span>${href === null ? null : html`<a class="btn btn--sm btn--ghost" href="${href}">Open page${ui.icon("chev-r", { size: "sm" })}</a>`}${close}</div><h2 class="wf-panel__t">${title ?? short}</h2>`;
   if (card === null && record === null && requests.length === 0) {
     const why = s === null ? snapshotMissingText(view) : task?.work?.unread ? TASK_WORDS.recordUnread : "This task is not on the board: nothing runs, waits or asks on it, and no pull request of it is open or ended in the last 24 hours.";
     return html`${top}<p class="wf-sys__l">${why}</p>`;
@@ -867,7 +885,10 @@ export function factsOf(view, item, { card, record, run, roadmap = null, request
   const time = card === null || !whole ? null : laneTime(card, view);
   facts.push(["Status", lane === null ? (s?.work?.read === "whole" ? "Not on the board" : "Not known: the board was not read whole") : html`${ui.badge(lane.tone, lane.name, { icon: lane.icon })}${time === null || card.lane === "done" ? null : ` ${time.replace(/ in line$/, "")}`}`]);
   const project = card?.project ?? record?.project ?? requests[0]?.project ?? null;
-  facts.push(["Project", html`${ptagOf(project, s)}${project === null ? null : " "}${parts?.repo ?? item}`]);
+  // A task pi-dispatch keeps itself is in no repository: its project, and where it is kept (issue #1358).
+  const own = localShort(item) !== null;
+  facts.push(["Project", html`${ptagOf(project, s)}${project === null ? null : " "}${own ? "kept in pi-dispatch" : parts?.repo ?? item}`]);
+  facts.push(...(own ? folderFacts(view, item) : []));
   const people = card?.pr?.ours === false;
   const flow = run?.flow ?? card?.last?.flow ?? null;
   facts.push(["Who", people ? "a person's pull request" : html`<span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> pi${flow === null ? null : `, flow ${flow}`}`]);

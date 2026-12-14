@@ -127,9 +127,9 @@ function factsRedis(list, aliases = {}) {
  * A fleet snapshot as the board's call answers it, its lanes read by `readWorkLanes`. `list` the items' facts, then the
  * rows of what runs, waits and asks; `over` replaces whole fields.
  */
-export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, pending = async () => ({ byKey: new Map(), complete: !partial }), over = {} } = {}) {
+export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, pending = async () => ({ byKey: new Map(), complete: !partial }), folder = [], over = {} } = {}) {
   const got = waitingOf(waiting);
-  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending, now: TASKS_NOW });
+  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending, folder, now: TASKS_NOW });
   return {
     work,
     queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 3, queues: 3, fleetDegraded: null },

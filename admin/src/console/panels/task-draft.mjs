@@ -13,6 +13,7 @@
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { TASK_DRAFT_WAIT_MS, draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { folderLookRefusal } from "../../folder-task-view.mjs";
 import { FORGE_WORDS, automationName } from "../../new-task-view.mjs";
 import { notionalBoundProviders } from "../../subscription-auth-view.mjs";
 import { draftShort, draftShortSaid } from "../../task-draft-view.mjs";
@@ -45,11 +46,16 @@ export const tile = (title, text, { fix = false, run = false, acts = null } = {}
 
 /** The draft the address names as the newest read has it, or null: where it was not read, or is no longer kept. */
 export const draftIn = (view) => view.data?.newTask?.drafted?.draft ?? null;
-/** The draft the form is filled with, or null: one that is done, on the repository the form is for. */
+/** Whether the form is for the draft's own repository or folder, and what that is called. */
+const isFor = (nt, d) => (d.folder === undefined ? nt.repository?.member === d.member : nt.folder !== undefined && nt.project?.id === d.project && nt.folder.at === d.folder.at);
+const placeOf = (d) => (d.folder === undefined ? memberRepo(d.member)?.repo ?? d.member : `the folder ${d.folder.name}`);
+/** The draft the form is filled with, or null: one that is done, on the repository or the folder the form is for. */
 export function draftShown(nt) {
   const d = nt?.drafted?.draft ?? null;
-  return d?.state === "drafted" && nt.repository?.member === d.member ? d : null;
+  return d?.state === "drafted" && isFor(nt, d) ? d : null;
 }
+/** What the form is on, for the words of the offer, or null where no draft can be made: nothing is chosen, or no run starts in that folder. */
+const onOf = (nt) => (nt.repository ? nt.repository.repo : nt.folder && folderLookRefusal(nt.look) === null ? `the folder ${nt.folder.name}` : null);
 
 /** The button that asks for one. It belongs to the form `draftAsk` draws, so it stands wherever the page needs it. */
 const askButton = (label, capMicros) => html`<button class="btn btn--sm" type="submit" form="wn-ask">${ui.icon("edit", { size: "sm" })}${label}, up to ${usd(capMicros)}</button>`;
@@ -62,18 +68,21 @@ function shortOf(nt, view) {
 }
 
 /**
- * The form a Draft button sends: the repository, the draft whose end the person saw, and the words, which the browser script
+ * The form a Draft button sends: the repository or the folder, the draft whose end the person saw, and the words, which the browser script
  * takes from the box as they stand there (`nt-words`). Apart from the task's own form, since it asks for something else, and before it, so its
  * preview opens above the words.
  */
 export function draftAsk(nt, view) {
-  if (!offered(nt) || !nt.repository || shortOf(nt, view) !== null) return null;
+  if (!offered(nt) || onOf(nt) === null || shortOf(nt, view) !== null) return null;
+  const place = nt.repository ? html`<input type="hidden" name="repository" value="${nt.repository.member}">` : html`<input type="hidden" name="folder" value="${String(nt.folder.at)}" data-type="int">`;
   const seen = typeof view.query?.draft === "string" ? view.query.draft : null;
-  return html`<form id="wn-ask" data-action="task-draft" data-nt-ask hidden><input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="repository" value="${nt.repository.member}"><input type="hidden" name="words" data-type="nt-words">${seen === null ? null : html`<input type="hidden" name="again" value="${seen}">`}</form>`;
+  return html`<form id="wn-ask" data-action="task-draft" data-nt-ask hidden><input type="hidden" name="project" value="${nt.project.id}">${place}<input type="hidden" name="words" data-type="nt-words">${seen === null ? null : html`<input type="hidden" name="again" value="${seen}">`}</form>`;
 }
 
 /** Under the words: what pi may do with them, what that may cost and where they go, said before anything is pressed. */
 export function draftOffer(nt, view) {
+  const on = onOf(nt);
+  if (on === null) return null;
   if (!offered(nt)) return html`<p class="wf-hint">${nt?.drafter?.capMicros === 0 ? TASK_DRAFT_WORDS.off : TASK_DRAFT_WORDS.unset}</p>`;
   const { capMicros, provider, model } = nt.drafter;
   const short = shortOf(nt, view);
@@ -81,8 +90,8 @@ export function draftOffer(nt, view) {
   const shown = draftShown(nt);
   // While one is on its way or over, its own panel has the button, so it is right however the draft ends.
   const first = typeof view.query?.draft !== "string";
-  const acts = first ? askButton("Draft it", capMicros) : shown === null ? null : html`${askButton("Draft again", capMicros)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, repository: nt.repository.member }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
-  return html`${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}<p class="wf-hint">pi reads only what you write here and ${nt.repository.repo}'s code, with <span class="wf-mono">${provider}/${model}</span>. It drafts; you decide. A draft has a small cap of its own, ${moneyHtml(capMicros)}, apart from the task's limit. ${shown === null ? TASK_DRAFT_WORDS.byHand : null}</p>`;
+  const acts = first ? askButton("Draft it", capMicros) : shown === null ? null : html`${askButton("Draft again", capMicros)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }) }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
+  return html`${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}<p class="wf-hint">pi reads only what you write here and ${nt.repository ? html`${on}'s code` : `the last commit of ${on}`}, with <span class="wf-mono">${provider}/${model}</span>. It drafts; you decide. A draft has a small cap of its own, ${moneyHtml(capMicros)}, apart from the task's limit. ${shown === null ? TASK_DRAFT_WORDS.byHand : null}</p>`;
 }
 
 /** What the form is filled with: the draft's own fields, or a task by hand, whose words are the person's where they asked for a draft. */
@@ -120,10 +129,11 @@ const marked = (words) => html`<span data-nt-marks="${JSON.stringify(words)}">${
 export function draftNotes(nt) {
   const d = draftShown(nt);
   if (d === null) return null;
-  const { mentions, closing } = draftMarks(d);
+  // On a folder no forge reads its text, so nothing is told or closed from it.
+  const { mentions, closing } = d.folder === undefined ? draftMarks(d) : { mentions: [], closing: [] };
   const cost = Number.isSafeInteger(d.costMicros) ? html`It cost ${moneyHtml(d.costMicros)} of its ${moneyHtml(d.capMicros)} cap.` : html`It may have cost its whole cap, ${moneyHtml(d.capMicros)}.`;
   // Files that hold secrets by their name are never read, and a key's shape is taken out of the rest: said as that, not what or where.
-  const held = d.heldBack === true ? html` What looks like a key in ${nt.repository.repo} was kept from pi.` : null;
+  const held = d.heldBack === true ? html` What looks like a key in ${placeOf(d)} was kept from pi.` : null;
   return html`${closing.length === 0 ? null : html`<div data-nt-mark>${tile(html`It says ${marked(closing)}`, "A pull request that repeats it would close that once it is merged. Take it out if you do not mean it.", { fix: true })}</div>`}${mentions.length === 0 ? null : html`<div data-nt-mark>${tile(html`It names ${marked(mentions)}`, `${FORGE_WORDS[nt.repository.kind]} tells an account that is named, once the issue is made. Take it out if you do not mean it.`, { fix: true })}</div>`}<p class="wf-hint" data-nt-cost>${cost}${held} Change what you like: nothing is made before you create it.</p><div data-nt-mine hidden>${tile("What you wrote is kept", TASK_DRAFT_WORDS.mine, { acts: html`<button class="btn btn--sm" type="button" data-nt-put-back>${TASK_DRAFT_WORDS.putBack}</button>` })}</div>`;
 }
 
@@ -131,11 +141,11 @@ export function draftNotes(nt) {
 const failedSaid = (d) => ({
   cap: d.costMicros === 0 ? ["The cap had no room for a draft", html`One with ${d.provider}/${d.model} could have gone past ${moneyHtml(d.capMicros)}, so none was asked for and nothing was spent.`] : ["The draft stopped at its cap", html`The next step would have gone past ${moneyHtml(d.capMicros)}, and it was not done.`],
   bound: ["The draft was stopped", html`${d.provider}/${d.model} was billed more for one call than the most it was weighed at, so nothing more was asked and nothing of it is shown.`],
-  budget: ["No room for a draft now", "A limit of the deployment, of the project or of the repository is reached, so nothing was bought."],
+  budget: ["No room for a draft now", `A limit of the deployment, of the project or of the ${d.folder === undefined ? "repository" : "folder"} is reached, so nothing was bought.`],
   model: ["pi could not use the model", `${d.provider}/${d.model} may not be used on ${d.host ?? "its machine"}, or did not let it in.`],
   image: ["That machine's job image is too old", `The image on ${d.host ?? "the machine that took it"} is from before drafts, so nothing was bought. Rebuild it.`],
-  repository: ["No way to the repository", `${d.host ?? "The machine that took it"} could not fetch ${memberRepo(d.member)?.repo ?? d.member}, so nothing was bought. Check its account.`],
-  changed: ["Not drafted", "The repository left the project after you confirmed it, or drafts were turned off. Nothing was bought."],
+  repository: d.folder !== undefined ? ["No last commit to draft from", `${d.host ?? "The machine that took it"} found none of ${placeOf(d)} that it can read, or starts nothing there, so nothing was bought.`] : ["No way to the repository", `${d.host ?? "The machine that took it"} could not fetch ${memberRepo(d.member)?.repo ?? d.member}, so nothing was bought. Check its account.`],
+  changed: ["Not drafted", `The ${d.folder === undefined ? "repository" : "folder"} left the project after you confirmed it, or drafts were turned off. Nothing was bought.`],
   secret: ["Your words hold a key", "A key or a token stands in them, so they were sent nowhere and nothing was bought. Take it out first."],
   "no-draft": ["pi came back without a draft", "What it handed in is no draft, so none of it is shown."],
   stopped: ["The draft was stopped", d.costMicros === 0 ? "Its container never started, so nothing was spent." : "It ended before it was done."],
@@ -163,18 +173,19 @@ export function taskDraftPanel(view) {
   const stop = html`<form data-action="task-draft-stop"><input type="hidden" name="draft" value="${d.id}">${ui.btn({ type: "submit", kind: ["sm", "ghost"], icon: "cancel", label: "Stop the draft" })}</form>`;
   const wait = TASK_DRAFT_WAIT_MS / 60_000;
   const fix = (title, text) => {
-    const way = WAY[d.why] ?? null;
+    const way = d.folder !== undefined && d.why === "repository" ? null : WAY[d.why] ?? null;
     return tile(title, html`${text}${costSaid(d)} ${TASK_DRAFT_WORDS.kept}`, { fix: true, acts: html`${again}${way === null ? null : ui.btn({ kind: ["sm", "ghost"], icon: way[3], label: way[2], href: hrefTo(view, way[0]) ?? way[1] })}` });
   };
   // The form may be another repository's by now, which the person picked meanwhile.
-  const elsewhere = nt.repository?.member === d.member ? "" : ` for ${memberRepo(d.member)?.repo ?? d.member}`;
+  const elsewhere = isFor(nt, d) ? "" : ` for ${placeOf(d)}`;
+  const machine = d.folder === undefined ? "a machine" : "the machine that has the folder";
   return {
-    pending: () => tile("Waiting for a machine", `One takes it within ${wait} minutes, or nothing is spent. You can write it yourself meanwhile.`, { acts: stop }),
+    pending: () => tile(`Waiting for ${machine}`, `${d.folder === undefined ? "One" : "It"} takes it within ${wait} minutes, or nothing is spent. You can write it yourself meanwhile.`, { acts: stop }),
     running: () => tile(`pi is drafting${elsewhere}`, html`Up to ${moneyHtml(d.capMicros)}, about half a minute. You can write it yourself meanwhile.`, { run: true, acts: stop }),
     drafted: () => html`<template data-nt-ready>${tile(`pi's draft${elsewhere} is ready`, "It opens in place of what you wrote here, which stays at hand.", { acts: html`<a class="btn btn--sm" href="${hrefTo(view, "task-new", { draft: d.id }) ?? `/tasks/new?draft=${d.id}`}" data-nt-use="${elsewhere === "" ? "here" : "elsewhere"}">Use pi's draft</a>` })}</template>`,
     failed: () => fix(...failedSaid(d)),
     stopped: () => tile("You stopped the draft", `It had not begun, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { acts: again }),
-    expired: () => tile("No machine took it", `None answered within ${wait} minutes, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { fix: true, acts: again }),
+    expired: () => tile("No machine took it", `${d.folder === undefined ? "None" : "None that has the folder"} answered within ${wait} minutes, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { fix: true, acts: again }),
     lost: () => tile("Not known how it ended", `${d.host ?? "Its machine"} took it and said nothing more. Its whole cap, ${usd(d.capMicros)}, counts as spent, and nothing asks again by itself. ${TASK_DRAFT_WORDS.kept}`, { fix: true, acts: again }),
   }[d.state]();
 }

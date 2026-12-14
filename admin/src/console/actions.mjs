@@ -115,6 +115,7 @@ import { COUNCIL_ACTION_NAMES, COUNCIL_WRITE_RULES, councilActions } from "./cou
 // Issue #1358: a task a person writes here, made by a worker that serves its repository (new-task-actions.mjs).
 import { NEW_TASK_ACTIONS, newTaskWriteRules } from "./new-task-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
+import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
@@ -3143,6 +3144,7 @@ const WRITE_RULES = {
   ...COUNCIL_WRITE_RULES,
   ...newTaskWriteRules(paidLabel),
   ...taskDraftWriteRules(paidLabel),
+  ...folderTaskWriteRules(paidLabel),
   "roadmap-settings": {
     fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     danger: false,
@@ -3831,7 +3833,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...TASK_DRAFT_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3855,9 +3857,10 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 6b): nor a subscription's sign-in, sign-out, usage read or trial: a page a job wrote never puts a
 // provider's sign-in in front of a person, nor stops or lets through the jobs a connection pays for.
 // Issue #1265: nor any step of the GitHub App's setup: a page a job wrote never creates an App or writes its key.
-// Issue #1358: nor a new task: what starts a paid run is a person's own words and choice, never a page's.
+// Issue #1358: nor a new task: what starts a paid run is a person's own words and choice, never a page's. Nor one of a folder's, or
+// the Apply that writes in a person's own folder.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "task-draft", "task-draft-stop", "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -3971,8 +3974,8 @@ function checkInverse(action, inverse) {
   if (extra !== undefined) throw new Error(`the ${action.name} inverse sends ${target.name} a field it does not take (${extra})`);
 }
 
-/** A rule's `undo` answer as the two places say it: one sentence twice, or `{ bar, after }`. */
-const undoSaid = (undo) => (undo !== null && typeof undo === "object" ? { bar: String(undo.bar), after: String(undo.after) } : { bar: String(undo), after: String(undo) });
+/** A rule's `undo` answer as the two places say it: one sentence twice, or `{ bar, after }`; `elsewhere` where it is an act on another page, and not this banner's (issue #1358). */
+const undoSaid = (undo) => (undo !== null && typeof undo === "object" ? { bar: String(undo.bar), after: String(undo.after), elsewhere: undo.elsewhere === true } : { bar: String(undo), after: String(undo), elsewhere: false });
 
 /**
  * What the banner after the write will say, decided now, where the file as it was is known: the title (the summary's
@@ -3988,7 +3991,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null, lines: action.bannerLines === null ? null : action.bannerLines(out).map(String) };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoElsewhere: said.elsewhere, undoable: inverse !== null || said.elsewhere || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null, lines: action.bannerLines === null ? null : action.bannerLines(out).map(String) };
 }
 
 /**
@@ -4228,7 +4231,7 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
       undo = "Ask an operator to review and restore the previous limit from their configuration history.";
     }
   }
-  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}), ...(Array.isArray(meta.lines) && ctx.session?.role !== "agent" ? { lines: meta.lines } : {}) };
+  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, ...(meta.undoElsewhere === true && { undoElsewhere: true }), kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}), ...(Array.isArray(meta.lines) && ctx.session?.role !== "agent" ? { lines: meta.lines } : {}) };
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;

@@ -62,6 +62,7 @@ import { readFileFormEntries } from "../file-form-fields.mjs";
 // Issue #1097: the Dispatchers tab of Triggers, one dispatcher's page in shadow mode.
 import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecisions, dispatcherEvents, dispatcherInputs, dispatcherJournal, dispatcherModel, dispatcherTitleEnd, dispatcherWorkflowCheckpoint, dispatcherWorkflowHow, dispatcherWorkflows, dispatcherWorkflowSteps, dispatcherWorkflowTotals, dispatcherWould } from "./panels/dispatchers.mjs";
 import { readForkPoints } from "../run-fork.mjs";
+import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
@@ -184,9 +185,12 @@ import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins
 import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
+import { draftOnFolder } from "../task-draft-view.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
 import { requestOfRun } from "./panels/request.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
+import { folderChange } from "./panels/folder-task.mjs";
+import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { taskAsk, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
@@ -552,11 +556,11 @@ const PAGE_PARAMS = Object.freeze({
   models: [],
   // Issue #1357: the view, the two filters, the lane drawn whole and the task open beside the board.
   tasks: ["view", "project", "who", "all", "open"],
-  // The task, and whether its draft fills the answer (`open`) or the person writes their own (`own`).
-  task: ["item", "draft"],
+  // The task, whether its draft fills the answer (`open`) or the person writes their own (`own`), and whether what pi changed is shown.
+  task: ["item", "draft", "change"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
-  "task-new": ["project", "repository", "automation", "options", "goal", "ask", "draft"],
+  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["part"],
   "answer-rules": [],
@@ -920,10 +924,12 @@ export function parsePageQuery(name, searchParams) {
     case "task": {
       // Issue #1357: the item as one path segment, decoded by the address table, and refused by its rule.
       const item = one("item")?.toLowerCase() ?? null;
-      if (item === null || !WORK_ITEM_RE.test(item)) return { refusal: "a task is named by its forge, repository and number (github:acme/web#12), written as one part of the address" };
+      if (item === null || !WORK_ITEM_RE.test(item)) return { refusal: "a task is named by its forge, repository and number (github:acme/web#12), or by its project and number where pi-dispatch keeps it (local:ops#15), written as one part of the address" };
       const draft = one("draft");
       if (draft !== null && draft !== "open" && draft !== "own") return { refusal: "draft must be one of open, own" };
-      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }) }) };
+      const change = one("change");
+      if (change !== null && change !== "1") return { refusal: "change must be 1, or left out" };
+      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }) }) };
     }
     case "task-new": {
       // Issue #1358: a project id, a member as projects.json spells one, a trigger's row as its page numbers it, the goal tab
@@ -936,13 +942,15 @@ export function parsePageQuery(name, searchParams) {
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
       const repository = one("repository");
       if (repository !== null && !ROADMAP_MEMBER_RE.test(repository)) return { refusal: "repository must be a project's repository, its forge before it (github:acme/web)" };
+      const folder = one("folder");
+      if (folder !== null && !/^[1-9]\d{0,2}$/.test(folder)) return { refusal: "folder must be the place of one of the project's folders, from 1" };
       const automation = one("automation");
       if (automation !== null && !/^[1-9]\d{0,3}$/.test(automation)) return { refusal: "automation must be a trigger's row, as its page numbers it, from 1" };
       const options = one("options");
       if (options !== null && !/^[1-9]\d{0,3}$/.test(options)) return { refusal: "options must be a trigger's row, as its page numbers it, from 1" };
       const goal = one("goal");
       if (goal !== null && goal !== "1") return { refusal: "goal must be 1, or left out" };
-      return { query: Object.freeze({ ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
+      return { query: Object.freeze({ ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
       const part = one("part");
@@ -967,10 +975,13 @@ export function pageQueryString(name, query) {
     if (q.scope) p.set("scope", q.scope);
   }
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
-  if (name === "task") for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+  if (name === "task") {
+    for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+    if (q.change === true) p.set("change", "1");
+  }
   if (name === "task-new") {
     for (const k of ["project", "repository", "ask", "draft"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
-    for (const k of ["automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
+    for (const k of ["folder", "automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
     if (q.goal === true) p.set("goal", "1");
   }
   if (name === "tasks") for (const k of PAGE_PARAMS.tasks) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
@@ -2452,6 +2463,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     ]);
     data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
   };
+  // Issue #1358: a task pi-dispatch keeps itself, whole, for an operator's page of it, and what pi changed where the page asks for that:
+  // read from the folder's machine once, as the page is opened, and never by a live tick.
+  const folderTaskRead = async () => {
+    const item = boardQuery?.open;
+    if (name !== "task" || parseLocalItem(item) === null || !deps.folderTasks || who?.chat === true) return;
+    if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    data.folderTask = await askedOr(() => deps.folderTasks.read(item), { unreadable: "timeout" });
+    const task = data.folderTask?.task ?? null;
+    if (query?.change === true && who?.live !== true && task?.change && task.closed === null) data.folderChange = await askedOr(() => deps.folderTasks.change(task), { error: "host-unavailable" });
+  };
   // Issue #1357: what a task's own page needs of each request on it, an operator's load alone (none for the fleet chat, whose
   // model is given no title, transcript or name): the run that asked; where an answer was given, whether it can be taken back
   // and whether it came through the fleet chat; where the planner refuses one, the end of that run's transcript; and the
@@ -2509,7 +2530,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
-    await taskRequestsRead();
+    await Promise.all([taskRequestsRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,
@@ -2610,10 +2631,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const drafted = typeof id === "string" ? await askedOr(() => Promise.resolve().then(() => deps.fleet.taskDrafts.read(id)).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" }) : null;
       const d = drafted?.draft ?? null;
       // What the person picked while pi is at it stays what they picked: another project or repository, with the draft still named.
-      const own = query?.project !== undefined && query.project !== d?.project ? { project: query.project } : { project: d?.project, repository: query?.repository ?? d?.member };
-      const here = own.repository === d?.member;
-      const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? query ?? {} : { ...query, ...own, ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
-      data.newTask = places === null || drafted === null ? places : { ...places, drafted };
+      const folder = folderMember(d?.member);
+      const away = query?.project !== undefined && query.project !== d?.project;
+      const picked = query?.repository !== undefined || query?.folder !== undefined;
+      const own = away ? { project: query.project } : { project: d?.project, ...(picked || folder !== null ? {} : { repository: d?.member }) };
+      const here = !away && folder === null && (picked ? query.repository : d?.member) === d?.member;
+      const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? query ?? {} : { ...query, ...own, ...(folder !== null && { draftOf: { project: d.project, folder } }), ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
+      data.newTask = places === null || drafted === null ? places : { ...places, drafted: folder === null ? drafted : { draft: draftOnFolder(d, places.draftOf ?? null) } };
     }
   };
   // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.
@@ -3046,6 +3070,8 @@ export async function renderPage(name, ctx) {
   const extra = name === "run" && !ctx?.data?.run?.invalid && !fromNewerRelease(ctx?.data?.run?.record) ? html`<div id="transcript" class="run-transcript">${runTranscriptSection(viewOf(name, ctx))}</div>` : null;
   const sections = new Map(panels.map(({ id, fragment }) => [id, html`<section id="${id}" data-panel>${fragment}</section>`]));
   if (name === "run" && extra !== null) sections.set("p-transcript", html`${sections.get("p-transcript")}${extra}`);
+  // Issue #1358: what pi changed in a folder, drawn once with the page: the stream swaps the panels, and never reads the folder for it.
+  if (name === "task") sections.set("p-wt-ask", html`${sections.get("p-wt-ask")}${folderChange(viewOf(name, ctx))}`);
   // Issue #1357: the task open beside the board stands in the shell's side panel; with none open its section waits, empty
   // and hidden, in the page, so every panel the stream sends has its place.
   const open = name === "tasks" && typeof ctx?.query?.open === "string" ? ctx.query.open : null;

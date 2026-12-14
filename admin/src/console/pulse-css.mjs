@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7cc48e7bb2ce6a7fdc5b9f6f9df13badcd9e4a90c3e2cf464b48c468117a49a7";
+export const PULSE_CSS_SHA256 = "ab7a8956314c5a2b6af824ff86c62d64ca638df785ee4284117a66e4138f7d42";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -674,9 +674,12 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; line-height: 20px; }
 .wf-fold summary::-webkit-details-marker { display: none; }
 .wf-fold summary > span { margin-left: auto; color: var(--ink-faint); font-size: 12px; }
+.wf-fold summary > .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }  /* a file's path has no space to break at and may be 4096 long: it wraps, what became of the file beside it keeps its words */
+.wf-fold summary > .code + span { flex: none; max-width: 45%; text-align: right; }
+.stt .code { white-space: normal; overflow-wrap: anywhere; }  /* a path in a tile wraps in it too */
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
-.wf-fold__b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command wraps in its card */
+.wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
 .wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
 .wf-fold__b .wf-fold, .wf-fold__b .seg, .wf-fold__b .agent-policy { background: var(--surface); }  /* on a fold's own ground a fold, or a choice of one, needs the other to be seen */

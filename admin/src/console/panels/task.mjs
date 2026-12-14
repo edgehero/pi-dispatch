@@ -14,8 +14,10 @@
  */
 import { councilHas } from "../../council-view.mjs";
 import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
-import { FORGE_LABELS, shortRef } from "../../words.mjs";
+import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { folderAsk, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -43,6 +45,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   partsTitle: "How a request is written, and who reads it",
   journeyTitle: "How an answer travels",
   journeySub: "and who moves each step on",
+  noOwn: "There is no such task: it was never made here, or it ended more than 35 days ago.",
   noRecord: "No task by this reference: pi has started nothing on it and nothing of it waits. A task begins with a trigger's label on an issue, or its phrase in a comment.",
   recordOnly: "Nothing runs, waits or asks on this task now. What pi did on it is beside and below.",
   notInCopy: "Nothing runs, waits or asks on this task now. Whether pi worked on it before is not in this copy of the page.",
@@ -90,9 +93,9 @@ export function taskHeadline(view) {
   const since = Number.isSafeInteger(record?.since) ? record.since : null;
   const on = card === null || card.lane === "done" || since === null || !Number.isFinite(view.now) || view.now < since ? null : ` · pi has been on it ${ageText(view.now - since)}`;
   // Where its heading is its reference already, its repository says the rest of it.
-  const named = titleOf(view, item) === null ? itemParts(item)?.repo ?? item : shortRef(item);
+  const named = titleOf(view, item) === null && localShort(item) === null ? itemParts(item)?.repo ?? item : shortRef(item);
   const by = openedByOf(view, item);
-  return html`${ptagOf(project, s)}${project === null ? null : " "}<span class="tk__ref" title="${item.replace(/^[a-z]+:/, "")}">${named}</span>${by === null ? null : ` · opened by ${by}`}${on}`;
+  return html`${ptagOf(project, s)}${project === null ? null : " "}<span class="tk__ref" title="${wholeRef(item)}">${named}</span>${by === null ? null : ` · opened by ${by}`}${on}`;
 }
 
 /** The head's buttons: the task on its forge, and Message pi while its run takes a message. */
@@ -216,6 +219,10 @@ export function taskAsk(view) {
     const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } }));
     return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
+  // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
+  const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
+  if (own !== null) return wfCard(own.title ?? (card === null ? TASK_PAGE_WORDS.now : HOME_LANES[card.lane].name), own.sub, own.body);
+  if (card === null && localShort(item) !== null && s.work?.read === "whole") return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.noOwn}</p>`);
   if (card === null) {
     // An agent's copy holds no work record, so it says that and never that there is no such task.
     if (view.data?.task === undefined && s.work?.read === "whole" && !s.parkedUnreachable) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.notInCopy}</p>`);
@@ -230,7 +237,7 @@ export function taskAsk(view) {
   if (card.lane === "you") {
     const need = needOf(card, at, needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)));
     if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
-    return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, needItemHtml({ ...need.item, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: item.replace(/^[a-z]+:/, ""), refHref: null, at: need.item.at ?? card.since, title: operator ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: true }));
+    return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, needItemHtml({ ...need.item, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: wholeRef(item), refHref: null, at: need.item.at ?? card.since, title: operator ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: true }));
   }
   if (card.lane === "work") {
     const p = progressOf(view, card.jobs[0]);
@@ -283,7 +290,7 @@ export function taskProps(view) {
   if (Number.isSafeInteger(limit) && Number.isSafeInteger(asking)) facts.splice(facts.findIndex(([k]) => k === "On the roadmap") === -1 ? facts.length : facts.findIndex(([k]) => k === "On the roadmap"), 0, ["Spent", html`<span>${moneyHtml(asking, { spent: true })} of its ${moneyHtml(limit)} limit</span>`]);
   const runId = [card?.jobs[0], requests[0]?.jobId, card?.waits[0], card?.last?.runId, record?.runs?.[0]?.runId].find((id) => typeof id === "string" && RUN_ID_RE.test(id)) ?? null;
   const work = record === null ? null : html`<h3 class="wf-h3">${TASK_PAGE_WORDS.work}</h3>${workBody(record, view, { now: view.now, asked: requests.length > 0 })}`;
-  return html`<aside class="wf-card wf-side2" aria-label="About this task"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${work}${hoodOf(at, item, { card, record, run, runId })}</aside>`;
+  return html`<aside class="wf-card wf-side2" aria-label="About this task"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${work}${folderWords(view)}${hoodOf(at, item, { card, record, run, runId })}</aside>`;
 }
 
 // ---- how a request is written and how an answer travels (the card's `p-wt-parts` and `p-wt-journey`) ----------------------------------------

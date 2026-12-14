@@ -15,6 +15,7 @@
  * The field and query names stay what the record calls them (`outcome`, `backend`): these are display words only.
  */
 
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RECORD_REASON_RE } from "@edgehero/pi-dispatch/record-reason";
 import { REPLY_ERROR_CLASSES, replyErrorClass, replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
@@ -401,10 +402,16 @@ export const FORGE_LABELS = Object.freeze({ github: "GitHub", gitlab: "GitLab", 
  * `acme/web#455`); anything else as it is (`local:site`, a job id).
  */
 export function shortRef(ref) {
+  // A task pi-dispatch keeps itself (issue #1358): `local:ops#15` is ops-15.
+  const own = localShort(ref);
+  if (own !== null) return own;
   const text = String(ref).replace(/^(?:github|gitlab|forgejo|azure):/, "");
   const m = /^(?:[^#!\s]*\/)?([^/#!\s]+)([#!][0-9]+)$/.exec(text);
   return m === null ? text : `${m[1]}${m[2]}`;
 }
+
+/** A reference whole, without the forge before it, for a title on hover: `acme/web#455`; a task pi-dispatch keeps itself is its short one. */
+export const wholeRef = (item) => localShort(item) ?? String(item).replace(/^[a-z]+:/, "");
 
 /** The same of a target a plan or a record holds, and "its item" where it names none. */
 export const shortItem = (target) => (typeof target === "string" && target !== "" ? shortRef(target) : "its item");

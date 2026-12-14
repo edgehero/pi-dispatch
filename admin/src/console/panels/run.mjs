@@ -1,3 +1,4 @@
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { answererRun, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
 import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
@@ -313,7 +314,7 @@ export function runOutcome(view) {
   const proxyStart = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "running", argv: ["pi-dispatch", "up"], cls: "card__sub" }) : null;
   // Issue #1240: what a council made is its votes. It opened no pull request, so none is said to wait for a merge.
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
-  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : votes !== null ? votes : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.purpose !== "council" && r.outcome === "completed" && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
+  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : votes !== null ? votes : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.purpose !== "council" && r.outcome === "completed" && ownTaskOf(r) === null && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
   return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href && r.purpose !== "council" ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
 }
 
@@ -918,6 +919,10 @@ const shellsNote = (data) => {
   return why === null ? null : html`<p class="note" role="status">${SHELLS_NOTE[why]}</p>`;
 };
 
+/** The task pi-dispatch keeps itself that a run was for (issue #1358), or null: its words and what it changed are on that task's page, and so is its next run. */
+const ownTaskOf = (r) => (r?.kind === "local" && localShort(r.target) !== null ? r.target : null);
+const ownTaskLink = (view, item, kind = ["sm", "primary"]) => ui.btn({ href: hrefTo(view, "task", { item }) ?? `/tasks/${encodeURIComponent(item)}`, label: "Open its task", kind, icon: "chev-r" });
+
 export function runWorkspaceState(view) {
   const r = recordOf(view), data = view.data ?? {};
   const id = r?.jobId ?? view.query?.id;
@@ -927,6 +932,7 @@ export function runWorkspaceState(view) {
   // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
   if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
   if (refusedBeforeStart(r) || r.reason === "container-never-started") return { kind: "nothing", id, title: "Nothing to open.", text: r.reason === "container-never-started" ? "Its container never started." : "The run was refused before it started." };
+  if (ownTaskOf(r) !== null) return { kind: "nothing", id, title: "It worked on a copy of the folder.", text: "The copy went with it. What it changed waits on its task, to read and to apply." };
   const published = data.workspace ?? {};
   const check = data.sandboxCheck;
   const shell = published.shell ?? data.browserGateways?.sessions?.find((s) => s.host === r.host && s.id === r.jobId) ?? null;
@@ -943,7 +949,7 @@ export function runWorkspaceState(view) {
 export function runWorkspace(view) {
   if (view.role !== "operator") return html``;
   const state = runWorkspaceState(view), r = recordOf(view);
-  let actions = null, more = null;
+  let actions = state.kind === "nothing" && ownTaskOf(r) !== null ? ownTaskLink(view, ownTaskOf(r), ["sm"]) : null, more = null;
   if (state.kind === "running") actions = !view.readOnly ? ui.btn({ href: "#p-chat", label: "Steer this run", kind: "sm", icon: "steer" }) : null;
   else if (state.kind === "prepare") actions = !view.readOnly ? ui.btn({ href: `/runs/sandboxes?${new URLSearchParams({ fromRun: state.id })}`, label: "Prepare from this run", kind: "sm", icon: "plus" }) : null;
   else if (r && ["open", "kept", "unknown"].includes(state.kind) && RUN_ID_RE.test(state.id ?? "")) {
@@ -983,6 +989,7 @@ export function runWorkspace(view) {
 function rerunLine(r, view, { dated = false } = {}) {
   // A council looks at a request once (issue #1240), so nothing is offered, the greyed button and its sentence included.
   if (!canAct(view) || r.purpose === "council") return null;
+  if (ownTaskOf(r) !== null) return dated ? html`${ownTaskLink(view, ownTaskOf(r))}<p class="card__sub">It is run again there, with what you say to pi, from the folder or from what it changed.</p>` : ownTaskLink(view, ownTaskOf(r));
   const check = view.data?.rerunCheck ?? null;
   const refusal = typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
   if (refusal !== null) return html`${ui.btn({ label: "Preview a re-run", kind: ["sm", "paid"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusal}.</p>`;
@@ -1737,13 +1744,15 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
   const prHref = pr !== null && item !== null ? forgeLinkOf({ kind: item[1], target: `${item[2]}${sep}${pr.number}` }, view.data?.env ?? view.env ?? {}) : null;
   const checks = pr !== null && pr.state === "open" ? workChecksText(r.checks) : null;
   const merges = pr !== null && pr.state !== null ? workMergeText(r) : null;
-  const look = workLookState(r);
+  // A task pi-dispatch keeps itself has no pull request and no look (issue #1358): its change is on its own page.
+  const own = localShort(r.item) !== null;
+  const look = own ? null : workLookState(r);
   // Oldest first, as the card lists them: the first run, then what followed it.
   const runs = (Array.isArray(r.runs) ? [...r.runs] : []).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
   const label = pr === null ? null : `${sep}${pr.number}`;
   const rows = [
     // Its own page on its forge opens apart (`outLink`): the forge gets no handle on this window and no Referer.
-    ["Pull request", pr === null ? (asked ? "none yet: pi asked before it pushed" : "none yet") : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
+    ["Pull request", own ? null : pr === null ? (asked ? "none yet: pi asked before it pushed" : "none yet") : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
     ["Checks", checks === null ? null : html`${checks.mark ? workMark(checks.mark) : null} ${checks.text}`],
     ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
     ["Merges", merges],
@@ -1751,8 +1760,8 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
   ].filter(([, value]) => value !== null);
   return html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
       ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
-      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
-      <p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`;
+      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
+      ${own ? null : html`<p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`}`;
 }
 
 /** The checks' mark, the WorkShell card's: its shape says the state, its word is its name and tooltip. */

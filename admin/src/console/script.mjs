@@ -2103,6 +2103,8 @@ ${FIT_JS}
         // Issue #1358: a task was asked for, and what becomes of it is on its own page, which the console draws as a worker says.
         if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
         // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
+        // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
+        if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
         if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&")); return; }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
@@ -3185,17 +3187,29 @@ ${FIT_JS}
   var newTaskLeft = null;
   // What the person set that this form has no field for, as where no automation is picked yet: it waits for the one that has.
   var newTaskRest = {};
+  // Whether a field holds something of the person's: a list, or a field with one choice, always holds a value, which is theirs only
+  // where it is not the one it was drawn with.
+  function newTaskChose(el) {
+    if (el.getAttribute("type") === "hidden") return false;
+    if (String(el.tagName).toLowerCase() !== "select") return el.value.trim() !== "";
+    var drawn = el.querySelector("option[selected]") || el.querySelector("option");
+    return Boolean(drawn) && el.value !== drawn.getAttribute("value");
+  }
   function newTaskFields(form, names) {
     var out = {};
     // Of pi's draft an emptied field is an edit too: left out, the next load would fill it with the draft's again.
     var drafted = form.getAttribute("data-nt-draft") !== null;
     for (var i = 0; i < names.length; i++) {
       var el = form.querySelector('[name="' + names[i] + '"]');
+      if (el && names[i] === "flow" && !newTaskChose(el)) continue;
       if (el && (el.value !== "" || (drafted && NEW_TASK_WORDS.indexOf(names[i]) >= 0))) out[names[i]] = el.value;
       else if (!el && typeof newTaskRest[names[i]] === "string") out[names[i]] = newTaskRest[names[i]];
     }
     var start = form.querySelector('[name="start"]');
     if (start ? !start.checked : newTaskRest.start === false) out.start = false;
+    // A folder's work that is not committed goes along only where the person said so, for that folder.
+    var along = names.indexOf("flow") >= 0 ? form.querySelector('[name="uncommitted"]') : null;
+    if (along && along.checked) out.uncommitted = true;
     return out;
   }
   // The task the page shows was made, so its words are on the forge and no longer a draft.
@@ -3217,6 +3231,11 @@ ${FIT_JS}
     var holds = { start: !box || box.checked, plain: !own, own: own };
     holds.open = !holds.start;
     for (var part of newTaskForm.querySelectorAll("[data-nt-when]")) part.hidden = holds[part.getAttribute("data-nt-when")] !== true;
+    var flow = newTaskForm.querySelector('[name="flow"]');
+    for (var said of newTaskForm.querySelectorAll("[data-nt-skill]")) {
+      var same = Boolean(flow) && flow.value === said.getAttribute("data-nt-skill");
+      for (var word of said.querySelectorAll("[data-nt-skill-is]")) word.hidden = (word.getAttribute("data-nt-skill-is") === "same") !== same;
+    }
   }
   // Home's hint names the label of the project the pill names, and is not there for one no label starts.
   function homeHint() {
@@ -3239,13 +3258,14 @@ ${FIT_JS}
   function newTaskOptions() {
     for (var name of NEW_TASK_OPTIONS) {
       var el = newTaskField(name);
-      if (el && el.value.trim() !== "") return true;
+      if (el && newTaskChose(el)) return true;
     }
     return false;
   }
   function newTaskOwn() {
     var start = newTaskField("start");
-    return newTaskOptions() || Boolean(start && !start.checked);
+    var along = newTaskField("uncommitted");
+    return newTaskOptions() || Boolean(start && !start.checked) || Boolean(along && along.checked);
   }
   // The automation the person is set on, as an address says it: the one they picked (\`automation\`), or the one their options are for
   // (\`options\`), which they did not pick: pi may suggest another, or none. "" for neither, whatever the form happens to show.
@@ -3263,7 +3283,7 @@ ${FIT_JS}
       if (el && el.value.trim() !== "") return false;
     }
     var now = new URLSearchParams(location.search);
-    if (newTaskOwn() || now.get("automation") || now.get("options") || now.get("repository") || now.get("project")) return false;
+    if (newTaskOwn() || now.get("automation") || now.get("options") || now.get("repository") || now.get("folder") || now.get("project")) return false;
     return !newTaskWords || newTaskWords.value.trim() === newTaskWords.defaultValue.trim();
   }
   // pi is done. The form is drawn anew with the draft in it, by itself only where nothing was written or set meanwhile and no
@@ -3333,7 +3353,7 @@ ${FIT_JS}
         var wrote = draft.draft ? draft.draft.mine : draft;
         if (wrote && ((wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "" || (newTaskWords && (wrote.body || "").trim() !== "" && wrote.body.trim() !== newTaskWords.value.trim()))) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
         var set = {};
-        for (var ns of NEW_TASK_OPTIONS.concat(["start"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
+        for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
         draft = set;
       }
       var mineBox = newTaskForm.querySelector("[data-nt-mine]");
@@ -3348,6 +3368,8 @@ ${FIT_JS}
       var startBox = newTaskField("start");
       if (startBox && draft.start === false) startBox.checked = false;
       if (!startBox && draft.start === false) newTaskRest.start = false;
+      var alongBox = newTaskField("uncommitted");
+      if (alongBox && draft.uncommitted === true) alongBox.checked = true;
       var fold = newTaskForm.querySelector("details.wf-fold");
       if (fold) for (var no of NEW_TASK_OPTIONS) if (typeof draft[no] === "string") fold.setAttribute("open", "");
       if (newTaskDraftId !== null) newTaskKeep(newTaskAll(), newTaskDraftKept());
@@ -3397,7 +3419,10 @@ ${FIT_JS}
     if (go !== "project" && project) to.set("project", project.value);
     var repository = newTaskForm ? newTaskField("repository") : null;
     if (go === "automation" && repository) to.set("repository", repository.value);
-    to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
+    // A folder is named by its place in the project, so its path is in no address.
+    var folder = go === "repository" ? /^folder:([1-9][0-9]{0,2})$/.exec(list.value) : null;
+    if (folder) to.set("folder", folder[1]);
+    else to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
     location.assign("/tasks/new?" + to.toString());
   });
   // Home's composer: its sentence and its project, taken to New task. A new sentence is a new task, whatever was left there.

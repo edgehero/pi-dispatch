@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
+import { readTaskTriggers, taskPlaces, withFolderLook } from "../../src/new-task-view.mjs";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
@@ -60,8 +60,14 @@ const done = {
   doneWhen: ["The button shows a spinner while an export runs.", "A second click does nothing until the export ends.", "A test covers both."],
 };
 
+/** What a folder's machine says of it: a git folder with two skills that may be started from here, and one that may not. */
+export const WORK = Object.freeze({ count: 3, files: [{ path: "index.html" }, { path: "img/new.png" }, { path: "notes/old plan.md", gone: true }], filesMore: 0, left: [{ path: ".env", why: "secret" }, { path: "current", why: "link" }, { path: "config/local.php", why: "hidden", committed: true }], leftMore: 0, over: false, digest: "a".repeat(64) });
+export const LOOK = Object.freeze({ host: "mini1", git: "ok", starts: "ok", work: WORK, skills: [{ name: "tidy", may: true }, { name: "fix", may: true }, { name: "deploy", may: false }] });
+const CLEAN = Object.freeze({ count: 0, files: [], filesMore: 0, left: [], leftMore: 0, over: false });
+const MANY = Object.freeze({ count: 5_200, files: Array.from({ length: 50 }, (_, i) => ({ path: `assets/generated/a-rather-long-name-of-a-file-${String(i).padStart(4, "0")}.json` })), filesMore: 5_150, left: [], leftMore: 0, over: true });
+
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, role = "operator", readOnly = false, env = {}, who = { role, readOnly } } = {}) {
+export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly } } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
@@ -70,7 +76,7 @@ export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, pr
     fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, taskDrafts: { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
     work: { ofItem: async (item) => ({ none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
-    newTask: async (q) => ({ drafter, ...taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }) }),
+    newTask: async (q) => ({ drafter, ...await withFolderLook(taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }), { projects, look: async () => look }) }),
   };
   if (triggers !== null) assert.equal(readTaskTriggers({ path: PATH, fs }).unread, undefined, "the sample triggers file loads");
   return { query: parsed.query, data: await loadPageData("task-new", parsed.query, deps, who) };
@@ -87,6 +93,13 @@ export async function drawNewTask(opts = {}) {
 }
 const drafting = (over, more = {}) => () => drawNewTask({ query: `draft=${DRAFT_ID}`, drafted: { ...DRAFT, ...over }, ...more });
 const ended = { ...begun, endedAt: at(5_000) };
+/** The same on a folder of a project, which its own machine reads: as the page gets it, by its path. */
+const onFolder = (over, more = {}) => drafting({ project: "ops", member: "/srv/site", words: "The images of the home page are far too large.", ...over }, more);
+const doneThere = Object.freeze({
+  ...done, skill: "fix", title: "Shrink the images on the home page", body: "img/hero.jpg is 4.2 MB and the page loads it whole. Make every image on index.html smaller, and load the ones further down when they are reached.",
+  doneWhen: ["No image on the home page is over 500 KB.", "The logo stays as it is."],
+});
+const BOTH = [...PROJECTS, { id: "both", members: ["github:acme/site", "/srv/site-assets", "/srv/site-docs"] }];
 const after = (over, flash = null) => () => drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over }, flash });
 /** The done banner the confirm leaves for the next page, which is this one. */
 const DONE = Object.freeze({ kind: "task-create", target: "github:acme/web", at: TASKS_NOW - 40_000, by: "ops", auditSeq: 14, summary: "Asked a machine to open an issue on github:acme/web and start its run", undo: "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task.", inverse: null });
@@ -105,7 +118,22 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-new-merge-own.operator": after({ state: "started", ...made, ...settled, automation: { ...ASK.automation, merge: "gate" }, options: { maxTurns: 40 }, jobId: "gh-console-task-0123456789abcdef" }),
   "task-new-none.operator": () => drawNewTask({ query: "project=docs", triggers: [] }),
   "task-new-triggers-unread.operator": () => drawNewTask({ query: "project=web", triggers: null }),
+  // A project with no forge: on its folder, with one skill and nothing uncommitted, with no machine that answered, and each reason no run starts there.
   "task-new-folder.operator": () => drawNewTask({ query: "project=ops" }),
+  "task-new-folder-clean.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, work: CLEAN, skills: [{ name: "tidy", may: true }] } }),
+  // What is not committed: none of it may go along, more than a copy takes, and what could not be listed.
+  "task-new-folder-all-stays.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, work: { ...CLEAN, left: WORK.left } } }),
+  "task-new-folder-too-much.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, work: MANY } }),
+  "task-new-folder-unlisted.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, work: null } }),
+  "task-new-folder-silent.operator": () => drawNewTask({ query: "project=ops", look: { error: "host-unavailable" } }),
+  "task-new-folder-no-repo.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, git: "no-repo", work: null, skills: [] } }),
+  "task-new-folder-no-commit.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, git: "no-commit", work: null, skills: [] } }),
+  "task-new-folder-roots.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, starts: "run-roots" } }),
+  "task-new-folder-no-skill.operator": () => drawNewTask({ query: "project=ops", look: { ...LOOK, skills: [{ name: "deploy", may: false }] } }),
+  // A folder the project does not have, in one with nothing else to pick than its folders.
+  "task-new-folder-gone.operator": () => drawNewTask({ query: "project=ops&folder=7" }),
+  // A project on a forge with a folder beside it.
+  "task-new-folder-beside.operator": () => drawNewTask({ query: "project=both&folder=1", projects: BOTH }),
   "task-new-no-project.operator": () => drawNewTask({ projects: [] }),
   "task-new-projects-unread.operator": () => drawNewTask({ projects: null }),
   "task-new-other-project.operator": () => drawNewTask({ query: "project=gone" }),
@@ -137,6 +165,18 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-draft-none-fits.operator": drafting({ ...done, body: "", doneWhen: [] }),
   "task-draft-stale.operator": drafting({ ...done, automation: { index: 1, digest: "d".repeat(64) } }),
   ...Object.fromEntries(TASK_DRAFT_WHY.map((why) => [`task-draft-failed-${why}.operator`, drafting({ ...(["budget", "changed", "secret"].includes(why) ? { endedAt: at(5_000), costMicros: 0 } : { ...ended, ...(why === "stopped" ? {} : { costMicros: ["image", "repository"].includes(why) ? 0 : 41_000 }) }), state: "failed", why })])),
+  // On a folder: waiting for its own machine, at it, done with a skill, with one that is gone and with none, over, and for another folder than the form's.
+  "task-draft-folder-pending.operator": onFolder({}),
+  "task-draft-folder-running.operator": onFolder({ state: "running", ...begun }),
+  "task-draft-folder-done.operator": onFolder(doneThere),
+  "task-draft-folder-held-back.operator": onFolder({ ...doneThere, heldBack: true, skill: "gone", body: "Closes #512, as @mona said." }),
+  "task-draft-folder-none-fits.operator": onFolder({ ...doneThere, skill: undefined }),
+  "task-draft-folder-silent.operator": onFolder(doneThere, { look: { error: "host-unavailable" } }),
+  "task-draft-folder-failed-repository.operator": onFolder({ state: "failed", why: "repository", endedAt: at(5_000), host: "mini1", costMicros: 0 }),
+  "task-draft-folder-failed-changed.operator": onFolder({ state: "failed", why: "changed", endedAt: at(5_000), costMicros: 0 }),
+  "task-draft-folder-expired.operator": onFolder({ state: "expired", endedAt: at(5_000) }),
+  "task-draft-folder-elsewhere.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}&project=both&folder=1`, projects: BOTH, drafted: { ...DRAFT, ...begun, state: "running", project: "both", member: "/srv/site-docs" } }),
+  "task-draft-folder-left.operator": () => drawNewTask({ query: `draft=${DRAFT_ID}`, projects: BOTH, drafted: { ...DRAFT, ...doneThere, project: "both", member: "/srv/gone" } }),
   "task-draft-stopped.operator": drafting({ state: "stopped", endedAt: at(5_000) }),
   "task-draft-expired.operator": drafting({ state: "expired", endedAt: at(5_000) }),
   "task-draft-lost.operator": drafting({ state: "lost", ...ended }),

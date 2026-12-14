@@ -11,8 +11,9 @@
  * repository.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, isTaskDraftId, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
+import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, TASK_DRAFT_WAIT_MS, isTaskDraftId, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
+import { folderLookRefusal } from "../folder-task-view.mjs";
 import { FORGE_WORDS, TaskRefused, projectsRead, readTaskTriggers } from "../new-task-view.mjs";
 import { draftShort, draftShortSaid, draftTermsOf, planTaskDraft } from "../task-draft-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
@@ -32,10 +33,11 @@ const FULL = Object.freeze({
 const termsIn = (ctx) => draftTermsOf({ env: ctx.a.env ?? {}, overlay: ctx.reserveInputs().overlay ?? {} });
 
 /** Why the cap has no room for a draft from these words on the deployment's model, as a refusal, or null where it has. */
-async function shortFor({ fields, place }, ctx) {
-  const read = readTaskTriggers({ path: ctx.a.paths?.triggersPath, fs: ctx.fs });
-  const automations = read.unread ? [] : taskAutomationsOf(read.entries, fields.member).filter((a) => a.not === null).slice(0, 20);
-  const needs = (words) => ctx.a.draftNeeds?.(fields, { repo: place.repo, words, automations }) ?? null;
+async function shortFor({ fields, place, look }, ctx) {
+  const read = look === null ? readTaskTriggers({ path: ctx.a.paths?.triggersPath, fs: ctx.fs }) : null;
+  const offered = look !== null ? (look.skills ?? []).filter((s) => s.may).map((s) => ({ flow: s.name })) : read.unread ? [] : taskAutomationsOf(read.entries, fields.member).filter((a) => a.not === null);
+  const automations = offered.slice(0, 20);
+  const needs = (words) => ctx.a.draftNeeds?.(fields, { repo: place.repo ?? place.name, words, automations }) ?? null;
   const all = needs(fields.words);
   if (!draftShort(fields, all) || !draftShort(fields, all, (await ctx.reserveInputsLive()).notional)) return null;
   const [why, way] = draftShortSaid(fields, all);
@@ -65,21 +67,33 @@ export const TASK_DRAFT_ACTIONS = [
       const same = await ctx.a.taskDrafts.sameAs(fields);
       if (same?.unreadable) return { refusal: UNREAD, status: 503, state: "valkey" };
       if (same?.id && same.id !== again) return { refusal: `these words have a draft already: see it at ${pageOf(same.id)}, or change them. Nothing was asked`, refusalHtml: html`These words have a draft already: <a class="link" href="${pageOf(same.id)}">see it</a>, or change them. Nothing was asked.` };
-      const short = await shortFor(plan, ctx);
+      // A folder is read by its own machine alone, so it says first whether a draft can start there.
+      const look = place.folder === undefined ? null : await ctx.a.folderTasks?.look(place.folder) ?? { error: "host-unavailable" };
+      const nowhere = look === null ? null : folderLookRefusal(look, { name: place.name });
+      if (nowhere !== null) return { refusal: `${nowhere}. Nothing was asked` };
+      const short = await shortFor({ ...plan, look }, ctx);
       if (short !== null) return { refusal: short };
       const reserve = ctx.a.rm.estimateReserve?.({ kind: "local", provider: fields.provider, model: fields.model, models: [model], maxCostUsd: formatMicros(fields.capMicros) }, ctx.reserveInputs()) ?? null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was asked` };
-      const forge = FORGE_WORDS[place.kind];
+      const name = place.repo ?? `the folder ${place.name}`;
       const lines = [
-        `Your words go to ${model}, with what it looks up in the files of ${place.repo}: its newest commit on ${forge}, read only`,
-        "pi writes a title, a text, what is then true, and picks one of this repository's automations. Nothing is opened, started or written on the forge",
+        ...(look === null ? [
+          `Your words go to ${model}, with what it looks up in the files of ${name}: its newest commit on ${FORGE_WORDS[place.kind]}, read only`,
+          "pi writes a title, a text, what is then true, and picks one of this repository's automations. Nothing is opened, started or written on the forge",
+        ] : [
+          `Your words go to ${model}, with what it looks up in the files of ${name}: its last commit, read only`,
+          "What is not committed in the folder is not read",
+          "pi writes a title, a text, what is then true, and picks one of the folder's skills. Nothing is started, and nothing is written in the folder",
+          `${look.error ? "No machine that has the folder answered just now: the draft waits for one" : `${look.host} takes it`} within ${TASK_DRAFT_WAIT_MS / 60_000} minutes, or nothing is spent`,
+        ]),
         `It stops at ${usd(fields.capMicros)} at most, held before it starts. If its machine stops halfway, the whole of that counts as spent`,
-        `It counts on ${fields.project} and ${place.repo} as a run of theirs does: on their dollars, and as one of their runs today and of this deployment's`,
+        `It counts on ${fields.project} and ${name} as a run of theirs does: on their dollars, and as one of their runs today and of this deployment's`,
         "You read the draft, change what you like, and create the task yourself",
       ];
       return {
-        target: fields.member,
-        payload: { fields, again },
+        // The audit's word for where: a folder's path is in no row of it.
+        target: look === null ? fields.member : fields.project,
+        payload: { fields, again, ...(look !== null && { folder: true }) },
         reserve,
         summary: [`Let pi draft this task, for up to ${usd(fields.capMicros)}`, ...lines],
         barLines: lines,
@@ -87,7 +101,7 @@ export const TASK_DRAFT_ACTIONS = [
       };
     },
     async apply(entry, ctx) {
-      const { fields, again } = entry.payload;
+      const { fields, again, folder } = entry.payload;
       const out = await ctx.a.taskDrafts.add({ ...fields, by: byOf(ctx) }, { again });
       if (out?.unreadable) return { invalid: "Valkey did not answer keeping these words, so a draft may or may not be on its way: ask again and you are shown the one there is", partial: true };
       // Pressed twice, in two tabs, or after an answer that was lost: the one there is, and nothing is bought for this one.
@@ -95,6 +109,8 @@ export const TASK_DRAFT_ACTIONS = [
       if (Object.hasOwn(FULL, out?.outcome ?? "")) return { invalid: `${FULL[out.outcome]}. Nothing was asked` };
       if (out?.outcome !== "added") return { invalid: "your words were not kept, so nothing was asked: try again" };
       const { id } = out.draft;
+      // The machine that has the folder puts its draft in line itself (folder-task-taker.mjs): no other may take the job.
+      if (folder === true) return { ok: true, taskDraft: id, jobId: taskDraftJobId(id) };
       const queued = await ctx.a.rm.enqueueTaskDraft(id, { url: ctx.a.paths.valkeyUrl });
       if (queued?.unreachable) {
         await ctx.a.taskDrafts.unqueued(id);
@@ -139,7 +155,7 @@ export const TASK_DRAFT_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const taskDraftWriteRules = (paidLabel) => ({
   "task-draft": {
-    fields: ["project", "repository", "words", "again"],
+    fields: ["project", "repository", "folder", "words", "again"],
     danger: false,
     undo: () => "What a draft spent is spent. It opens nothing and starts nothing, and it goes from here after a day.",
     inverse: () => null,

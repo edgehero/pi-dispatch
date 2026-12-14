@@ -44,6 +44,10 @@
  *     stand in the box; its REAL preview opens above the words at each size, its Confirm in the window; the confirm leads to the
  *     draft's own page; a draft that is done opens by itself where nothing was written and never where something was, and what
  *     was written comes back on Put mine back; and a panel with nothing to say takes no room;
+ *   - a task on a folder (issue #1358 part 3): its form sends the folder by its place and never its path, its confirm leads to the
+ *     task's own page, and there Apply, Run it again and Drop it each open their REAL preview right under what pi said, at each size
+ *     with its Confirm in the window, whatever the change below it holds; what a person says to pi is sent as they wrote it, and a
+ *     line of the change scrolls in its own box, never the page;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -60,7 +64,8 @@ import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-asse
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/": "../overview" });
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview" });
+const FOLDER_TASK = "/tasks/local%3Aops%2315";
 const DRAFT_ID = "fedcba9876543210";
 const DRAFT_PAGE = `/tasks/new?draft=${DRAFT_ID}`;
 /** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
@@ -124,6 +129,7 @@ async function listen() {
 		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
 		// A draft's page is where that draft stands now, as the console's own is.
 		if (req.method === "GET" && (req.url === DRAFT_PAGE || req.url.startsWith(`${DRAFT_PAGE}&`))) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(serving.draft));
+		if (req.method === "POST" && url.pathname === "/api/act/folder-task-create/confirm") return json(200, { ok: true, folderTask: "local:ops#15" });
 		if (req.method === "POST" && url.pathname === "/api/act/task-draft/confirm") return json(200, { ok: true, taskDraft: DRAFT_ID });
 		if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 		if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
@@ -133,7 +139,7 @@ async function listen() {
 			streams.add(res);
 			return req.on("close", () => streams.delete(res));
 		}
-		if (req.method === "POST" && ["/api/act/parked-answer/preview", "/api/act/task-create/preview", "/api/act/task-draft/preview"].includes(url.pathname)) {
+		if (req.method === "POST" && ["/api/act/parked-answer/preview", "/api/act/task-create/preview", "/api/act/task-draft/preview", "/api/act/folder-task-create/preview", "/api/act/folder-task-apply/preview", "/api/act/folder-task-again/preview", "/api/act/folder-task-put-back/preview"].includes(url.pathname)) {
 			const chunks = [];
 			req.on("data", (chunk) => chunks.push(chunk));
 			return req.on("end", () => { entry.body = JSON.parse(Buffer.concat(chunks).toString("utf8")); json(200, { ticket: "t-1", html: serving.preview }); });
@@ -186,7 +192,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose') !== null", { live = true } = {}) => {
+		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose, #p-wt-ask') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
@@ -229,7 +235,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref, tr.tk--asked .wt__t > .link')].map((x) => x.textContent),
 				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
 				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
-				title: Math.round(s.querySelector('.confirm__h').getBoundingClientRect().top), answer: a.textContent, cut: a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
+				title: Math.round(s.querySelector('.confirm__h').getBoundingClientRect().top), answer: a?.textContent ?? null, cut: a === null ? 0 : a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
 			};
 		})()`;
 		const inView = (bar, said) => {
@@ -652,6 +658,100 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await typed("body", Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n"));
 		assert.ok((await high()) > short + 60, "the text's field grows with its words");
 		await size(1280, 800);
+
+		// A task on a folder: the form, its confirm, and the task's own page.
+		const askedOf = (name) => server.requests.filter((r) => r.path === `/api/act/${name}/preview`).at(-1).body;
+		server.serving.preview = PREVIEWS.folder;
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			await open("/tasks/new?project=ops&folder=0");
+			await evaluate("sessionStorage.clear()");
+			await open("/tasks/new?project=ops&folder=0");
+			await typed("title", "Shrink the images");
+			await typed("body", "Every image of the home page,\nnot the logo.");
+			await typed("flow", "tidy");
+			await click(await pressed("form[data-new-task] [name=uncommitted]"));
+			await click(await pressed("form[data-new-task] .btn--primary"));
+			await previewed("the preview of a task on a folder");
+			const body = askedOf("folder-task-create");
+			assert.deepEqual([body.project, body.folder, body.title, body.body, body.flow, body.uncommitted], ["ops", 0, "Shrink the images", "Every image of the home page,\nnot the logo.", "tidy", true], "what the form sends");
+			assert.ok(!JSON.stringify(body).includes("/srv"), "and no path of the folder");
+			const bar = await evaluate(BAR);
+			const said = `a task on a folder at ${width}x${height}: ${JSON.stringify(bar)}`;
+			inView(bar, said);
+			assert.ok(bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			previews.push(["a folder", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
+		}
+		await size(1280, 800);
+		// pi's draft on a folder: asked for with its place and the words, and opened by itself over a form nobody touched, on the skill pi suggested.
+		server.serving.preview = PREVIEWS.draft;
+		await evaluate("sessionStorage.clear()");
+		await open("/tasks/new?project=ops&folder=0");
+		await typed("body", "Smaller images");
+		await click(await pressed('button[form="wn-ask"]'));
+		await previewed("the preview of a draft on a folder");
+		assert.deepEqual(askedOf("task-draft"), { project: "ops", folder: 0, words: "Smaller images" });
+		server.serving.draft = "task-draft-folder-running";
+		const drafting = left2("the page of a folder's draft");
+		await click(await pressed("#confirm-slot [data-confirm]"));
+		await drafting;
+		await settled();
+		assert.equal(await evaluate("location.pathname + location.search"), DRAFT_PAGE);
+		// Its sample's words are not the ones typed here, which would be a form somebody wrote in.
+		await evaluate("sessionStorage.clear()");
+		await open(DRAFT_PAGE);
+		const came = left2("a folder's draft, by itself");
+		server.serving.draft = "task-draft-folder-done";
+		server.push("p-wn-pi", /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-folder-done"))[1]);
+		await came;
+		await settled();
+		assert.deepEqual([await fieldOf("title"), await fieldOf("flow")], ["Shrink the images on the home page", "fix"]);
+		const suggests = () => evaluate("[...document.querySelectorAll('[data-nt-skill-is]')].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent).join()");
+		assert.equal(await suggests(), "pi suggested this skill.");
+		await typed("flow", "tidy");
+		assert.equal(await suggests(), "You picked this one. pi suggested fix.");
+		// And back at the form, for its own confirm.
+		server.serving.preview = PREVIEWS.folder;
+		await evaluate("sessionStorage.clear()");
+		await open("/tasks/new?project=ops&folder=0");
+		await typed("title", "Shrink the images");
+		await click(await pressed("form[data-new-task] .btn--primary"));
+		await previewed("the preview of a task on a folder, once more");
+		const made = left2("the folder task's own page");
+		await click(await pressed("#confirm-slot [data-confirm]"));
+		await made;
+		await settled();
+		assert.equal(await evaluate("location.pathname"), FOLDER_TASK);
+		for (const path of [FOLDER_TASK, `${FOLDER_TASK}?change=1`, `${FOLDER_TASK}?kept`]) for (const [width, height] of SIZES) {
+			await size(width, height);
+			for (const [action, html] of path.endsWith("?kept") ? [["folder-task-put-back", PREVIEWS.back]] : [["folder-task-apply", PREVIEWS.apply], ["folder-task-again", PREVIEWS.folder]]) {
+				server.serving.preview = html;
+				await open(path);
+				if (action === "folder-task-again") await click(await pressed("#p-wt-ask .wf-fold summary"));
+				if (action === "folder-task-again") await evaluate("(() => { const e = document.querySelector('form[data-action=\"folder-task-again\"] [name=note]'); e.value = 'Not the logo.\\nNor the icons.'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
+				await click(await pressed(`form[data-action="${action}"] button`));
+				await previewed(`${action}'s preview`);
+				assert.deepEqual(askedOf(action), action === "folder-task-again" ? { item: "local:ops#15", n: 1, note: "Not the logo.\nNor the icons.", on: true, uncommitted: true } : { item: "local:ops#15" });
+				const bar = await evaluate(BAR);
+				const said = `${action} on ${path} at ${width}x${height}: ${JSON.stringify(bar)}`;
+				// Apply stands with the change where that is open, and its preview with it.
+				const at = action === "folder-task-apply" && path.endsWith("?change=1") ? "p-wt-change" : "p-wt-ask";
+				assert.ok(await evaluate(`document.getElementById('confirm-slot').closest('#${at}') !== null || document.getElementById('confirm-slot').previousElementSibling?.id === '${at}'`), `by what asks: ${said}`);
+				inView(bar, said);
+				assert.ok(bar.sideways <= 0, `the page does not go sideways: ${said}`);
+				previews.push([action, `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
+			}
+		}
+		await size(1280, 800);
+		// What a person is writing to pi stays theirs when the page's facts come again.
+		await open(FOLDER_TASK);
+		await click(await pressed("#p-wt-ask .wf-fold summary"));
+		await click(await pressed("#p-wt-ask [name=note]"));
+		await tab.send("Input.insertText", { text: "Only the photos" });
+		server.push("p-wt-ask", /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(golden("task-folder-change"))[1]);
+		server.push("p-wt-story", "<p>The story came again</p>");
+		await until("document.getElementById('p-wt-story').textContent.includes('came again')", "the page's update");
+		assert.deepEqual(await evaluate("(() => { const e = document.querySelector('#p-wt-ask [name=note]'); return [e.value, e.closest('details').open, document.activeElement === e]; })()"), ["Only the photos", true, true], "their words, their fold and their place");
 
 		// What became of a press, on every kind of page: pressed far down it, the page read again shows its banner.
 		const lands = [];

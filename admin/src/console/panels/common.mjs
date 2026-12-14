@@ -17,6 +17,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { resolveWorkerCount, forgeLinkOf, progressStaleFor } from "../../read-model.mjs";
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
@@ -134,6 +135,12 @@ function runLink(jobId, { pulse = false } = {}) {
   return html`<a class="${cls}" href="${`/run?${new URLSearchParams({ id: String(jobId) })}`}">${String(jobId)}</a>`;
 }
 
+/** A task pi-dispatch keeps itself (issue #1358), by its short name and to its own page; null for any other target. */
+export function ownTaskLink(target) {
+  const name = localShort(target);
+  return name === null ? null : html`<a class="mono" href="${`/tasks/${encodeURIComponent(target)}`}">${name}</a>`;
+}
+
 /**
  * A record's target, linked to the forge when `forgeLinkOf` can build a link from the deployment's own env, else plain
  * text. `rel="noreferrer noopener"` with `target="_blank"`: the forge page gets no handle on this window and no Referer.
@@ -141,6 +148,8 @@ function runLink(jobId, { pulse = false } = {}) {
 function targetLink(record, env) {
   const target = record?.target;
   if (typeof target !== "string" || target === "") return "-";
+  const own = ownTaskLink(target);
+  if (own !== null) return own;
   const url = forgeLinkOf(record, env ?? {});
   // forgeLinkOf only builds http(s) URLs; this belt keeps any other scheme out of an href whatever it returns.
   if (typeof url !== "string" || !/^https?:\/\//.test(url)) return html`<span class="mono">${target}</span>`;
@@ -675,7 +684,7 @@ const PAGE_UNREAD = Object.freeze({
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   tasks: (d, operator) => lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
-  task: (d, operator) => draftsUnread(d.answerer) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
+  task: (d, operator) => draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
   // became of the task its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),

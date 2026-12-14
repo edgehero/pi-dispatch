@@ -7,6 +7,8 @@
  * and the look's ETags. Everything else is references, run ids, numbers, closed words and times, which a viewer may read
  * as an operator does.
  */
+import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
+import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UP_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
@@ -38,7 +40,10 @@ const FORGE_KINDS = new Set(["github", "gitlab", "forgejo", "azure"]);
 
 /** The item a run record is on, as the work record names it, or null (a cron run, a local run, a merge review). */
 export function workItemOfRun(record) {
-  if (record === null || typeof record !== "object" || !FORGE_KINDS.has(record.kind) || typeof record.target !== "string") return null;
+  if (record === null || typeof record !== "object" || typeof record.target !== "string") return null;
+  // Issue #1358: a run of a task pi-dispatch keeps itself is on that task, by its own reference. A run in a folder itself is on none.
+  if (record.kind === "local") return LOCAL_ITEM_RE.test(record.target) ? record.target : null;
+  if (!FORGE_KINDS.has(record.kind)) return null;
   if (!/[#!][1-9][0-9]{0,9}$/.test(record.target)) return null;
   const item = `${record.kind}:${record.target}`.toLowerCase();
   return WORK_ITEM_RE.test(item) ? item : null;
@@ -79,9 +84,10 @@ function followUpsSaid(f) {
 /**
  * `makeWorkService({ redis })`: `ofRun(record)` and `ofItem(item)`, each `{ record }` (shown), `{ none: true, item }` when
  * no record exists, `{ newer: true }`, `{ unread: true }` when Valkey did not answer, or null when the run is on no item.
- * A pull request joined to its issue reads as the issue's record, where its runs went.
+ * A pull request joined to its issue reads as the issue's record, where its runs went. A task pi-dispatch keeps itself (issue #1358)
+ * has beside it where it `stands`, from the task itself (`folderTask(item)`): closed words, numbers and times, for every role.
  */
-export function makeWorkService({ redis }) {
+export function makeWorkService({ redis, folderTask = async () => null }) {
   const store = makeWorkStore({ redis });
   async function ofItem(item) {
     if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return null;
@@ -90,7 +96,9 @@ export function makeWorkService({ redis }) {
       const got = await store.read(joined ?? item);
       if (got.error !== undefined) return { unread: true };
       if (got.newer) return { newer: true };
-      return got.record === null ? { none: true, item } : { record: workShown(got.record) };
+      const own = LOCAL_ITEM_RE.test(item) ? await folderTask(item) : null;
+      const stands = own === null ? {} : { stands: folderTaskFacts(own) };
+      return got.record === null ? { none: true, item, ...stands } : { record: workShown(got.record), ...stands };
     } catch {
       return { unread: true };
     }
@@ -151,9 +159,12 @@ export function workLookState(record) {
 /** A run that ended by asking a person, said as that ("completed" would read as work that is done), or null. */
 export const workAskedWord = (run) => (run?.outcome !== "completed" ? null : run.reason === "awaiting-approval" ? "asked for an approval" : run.reason === "awaiting-input" ? "asked a person" : null);
 
-/** One run's line: its cause and how it ended, and whether it is the attempt the page is about. */
-export function workRunText(run, runId) {
-  const cause = WORK_CAUSE_WORDS[run.cause] ?? "a run";
+/** Whether a run that was simply started is not the first of `runs`, a record's in whatever order: its label put on again, or Run it again. */
+export const startedAgain = (run, runs) => run.cause === "start" && [...runs].sort((a, b) => (a.endedAt ?? Infinity) - (b.endedAt ?? Infinity)).find((r) => r.cause === "start")?.runId !== run.runId;
+
+/** One run's line: its cause and how it ended, and whether it is the attempt the page is about. `runs` the ones of its record. */
+export function workRunText(run, runId, runs = [run]) {
+  const cause = startedAgain(run, runs) ? "another run" : WORK_CAUSE_WORDS[run.cause] ?? "a run";
   const ended = run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : WORK_OUTCOME_WORDS.open;
   return `${cause}: ${ended}${run.runId === runId ? ` ${WORK_THIS_ATTEMPT}` : ""}`;
 }
@@ -233,9 +244,28 @@ export function agentWork(got) {
   if ("lanes" in got) return agentWorkLanes(got);
   if (got.unread) return { unread: true };
   if (got.newer) return { newer: true };
-  if (got.none) return WORK_ITEM_RE.test(got.item ?? "") ? { none: true, item: got.item } : { none: true };
+  const stands = got.stands === undefined ? {} : { stands: standsForAgent(got.stands) };
+  if (got.none) return WORK_ITEM_RE.test(got.item ?? "") ? { none: true, item: got.item, ...stands } : { none: true };
   const record = agentWorkRecord(got.record);
-  return record === null ? undefined : { record, ...(RUN_ID_RE.test(got.runId ?? "") ? { runId: got.runId } : {}) };
+  return record === null ? undefined : { record, ...stands, ...(RUN_ID_RE.test(got.runId ?? "") ? { runId: got.runId } : {}) };
+}
+
+/** Where a task pi-dispatch keeps itself stands (issue #1358), in a sentence that names nothing of the person's, of pi's or of the folder. */
+export const STANDS_WORDS = Object.freeze({
+  asked: "It waits for the machine that has its folder.", queued: "Its run is in line or at work.", change: "What its run changed waits for a person to apply it to the folder or to drop it.",
+  unchanged: "Its run ended and changed nothing. A person says what to do next.", stopped: "Its run did not start or did not finish. A person says what to do next.", closed: "It is done: a person applied its change or dropped it.",
+});
+/** What is said of one whose files a person had put back after its Apply. */
+const PUT_BACK_WORDS = "It is done: a person applied its change, and then had their files put back as they were before it.";
+/** The same facts rebuilt for an agent, closed words, numbers and times, or null. */
+function standsForAgent(f) {
+  if (f === null || typeof f !== "object" || !Object.hasOwn(STANDS_WORDS, f.state)) return null;
+  return {
+    state: f.state, since: int(f.since), at: int(f.at), run: int(f.n), why: WORD_RE.test(f.why ?? "") ? f.why : null,
+    change: f.change === null || typeof f.change !== "object" ? null : { state: word(f.change.state, ["waiting", "asked", "applying", "applied", "dropped"]), blocked: f.change.blocked === true, partial: f.change.partial === true },
+    closed: f.closed === null || typeof f.closed !== "object" ? null : { how: word(f.closed.how, ["applied", "dropped"]), at: int(f.closed.at) },
+    ...(f.back !== null && typeof f.back === "object" && { back: { files: int(f.back.files), at: int(f.back.at) } }),
+  };
 }
 
 /**
@@ -246,6 +276,11 @@ export function agentWork(got) {
 export function workForAgent(got) {
   if (got === null) return { work: null, why: "not on an item" };
   if (got.unread) return { work: null, unread: true };
+  if (got.stands || LOCAL_ITEM_RE.test(got.item ?? got.record?.item ?? "")) {
+    const stands = standsForAgent(got.stands);
+    const record = got.none || got.newer ? null : agentWorkRecord(got.record);
+    return { work: record, ...(got.newer && { newer: true }), ...(record === null && stands === null && { none: true }), stands, says: { stands: stands === null ? null : stands.back ? PUT_BACK_WORDS : STANDS_WORDS[stands.state] } };
+  }
   if (got.newer) return { work: null, newer: true };
   if (got.none) return { work: null, item: got.item, none: true };
   const r = agentWorkRecord(got.record);
@@ -288,12 +323,15 @@ function targetOfItem(item) {
  * or is null when the queues were not read. A merge review's job is a local one, whose row names no item: it is in no
  * lane of its own, and its item stays where its pull request puts it.
  *
+ * `folder` is the tasks pi-dispatch keeps itself (issue #1358, folder-tasks.mjs `rows`), null where they were not read, which leaves the
+ * lanes partial.
+ *
  * `waiting` is the snapshot's waiting jobs (`readWaiting`), each naming its item where it has one: a first run still in
  * line has no record, so no look follows its item and only its own job says it is there. It also says since when a job
  * waits, which the scan of the queues does not. One not read whole leaves the lanes partial; left out (a caller that has
  * none), the read is judged without it.
  */
-export async function readWorkLanes({ redis, active = [], parked = [], pending = null, waiting = undefined, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
+export async function readWorkLanes({ redis, active = [], parked = [], pending = null, waiting = undefined, folder = undefined, now = Date.now(), prefix, activeUnread = false, parkedUnread = false } = {}) {
   try {
     const keyOpts = prefix === undefined ? [] : [prefix];
     const members = await Promise.all(DUE_KINDS.map((kind) => redis.zrange(workDueKey(kind, ...keyOpts), 0, -1)));
@@ -339,9 +377,16 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       l.project ??= row.project ?? null;
       if (Number.isSafeInteger(row.queuedAt) && (l.queuedSince === undefined || row.queuedAt < l.queuedSince)) l.queuedSince = row.queuedAt;
     }
+    // Issue #1358: a task pi-dispatch keeps itself is on the board from its first second, and its own record says where it stands:
+    // no look follows it, and no pull request is there to look at.
+    const own = new Map((folder ?? []).filter((row) => row?.task).map(({ item, task }) => [item, { project: task.project, folder: folderTaskFacts(task) }]));
+    for (const [item, { project }] of own) {
+      items.add(item);
+      liveOf(item).project ??= project;
+    }
     const list = [...items].slice(0, WORK_LANES_ITEMS_READ);
     const waitingShort = waiting !== undefined && (waiting === null || waiting.unreachable === true || waiting.truncated === true || waiting.queuesShort === true);
-    let complete = items.size <= WORK_LANES_ITEMS_READ && activeUnread !== true && parkedUnread !== true && !waitingShort;
+    let complete = items.size <= WORK_LANES_ITEMS_READ && activeUnread !== true && parkedUnread !== true && !waitingShort && folder !== null;
     const raw = list.length > 0 ? await redis.mget(...list.map((item) => workFactsKey(item, ...keyOpts))) : [];
     const facts = new Map();
     list.forEach((item, i) => {
@@ -359,7 +404,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     if (pending !== null) {
       const scan = [];
       for (const item of list) {
-        if (live.get(item)?.running === true || live.get(item)?.queued === true) continue;
+        if (live.get(item)?.running === true || live.get(item)?.queued === true || LOCAL_ITEM_RE.test(item)) continue;
         const own = targetOfItem(item);
         scan.push({ ...own, item });
         const pr = facts.get(item)?.pr;
@@ -381,6 +426,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
         if (Number.isSafeInteger(row.queuedAt) && (l.queuedSince === undefined || row.queuedAt < l.queuedSince)) l.queuedSince = row.queuedAt;
       }
     } else complete = false;
+    for (const [item, { project, folder: stands }] of own) facts.set(item, { item, project, ...facts.get(item), folder: stands });
     const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, []]));
     for (const item of list) {
       const placed = laneOf(facts.get(item) ?? null, live.get(item) ?? {}, now);
@@ -438,6 +484,8 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     jobs: ids(live?.jobs, (r) => r.startedAt),
     waits: ids(live?.waits, (r) => r.queuedAt),
     asks: ids(live?.asked, (r) => r.parkedAt),
+    // Issue #1358: where a task pi-dispatch keeps itself stands, in closed words, numbers and times.
+    folder: f?.folder ?? null,
   };
 }
 

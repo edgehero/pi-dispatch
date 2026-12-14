@@ -86,9 +86,9 @@ export const answerer = (rows, privateDraft = null) => ({ read: async ({ role })
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The fleet a task's page reads, over `snapshot`; `over` replaces whole reads. */
-export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts = TEXTS, checks = {}, over = {} } = {}) {
+export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts = TEXTS, checks = {}, live = undefined, over = {} } = {}) {
   return {
-    ...tasksFleet(snapshot, { titles, openers, texts }),
+    ...tasksFleet(snapshot, { titles, openers, texts, ...(live && { live }) }),
     runById: async (id) => (Object.hasOwn(runFacts, id) ? { record: runRecord(id) } : { missing: true }),
     questionChoices: async (ids) => ({ choices: ids.includes(Q131) ? { [Q131]: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }] } : {}, words: {} }),
     parkedAnswerCheck: async (id) => checks[id] ?? (id === "gh-7b21" ? { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 } : { ok: true, limitMicros: 1_000_000 }),
@@ -99,7 +99,7 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
 }
 
 /** The page's data for `item`, as a load for `role` reads it. */
-export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined } = {}) {
+export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined } = {}) {
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent(item)}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
@@ -109,6 +109,7 @@ export async function taskData(item, { snapshot = null, parked = null, role = "o
     roadmap: { placeOf: async (_project, i) => ({ lane: i === gh("web", 520) || i === gh("api", 131) ? "now" : null }) },
     ...(drafts === null ? {} : { answerer: drafts }),
     ...(fleetChat === undefined ? {} : { fleetChat }),
+    ...(folderTasks === undefined ? {} : { folderTasks }),
   };
   return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
 }
