@@ -45,6 +45,11 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 10. **Before 5.6.3**, run `pi-dispatch triggers check` with 5.6.3 on your triggers file. It refuses a near miss of
    `run.thinkingLevel` (such as `run.thinking` or `run.reasoningEffort`), which earlier releases loaded and dropped, and
    the worker, the receiver and the poller do not start on such a file ([the row](#a-triggers-thinking-level-1409)).
+11. **Before 5.7.0**, decide whether pi may start follow-ups by itself: they are on after the upgrade, and each is a
+   paid job
+   ([what to do first](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)).
+   Then run `pi-dispatch triggers check` with 5.7.0 on your triggers file. It refuses a near miss of `run.followUp`
+   (such as `run.followup`), which earlier releases loaded and dropped.
 
 ## The order
 
@@ -186,6 +191,8 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a watch trigger whose `run.secrets` holds its investigation's or its `decide` model's provider's own API key | A worker from before a watch job could declare a key refuses every job of that trigger before it spends: `secret-name-reserved`, or `provider-unconfigured` where it holds no key of its own for that provider. Nothing is stored differently, so nothing moves | Upgrade every worker before a watch rule relies on it ([secrets.md](secrets.md#the-provider-key-as-a-run-secret)) |
 | An older worker or receiver, an answer rule or the `zeroTouch` block with `secrets` or `secretsProfile` | The fields need triggers file version 12, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. A newer worker hands a draft or grouping job its declared keys at pickup; nothing is queued with them, so no job data version moves. A draft or grouping already queued when its rule or the block gains or changes either field ends as `config-changed` (`question-group-config-changed`) and buys nothing | Upgrade every worker, receiver and console host before a rule or the block declares a key; declare its profile on every worker that runs drafts or groupings |
 | An older worker, receiver or job image, a trigger with `run.thinkingLevel` | The field needs triggers file version 20, so an older receiver or worker refuses to load such a file, keeping the triggers it had on a live edit. A job of it is queued at job data version 20, which an older worker holds (`newer-release`) until a worker that reads it takes it, spending nothing. A job a stale receiver queued without the level takes it from a newer worker's triggers file at pickup, and a newer worker refuses an older image before spend (`job-image-run-thinking-level-unsupported`). No job runs at `medium` without saying so | Upgrade every worker, receiver and console host and the job image before a trigger sets a level, and run `pi-dispatch triggers check` with the new release first ([thinking level](triggers.md#thinking-level)) |
+| An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
+| An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -364,6 +371,93 @@ docker ps -a --filter status=created --no-trunc --format '{{.ID}} {{.CreatedAt}}
 Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` or
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
+
+## 5.7.0: Tasks and a page per task, follow-ups that start paid jobs, New task, and a project's council
+
+5.7.0 ships everything since 5.6.3.
+
+**First, what costs money without being asked: follow-ups are on by default.** After the upgrade up to 3 more paid jobs
+may start by themselves for each pull request your jobs open. When such a pull request goes red, or no longer merges
+into the default branch, the work goes back to the job that made it. That holds for every label trigger with
+`"resume": true`, on GitHub and Forgejo, and for the pull requests of runs that end after the upgrade. Each is a job
+like any other, inside its cap and every budget and limit. **A trigger with no `maxCostUsd`, on a deployment with no
+`PI_MAX_COST_USD`, has [no dollar cap](follow-ups.md#what-caps-one) on them either: set one first.**
+
+To have none, decide before the first worker moves:
+
+- **For one trigger**, write `"followUp": { "mode": "off" }` in its `run`, or `"shadow"` to record what would be sent
+  and start nothing. 5.6.3 loads such a file and ignores the field, so you can write it today. Write it only on a label
+  trigger with `"resume": true`: 5.7.0 refuses the file where it stands on any other.
+- **For a whole project**, only once every worker and every console runs 5.7.0: turn Follow-ups off in its Settings, or
+  write `"followUps": false` on the project and `"version": 3` in projects.json. 5.6.3 refuses such a file.
+
+**Second, pi's draft of a task is on as well, at $0.05 a draft, and it waits for a person.** It spends that only when a
+signed-in operator presses **Draft it** in New task and confirms. A draft counts on the project and on the repository it
+reads, on their dollars and on their runs a day ([what it costs](costs.md#a-draft-of-a-task)). To have no drafts, set
+`PI_TASK_DRAFT_COST_USD=0` for the worker and the console before you upgrade; 5.6.3 does not read it.
+
+Nothing else that is new spends by itself. New task opens an issue for free, and starts the automation you pick after a
+Confirm that names the most its run may cost. A council is off until you write one. One repair does: with a `modelRoles`
+block in the triggers file, model pool checks, question grouping and a dispatcher's decisions failed before their
+container started. They run now, inside the caps they have.
+
+**What moves, in this order.** Pause first ([the order](#the-order)), and resume only when all of it runs 5.7.0.
+
+1. **Check your files with 5.7.0 before a service starts on them**, after the `npm install` and before the first
+   restart. `pi-dispatch triggers check` refuses a near miss of `run.followUp` (`followup`, `follow_up`), which 5.6.3
+   loaded and dropped. projects.json is refused the same way for a near miss of `followUps` or `council`. A worker does
+   not start on either file once it is refused, nor a receiver or a poller on the triggers file. If a `SKILL.md` of
+   yours has a `steps:` key of its own in its frontmatter, read
+   [what 5.7.0 takes it for](workflows.md#say-what-a-skills-steps-are).
+2. **The job image.** A run's declared steps, images in a request, a draft of a task and a council need 5.7.0's, and
+   only there does a draft of an answer take no system prompt from the repository. Every other job runs on an older
+   image as it did. Rebuild the images you derived from ours.
+3. **Every worker.**
+4. **Every receiver and poller**, in the same `npm install` (their dependency range moves to `^5.7.0`), and before you
+   resume. From 5.7.0 on a job whose issue closed while it waited is dropped. A new request often joins such a job, and
+   an older receiver does not leave word of that, so the request would be dropped with it and nobody told
+   ([the row](#a-waiting-job-whose-item-closed-is-dropped-1309)).
+5. **Every console and every `/dispatch`, in the same window.** Until every worker runs 5.7.0 the console says "at
+   least" beside what needs a person, and Fleet says which machine is behind.
+6. **Before you resume**, look at the jobs that are held for an issue or a pull request that is closed, and ask again
+   for the ones you still want.
+
+**On GitHub, follow-ups read checks.** The App needs Checks and Commit statuses, read-only. An App made before 5.6.0
+does not have them until you add both and accept them on its installation
+([App permissions](github.md#app-permissions)). Without them no failed check goes back to a job. A conflict still does.
+
+**What gets a newer version, and what 5.6.3 does with it.** A file or a job without the new field keeps the version it
+had.
+
+| What | Version | Because of | In 5.6.3 |
+|---|---|---|---|
+| projects.json | 3 | `"followUps": false` on a project | A worker and a console refuse the file. A running worker keeps its last good copy, and one that restarts does not start |
+| projects.json | 4 | a `council` on a project | The same |
+| A job | 21 | a follow-up | A worker leaves it waiting as `newer-release` and spends nothing; a worker of 5.7.0 takes it |
+| A job | 22 | a council's own job | The same |
+| A job | 23 | a run that New task started | The same |
+| A job | 24 | a draft of a task | The same |
+| A run's kept files | 2 | a run whose request shows an image | A worker and a console refuse the whole list of that run's files, so none of them opens there |
+| triggers.json | 20, as before | `run.followUp` and `run.council` ask for no version | Both are ignored |
+
+So turn the first project's follow-ups off, and write the first `council`, only once every worker and every console runs
+5.7.0.
+
+**What a council may cost, once you write one.** One council costs at most $0.30 and a project's councils together at
+most $3.00 a UTC day, unless you set other amounts. The whole $0.30 is set aside before the first vote, and what it did
+not use goes back. It counts against the project's and the deployment's own limits too
+([what it costs](council.md#what-it-costs)). The limit of every other job is counted as it was. In 5.7.0 a council
+settles nothing: a person still decides every request.
+
+**To go back to 5.6.3**, before [the usual steps](#rolling-back):
+
+1. With 5.7.0 still running, turn follow-ups and every council off. Then let the follow-ups, the councils, the runs that
+   New task started and the drafts that are in line end, or cancel them: a 5.6.3 worker leaves them waiting.
+2. Take `council` and `followUps` out of every project, and have `"version"` at 2 in projects.json where a project has a
+   `roadmap`, else at 1. The console writes that version itself when you take them out there.
+3. `run.followUp` and `run.council` may stay in the triggers file, since 5.6.3 ignores them.
+
+Each part's stored-state changes and mixed-version notes are in [5.7.0](#570) below.
 
 ## 5.6.3: the console's one shell and Home, work records, a trigger's thinking level, the Google AI Ultra plan, and pi 1.10.0
 
@@ -663,96 +757,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: an answer draft takes no system prompt from the repository (#1440)
+### 5.7.0
 
-| Stored state | What changes and how to move it |
-|---|---|
-| Job image | Answer drafts need the new image for it: on an older one a `.pi/SYSTEM.md` on the default branch still takes the place of pi's own system prompt in the job that drafts an answer. Rebuild derived images. Nothing is refused and nothing stored changes, in either order. |
-
-### Unreleased: pi's draft of a task (#1358)
-
-An operator can let pi write a new task from a sentence ([a draft by pi](work.md#a-draft-by-pi)). **It is on after the upgrade, at $0.05 a draft**, on the
-deployment's default model: it spends that only when a signed-in operator presses Draft it and confirms. **To have no drafts, set
-`PI_TASK_DRAFT_COST_USD=0` for the worker and the console** before you upgrade; New task then says that drafts are off. With a default model that can write none for $0.05
-([which fit](costs.md#a-draft-of-a-task)) the page says what it needs. **Release the job image, the worker and the console together.** The receiver has no change.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Settings | NEW `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set. The worker refuses to start on one it cannot read or over 1.00. |
-| Job image | NEW capability `taskDraft`. An older image refuses a draft before spending (`job-image-task-draft-unsupported`). Rebuild derived images. |
-| Valkey keys | NEW `tasks:drafts`, the words and the drafts, a day; `tasks:drafts:same:<hash>`, an hour; `tasks:drafts:day:<date>`, two days. Any of them may be deleted: a draft that is still to come then buys nothing. |
-| Job data | A draft's job is version 24, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
-| Limits | A draft counts on the project and on the repository it reads: their dollar windows and their runs a day. `concurrent` does not hold it. |
-| Run records | NEW purpose `task-draft`, with no target, its project named, out of workload rates, and four reasons: `task-draft-invalid`, `task-draft-not-needed`, `task-draft-repository-unread` and `job-image-task-draft-unsupported`. A console of an earlier release shows the reason's word without an explanation. |
-| Audit log | NEW kinds `task-draft` and `task-draft-stop`. Neither holds your words. |
-| Mixed versions | Safe in every order. With no upgraded worker a draft ends after 10 minutes and nothing was spent. |
-| Rolling back | Let the running ones end first. An earlier worker leaves a queued one waiting as `newer-release`; nothing else reads the keys. |
-
-### Unreleased: New task in the console (#1358)
-
-An operator can add a task in the console: it opens an issue and starts one of your automations on it
-([New task](console.md#new-task), [how it is made once](work.md#a-task-made-in-the-console)). **Release the worker and the
-console together.** The job image and the receiver have no change. Nothing is refused and nothing needs moving.
-
-On GitHub the App needs Issues write, which it has where it comments. The worker's account opens the issue, as it does for
-a roadmap's new item.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Valkey keys | NEW `tasks:new`, one ask each: the person's words until a worker opened the issue, then its outcome, a day. NEW `tasks:new:same:<hash>`, 30 minutes, which keeps the same words from being asked for twice. The work records (`work:i:<item>`) gain `openedFor` on an issue made this way. Deleting the record of an issue whose run is still in line ends that run `task-not-started`. Any of them may be deleted while nothing is asked for. |
-| Job data | Such a job carries `startedBy: "new-task"` and `newTask` and is version 23, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
-| Run records | NEW `startedBy` and `newTask` (the project, who confirmed it, which options were the person's) on such a run, and two reasons, `task-already-started` and `task-not-started`. Every other record is what it was. A console of an earlier release shows the reason's word without an explanation. |
-| Merge grants | No grant in any mode judges a task with an option of its own, nor a later run on its issue, which is left with the new reason `task-options`. Every other decision is what it was. |
-| Follow-ups | The author check accepts an issue made this way, and no other that pi-dispatch's account opened. |
-| Azure DevOps | Make a new item on a roadmap, refused there before, is offered too now. It is made from the documented API and not tested yet ([roadmaps](roadmaps.md)). |
-| Audit log | NEW kind `task-create`. |
-| Mixed versions | Safe in every order. With no upgraded worker an ask ends after 5 minutes with nothing made. An upgraded worker beside a console of an earlier release has no ask to take. |
-| Rolling back | Let the queued ones end first: an earlier worker leaves them waiting as `newer-release`. An ask nobody took is nothing. The issues stay, and an earlier worker sends them no follow-ups. |
-
-### Unreleased: the Tasks board and Needs you (#1357)
-
-The console's Tasks opens a board of every task pi works on ([Tasks](console.md#tasks)). The Parked inbox is now its
-[Needs you](console.md#needs-you), at the same address `/parked`: one list of everything that waits for a person, with the
-roadmaps that wait among it, which now count in the number beside Tasks and in Home's Needs you. A request is answered
-on its task, which has [a page of its own](console.md#a-tasks-page) at `/tasks/<item>` and opens beside the board too;
-`/parked/rules` keeps its address. **Release the worker and the console together.** The job image and the receiver have no
-change.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Valkey keys | NEW `work:t:<item>`, an item's title and who opened it, for an operator's board and a task's page: at most 200 characters and a login, control characters out, the worker's configured secrets replaced, 35 days after its last write ([work items](work.md#what-the-record-holds)). Written when a run starts on an item and when GitHub's or Forgejo's look reads it in full, so the titles of items already followed come in over about the first hour. Deleting one shows the reference instead; nothing to move. |
-| Lane facts | `work:f:<item>` gains how many checks passed and in what, and the newest run's id, flow, trigger row, cause, outcome, reason, whether it was final and whether its container ran (also in the work record, on each new run). Their `followUp` ([below](#unreleased-a-red-pull-request-goes-back-to-its-job-up-to-3-more-paid-jobs-each-1309)) also says what it goes back for and which try of how many. A console of this release reads facts an older worker wrote: those cards say "checks passed" without a count until the item's next look or run. |
-| Mixed versions | Safe in every order. Beside a worker of an earlier release the board shows references for the items that worker handles, and beside a console of an earlier release nobody reads the titles. |
-| Rolling back | Safe: an earlier release reads neither the titles nor the new facts, and the titles expire by themselves. |
-| An approval whose trigger changed or moved since it asked | Stays in Needs you for as long as its request stands, where a run refused over it took it off the list, and offers **End this request** in place of an answer the worker would refuse ([a trigger that changes](approval-gates.md#a-trigger-that-changes)). |
-| Cancelling a waiting or held run that carries an answer | Now ends what it answered: a question, whose run the sweep queued again within half an hour until this release ([a cancel holds](questions.md#answering-on-the-forge)), and an approval a worker had already taken, whose request stayed taken and stopped its item ([cancelling a queued job](console.md#cancelling-a-queued-job)). To answer again instead, withdraw the answer. A request or a question that an earlier release left taken by a job that is gone can be ended now ([when](approval-gates.md#a-trigger-that-changes)). A console of this release beside an older worker ends them too; an older `pi-dispatch cancel` or panel does not. |
-| The fleet chat's `dispatch_parked` | Lists requests in Needs you's order (blocking, high, then the longest waiting), where it listed the newest first; its fields are the same. |
-| Run records, job data, triggers file, `/api/state` | UNCHANGED, checked. In Home's and `/api/state`'s lane counts, In line now also holds a first run that still waits, and Needs you a task whose last run could not start for [the setup](work.md#lanes), which no lane held before, and a question that has waited more than 7 days, which left its lane. |
-
-### Unreleased: a project's council, off until you write one (#1240)
-
-A project may have a [council](council.md): a few AI models that vote on what its runs ask, before a person does. It is off
-for every project until you write a `council` in its entry, and even then a person still decides every request.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Projects file | NEW optional `council` on a project, which makes the file version 4 (the console stamps it; by hand, write `"version": 4` too). A worker or console of an earlier release refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Upgrade every host and console first. A near miss of the name (`councils`, `Council`) refuses the file from this release on, where earlier ones dropped it. A file without the field keeps its version. |
-| Job data | NEW kind `council`, version 22: a reference to the council's record. A worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
-| Valkey keys | NEW `council:*` ([backup.md](backup.md)): the records with the text they judged, kept 35 days, the issue while a council waits for it, at most 7 hours, the day's money, 3 days, and the project's earlier choices, 90 days. Nothing is written for a project with no council. |
-| Run records | NEW `council: { id }` on a council's own run, whose `purpose` is `council`, and twelve reasons: `council-unavailable`, `council-not-needed`, `council-taken-over`, `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-no-class`, `council-day-cap`, `council-late`, `council-refused`, `council-over-cap` and `job-image-council-unsupported`. A console of an earlier release shows the words without an explanation. |
-| Triggers file | NEW optional `run.council`, `false` to leave the council out of a trigger's runs (#1242). It needs no `version`: an earlier release drops it and has no council. A watch rule and a command refuse it. |
-| Roadmap's keys | NEW `roadmap:<project>:answers`: what was chosen for each request of a roadmap (a digest of the request, `apply` or `keep`, and whether a person or an agent chose), for 35 days. A console of an earlier release writes none, so what a person settles there counts neither for nor against a council. |
-| Decisions | Every reader of an approval, a question and a run record now accepts one made by a `council`. Nothing writes one in this release: it is read already so that the release that does can run beside this one. |
-| Model roles | A deployment with a `modelRoles` block: model pool checks, question grouping and dispatcher decisions run. Until now the worker handed each of them the role map, which needs the base commit's agent files beside it, and these jobs have no commit: each failed before its container started (`the trusted agent snapshot could not be staged`). |
-| Cost limits | No job's limit is counted another way. A council's own calls have a bound of their own: at Anthropic's, Google's and OpenAI's own APIs a member that thinks is counted at the output cap its vote is given. |
-| Job image | NEW capability `council`. A council on an image without it is refused before any spend; every other job runs as before. Rebuild derived images on the new base before you turn a council on. |
-| Mixed versions | Write the first `council` only when every worker and console runs this release. |
-| Rolling back | Take `council` out of projects.json, set its version back, and let a queued council end. An earlier release never reads the keys, and they go by themselves. |
-| Council records | The record a council keeps of a request has five fields more: how much the request held (`request.counts`), whether a class was asked for it (`asked`), how many votes are in (`voted`), when a person took it over (`taken`), and any outcome a later release counts. A record without them reads as before, with "not known" in their place. |
-| `/api/state` | Each parked row may carry `council`, `{ state, outcomes }`, and `councilsUnknown` says that the councils could not be read. Nothing else moved. |
-| Counts of what needs you | A request a project's council has now is not counted on Home, in the sidebar or on Needs you's list until the council ends. Without a council nothing changes. |
-
-### Unreleased: a red pull request goes back to its job, up to 3 more paid jobs each (#1309)
+#### A red pull request goes back to its job, up to 3 more paid jobs each (#1309)
 
 **After this upgrade up to 3 more paid jobs may start by themselves for each pull request your jobs open.** Every label
 trigger with `"resume": true` now sends [follow-ups](follow-ups.md): when a pull request its job opened goes red, or no
@@ -779,7 +786,105 @@ already stays as it is until its next run.
 | Mixed versions | An upgraded worker follows what ended on it. An earlier worker that looks at the same item leaves the follow-ups' state as it is. Upgrade the worker and the console together: an earlier console shows a followed item's failed checks in Needs you while the follow-up is on its way. |
 | Rolling back | Turn follow-ups off first, and let the queued ones end: an earlier worker leaves them waiting as `newer-release`. Take `followUps` out of projects.json and set its version back before an earlier release starts on it. |
 
-### Unreleased: images in a request's details (#1405)
+#### New task in the console (#1358)
+
+An operator can add a task in the console: it opens an issue and starts one of your automations on it
+([New task](console.md#new-task), [how it is made once](work.md#a-task-made-in-the-console)). **Release the worker and the
+console together.** The job image and the receiver have no change. Nothing is refused and nothing needs moving.
+
+On GitHub the App needs Issues write, which it has where it comments. The worker's account opens the issue, as it does for
+a roadmap's new item.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `tasks:new`, one ask each: the person's words until a worker opened the issue, then its outcome, a day. NEW `tasks:new:same:<hash>`, 30 minutes, which keeps the same words from being asked for twice. The work records (`work:i:<item>`) gain `openedFor` on an issue made this way. Deleting the record of an issue whose run is still in line ends that run `task-not-started`. Any of them may be deleted while nothing is asked for. |
+| Job data | Such a job carries `startedBy: "new-task"` and `newTask` and is version 23, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Run records | NEW `startedBy` and `newTask` (the project, who confirmed it, which options were the person's) on such a run, and two reasons, `task-already-started` and `task-not-started`. Every other record is what it was. A console of an earlier release shows the reason's word without an explanation. |
+| Merge grants | No grant in any mode judges a task with an option of its own, nor a later run on its issue, which is left with the new reason `task-options`. Every other decision is what it was. |
+| Follow-ups | The author check accepts an issue made this way, and no other that pi-dispatch's account opened. |
+| Azure DevOps | Make a new item on a roadmap, refused there before, is offered too now. It is made from the documented API and not tested yet ([roadmaps](roadmaps.md)). |
+| Audit log | NEW kind `task-create`. |
+| Mixed versions | Safe in every order. With no upgraded worker an ask ends after 5 minutes with nothing made. An upgraded worker beside a console of an earlier release has no ask to take. |
+| Rolling back | Let the queued ones end first: an earlier worker leaves them waiting as `newer-release`. An ask nobody took is nothing. The issues stay, and an earlier worker sends them no follow-ups. |
+
+#### pi's draft of a task (#1358)
+
+An operator can let pi write a new task from a sentence ([a draft by pi](work.md#a-draft-by-pi)). **It is on after the upgrade, at $0.05 a draft**, on the
+deployment's default model: it spends that only when a signed-in operator presses Draft it and confirms. **To have no drafts, set
+`PI_TASK_DRAFT_COST_USD=0` for the worker and the console** before you upgrade; New task then says that drafts are off. With a default model that can write none for $0.05
+([which fit](costs.md#a-draft-of-a-task)) the page says what it needs. **Release the job image, the worker and the console together.** The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Settings | NEW `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set. The worker refuses to start on one it cannot read or over 1.00. |
+| Job image | NEW capability `taskDraft`. An older image refuses a draft before spending (`job-image-task-draft-unsupported`). Rebuild derived images. |
+| Valkey keys | NEW `tasks:drafts`, the words and the drafts, a day; `tasks:drafts:same:<hash>`, an hour; `tasks:drafts:day:<date>`, two days. Any of them may be deleted: a draft that is still to come then buys nothing. |
+| Job data | A draft's job is version 24, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Limits | A draft counts on the project and on the repository it reads: their dollar windows and their runs a day. `concurrent` does not hold it. |
+| Run records | NEW purpose `task-draft`, with no target, its project named, out of workload rates, and four reasons: `task-draft-invalid`, `task-draft-not-needed`, `task-draft-repository-unread` and `job-image-task-draft-unsupported`. A console of an earlier release shows the reason's word without an explanation. |
+| Audit log | NEW kinds `task-draft` and `task-draft-stop`. Neither holds your words. |
+| Mixed versions | Safe in every order. With no upgraded worker a draft ends after 10 minutes and nothing was spent. |
+| Rolling back | Let the running ones end first. An earlier worker leaves a queued one waiting as `newer-release`; nothing else reads the keys. |
+
+#### The Tasks board and Needs you (#1357)
+
+The console's Tasks opens a board of every task pi works on ([Tasks](console.md#tasks)). The Parked inbox is now its
+[Needs you](console.md#needs-you), at the same address `/parked`: one list of everything that waits for a person, with the
+roadmaps that wait among it, which now count in the number beside Tasks and in Home's Needs you. A request is answered
+on its task, which has [a page of its own](console.md#a-tasks-page) at `/tasks/<item>` and opens beside the board too;
+`/parked/rules` keeps its address. **Release the worker and the console together.** The job image and the receiver have no
+change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:t:<item>`, an item's title and who opened it, for an operator's board and a task's page: at most 200 characters and a login, control characters out, the worker's configured secrets replaced, 35 days after its last write ([work items](work.md#what-the-record-holds)). Written when a run starts on an item and when GitHub's or Forgejo's look reads it in full, so the titles of items already followed come in over about the first hour. Deleting one shows the reference instead; nothing to move. |
+| Lane facts | `work:f:<item>` gains how many checks passed and in what, and the newest run's id, flow, trigger row, cause, outcome, reason, whether it was final and whether its container ran (also in the work record, on each new run). Their `followUp` ([below](#a-red-pull-request-goes-back-to-its-job-up-to-3-more-paid-jobs-each-1309)) also says what it goes back for and which try of how many. A console of this release reads facts an older worker wrote: those cards say "checks passed" without a count until the item's next look or run. |
+| Mixed versions | Safe in every order. Beside a worker of an earlier release the board shows references for the items that worker handles, and beside a console of an earlier release nobody reads the titles. |
+| Rolling back | Safe: an earlier release reads neither the titles nor the new facts, and the titles expire by themselves. |
+| An approval whose trigger changed or moved since it asked | Stays in Needs you for as long as its request stands, where a run refused over it took it off the list, and offers **End this request** in place of an answer the worker would refuse ([a trigger that changes](approval-gates.md#a-trigger-that-changes)). |
+| Cancelling a waiting or held run that carries an answer | Now ends what it answered: a question, whose run the sweep queued again within half an hour until this release ([a cancel holds](questions.md#answering-on-the-forge)), and an approval a worker had already taken, whose request stayed taken and stopped its item ([cancelling a queued job](console.md#cancelling-a-queued-job)). To answer again instead, withdraw the answer. A request or a question that an earlier release left taken by a job that is gone can be ended now ([when](approval-gates.md#a-trigger-that-changes)). A console of this release beside an older worker ends them too; an older `pi-dispatch cancel` or panel does not. |
+| The fleet chat's `dispatch_parked` | Lists requests in Needs you's order (blocking, high, then the longest waiting), where it listed the newest first; its fields are the same. |
+| Run records, job data, triggers file, `/api/state` | UNCHANGED, checked. In Home's and `/api/state`'s lane counts, In line now also holds a first run that still waits, and Needs you a task whose last run could not start for [the setup](work.md#lanes), which no lane held before, and a question that has waited more than 7 days, which left its lane. |
+
+#### Every request that waits is listed, and one number says how many (#1309)
+
+The console lists every question and approval that waits, also once the run that asked has left the run history, and says one
+number of what needs a person on Home, beside Tasks, on the board and in Needs you ([Needs you](console.md#needs-you)). Nothing is
+refused and nothing needs moving.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `run:approval:open`, the ids of the approval requests nobody ended yet, by when each was asked. A worker writes it with each request and, as it starts, adds the ones an earlier release asked, in steps beside its work (`approval_list_filled` in its log says how many). An entry whose request is over is taken out as a worker starts and on the approval sweep, and passed over by every reader until then. It holds no text. Deleting it loses nothing: the next worker that starts fills it. |
+| Work records | Their lane facts' `followUp` gains `asked`, the instant a person asked for one more, while that waits for its look (the task then stands in line since then), `limit`, what one task may cost in all, `ran`, how many follow-ups went, and `full: true` once no more ever may. `followUps.state` gains `limit`. An earlier console reads the facts without them; the facts of an earlier worker say none, and the page then leaves those words out. |
+| A host restore's plan | May carry `followUps`, the automations that would start follow-ups again ([backup.md](backup.md)). A console of an earlier release refuses such a plan; run the restore on the host, or upgrade the console. |
+| Questions, approval requests, run records, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
+| Mixed versions | Upgrade the worker and the console of a host together. While a machine runs a release before this one, which keeps no such list, an approval that its worker asked and whose run has left the run history may be missing until an upgraded worker starts, so every count says "at least" and Fleet says which machine it is. |
+| Rolling back | Safe: an earlier release reads neither the key nor the fact. |
+
+#### A project's council, off until you write one (#1240)
+
+A project may have a [council](council.md): a few AI models that vote on what its runs ask, before a person does. It is off
+for every project until you write a `council` in its entry, and even then a person still decides every request.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | NEW optional `council` on a project, which makes the file version 4 (the console stamps it; by hand, write `"version": 4` too). A worker or console of an earlier release refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Upgrade every host and console first. A near miss of the name (`councils`, `Council`) refuses the file from this release on, where earlier ones dropped it. A file without the field keeps its version. |
+| Job data | NEW kind `council`, version 22: a reference to the council's record. A worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Valkey keys | NEW `council:*` ([backup.md](backup.md)): the records with the text they judged, kept 35 days, the issue while a council waits for it, at most 7 hours, the day's money, 3 days, and the project's earlier choices, 90 days. Nothing is written for a project with no council. |
+| Run records | NEW `council: { id }` on a council's own run, whose `purpose` is `council`, and twelve reasons: `council-unavailable`, `council-not-needed`, `council-taken-over`, `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-no-class`, `council-day-cap`, `council-late`, `council-refused`, `council-over-cap` and `job-image-council-unsupported`. A console of an earlier release shows the words without an explanation. |
+| Triggers file | NEW optional `run.council`, `false` to leave the council out of a trigger's runs (#1242). It needs no `version`: an earlier release drops it and has no council. A watch rule and a command refuse it. |
+| Roadmap's keys | NEW `roadmap:<project>:answers`: what was chosen for each request of a roadmap (a digest of the request, `apply` or `keep`, and whether a person or an agent chose), for 35 days. A console of an earlier release writes none, so what a person settles there counts neither for nor against a council. |
+| Decisions | Every reader of an approval, a question and a run record now accepts one made by a `council`. Nothing writes one in this release: it is read already so that the release that does can run beside this one. |
+| Model roles | A deployment with a `modelRoles` block: model pool checks, question grouping and dispatcher decisions run. Until now the worker handed each of them the role map, which needs the base commit's agent files beside it, and these jobs have no commit: each failed before its container started (`the trusted agent snapshot could not be staged`). |
+| Cost limits | No job's limit is counted another way. A council's own calls have a bound of their own: at Anthropic's, Google's and OpenAI's own APIs a member that thinks is counted at the output cap its vote is given. |
+| Job image | NEW capability `council`. A council on an image without it is refused before any spend; every other job runs as before. Rebuild derived images on the new base before you turn a council on. |
+| Mixed versions | Write the first `council` only when every worker and console runs this release. |
+| Rolling back | Take `council` out of projects.json, set its version back, and let a queued council end. An earlier release never reads the keys, and they go by themselves. |
+| Council records | The record a council keeps of a request has five fields more: how much the request held (`request.counts`), whether a class was asked for it (`asked`), how many votes are in (`voted`), when a person took it over (`taken`), and any outcome a later release counts. A record without them reads as before, with "not known" in their place. |
+| `/api/state` | Each parked row may carry `council`, `{ state, outcomes }`, and `councilsUnknown` says that the councils could not be read. Nothing else moved. |
+| Counts of what needs you | A request a project's council has now is not counted on Home, in the sidebar or on Needs you's list until the council ends. Without a council nothing changes. |
+
+#### Images in a request's details (#1405)
 
 A request a run parks with may show [images](questions.md#images-in-a-request), files the run saved in `/artifacts`. They
 are an operator's alone, so a file a request names is marked in the kept files' manifest, and a reader that does not know
@@ -796,7 +901,7 @@ byte for byte what it was. Nothing needs moving.
 | Mixed versions | Upgrade the worker and the console of a host together, and every console before you rely on images: an earlier console shows an operator no image, and shows nobody the other files of such a run. |
 | Rolling back | An earlier worker or console refuses the files of the runs that named one until their retention ends. To read them before that, run this release. |
 
-### Unreleased: the steps a skill declares (#1355)
+#### The steps a skill declares (#1355)
 
 A skill may declare its [steps](workflows.md#say-what-a-skills-steps-are) in its `SKILL.md`, and a run whose trigger sets
 `run.progress` then reports against them. A skill that declares none, and every run of it, is byte for byte what it was.
@@ -813,7 +918,7 @@ skips the whole skill otherwise, in this release as in every earlier one.
 | Mixed versions | Safe in every order. A console of an earlier release reads a run's steps as phases, "Phase 3 of 5", their names to operators only. A job image of an earlier release has no `progressSteps`, so its runs report phases as before and say so; rebuild the image, and derived images on the new base, to see steps. A worker of an earlier release reads no steps. |
 | Rolling back | Safe: an earlier release never reads the key or the field. |
 
-### Unreleased: a project's Skills page (#1355)
+#### A project's Skills page (#1355)
 
 Each project has a [Skills page](console.md#a-projects-skills) in the console. A worker reads a project's repositories for it,
 with the credential its jobs clone them with, and each worker says what its own overlay and packages hold. Nothing is refused
@@ -826,22 +931,7 @@ and nothing needs moving.
 | Mixed versions | Safe in every order. A worker of an earlier release takes no read, so until one worker that holds a repository's credential is upgraded its page says that no machine took the read. A console of an earlier release has no such page. |
 | Rolling back | Safe: an earlier release never reads the keys, and they are gone in half an hour. |
 
-### Unreleased: every request that waits is listed, and one number says how many (#1309)
-
-The console lists every question and approval that waits, also once the run that asked has left the run history, and says one
-number of what needs a person on Home, beside Tasks, on the board and in Needs you ([Needs you](console.md#needs-you)). Nothing is
-refused and nothing needs moving.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Valkey keys | NEW `run:approval:open`, the ids of the approval requests nobody ended yet, by when each was asked. A worker writes it with each request and, as it starts, adds the ones an earlier release asked, in steps beside its work (`approval_list_filled` in its log says how many). An entry whose request is over is taken out as a worker starts and on the approval sweep, and passed over by every reader until then. It holds no text. Deleting it loses nothing: the next worker that starts fills it. |
-| Work records | Their lane facts' `followUp` gains `asked`, the instant a person asked for one more, while that waits for its look (the task then stands in line since then), `limit`, what one task may cost in all, `ran`, how many follow-ups went, and `full: true` once no more ever may. `followUps.state` gains `limit`. An earlier console reads the facts without them; the facts of an earlier worker say none, and the page then leaves those words out. |
-| A host restore's plan | May carry `followUps`, the automations that would start follow-ups again ([backup.md](backup.md)). A console of an earlier release refuses such a plan; run the restore on the host, or upgrade the console. |
-| Questions, approval requests, run records, job data, `.env` | UNCHANGED, checked: no field, version or setting is added. |
-| Mixed versions | Upgrade the worker and the console of a host together. While a machine runs a release before this one, which keeps no such list, an approval that its worker asked and whose run has left the run history may be missing until an upgraded worker starts, so every count says "at least" and Fleet says which machine it is. |
-| Rolling back | Safe: an earlier release reads neither the key nor the fact. |
-
-### Unreleased: a waiting job whose item closed is dropped (#1309)
+#### A waiting job whose item closed is dropped (#1309)
 
 A forge job that waited while its issue or pull request closed or merged ends `item-closed` when a worker picks it up,
 free and with no comment on the item ([closed items](triggers.md#when-the-item-closed-first)). Until now it started and
@@ -866,6 +956,12 @@ still wanted.
 | Forge calls | At the pickup of a forge job the worker reads its item once, with the credential it comments with; with a GitHub App that is two calls, a new installation token and the read. It needs nothing a status comment does not. No call when the item was seen open in the last 5 minutes, by a look or by this worker for the same job, so a job handed back every minute (by a host without its secret bundle, or one that is not its subscription's owner) costs each such host at most one read every 5 minutes. |
 | Mixed versions | An earlier worker starts such a job as it always did, and when it ends one job because another carries its request it leaves no time either, so upgrade every worker that drains the shared queue together. An earlier receiver: above. An earlier console's re-run that joins a waiting job leaves no time; it tells the person that nothing was queued. |
 | Rolling back | Safe: an earlier release never reads the key, and it goes by itself. |
+
+#### An answer draft takes no system prompt from the repository (#1440)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | Answer drafts need the new image for it: on an older one a `.pi/SYSTEM.md` on the default branch still takes the place of pi's own system prompt in the job that drafts an answer. Rebuild derived images. Nothing is refused and nothing stored changes, in either order. |
 
 ### 5.6.3
 
@@ -2907,6 +3003,8 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
      `triggers.json` only for a trigger with `run.excludeExtensions` or `run.excludeExtensionTools`, and no release writes one
      into the other two yet. So take both keys off every trigger before you go back to 4.x, which runs those triggers' jobs with what the keys
      took away;
+   - projects.json of version 3 or 4 (a project with `"followUps": false` or a `council`) is refused before 5.7.0, and one of
+     version 2 (a `roadmap`) before 5.6.0: take the field out and set the version back ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council));
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).
    Fix those by hand, or restore the copy you took before the upgrade. Restoring `triggers.json` re-arms the one-shots
    that fired since: keep the newer `on.disarmed` marks ([backup.md](backup.md#restoring)).

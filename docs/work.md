@@ -328,4 +328,4 @@ reads as no work.
 The record is new state in Valkey: see [upgrading](upgrading.md#work-records-1309). Workers of an earlier
 release write no record and look at nothing, so in a mixed fleet an item lists the runs that ended on upgraded workers
 only, and only upgraded workers look at pull requests. Workers up to 5.6.3 also start a waiting job whose item closed
-([upgrading](upgrading.md#unreleased-a-waiting-job-whose-item-closed-is-dropped-1309)).
+([upgrading](upgrading.md#a-waiting-job-whose-item-closed-is-dropped-1309)).
