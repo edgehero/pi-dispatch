@@ -1029,7 +1029,10 @@ passing, on the record — issue #80.)
   write access included, and what cannot be read starts nothing. An attempt after one whose container started is asked the
   same, but that its own push may have moved the branch and changed what fails. It widens nothing a payload or a model can reach: what failed reaches the job as data
   (`CONST-ISSUE-TEXT-IS-DATA`) and names no trigger, flow, target or limit. Only a person may ask for one more past the three
-  or past a failure sent before, one at a time, and every other check stands then too.
+  or past a failure sent before, one at a time, and every other check stands then too. **AMENDED 2026-12-13 (#1358):** where
+  the issue is one the console opened for a signed-in operator (AN OPERATOR START below), that operator's confirm stands for
+  its author's write access, and only there: the note the opening worker wrote on the item's record (`openedFor`) and the
+  author the forge names must both say it. An issue pi-dispatch's account opened any other way still gets none.
   **Watch exception (#735):** a signed collector finding has no human author. An operator-reviewed source/rule pairing may start only a fresh read-only investigation or a bounded deterministic decision container; it may file or update an issue in the reviewed target. Every code-changing job still requires the existing forge author gate. Direct watch fixes and watch outbox chaining are refused. A signature authenticates the collector, never a log line's author.
   **Local-command review exception (#911):** an operator-reviewed GitHub `review_submitted` listener
   with `run.kind:"local"` may add exact `on.reviewAuthors` logins to the ordinary collaborator gate.
@@ -1278,6 +1281,35 @@ passing, on the record — issue #80.)
   operator's request. This clause adds an operator door beside the webhook one; it never lets a forge user through
   it.
 
+  **AMENDED 2026-12-13 (#1358): a NEW TASK, the third kind (`REQ-NEW-TASK`).** The two kinds above answer a start that
+  passed this gate or repeat one. A signed-in operator may also write the item: the console's New task opens an issue in a
+  repository of one of the deployment's projects and starts on it the job of one label trigger of the reviewed triggers
+  file, as that trigger's label on the issue would. It is a first start, so each part is said in full. **The say-so is the
+  operator's**, as above and no less: a person's confirm of a preview with a ticket of their own session. No agent token,
+  no model-callable tool, no fleet chat card and no kept page asks for one. **It starts what that person chose and nothing in
+  its place**: a project in projects.json, a repository that project names, and a trigger held by its place in the file and by
+  the digest of its whole entry, judged at the preview and again by the worker that takes it. One that is edited, moved or
+  gone by then starts nothing. **The flow and its limits are the reviewed file's**, but for four choices the person may make
+  for that one run: the skill, the model, the turns at most and the image, each read by the file's own loader as if the file
+  said it, so an allowed-model list and a pinned image bind as they do there. No other field can be given. A run with a
+  choice of its own is not the run the file's permissions were reviewed for, so it holds no merge permission, no merge grant
+  judges it or a later run on its issue, no merge review is bought for it, and it gets no follow-ups. **It passes every gate a labelled job passes**: it is built by the one builder, goes on the queue its label's
+  job would, is judged again at its pickup, and reserves before it spends (`CONST-BUDGET-BEFORE-TOKENS`). **Once**: one
+  confirm opens at most one issue and starts at most one job, and a job that comes after that person was told that none was
+  started is refused at its pickup; a label someone put on since starts the automation as that label does. The forge is asked once; an answer that does not say what
+  happened is said to be not known and is never asked again by itself. **The issue is written by pi-dispatch's own account and
+  is recorded as that person's**: its words are theirs and stay data to the agent (`CONST-ISSUE-TEXT-IS-DATA`), and the note of
+  who asked is written by the worker that opened it, from the forge's own answer, and by nothing else. The self refusal is
+  untouched: pi-dispatch's own label on that issue starts nothing, also where the receiver signs in as another account.
+
+  What it does NOT admit, each of which the tests try: a task asked for by an agent token, a viewer, the fleet chat or a
+  kept page; another trigger, project or repository in the place of one that is gone; a field beyond the four; a trigger
+  that runs a command, starts several runs at once or starts on a date; a second issue or a second run from one confirm, a
+  double press, two tabs or a lost answer; a job for an issue the forge refused; a forge payload that carries `startedBy` or
+  `newTask`; and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
+  own author check is not widened: the merge gate leaves the pull request of such an issue to a person where the issue's
+  author is an account with no write access of its own.
+
   **A COMMENT INTO A RUNNING RUN, added for steering (`REQ-STEER-RUNNING-JOB`, issue #646 part 2).** Since a
   steer-armed comment trigger exists, this gate also governs **which comments enter a run that is already going**,
   not only which deliveries start one: a phrase comment the gate admits may be handed to a live run of the same issue
@@ -1289,7 +1321,7 @@ passing, on the record — issue #80.)
   `WRITE_ACCESS` where the gate is a resolved permission), and a late comment's resumed job is the job the same
   admitted comment would have started.
 - **Traces to**: `REQ-TRIGGER-AUTHOR-GATE`, `REQ-WAIT-FOR`, `CONST-HMAC-OVER-RAW-BODY`, `OQ-013`, `OQ-020`, `OQ-029`,
-  `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-AWAIT-INPUT`, `REQ-STEER-RUNNING-JOB`
+  `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-AWAIT-INPUT`, `REQ-STEER-RUNNING-JOB`, `REQ-NEW-TASK`
 - **Acceptance**: Given `@pi fix this` from `author_association: NONE`, the receiver returns 204 and
   enqueues nothing. Given a `pull_request.opened` whose PR `author_association` is `NONE` (a fork PR), the
   receiver returns 204 and enqueues nothing; given the same from a `COLLABORATOR`, exactly one job runs.
@@ -1319,6 +1351,9 @@ passing, on the record — issue #80.)
   answer, the queued job carries `console.by` naming the token and a `console-` delivery id (a re-run carries the
   delivery id and no `console`, `admin/test/job-actions.test.mjs`), and given a `console.by`
   outside the token-name charset, `enqueueForgeJob` refuses it (`worker/test/processor-console-answer.test.mjs`).
+  Given a new task confirmed twice, from two tabs, or with the forge's, Valkey's or the queue's answer lost, there is at
+  most one issue and one job; given one asked for by a viewer, an agent token or a kept page, or a trigger edited between
+  its preview and its taking, there is neither (`worker/test/new-task.integration.test.mjs`, `admin/test/console-actions.test.mjs`).
   Given a phrase comment on a steer-armed comment trigger from an author the gate refuses, on a target with a live
   steer-armed run, on each of the four forges, nothing reaches any inbox and nothing is enqueued; given the same from
   an admitted author, the run's inbox takes it and nothing is enqueued (`receiver/test/steer.test.mjs`, "a stranger's
@@ -1980,6 +2015,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-13 (#1358, New task) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: AN OPERATOR START gains its third kind, a new task: a signed-in operator's confirm opens one issue in a project's repository and starts one label trigger's job on it, held to the trigger by its digest, with four choices for that one run and no merge permission where one is used; what it does not admit is listed. The follow-up clause takes that operator's confirm for the issue author's write access on such an issue alone. **UNCHANGED, checked**: `CONST-HMAC-OVER-RAW-BODY` and the receiver's gate (no delivery path moves, and no payload can carry the job's two new fields), `CONST-BUDGET-BEFORE-TOKENS` (the job reserves at its pickup like any other; opening an issue spends nothing), `CONST-RETRY-INFRA-ONLY` (the two new refusals, `task-already-started` and `task-not-started`, return and are never retried), `CONST-MERGE-NEVER-AUTOMATIC` (its author check is not widened, and a run with a choice of the person's own holds no merge permission and passes no grant's gate), `CONST-ISSUE-TEXT-IS-DATA` (the person's words reach the agent as the issue's, fenced as ever), `CONST-TOKEN-SCOPED-PER-JOB` (the issue is opened and labelled with the worker's own credential, which no container sees), `CONST-PI-VERSION-PINNED`. |
 | 2026-12-13 (#1309 part 3, follow-ups) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, NEW clause "Follow-up", which the owner accepted on 9 Dec with follow-ups on by default: a continuation of an admitted run on the pull request it opened, queued only by the worker's look, with the issue author's write access read again before each start and at every attempt, never on a fork or another pull request, never beside another job of the item, and at most three a pull request. **`CONST-ISSUE-TEXT-IS-DATA` AMENDED**, NEW clause "Failed checks": a check's name, link and note are data in their own fenced section, whoever wrote them. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked: a follow-up merges nothing and carries no `run.mayMerge`, the merge gate judges its run as any run of its trigger, and no file of it calls a merge or approval. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: the signature, the tries, the item's limit and every read are free and come before the claim and, at pickup, before the credential check and every reserve; the job then passes every gate and reserve a label's job does. `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked: a follow-up is a new job with a cause of its own and no retry of a failed one; a refused one returns, and only a read that did not answer throws. `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: the look and the checks read with the worker's own credential, and the job gets its usual token. `CONST-ISOLATION-CONTAINER-PER-JOB` UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.10.0 artifact and changed copies are re-verified), `CONST-BUDGET-BEFORE-TOKENS` (pending MCP namespaces still finish before the prompt; Astra uses the existing bounded pricing paths), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-10 (#1263: an item's text read for a resident) | No term changed. **`CONST-ISOLATION-CONTAINER-PER-JOB`** gains its status sentence only (terms UNCHANGED, checked): an item's text reaches a resident as a read-only file its worker writes into `/inbox/items` after its checks, never as a turn the harness drives. **UNCHANGED, checked**: `CONST-TOKEN-SCOPED-PER-JOB` (no forge token enters a container, its environment or a mount: the read is the worker's, on the host, a GitHub App token minted for the one repository with issues, pull requests and metadata read only, another forge's configured token as it is, which `OQ-062` names; a writer takes no `forgeRead`), `CONST-BUDGET-BEFORE-TOKENS` (every free bound, the shape, the entry, its repositories, its own feed copy, the ten minutes' reuse and the forge's presence, comes before the hour's count, the mint and the forge call), `CONST-ISSUE-TEXT-IS-DATA` (the text is framed by the worker as text from outside and data, everything the forge said inside one fence, author names included, and a reader hands a model the frame alone), `CONST-EGRESS-POLICY-IN-THE-ARGV` (no resident's egress widens: the worker reaches the forge as it already does for the resident's feed), `CONST-RETRY-INFRA-ONLY` (one fetch, one answer, never retried in a loop; a refusal is an answer file too). **Code evidence**: worker/src/resident-forge-read.mjs -> makeResidentForgeRead, makeResidentForgeReader, RESIDENT_READ_GITHUB_PERMISSIONS; worker/src/resident-container.mjs -> residentEnv (`PI_RESIDENT_FORGE_READ`, refused beside a forge token); worker/src/start.mjs (forgeReadBuilt, the reader seam). |

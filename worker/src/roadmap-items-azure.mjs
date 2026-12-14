@@ -13,7 +13,8 @@
  * Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests and not yet measured against a live
  * organisation (a lab is a follow-up). Reads only.
  */
-import { closesOfBranch, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX } from "./roadmap-items.mjs";
+import { createHash } from "node:crypto";
+import { closesOfBranch, ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, openedBy } from "./roadmap-items.mjs";
 import { azureScope } from "./merge-gate-azure-reads.mjs";
 
 const API = "7.1";
@@ -121,8 +122,7 @@ export function azureRoadmapDoneReader({ request }) {
  * ONE ITEM (issue #1294): a work item (`/wit/workitems/{id}?$expand=relations`, open while its `System.State` is none of
  * `AZURE_CLOSED_STATES`, its relations read as the list reads them) or a pull request (`/git/repositories/{repo}/
  * pullrequests/{id}`, open while `active`), read alone; nothing of its text is kept. A 404 is `{ missing: true }`. Fields
- * as Azure DevOps' REST API (7.1) documents them, faked in the tests: no lab has measured them yet. Nothing is made on
- * Azure DevOps (roadmap-asks.mjs `ROADMAP_MAKE_FORGES`).
+ * as Azure DevOps' REST API (7.1) documents them, faked in the tests: no lab has measured them yet.
  */
 export function azureRoadmapItemReader({ request }) {
 	return async function readOne(repo, { number, pull }) {
@@ -149,5 +149,38 @@ export function azureRoadmapItemReader({ request }) {
 		if (AZURE_CLOSED_STATES.includes(f["System.State"])) return { closed: true };
 		const rel = (name) => (Array.isArray(w.relations) ? w.relations : []).filter((r) => r?.rel === name).map((r) => ({ path: projectName, number: otherEnd(r.url) }));
 		return { item: { kind: "issue", path: projectName, number: w.id, updatedAt: f["System.ChangedDate"], draft: false, blockedBy: rel("System.LinkTypes.Dependency-Reverse"), blocks: rel("System.LinkTypes.Dependency-Forward"), parent: rel("System.LinkTypes.Hierarchy-Reverse")[0] ?? null, children: rel("System.LinkTypes.Hierarchy-Forward") } };
+	};
+}
+
+/**
+ * An account of Azure DevOps as its work item events name it, which is by its address alone (`"Name <address>"`, with no id
+ * anywhere): the receiver's own digest of it (`stableActorId`, receiver/src/filter-azure.mjs, held to this one by a test), so a
+ * label event of ours is told from another's and no address is kept. `uniqueName`, which the REST API (7.1) documents in the
+ * answer to a create, is that address. Undefined for what is none, an account with no address say: nothing is then said to be ours.
+ */
+export const azureActorId = (uniqueName) => (typeof uniqueName === "string" && /^[^\s<>@]+@[^\s<>@]+$/.test(uniqueName.trim()) ? `azid-${createHash("sha256").update(uniqueName.trim().toLowerCase()).digest("hex").slice(0, 16)}` : undefined);
+
+/** The work item type a new item is: `Task` is in every process Azure DevOps ships (Basic, Agile, Scrum, CMMI), where `Issue` and `User Story` are not. */
+export const AZURE_TASK_TYPE = "Task";
+
+/** A person's text as a work item's description, which is HTML: every character of theirs shows as they typed it. */
+const asHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "<br>");
+
+/**
+ * MAKE ONE (issue #1358): a new `Task` work item in the member's Azure project, `POST /{project}/_apis/wit/workitems/$Task`
+ * with a JSON Patch document of the person's title and description, with the jobs' own PAT (Work Items, read and write).
+ * Answers `{ number, actor }`, the work item's id and the account that opened it (`azureActorId`); a refusal throws with the HTTP
+ * `status`, and a timeout or a body that is no answer throws with none, which nobody asks again.
+ *
+ * NOT TESTED: written from the REST API (7.1) as Azure DevOps documents it, faked in the tests; no lab has met it (#1253).
+ * `bypassRules` is never sent, so a rule of the project's process that refuses the item refuses it here too.
+ */
+export function azureRoadmapMaker({ request }) {
+	return async function make(repo, { title, body = null }) {
+		const scope = azureScope(repo);
+		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { notSent: true });
+		const fields = [{ op: "add", path: "/fields/System.Title", value: title }, ...(typeof body === "string" && body !== "" ? [{ op: "add", path: "/fields/System.Description", value: asHtml(body) }] : [])];
+		const got = await request("POST", withVersion(`/${scope.project}/_apis/wit/workitems/$${AZURE_TASK_TYPE}`), fields, { contentType: "application/json-patch+json" });
+		return { number: got?.id, ...openedBy(azureActorId(got?.fields?.["System.CreatedBy"]?.uniqueName)) };
 	};
 }

@@ -1,0 +1,88 @@
+/**
+ * What a task needs of each forge (issue #1358, `DES-NEW-TASK`): the issue opened once with the worker's own identity, and
+ * then the automation's label put on it. Two calls on purpose. The label is what starts an automation for everyone else, so
+ * it goes on only after the task's own job is queued (new-task-taker.mjs says why).
+ *
+ * A maker answers `{ number, actor }`, `actor` the forge's id of the account that opened it, as text, which a label event
+ * names too. A failure throws with the HTTP `status` where the forge gave one, or `notSent` where nothing was sent; what is
+ * neither is an issue that may be there, and nobody opens it again (`makeRefused`, roadmap-asks.mjs).
+ *
+ * Opening one was measured on GitHub, GitLab and Forgejo (`worker/test/fixtures/roadmap-lab/`), the labels on Forgejo
+ * (`worker/test/fixtures/new-task-lab/`); GitHub's and GitLab's label calls are the ones their hosts put the parked label on
+ * with. AZURE DEVOPS IS NOT TESTED: it is written from the documented REST API (7.1) and no test here has met a live
+ * organisation (#1253), which the page says beside it.
+ */
+import { azureScope } from "./merge-gate-azure-reads.mjs";
+import { githubRoadmapMaker } from "./roadmap-items-github.mjs";
+import { forgejoRoadmapMaker } from "./roadmap-items-forgejo.mjs";
+import { gitlabRoadmapMaker } from "./roadmap-items-gitlab.mjs";
+import { azureRoadmapMaker } from "./roadmap-items-azure.mjs";
+
+/** Each forge's maker, one for a roadmap's new item and for a task: `(request) => make(repo, { title, body })`. */
+export const ITEM_MAKERS = Object.freeze({ github: githubRoadmapMaker, forgejo: forgejoRoadmapMaker, gitlab: gitlabRoadmapMaker, azure: azureRoadmapMaker });
+
+const twoParts = (repo) => {
+	const parts = String(repo).split("/");
+	if (parts.length !== 2 || parts.some((p) => p === "")) throw Object.assign(new Error("not an owner/name repository"), { notSent: true });
+	return parts.map(encodeURIComponent);
+};
+
+/** GitHub adds labels by name, and makes one the repository does not have yet. */
+function githubLabeler({ request }) {
+	return async (repo, number, labels) => {
+		const [owner, name] = String(repo).split("/");
+		await request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", { owner, repo: name, issue_number: number, labels });
+	};
+}
+
+/** GitLab adds labels by name in one comma-separated field, and makes one the project does not have yet; a name holds no comma. */
+function gitlabLabeler({ request }) {
+	return async (repo, number, labels) => void (await request("PUT", `/projects/${encodeURIComponent(repo)}/issues/${number}`, { add_labels: labels.join(",") }));
+}
+
+const LABEL_PAGES = 20;
+/**
+ * Forgejo takes a label's id, so each name is looked up: the repository's own labels, then its organisation's, and one that
+ * neither has is made on the repository. A repository may hold two labels of one name; the oldest is the one its page shows.
+ */
+function forgejoLabeler({ request }) {
+	const idsOf = async (path) => {
+		const ids = new Map();
+		// Until an empty page: an instance pages below what was asked for (as forgejo-host.mjs reads them).
+		for (let page = 1; page <= LABEL_PAGES; page += 1) {
+			const list = await request("GET", `${path}?limit=50&page=${page}`);
+			if (!Array.isArray(list) || list.length === 0) break;
+			for (const l of list) if (typeof l?.name === "string" && Number.isSafeInteger(l.id) && !(ids.get(l.name) <= l.id)) ids.set(l.name, l.id);
+		}
+		return ids;
+	};
+	return async (repo, number, labels) => {
+		const [owner, name] = twoParts(repo);
+		const own = await idsOf(`/repos/${owner}/${name}/labels`);
+		// A person's own repository has no organisation, which answers 404.
+		const shared = labels.every((l) => own.has(l)) ? new Map() : await idsOf(`/orgs/${owner}/labels`).catch((error) => { if (error?.status === 404) return new Map(); throw error; });
+		const ids = [];
+		for (const label of labels) {
+			let id = own.get(label) ?? shared.get(label);
+			if (id === undefined) id = (await request("POST", `/repos/${owner}/${name}/labels`, { name: label, color: "#1d76db", description: "starts a pi-dispatch automation" }))?.id;
+			if (!Number.isSafeInteger(id)) throw new Error("the label has no id");
+			ids.push(id);
+		}
+		await request("POST", `/repos/${owner}/${name}/issues/${number}/labels`, { labels: ids });
+	};
+}
+
+/** Azure DevOps' labels are a work item's tags, one field, read first so a tag a rule of the project put on stays. */
+function azureLabeler({ request }) {
+	return async (repo, number, labels) => {
+		const scope = azureScope(repo);
+		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { notSent: true });
+		const path = `/${scope.project}/_apis/wit/workitems/${number}`;
+		const item = await request("GET", `${path}?fields=System.Tags&api-version=7.1`);
+		const tags = String(item?.fields?.["System.Tags"] ?? "").split(";").map((t) => t.trim()).filter((t) => t !== "");
+		await request("PATCH", `${path}?api-version=7.1`, [{ op: "add", path: "/fields/System.Tags", value: [...new Set([...tags, ...labels])].join("; ") }], { contentType: "application/json-patch+json" });
+	};
+}
+
+/** Each forge's labeler: `(request) => label(repo, number, labels)`. Adding a label that is there changes nothing. */
+export const ITEM_LABELERS = Object.freeze({ github: githubLabeler, forgejo: forgejoLabeler, gitlab: gitlabLabeler, azure: azureLabeler });

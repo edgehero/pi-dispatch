@@ -277,6 +277,21 @@ test("Home's strip, the board's lane and a project's board count the tasks only 
   assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item), cardsToRead(world.snapshot, { now: NOW }).filter((c) => c.lane === "you").map((c) => c.item));
 });
 
+test("a page that draws the board reads for the cards it draws, judged by one clock: where a lane is longer than the page, the task its council has is in neither", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": "voting" } });
+  const you = world.snapshot.work.cards.you;
+  const last = you.find((card) => card.item === "github:acme/billing#260");
+  you.push(...Array.from({ length: 6 }, (_, i) => ({ ...last, item: `github:acme/billing#${900 + i}`, since: NOW - (6 - i) * 1000 })));
+  for (const page of ["tasks", "task-new"]) {
+    const read = [];
+    const { html } = await drawWith(page, "", { world, fleet: { workTitles: async (items) => { read.push(...items); return { titles: {}, openedBy: {} }; } } });
+    const drawn = Object.values(boardOf(world.snapshot, { now: NOW }).lanes).flatMap((lane) => lane.cards).map((card) => card.item);
+    assert.equal(drawn.includes("github:acme/api#131"), false, "the blocking question its council has stands past the ten");
+    assert.deepEqual([...read].sort(), [...drawn].sort(), page);
+    assert.ok(html.includes("billing#905") && !/<article[^>]*>(?:(?!<\/article>).)*api#131/s.test(html), page);
+  }
+});
+
 test("a task waits for its council alone where the council has every request open on it, also one its card was read too early for", () => {
   const ask = (jobId, target, state = "voting") => ({ jobId, kind: "github", target, parkedAt: NOW - MIN, answered: false, council: state === null ? null : { ...CAME.voting({ question: { id: "77".repeat(32), generation: 1 }, target, kind: "github", jobId }).record, ...(state === "voting" ? {} : { state: "finished" }) } });
   const card = (asks = [], over = {}) => ({ item: "github:acme/web#7", asks, jobs: [], ...over });

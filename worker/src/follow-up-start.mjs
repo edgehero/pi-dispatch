@@ -22,6 +22,7 @@ import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_U
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { openedForOf } from "./new-task-job.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
 import { driveRunFields } from "./roadmap-drive-start.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
@@ -146,6 +147,23 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 	}
 
 	/**
+	 * Whether the issue is still on someone's say-so: its author may write to the repository, as the merge gate asks it. For
+	 * a task a person made in the console (issue #1358) pi-dispatch's own account is the author, which as an App may write
+	 * nothing by that rule, and the say-so is the signed-in operator's who confirmed it. That is taken from the item's record
+	 * alone (`openedFor`, written by the worker that opened it) and only while the forge names the same account as the author,
+	 * the one this worker is: an issue our account opened any other way has no such note, and is judged as anyone's.
+	 */
+	async function saidSoOn({ kind, read, request, repo, number, record, self }) {
+		const opened = openedForOf(record);
+		if (opened !== null && opened.actor !== null && typeof read.issueAuthorIdOf === "function") {
+			const author = await read.issueAuthorIdOf({ request, repo, number });
+			if (author === null) return null;
+			if (String(author) === opened.actor && String(self) === opened.actor) return true;
+		}
+		return authorCanWrite(kind, { request, repo, number });
+	}
+
+	/**
 	 * Everything a start stands on, read now: `{ ok: true, item, followUp }`, or `{ why }` for what stops it. `record` the
 	 * item's as it stands, `sig` the failure judged, `on` the trigger's own rule. The order is cheapest first; each answer
 	 * is a word, never a value.
@@ -208,7 +226,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 			if (base === null) return { why: "unread" };
 			if (conflictSignature(base) !== sig) return { why: "moved" };
 		}
-		const can = await authorCanWrite(kind, { request, repo, number });
+		const can = await saidSoOn({ kind, read, request, repo, number, record, self });
 		if (can !== true) return { why: can === false ? "author-not-writer" : "author-unread" };
 		return { ok: true, item, followUp: { cause, head: tip, ...(base !== null && { base }), checks } };
 	}
@@ -402,7 +420,9 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		// what was pushed.
 		const own = data.target?.type === "issue" && MAKING_TYPES.has(matched?.type);
 		let made = null;
-		if (own && data.resume === true && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
+		// A task a person gave a skill, a model, turns or an image of its own (issue #1358) is not the run the trigger describes, and
+		// a follow-up is the trigger's: what comes of that one is theirs.
+		if (own && data.newTask?.options === undefined && data.resume === true && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
 			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])) };
 			try {
 				const live = policyOf(ref.kind, made);

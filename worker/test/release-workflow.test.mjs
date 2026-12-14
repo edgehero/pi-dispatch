@@ -36,7 +36,7 @@ test("release.yml's suite runs with the contract job's Valkey, VALKEY_TEST_URL a
 	assert.deepEqual(release.services?.valkey, contract.services.valkey, "the release job runs the contract job's Valkey service");
 	assert.ok(release.services.valkey.ports.includes(`${new URL(releaseSuite.env.VALKEY_TEST_URL).port}:6379`), "VALKEY_TEST_URL names the port the service publishes");
 	assert.equal(release["timeout-minutes"], 60, "the release runs one suite and retains its one-hour bound");
-	assert.equal(contract["timeout-minutes"], 90, "repeated suites and browser checks have headroom beyond the measured hour; individual file and step deadlines still hold");
+	assert.equal(contract["timeout-minutes"], 120, "repeated suites and browser checks have headroom beyond the 89 minutes measured (issue #1453); individual file and step deadlines still hold");
 });
 
 test("the suite's run 399 days ahead is in the image job, with the contract job's Valkey, suite env and clock preload (issue #1193)", () => {

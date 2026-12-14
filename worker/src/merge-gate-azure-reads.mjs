@@ -58,10 +58,10 @@ const withVersion = (path, version = API) => `${path}${path.includes("?") ? "&" 
 export function makeAzureRequest({ orgUrl, token, fetchFn = fetch, timeoutMs = MERGE_GATE_READ_MS }) {
 	const root = String(orgUrl ?? "").replace(/\/+$/, "");
 	const auth = `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
-	return async function request(method, path, body = undefined) {
+	return async function request(method, path, body = undefined, { contentType = "application/json" } = {}) {
 		const res = await fetchFn(`${root}${path}`, {
 			method,
-			headers: { Authorization: auth, Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
+			headers: { Authorization: auth, Accept: "application/json", ...(body !== undefined && { "Content-Type": contentType }) },
 			...(body !== undefined && { body: JSON.stringify(body) }),
 			redirect: "error",
 			signal: AbortSignal.timeout(timeoutMs),

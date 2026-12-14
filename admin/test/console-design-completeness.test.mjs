@@ -66,7 +66,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkHostRetire: "Planned by #1361, part of #1352: retiring or renaming a machine; its ledger arrives when it is built.",
   WorkUpgrade: "Planned by #1361, part of #1352: upgrading the fleet in order; its ledger arrives when it is built.",
   WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
-  WorkNewTask: "Planned by #1358, part of #1352: the New task dialog; its ledger arrives when it is built.",
   WorkAutomations: "Planned by #1359, part of #1352: automations in sentences; its ledger arrives when it is built.",
   WorkSystem: "Planned by #1360, part of #1352: the machinery under System; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",

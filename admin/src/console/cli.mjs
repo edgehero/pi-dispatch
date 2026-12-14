@@ -52,6 +52,7 @@ import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
+import { projectsRead, readTaskTriggers, taskPlaces } from "../new-task-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
@@ -1135,6 +1136,14 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1358: where a new task may go and what may pick it up, from this host's projects and triggers files as they are
+      // now (new-task-view.mjs).
+      newTask: async (query = {}) => taskPlaces({
+        projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })),
+        triggers: readTaskTriggers({ path: side.paths.triggersPath, fs }),
+        query,
+        reserveOf: (run) => m.readModel.estimateReserve?.(run, { overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
+      }),
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
@@ -1224,6 +1233,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     mergeGate: fleet.mergeGate,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
+    // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
+    newTask: fleet.newTask,
     zeroTouch,
     sandboxes,
     answerer,

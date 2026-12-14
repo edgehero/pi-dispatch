@@ -74,7 +74,7 @@ export function reviewPrompt({ flow, base, head, pullRequest }) {
  * The review runtime. `mint(repo)` answers a read-only token for that one repository (a throw is retried); `store` is the
  * merge gate store's; `enqueueStep(step, subject)` queues the gate's next look.
  */
-export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, now = () => Date.now(), log = () => {} }) {
 	/** The reference resolved against the file now: the local job, or the result that ends it (recorded as missing). */
 	async function resolve(data) {
 		const ref = reviewReferenceOf(data);
@@ -85,6 +85,12 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		try { stop = await stopped(); } catch { stop = true; }
 		if (stop !== false) {
 			await missing(ref, "stopped");
+			return { result: policy("merge-review-not-needed") };
+		}
+		// Issue #1358: the item's task was started with an option of a person's own, or whether it was is not known: no gate merges
+		// its pull request, so no review of it is paid for.
+		if (ref.subject.type !== "cron" && (await Promise.resolve().then(() => ownOptions(ref.subject)).catch(() => null)) !== false) {
+			await missing(ref, "refused");
 			return { result: policy("merge-review-not-needed") };
 		}
 		let entries;

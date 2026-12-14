@@ -1,0 +1,411 @@
+/**
+ * The worker's side of New task (issue #1358, `DES-NEW-TASK`): a host that serves an ask's repository opens the issue, queues
+ * its automation's job and puts the label on. What may be asked and how it is stored is new-task.mjs's, which the console
+ * shares; this is apart from it, so the console's bundle holds no forge client.
+ *
+ * THE ISSUE IS MADE AT MOST ONCE. The ask is claimed in one compare and set before the forge is called, and the call is made
+ * once: an answer that does not say the forge refused it (a timeout, a server error, a body without a number, a host that
+ * stopped) ends the ask `unknown`, and a person looks. Nobody asks a forge again whether it would make the same issue.
+ *
+ * THE JOB IS QUEUED EXACTLY ONCE, and for that three things hold. Its id is the ask's, so a host that adds it again, not
+ * knowing whether the first add landed, adds nothing; and the queue it goes on is written to the ask before the first add, so
+ * a later try looks and adds where the first one did, whatever the fleet is by then. It takes the window an ordinary label job of
+ * this automation takes (`enqueueForgeJob`), so a person who puts the label on by hand meanwhile joins it, or it joins theirs.
+ *
+ * THE ITEM'S RECORD DECIDES WHETHER IT RUNS, and nothing else: not what the queue answers, and not which host woke last. Its one
+ * key says the run is given up (`taskGivenUp`) or that it stands (`taskBegun`: a host saw its job in line, or a worker picked it
+ * up), each in one compare and set that the other bars, and neither is ever taken back by a host that comes late. So a page
+ * that says "not started" is right whatever add lands after it, and one that says "in line" is right however late another host
+ * gives up (`makeTaskStartCheck` is the pickup's side of it).
+ *
+ * THE LABEL GOES ON LAST, once the job is there: pi-dispatch's own label event starts nothing where the receiver signs in as the same account
+ * (its self rule), and where it does not, the event still finds the window taken, or is refused at its pickup by the item's
+ * own record (`ownLabelStart`). Queued the other way round, a receiver faster than this host would start the automation with
+ * its own options, and the person's choices for this one task would be lost with no word.
+ *
+ * BETWEEN THE TWO ANY HOST MAY FINISH IT. The reference is written to the ask, and the item's record says who it is for, before
+ * the job is queued, so a host that dies there leaves an issue another host queues the job for, for `NEW_TASK_FINISH_MS`. Past
+ * that the ask ends `unstarted`: the issue is there, with no label, and starting it is a person's again.
+ */
+import { SKILL_ASKS_TICK_MS } from "./skill-ask-taker.mjs";
+import { NEW_TASK_AGREE_MS, NEW_TASK_FINISH_MS, NEW_TASK_LEASE_MS, NEW_TASK_SETTLED, askStands, automationWith, newTaskDeliveryId, taskAutomationsOf, wordless } from "./new-task.mjs";
+import { NEW_TASK_OPTIONS, NEW_TASK_STARTED_BY, isTaskStart, taskBegun, taskGivenUp, taskStartStands } from "./new-task-job.mjs";
+import { forgeDeliveryJobId } from "./job-id.mjs";
+import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
+import { LABEL_EVENT, driveRunFields, driveScopeOf } from "./roadmap-drive-start.mjs";
+import { QUEUE, hostQueueName } from "./queue.mjs";
+import { jobNeeds, routeForgeJob } from "./capabilities.mjs";
+import { memberRepo } from "./roadmap-items.mjs";
+import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { parseTriggersDocument } from "./triggers.mjs";
+import { workItemOf } from "./work-record.mjs";
+
+/** How long an issue whose job could not be queued waits before this host tries once more. */
+export const NEW_TASK_RETRY_MS = 10_000;
+
+const iso = (ms) => new Date(ms).toISOString();
+const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
+
+/**
+ * The job a task is: the automation's own label job on the new issue, as `driveJobFields` builds drive's, with what the
+ * person chose for this one task. `entry` the automation with those choices in it (`automationWith`), `base` as the file has
+ * it.
+ *
+ * NO `mayMerge` WITH A CHOICE OF THE PERSON'S OWN. That permission was reviewed for the run the file describes; another skill,
+ * model, image or number of turns is another run, so it opens its pull request and leaves the merge to a person.
+ */
+export function newTaskJobFields({ ask, entry, base, scope, number }) {
+	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, base.on);
+	const options = NEW_TASK_OPTIONS.filter((name) => ask.options[name] !== undefined);
+	return {
+		repo: scope.repo,
+		...(scope.projectId !== undefined && { projectId: scope.projectId }),
+		...(scope.azure !== undefined && { azure: scope.azure }),
+		target: { type: "issue", number, title: ask.title, body: ask.body ?? "" },
+		...run,
+		...(mayMerge === true && options.length === 0 && { mayMerge, mayMergePolicy }),
+		trigger: { event: LABEL_EVENT[scope.kind], action: NEW_TASK_STARTED_BY, deliveryId: newTaskDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "label", label: ask.automation.labels[0] } },
+		startedBy: NEW_TASK_STARTED_BY,
+		newTask: { project: ask.project, by: ask.by, ...(options.length > 0 && { options }), ...(ask.options.flow !== undefined && { flow: base.run.flow }) },
+	};
+}
+
+/**
+ * The queue a task's job goes on: the one the receiver would choose for its label's (`receiver/src/route.mjs`, the one rule of
+ * capabilities.mjs), a host's own where only some hosts hold a secret or wait profile it needs, else the shared one. A
+ * registry that cannot be read is the shared queue, as there.
+ */
+export const taskQueueOf = ({ readHosts, now = Date.now }) => async (kind, fields) => {
+	const needs = jobNeeds(fields);
+	if (needs.length === 0) return QUEUE;
+	const hosts = await Promise.resolve().then(readHosts).catch(() => []);
+	const name = routeForgeJob({ hosts, needs, jobId: forgeDeliveryJobId(kind, fields.trigger.deliveryId), now });
+	return name === null ? QUEUE : hostQueueName(name);
+};
+
+/**
+ * The job a label asks for that joined a task's given-up one, `(data) => queued` or null where the triggers file starts nothing
+ * on that label now: the automation's own label job, as THIS MOMENT's file has it and with none of the choices the given-up one
+ * was confirmed with. Its id follows from the given-up job's, so a second try adds nothing.
+ */
+export const makeLabelJob = ({ readTriggers, queueFor, enqueue }) => async (data) => {
+	const file = readTriggers();
+	const { matched, event, deliveryId } = data.trigger;
+	const entries = parseTriggersDocument(file.text, file.path).triggers;
+	const found = taskAutomationsOf(entries, `${data.kind}:${data.repo}`).find((a) => a.not === null && isForgeTriggerOf(entries, a.entry, data));
+	if (found === undefined) return null;
+	const fields = {
+		repo: data.repo,
+		...(data.projectId !== undefined && { projectId: data.projectId }),
+		...(data.azure !== undefined && { azure: data.azure }),
+		target: data.target,
+		...driveRunFields(found.entry.run, found.entry.on),
+		trigger: { event, action: "labeled", deliveryId: `${deliveryId}-label`, sender: {}, matched: { index: found.index, type: "label", label: matched.label } },
+	};
+	return enqueue(data.kind, fields, await queueFor(data.kind, fields));
+};
+
+/** How often a pickup looks again at who joined a given-up job before it is tried again later. */
+const LEAVE_TRIES = 5;
+
+/**
+ * The pickup's check of a task's own job, `(data) => boolean` (processor.mjs `checkTaskStart`): whether it is the run its item's
+ * record says is started. One compare and set reads that and marks the run as begun, so it is never given up after. A throw is
+ * a record that was not read or written, or a label's job that was not added, which is tried again.
+ *
+ * A RUN THAT WAS GIVEN UP NEVER STARTS, AND MAY STILL CARRY SOMEONE'S REQUEST. Its page said to put the label on; one put on
+ * while the late job waits in line joins it (the window every label job takes), and makes no job of its own. The late job was
+ * built before the task was given up, with that day's cap, model and choices, so it is not what the label asks for: it ends,
+ * and a job of the label's own is added in its place (`labelJob`). That this is owed is on the item's record before the window
+ * is let go (`again`), so a worker that dies between the two leaves it to the next try.
+ */
+export const makeTaskStartCheck = ({ store, asks, labelJob, log = () => {} }) => async (data) => {
+	if (!isTaskStart(data)) return true;
+	const item = workItemOf(data.kind, data.repo, data.target);
+	if (item === null) return false;
+	const jobId = forgeDeliveryJobId(data.kind, data.trigger.deliveryId);
+	const write = async (change, opts) => {
+		const written = await store.update(item, change, opts);
+		if (!["ok", "unchanged", "gone"].includes(written)) throw Object.assign(new Error("the item's work record was not written"), { code: typeof written === "string" ? written : written?.error });
+	};
+	let stands = false;
+	let again = false;
+	await write((current) => {
+		stands = taskStartStands(data, current);
+		again = current.openedFor?.again === jobId;
+		return !stands || taskBegun(current) ? current : { ...current, openedFor: { ...current.openedFor, begun: true } };
+	});
+	if (stands) return true;
+	for (let tries = 0; tries < LEAVE_TRIES; tries++) {
+		const joined = await asks.read(jobId);
+		if (joined.at !== null && !again) {
+			await write((current) => ({ ...current, type: current.type ?? "issue", openedFor: { ...current.openedFor, again: jobId } }), { create: true });
+			again = true;
+		}
+		if (!(await asks.leave(jobId, joined.raw))) continue;
+		if (again) log("new_task_label_again", { jobId, queued: (await labelJob(data))?.id ?? null });
+		return false;
+	}
+	throw new Error("who joined a given-up job could not be settled");
+};
+
+/**
+ * The taker. `tasks` is `makeNewTasks`'s; `projects()` this host's projects.json; `readTriggers()` its triggers file as
+ * `{ text, path }` (a throw is a file that cannot be read: another host may take the ask); `serves(kind)` whether it holds
+ * that forge's credential; `makeItem(member, { title, body })` `{ number, actor }` and `labelItem(member, number, labels)`,
+ * both throwing as new-task-forges.mjs says; `projectIdOf(path)` GitLab's; `work` the work store;
+ * `queueFor(kind, fields)` `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
+ * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. One look at a time, and `tick` never throws.
+ */
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, now = Date.now, log = () => {} }) {
+	let timer = null;
+	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
+	// ten seconds and not at every look.
+	const tried = new Map();
+	let looking = false;
+	let stopped = false;
+	let failing = false;
+
+	/** What this host's own triggers file says of the ask's automation: `{ entry, base }`, `"changed"`, or null where it could not be read. */
+	function automationNow(ask) {
+		let file;
+		let entries;
+		try {
+			file = readTriggers();
+			entries = parseTriggersDocument(file.text, file.path).triggers;
+		} catch {
+			return null;
+		}
+		const { index, digest } = ask.automation;
+		const found = taskAutomationsOf(entries, ask.member).find((a) => a.index === index);
+		if (found === undefined || found.digest !== digest || found.not !== null) return "changed";
+		const own = automationWith(file.text, file.path, index, ask.options);
+		return own.refusal === undefined ? { entry: own.entry, base: found.entry } : "changed";
+	}
+
+	async function settle(row, state, more = {}) {
+		tried.delete(row.id);
+		const next = { ...wordless(row.ask), state, settledAt: iso(await tasks.now()), ...more };
+		const written = await tasks.swap(row, next);
+		log(written ? "new_task_settled" : "new_task_unsettled", { ask: row.id, state, ...(more.why && { why: more.why }), ...(Number.isSafeInteger(more.status) && { status: more.status }) });
+		return next;
+	}
+
+	/** Take the ask for this host, or null where another got there first. */
+	async function claim(row, more) {
+		const ask = { ...row.ask, host, takenAt: iso(await tasks.now()), ...more };
+		const raw = JSON.stringify(ask);
+		return (await tasks.swap(row, ask)) ? { id: row.id, raw, ask } : null;
+	}
+
+	/** Open the issue: the row with its reference, or null once the ask has ended. */
+	async function open(row) {
+		let got;
+		try {
+			got = await makeItem(row.ask.member, { title: row.ask.title, body: row.ask.body });
+		} catch (error) {
+			const status = Number.isSafeInteger(error?.status) ? { status: error.status } : {};
+			if (error?.notSent === true) return void (await settle(row, "refused", { why: "no-credential" }));
+			if (makeRefused(error)) return void (await settle(row, "refused", { why: "forge-refused", ...status }));
+			return void (await settle(row, "unknown", { why: "no-answer", ...status }));
+		}
+		const ref = newItemRef(row.ask.member, Number(got?.number));
+		if (ref === null) return void (await settle(row, "unknown", { why: "no-answer" }));
+		const made = { ref, madeAt: iso(await tasks.now()), ...(typeof got.actor === "string" && { actor: got.actor }) };
+		log("new_task_made", { ask: row.id, item: ref });
+		const next = await claim(row, { state: "made", ...made });
+		if (next === null) {
+			// The forge took so long that this ask was said to be not known meanwhile. It is known now, and nothing starts: the
+			// person was told to look, and may have started it. Whose issue it is stays true, so its follow-ups know it.
+			const late = (await tasks.rows()).find((r) => r.id === row.id);
+			if (late?.ask?.state === "unknown") {
+				await settle(late, row.ask.mode === "open" ? "opened" : "unstarted", { ...made, ...(row.ask.mode === "start" && { why: "not-finished" }) });
+				await noteOpened({ ...row.ask, ...made }, null);
+			}
+		}
+		return next;
+	}
+
+	const numberOf = (ask) => Number(/#([1-9][0-9]*)$/.exec(ask.ref)[1]);
+
+	/**
+	 * Say on the item's record who opened it and for whom, and, with `jobId`, which run is started for it and what the person
+	 * chose for that run; with null, that none is. Before anything starts on it: the run's own pickup asks for it
+	 * (`makeTaskStartCheck`), and so does the merge gate (`ownOptionsOf`). True once the record says so; false where it says the
+	 * other for good: a run that was given up is not named again, and one that `begun` says is in line is not given up. Throws
+	 * where it was not written.
+	 */
+	async function noteOpened(ask, jobId, { begun = false } = {}) {
+		const m = memberRepo(ask.member);
+		const item = workItemOf(m.kind, m.repo, { type: "issue", number: numberOf(ask) });
+		const options = NEW_TASK_OPTIONS.filter((name) => ask.options?.[name] !== undefined);
+		const openedFor = { by: ask.by, at: Date.parse(ask.madeAt), actor: ask.actor ?? null, ...(jobId !== null && { labels: ask.automation.labels, jobId, ...(options.length > 0 && { options }) }) };
+		let stands = false;
+		const written = await work.update(item, (current) => {
+			stands = jobId === null ? !taskBegun(current) : !taskGivenUp(current);
+			// Its mark stays: a later try of the same run has nothing to take back.
+			const next = { ...openedFor, ...((begun || (current.openedFor?.jobId === jobId && taskBegun(current))) && { begun: true }) };
+			return !stands || JSON.stringify(current.openedFor) === JSON.stringify(next) ? current : { ...current, type: current.type ?? "issue", openedFor: next };
+		}, { create: true });
+		if (written !== "ok" && written !== "unchanged") throw Object.assign(new Error("the item's record was not written"), { code: typeof written === "string" ? written : written?.error });
+		// Its title for the board, which shows a task before its first run ends. Never what the rest waits for.
+		if (ask.title !== undefined) await Promise.resolve(work.noteTitle?.(item, ask.title)).catch(() => {});
+		return stands;
+	}
+
+	/**
+	 * An add that came back after its run was given up: the job in line will not start, so it lets go of the window at once, and
+	 * the label its page asked for makes a job of its own. One that a label joined already is the pickup's (`makeTaskStartCheck`).
+	 */
+	async function leaveLate(ask, jobId) {
+		const m = memberRepo(ask.member);
+		const { record } = await work.read(workItemOf(m.kind, m.repo, { type: "issue", number: numberOf(ask) }));
+		if (!taskGivenUp(record)) return;
+		const { raw, at } = await asks.read(jobId);
+		if (at === null) await asks.leave(jobId, raw);
+	}
+
+	/**
+	 * An issue that is there: its job queued, its label put on, the ask ended. `serving` is false for a host that may only end
+	 * one that every host that could go on with it has left (`consider`).
+	 */
+	async function finish(held, serving = true) {
+		let row = held;
+		const { ask } = row;
+		if (ask.mode === "open") {
+			await noteOpened(ask, null);
+			return settle(row, "opened");
+		}
+		const { kind } = memberRepo(ask.member);
+		const jobId = forgeDeliveryJobId(kind, newTaskDeliveryId(ask.id));
+		let started = { jobId };
+		const unstarted = (why) => settle(row, "unstarted", { why });
+		// No queue on the ask is no add yet, by any host. A job that is there is the run only while the record says so.
+		const there = ask.queue !== undefined && (await hasJob(jobId, ask.queue));
+		if (there) {
+			if (!(await noteOpened(ask, jobId, { begun: true }))) return unstarted("not-finished");
+		} else {
+			const found = (await tasks.now()) - Date.parse(ask.madeAt) > NEW_TASK_FINISH_MS ? "not-finished" : serving ? automationNow(ask) : null;
+			if (found === null) return null;
+			if (typeof found === "string") {
+				// Whatever the queue holds by now. A worker that took the run up meanwhile is the one that keeps it.
+				if (await noteOpened(ask, null)) return unstarted(found === "changed" ? "automation-changed" : found);
+			} else {
+				const scope = await driveScopeOf({ member: ask.member, ref: ask.ref, trigger: found.base, projectIdOf });
+				if (scope === null) return null;
+				if (!(await noteOpened(ask, jobId))) return unstarted("not-finished");
+				const fields = newTaskJobFields({ ask, ...found, scope, number: numberOf(ask) });
+				// Claimed once more on every try, between the note and the add: writing the note may have taken minutes, and an ask another
+				// host ended by then is added to by nobody.
+				row = await claim(row, ask.queue === undefined ? { queue: await queueFor(kind, fields) } : {});
+				if (row === null) return null;
+				const queued = await enqueue(kind, fields, row.ask.queue);
+				// An add that took minutes may come back to an ask another host has ended by then: nothing more is done for it here,
+				// and no label goes on an issue whose page says to put it there.
+				row = await claim(row, {});
+				if (row === null) {
+					if (queued?.deduplicated !== true) await leaveLate(ask, jobId);
+					return null;
+				}
+				// A job someone else started on the issue in the seconds it exists: it took the window, so it is the one run, as the
+				// automation is, and the item says so.
+				if (queued?.deduplicated === true) started = { jobId: queued.survivingJobId, theirs: true };
+				// In line, which the record says before the label does: no host that stalled on its way to giving the run up can now.
+				if (!(await noteOpened({ ...ask, ...(started.theirs && { options: {} }) }, started.jobId, { begun: true }))) return unstarted("not-finished");
+				log("new_task_queued", { ask: row.id, jobId: started.jobId, ...(started.theirs && { theirs: true }) });
+			}
+		}
+		let unlabelled = {};
+		try {
+			if (!serving) throw new Error("no credential for it here");
+			await labelItem(ask.member, numberOf(ask), ask.automation.labels);
+		} catch (error) {
+			unlabelled = { why: "label-failed", ...(Number.isSafeInteger(error?.status) && { status: error.status }) };
+		}
+		return settle(row, "started", { ...started, ...unlabelled });
+	}
+
+	/** Whether this host may act on the ask: its project holds the repository here, and it can reach the forge as itself. */
+	function mine(ask) {
+		const entry = (projects() ?? []).find((p) => p?.id === ask.project);
+		if (!serves(memberRepo(ask.member).kind)) return false;
+		return entry === undefined ? false : (entry.members ?? []).includes(ask.member) ? true : "member-gone";
+	}
+
+	async function consider(row, at) {
+		const ask = row.ask;
+		if (ask.state === "made") {
+			// Its own host goes on at once; another leaves it to that host for a while. Past the time a run is still started for it, any
+			// host may end it: one whose project or credential is gone everywhere would otherwise be said to be on its way for a day.
+			const serving = mine(ask) === true;
+			if (ask.host !== host && at - Date.parse(ask.takenAt) < NEW_TASK_LEASE_MS) return;
+			if (!serving && at - Date.parse(ask.madeAt) <= NEW_TASK_FINISH_MS + NEW_TASK_LEASE_MS) return;
+			if (now() - (tried.get(row.id) ?? -Infinity) < NEW_TASK_RETRY_MS) return;
+			tried.set(row.id, now());
+			const held = await claim(row, {});
+			return held === null ? undefined : void (await finish(held, serving));
+		}
+		const may = mine(ask);
+		if (may === false) return;
+		const now0 = ask.mode === "start" && may === true ? automationNow(ask) : undefined;
+		if (now0 === null) return;
+		const no = may === "member-gone" ? may : now0 === "changed" ? "automation-changed" : null;
+		// Hosts' files may differ for a moment after an edit: one that does not agree leaves the ask to one that does, then says no.
+		if (no !== null) return at - Date.parse(ask.at) < NEW_TASK_AGREE_MS ? undefined : void (await settle(row, "refused", { why: no }));
+		const held = await claim(row, { state: "taken" });
+		if (held === null) return;
+		log("new_task_taken", { ask: row.id, mode: ask.mode });
+		const made = await open(held);
+		if (!made) return;
+		tried.set(row.id, now());
+		await finish(made);
+	}
+
+	const taker = {
+		start() {
+			if (timer === null && tasks.ready) {
+				timer = setInterval(() => void taker.tick(), SKILL_ASKS_TICK_MS);
+				timer.unref?.();
+			}
+			return taker;
+		},
+		close() {
+			stopped = true;
+			clearInterval(timer);
+		},
+		async tick() {
+			if (looking || stopped) return;
+			looking = true;
+			try {
+				const rows = await tasks.rows();
+				failing = false;
+				const at = rows.length > 0 ? await tasks.now() : 0;
+				for (const row of rows) {
+					if (stopped) break;
+					if (row.ask === null) continue;
+					try {
+						const stands = askStands(row.ask, at);
+						// An ask past its time is ended by a host that could have taken it, and by no other: what one host cannot serve is not
+						// its to call over. The console ends one that no host serves, when it is read or before another is kept.
+						if (stands !== row.ask) {
+							if (stands === null || mine(row.ask) === true) await tasks.swap(row, stands);
+							continue;
+						}
+						if (NEW_TASK_SETTLED.includes(row.ask.state) || row.ask.state === "taken") continue;
+						await consider(row, at);
+					} catch (error) {
+						// The ask stays where it was written last: one that was made is gone on with, one that was taken ends `unknown`.
+						log("new_task_failed", { ask: row.id, code: codeOf(error) });
+					}
+				}
+			} catch (error) {
+				// Once for a fault that lasts, since this looks every two seconds.
+				if (!failing && !stopped) log("new_tasks_unread", { code: codeOf(error) });
+				failing = true;
+			} finally {
+				looking = false;
+			}
+		},
+	};
+	return taker;
+}

@@ -17,7 +17,7 @@
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 22;
+export const JOB_DATA_VERSION = 23;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -60,8 +60,11 @@ export const JOB_DATA_VERSION = 22;
  * `council` (issue #1240), at 22: a project's council, resolved to a local job with no folder. An older worker would read the
  * unknown kind as a forge it has no credentials for and record a refused run of a job that was never a run, while the record
  * of the council waits for votes nobody is asked for.
+ * `newTask` (issue #1358), at 23: a task a person made in the console. An older worker would run it as a label job and not
+ * know the trigger of one given another skill, so a check that goes back to the file (its secret bundle, its endpoints, its
+ * merge permission) would judge it as a changed trigger's, and its record would not say that a person started it here.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,
@@ -78,6 +81,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
 	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
 	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : 1,
+	// Issue #1358: the start a person's confirm of New task made, at 23. `startedBy` was one word, drive's, which the field
+	// table's 18 stands for; a worker of that release reads this one as no start it knows.
+	startedBy: (by) => by === "new-task" ? 23 : 1,
 });
 
 /** The field that carries the version. */

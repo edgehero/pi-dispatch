@@ -729,6 +729,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     outTimer = later(unconfirmed, SIGN_OUT_TIMEOUT_MS);
     post("/logout", {}).then(function (r) {
       // Any press's 200 is the sign-out, whichever press it answers.
+      if (r.status === 200) newTaskForget();
       if (r.status === 200) location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");
       else unconfirmed();
     }, unconfirmed);
@@ -1799,8 +1800,16 @@ ${FIT_JS}
   // it or the page did, so no page asks for it. What was done stands in a banner over the page, and the reader pressed far
   // below it: the browser would put them back there, where nothing says that it was made. The entry's own state carries to the
   // page that comes that it lands, and where the reader was; the browser is told to leave the scroll alone.
+  // A change whose own page is at another address (\`to\`, issue #1358) is read there, and lands there the same way: an entry's
+  // state stays with the entry, so the tab's own storage tells the page at that address, once.
   var landing = false;
-  function reloadDone() {
+  var LANDS_AT = "pd-lands-at";
+  function reloadDone(to) {
+    if (typeof to === "string") {
+      try { sessionStorage.setItem(LANDS_AT, to); } catch (e) { /* the page comes all the same */ }
+      location.assign(to);
+      return;
+    }
     landing = true;
     try {
       var state = history.state !== null && typeof history.state === "object" ? history.state : {};
@@ -1812,16 +1821,20 @@ ${FIT_JS}
   // At the start of a page that comes after a change: its done banner in view, the title holding the focus. A page that draws
   // none (its banner went to another tab, or expired) is where the reader had it.
   function landDone() {
-    var state = null;
+    var state = null, at = null;
     try { state = history.state; } catch (e) { /* no entry to ask */ }
-    if (state === null || typeof state !== "object" || typeof state.done !== "number") return;
-    var left = Object.assign({}, state);
-    delete left.done;
-    try { history.replaceState(left, ""); } catch (e) { /* it lands once more at the next reload */ }
+    try { at = sessionStorage.getItem(LANDS_AT); if (at !== null) sessionStorage.removeItem(LANDS_AT); } catch (e) { /* nothing is kept where nothing can be */ }
+    var back = state !== null && typeof state === "object" && typeof state.done === "number" ? state.done : null;
+    if (back === null && (at === null || at !== location.pathname + location.search)) return;
+    if (back !== null) {
+      var left = Object.assign({}, state);
+      delete left.done;
+      try { history.replaceState(left, ""); } catch (e) { /* it lands once more at the next reload */ }
+    }
     var title = document.querySelector("[data-done] .banner__t");
     var land = function () {
       try {
-        if (!title) { window.scrollTo(0, state.done); return; }
+        if (!title) { if (back !== null) window.scrollTo(0, back); return; }
         title.setAttribute("tabindex", "-1");
         title.focus({ preventScroll: true });
         title.scrollIntoView({ block: "center" });
@@ -1957,8 +1970,11 @@ ${FIT_JS}
     countdown = setInterval(tick, 1000);
   }
   // The button that sent the form: the event's submitter when it is the form's own, else the form's submit button.
+  // Enter in a field names the form's first one: where that is no button a person sees (data-enter, issue #1358), it stands
+  // for the form's primary one.
   function submitterOf(form, ev) {
-    return ev && ev.submitter && typeof form.contains === "function" && form.contains(ev.submitter) ? ev.submitter : form.querySelector("button[type=submit]");
+    var b = ev && ev.submitter && typeof form.contains === "function" && form.contains(ev.submitter) ? ev.submitter : form.querySelector("button[type=submit]");
+    return b && b.hidden === true ? form.querySelector("button[type=submit].btn--primary") || b : b;
   }
   function submitText(form, ev) {
     var b = submitterOf(form, ev);
@@ -1974,7 +1990,7 @@ ${FIT_JS}
     var mine = openSlot(form, action, label, opener, undefined, quiet);
     var body;
     fieldErrors(form, null);
-    try { body = bodyOf(form); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
+    try { body = bodyOf(form, opener); } catch (e) { fieldErrors(form, e.message); slotSays(e.message + "; nothing was sent."); return; }
     var privateKey = isPrivateKey(action);
     slotBody = privateKey ? null : body;
     if (privateKey && typeof form.querySelector === "function") {
@@ -2080,6 +2096,8 @@ ${FIT_JS}
           if (adoptedTitle) adoptedTitle.focus();
           return;
         }
+        // Issue #1358: a task was asked for, and what becomes of it is on its own page, which the console draws as a worker says.
+        if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
         // Some of it was made: what was not is read first, and the page its Reload reads lands as any other's.
@@ -2090,7 +2108,7 @@ ${FIT_JS}
           closeSlot();
           try { askedCard.dispatchEvent(new CustomEvent("pi-dispatch-confirmed", { detail: { action: slotAction } })); } catch (e) { /* the card keeps its button; the change is made */ }
         }
-        else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
+        else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
         else reloadDone();
         return;
       }
@@ -2204,6 +2222,8 @@ ${FIT_JS}
       try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
+      if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
+      if (el.id === "p-wh-new") homeHint();
     });
     if (keep) keepFocus(el, keep);
   }
@@ -2756,13 +2776,16 @@ ${FIT_JS}
     var rows = box && el.form ? el.form.elements : [];
     for (var i = 0; i < rows.length; i++) if (rows[i].type === "radio" && rows[i].value === box.getAttribute("data-with")) rows[i].checked = true;
   });
-  function bodyOf(form) {
+  // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
+  // the issue beside Create task), where every one of them stands in the form's elements.
+  function bodyOf(form, opener) {
     if (typeof form.getAttribute === "function" && form.getAttribute("data-structured") === "trigger-gets") return getsBody(form);
     var out = {};
     var els = form.elements;
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
       if (!el.name || el.disabled || (typeof el.closest === "function" && el.closest("fieldset[disabled]"))) continue;
+      if (el.type === "submit" && opener && el !== opener) continue;
       if (el.type === "checkbox") { if (el.checked) out[el.name] = true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
       if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.value; continue; }
@@ -2774,7 +2797,7 @@ ${FIT_JS}
       var t = el.getAttribute("data-type");
       if (t === "int") {
         var n = Number(v);
-        if (!isFinite(n)) throw new Error(el.name + " must be a number");
+        if (!isFinite(n)) throw new Error((el.getAttribute("data-says") || el.name) + " must be a number");
         out[el.name] = n;
       } else if (t === "json") {
         try { out[el.name] = JSON.parse(v); } catch (e) { throw new Error(el.name + " is not valid JSON"); }
@@ -3118,6 +3141,149 @@ ${FIT_JS}
     if (!t || !boardUndoBody) return;
     boardMove(boardUndoBody, null, boardUndoAction);
   });
+  // ---- New task (issue #1358): the words a person is writing, kept in this tab until they are an issue ----
+  // In the tab's own storage and nowhere else: no address, no request and no other tab carries them, and they are the
+  // words of the person this page was drawn for, so a tab someone else signs in on forgets them. What the form is for
+  // (its project, repository and automation) is the address's, and the server draws it.
+  var NEW_TASK_KEY = "pd-new-task";
+  var NEW_TASK_WORDS = ["title", "body", "doneWhen"];
+  var NEW_TASK_OPTIONS = ["model", "maxTurns", "flow", "image"];
+  function newTaskForget() {
+    try { sessionStorage.removeItem(NEW_TASK_KEY); } catch (e) { /* nothing is kept where nothing can be */ }
+  }
+  function newTaskKept() {
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(NEW_TASK_KEY) || "null");
+      if (kept === null) return null;
+      if (kept.person === pagePerson && kept.fields && typeof kept.fields === "object") return kept.fields;
+    } catch (e) { /* read as none */ }
+    newTaskForget();
+    return null;
+  }
+  function newTaskKeep(fields) {
+    try { sessionStorage.setItem(NEW_TASK_KEY, JSON.stringify({ person: pagePerson, fields: fields })); return true; } catch (e) { return false; }
+  }
+  function newTaskFields(form, names) {
+    var out = {};
+    for (var i = 0; i < names.length; i++) {
+      var el = form.querySelector('[name="' + names[i] + '"]');
+      if (el && el.value !== "") out[names[i]] = el.value;
+    }
+    var start = form.querySelector('[name="start"]');
+    if (start && !start.checked) out.start = false;
+    return out;
+  }
+  // The task the page shows was made, so its words are on the forge and no longer a draft.
+  function newTaskEnded() {
+    if (typeof document.querySelector === "function" && document.querySelector('[data-new-task-end="made"]')) newTaskForget();
+  }
+  var newTaskForm = typeof document.querySelector === "function" ? document.querySelector("form[data-new-task]") : null;
+  // What the form is now decides which of its readings holds: with Let pi start right away, or without; with an option of the
+  // task's own, or none. Each is on the page (data-nt-when), so the steps and the cost change as the box does, and again
+  // after the stream has drawn the steps anew. A value that is the automation's own, its placeholder, is no option.
+  function newTaskReadings() {
+    if (!newTaskForm) return;
+    var box = newTaskForm.querySelector('[name="start"]');
+    var own = false;
+    for (var name of NEW_TASK_OPTIONS) {
+      var el = newTaskForm.querySelector('[name="' + name + '"]');
+      if (el && el.value.trim() !== "" && el.value.trim() !== el.getAttribute("placeholder")) own = true;
+    }
+    var holds = { start: !box || box.checked, plain: !own, own: own };
+    holds.open = !holds.start;
+    for (var part of newTaskForm.querySelectorAll("[data-nt-when]")) part.hidden = holds[part.getAttribute("data-nt-when")] !== true;
+  }
+  // Home's hint names the label of the project the pill names, and is not there for one no label starts.
+  function homeHint() {
+    if (typeof document.querySelector !== "function") return;
+    var of = document.querySelector('form[data-new-task-from] select[name="project"]');
+    if (of) for (var hint of document.querySelectorAll("[data-nt-of]")) hint.hidden = hint.getAttribute("data-nt-of") !== of.value;
+  }
+  if (newTaskForm) {
+    var draft = newTaskKept();
+    if (draft) {
+      for (var nf of NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)) {
+        var field = newTaskForm.querySelector('[name="' + nf + '"]');
+        if (field && typeof draft[nf] === "string") field.value = draft[nf];
+      }
+      var startBox = newTaskForm.querySelector('[name="start"]');
+      if (startBox && draft.start === false) startBox.checked = false;
+      var fold = newTaskForm.querySelector("details.wf-fold");
+      if (fold) for (var no of NEW_TASK_OPTIONS) if (typeof draft[no] === "string") fold.setAttribute("open", "");
+    }
+    newTaskForm.addEventListener("input", function () {
+      newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS)));
+      newTaskReadings();
+    });
+    newTaskReadings();
+    // The first thing a person writes: the words where there are none yet, else the title.
+    var first = newTaskForm.querySelector(draft && draft.body ? '[name="title"]' : '[name="body"]');
+    if (first && typeof first.focus === "function") try { first.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
+  }
+  // Another project, repository or automation: the server draws the form for it. The words go along; the options were the
+  // automation's that is left behind, so they do not.
+  document.addEventListener("change", function (ev) {
+    var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
+    var go = list ? list.getAttribute("data-new-task-go") : null;
+    if (go === null) { homeHint(); return; }
+    if (newTaskForm) newTaskKeep(newTaskFields(newTaskForm, NEW_TASK_WORDS));
+    var to = new URLSearchParams();
+    var now = new URLSearchParams(location.search);
+    if (go !== "project" && now.get("project")) to.set("project", now.get("project"));
+    var project = newTaskForm ? newTaskForm.querySelector('[name="project"]') : null;
+    if (go !== "project" && project) to.set("project", project.value);
+    var repository = newTaskForm ? newTaskForm.querySelector('[name="repository"]') : null;
+    if (go === "automation" && repository) to.set("repository", repository.value);
+    to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
+    location.assign("/tasks/new?" + to.toString());
+  });
+  // Home's composer: its sentence and its project, taken to New task. A new sentence is a new task, whatever was left there.
+  document.addEventListener("submit", function (ev) {
+    var from = ev.target;
+    if (!from || !from.matches || !from.matches("form[data-new-task-from]")) return;
+    ev.preventDefault();
+    var words = from.querySelector("textarea");
+    var of = from.querySelector('select[name="project"]');
+    if (words && words.value.trim() !== "" && !newTaskKeep({ body: words.value.trim() })) {
+      words.setCustomValidity("This browser keeps nothing for this tab, so the sentence cannot go along. Open New task and write it there.");
+      words.reportValidity();
+      return;
+    }
+    location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));
+  });
+  document.addEventListener("click", function (ev) {
+    var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target : null;
+    if (!t) return;
+    // Cancel gives the words up; Close, and Escape, leave them in the tab for when New task is opened again.
+    if (t.closest("[data-new-task-drop]")) { newTaskForget(); return; }
+    var chip = t.closest("[data-new-task-words]");
+    var home = document.querySelector("form[data-new-task-from] textarea");
+    if (!chip || !home || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+    ev.preventDefault();
+    home.value = chip.getAttribute("data-new-task-words") + home.value.trim();
+    home.focus();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    var at = document.activeElement;
+    if (e.key === "Escape") {
+      var close = document.querySelector("[data-new-task-close]");
+      // An open menu or a list that is open takes its own. An open preview is what Escape closes first, as its Cancel does
+      // and, as that, not while its Confirm is on its way; the next one closes the dialog.
+      if (!close || document.querySelector("details.wf-menu[open]") || (at && String(at.tagName).toLowerCase() === "select")) return;
+      if (slot && !slot.hidden) { if (!slotConfirming) closeSlot(); } else location.assign(close.getAttribute("href"));
+      return;
+    }
+    if (e.key !== "n" && e.key !== "N") return;
+    // N opens New task from any page, and never while a person types, or has a preview to confirm in front of them.
+    var link = document.querySelector("[data-new-task-key]");
+    if (!link || newTaskForm || (slot && !slot.hidden) || (at && (isField(at) || at.isContentEditable))) return;
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    location.assign(link.getAttribute("href"));
+  });
+  newTaskEnded();
+  homeHint();
+
   // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A

@@ -79,6 +79,8 @@
     "./skill-file": "./src/skill-file.mjs",
     "./skill-listing": "./src/skill-listing.mjs",
     "./skill-asks": "./src/skill-asks.mjs",
+    "./new-task": "./src/new-task.mjs",
+    "./new-task-job": "./src/new-task-job.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",
     "./endpoint-status": "./src/endpoint-status.mjs",
     "./model-endpoints": "./src/model-endpoints.mjs",

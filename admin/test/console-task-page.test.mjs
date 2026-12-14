@@ -33,7 +33,7 @@ const plain = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&
 
 /** The browser script's own `bodyOf`, cut out of the bundle, so a form is read exactly as the page will. */
 const bodyOf = (() => {
-  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form) {");
+  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form, opener) {");
   return new Function(`${CONSOLE_SCRIPT.slice(at, CONSOLE_SCRIPT.indexOf("\n  }\n", at) + 4)}; return bodyOf;`)();
 })();
 

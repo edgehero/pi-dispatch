@@ -33,6 +33,10 @@ REPLACED_BY = {
     "RoadmapUpdate": ("WorkRoadmapRun", "the whole page"), "SandboxesScreen": ("WorkSandboxes", "the whole page"), "ZeroTouchScreen": ("WorkZeroTouch", "the whole page"),
     "ZeroTouchViewer": ("WorkZeroTouch", "as a viewer"), "ArtifactPage": ("WorkKeptPage", "the whole page"), "ArtifactButtonPreview": ("WorkKeptPage", "a button's ask"),
     "ArtifactStates": ("WorkKeptPage", "around a kept page"),
+    # Tasks, Needs you and a task's page: built by #1357, which deleted the cards; where each went stays said here
+    "ParkedRequests": ("WorkRequests", "the whole page"), "RequestStates": ("WorkRequests", "every state"), "ApprovalRequest": ("WorkTask", "yours to decide"),
+    "RequestAnatomy": ("WorkTask", "the question in full, and who writes and sees each part"), "RequestTool": ("WorkTask", "the fields a question carries"),
+    "ParkedAnswerer": ("WorkTask", "pi's suggestion and the answer rule"), "ParkedDraftViewer": ("WorkTask", "as a viewer"), "JourneyAnswer": ("WorkTask", "answering a question"),
     # Projects
     "ProjectsScreen": ("WorkProjects", "the whole page"), "ProjectsTimeline": ("WorkTimeline", "the whole page"), "RoadmapLists": ("WorkLists", "the whole page"),
     "ProjectHome": ("WorkProject", "the whole page"), "ProjectDetail": ("WorkProjectSettings", "the whole page"), "ProjectLoads": ("WorkProjectSettings", "What its runs load"),
@@ -61,7 +65,7 @@ REPLACED_BY = {
     "SignIn": ("WorkSignIn", "the whole page"), "AccessStates": ("WorkSignIn", "access pages"), "ErrorPage": ("WorkSignIn", "error pages"),
     # Phone: the owner set the phone aside on 9 Dec
     **{n: ("", "the phone is not designed now (#1352)") for n in ["RunsPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
-                                                                  "ZeroTouchPhone", "ResidentsPhone", "RoadmapPhone"]},
+                                                                  "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "RoadmapPhone"]},
     # Components
 }
 

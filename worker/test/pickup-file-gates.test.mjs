@@ -495,6 +495,8 @@ const FILE_READERS = {
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	parseTriggersDocument: { count: 6, not: "a watch issue's close and the question capture switch, both after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
+	makeNewTaskTaker: { not: "a person's new task (issue #1358), whose trigger is held to the digest they confirmed before its job is queued; that job is a trigger's in line like any other, and meets every gate above" },
+	makeLabelJob: { not: "the job of a label that joined a given-up new task (issue #1358), built from the file as it is at that pickup; it is a trigger's job in line like any other, and meets every gate above at its own" },
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },

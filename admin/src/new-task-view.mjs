@@ -1,0 +1,150 @@
+/**
+ * New task as the console reads and plans it (issue #1358, the WorkNewTask card, `DES-NEW-TASK`): where a task may go, which
+ * automation may pick it up, and what a person's form asks for. The page, the preview and the confirm read one planner, so
+ * what a page offers is what its preview takes.
+ *
+ * The console writes the ASK and nothing on a forge: a worker that serves the repository makes the issue and queues the job
+ * (`@edgehero/pi-dispatch/new-task`, whose rules these are). Everything here is config the operator wrote: projects.json's
+ * members and the triggers file's label triggers.
+ */
+import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+
+export const FORGE_WORDS = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
+
+/**
+ * An automation by the name a person knows it by, the same on the form, the steps, the preview and the result: its skill, and
+ * its row as its own page is numbered, since two may run one skill. A name of its own comes with #1359.
+ */
+export const automationName = (a) => (typeof a.flow === "string" ? `${a.flow} (Trigger ${a.index + 1})` : `Trigger ${a.index + 1}`);
+
+/**
+ * Who may merge a task's pull request besides a person, in words, by what its automation allows (`taskMergeOf`). `null` is a
+ * person alone, and `own` a task with an option of its own, which no run and no grant merges whatever its automation says.
+ */
+export const TASK_MERGE_WORDS = Object.freeze({
+  null: "Merging stays yours.",
+  own: "Merging stays yours: this task has an option of its own.",
+  job: "pi may merge it itself, through the forge's checks.",
+  gate: "pi-dispatch may merge it, once the forge's checks and this automation's merge grant allow it.",
+});
+export const taskMergeWords = (merge, own) => TASK_MERGE_WORDS[merge === null || merge === undefined ? "null" : own ? "own" : merge];
+
+const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
+
+/**
+ * The asks over the console's held client, their ages by Valkey's own clock (`makeNewTasks`' default), never by this host's.
+ * Every answer is an object: `{ unreadable }` where Valkey did not give one.
+ */
+export function makeNewTaskService({ redis, tasks = makeNewTasks({ redis }) }) {
+  const guarded = async (fn) => {
+    try {
+      return await fn();
+    } catch (error) {
+      return { unreadable: codeOf(error) };
+    }
+  };
+  return {
+    /** Keep an ask for a worker: `{ outcome: "added", ask }`, `{ outcome: "same", id }`, `{ outcome: "full" }`, or `{ unreadable }`. */
+    ask: (fields) => guarded(() => tasks.add(fields)),
+    /** Whether these words were asked for already, on this repository, a moment ago: `{ id }`, null for none, or `{ unreadable }`. */
+    sameAs: (fields) => guarded(async () => ({ id: await tasks.sameAs(fields) })),
+    /** One ask as it stands now, without the person's words: `{ ask }`, null for one that is gone, or `{ unreadable }`. */
+    read: (id) => guarded(async () => {
+      const ask = await tasks.read(id);
+      return { ask: ask === null ? null : wordless(ask) };
+    }),
+  };
+}
+
+/** The repositories of a project on a forge, as projects.json spells them. */
+const repositoriesOf = (project) => (Array.isArray(project?.members) ? project.members : []).flatMap((member) => {
+  const m = memberRepo(member);
+  return m === null ? [] : [{ member, kind: m.kind, repo: m.repo }];
+});
+
+/** The projects a `readProjects` read found: none where no file is set or there, null where one could not be read. */
+export const projectsRead = (read) => (Array.isArray(read?.projects) ? read.projects : read?.unset === true || read?.missing === true ? [] : null);
+
+/** The triggers file's entries, `{ text, path, entries }`, or `{ unread: true }`. */
+export function readTaskTriggers({ path, fs }) {
+  try {
+    const text = fs.readFileSync(path, "utf8");
+    return { text, path, entries: parseTriggersDocument(text, path).triggers };
+  } catch {
+    return { unread: true };
+  }
+}
+
+/** An automation as the page and a preview say it: what its run is, and why New task does not offer it. */
+const shownAutomation = ({ index, digest, flow, labels, not, entry }) => ({
+  index, digest, flow, labels, not, merge: taskMergeOf(entry.run),
+  run: { provider: entry.run.provider ?? null, model: entry.run.model ?? null, maxTurns: entry.run.maxTurns ?? null, image: entry.run.image ?? null, pool: entry.run.modelSelection !== undefined },
+});
+
+/**
+ * What the page draws the form from: `{ projects, project, repositories, repository, automations, automation }`, the chosen
+ * ones being those the address names, else the first that can start something, else the first there is. A project or a
+ * repository the address names and the deployment does not have is null, never another in its place: the person picks again.
+ * `projects` null where
+ * projects.json could not be read; `triggersUnread` where the triggers file could not. `reserveOf(run)` is the worker's own
+ * estimate of a run (`estimateReserve`): what the chosen one may spend and what it holds.
+ */
+export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => null }) {
+  if (!Array.isArray(projects)) return { projects: null };
+  const entries = triggers?.unread === true ? [] : triggers?.entries ?? [];
+  const offered = (member) => taskAutomationsOf(entries, member).filter((a) => a.not === null);
+  const rows = projects.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, repositories: repositoriesOf(p), folders: (Array.isArray(p.members) ? p.members : []).length - repositoriesOf(p).length }));
+  const starts = (p) => p.repositories.some((r) => offered(r.member).length > 0);
+  const project = rows.find((p) => p.id === query.project) ?? (query.project === undefined ? rows.find(starts) ?? rows.find((p) => p.repositories.length > 0) ?? rows[0] : undefined) ?? null;
+  const repositories = project?.repositories ?? [];
+  const repository = repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
+  const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
+  const automations = found.map(shownAutomation);
+  const automation = automations.find((a) => a.index === query.automation && a.not === null) ?? automations.find((a) => a.not === null) ?? null;
+  const reserve = automation === null ? null : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
+  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, projects: rows, project, repositories, repository, automations, automation, ...(triggers?.unread === true && { triggersUnread: true }) };
+}
+
+/** A refusal a plan throws, which the action answers as it is. */
+export class TaskRefused extends Error {}
+const refuse = (sentence) => { throw new TaskRefused(sentence); };
+
+/**
+ * A form's body against projects.json and the triggers file as they are now: `{ ask, member, base, entry, words, options }`,
+ * `ask` what is kept for a worker. Throws `TaskRefused` with the sentence a person reads; nothing is read of a forge or of
+ * Valkey, and nothing is written.
+ */
+export function planNewTask(body, { projects, triggers }) {
+  const { project, repository, automation, digest, title, body: text, doneWhen, start, only, flow, model, maxTurns, image } = body ?? {};
+  if (!Array.isArray(projects)) refuse("the projects file could not be read, so where this task would go is not known; nothing was made");
+  if (only !== undefined && only !== "open") refuse("only must be open, for opening the issue alone, or left out; nothing was made");
+  const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
+  if (entry === undefined) refuse("pick one of the projects this deployment has; nothing was made");
+  const repositories = repositoriesOf(entry);
+  if (repositories.length === 0) refuse(`${project} has no repository on a forge; keeping its tasks here comes with the next part of #1358. Nothing was made`);
+  const place = repositories.find((r) => r.member === repository) ?? (repository === undefined && repositories.length === 1 ? repositories[0] : undefined);
+  if (place === undefined) refuse(`${project} has ${repositories.length === 1 ? "one repository" : "several repositories"}: say which one this task is for (${repositories.map((r) => r.repo).join(", ")}); nothing was made`);
+  const words = taskWordsOf({ title, body: text, doneWhen, member: place.member });
+  if (words.refusal) refuse(`${words.refusal}; nothing was made`);
+  const base = { project, member: place.member, ...words };
+  // Only open the issue: its button, or Create task with Let pi start right away taken off. No automation is read for it.
+  if (only === "open" || start !== true) return { ask: { ...base, mode: "open" }, place, words, options: {} };
+  if (triggers?.unread === true) refuse("the triggers file could not be read, so which automation picks this task up is not known; nothing was made");
+  const found = taskAutomationsOf(triggers?.entries ?? [], place.member).find((a) => a.index === automation);
+  if (found === undefined || typeof digest !== "string") refuse(`no automation of ${place.repo} stands there: pick one, or only open the issue; nothing was made`);
+  if (found.digest !== digest) refuse("this automation changed since the page was drawn: reload the page and look at it again; nothing was made");
+  if (found.not !== null) refuse(`New task does not start this automation (${found.not}); nothing was made`);
+  // One box for the model, as `provider/model`, split where every other list of models is (`splitModelEntry`): at its first
+  // slash. A name with no slash is of the automation's own provider.
+  const split = typeof model === "string" && model.includes("/") ? splitModelEntry(model) : { model };
+  if (split === null) refuse("name the model as provider/model; nothing was made");
+  const chosen = taskOptionsOf({ flow, provider: split.provider, model: split.model, maxTurns, image }, found.entry);
+  if (chosen.refusal) refuse(`${chosen.refusal}; nothing was made`);
+  const own = automationWith(triggers.text, triggers.path, found.index, chosen.options);
+  if (own.refusal) refuse(`${own.refusal}; nothing was made`);
+  const merge = taskMergeOf(found.entry.run);
+  return { ask: { ...base, mode: "start", automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry };
+}

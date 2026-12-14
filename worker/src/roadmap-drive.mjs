@@ -21,6 +21,8 @@
 import * as nodeFs from "node:fs";
 import { parseTriggers } from "./triggers.mjs";
 
+/** `startedBy` of a job drive's real starts queued (roadmap-drive-start.mjs). */
+export const DRIVE_STARTED_BY = "roadmap-drive";
 export const DRIVE_JOURNAL_MAX = 200;
 export const DRIVE_COMPARED_MAX = 50;
 /** The shadow record a person reads before real starts: of the last ten compared starts, nine matched. */

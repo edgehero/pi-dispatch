@@ -2387,7 +2387,12 @@ test("the script's closed lists are written in from their one source each, never
   // The sign-in page goes where a reason is the console's own, and nowhere else. Issue #1192: and a kept page's open,
   // to a route the script builds itself from a closed list (`askOpenOf`), never one the page wrote.
   // Sign-out's only one is its 200's (issue #737): an unconfirmed sign-out stays on the page.
-  assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', 'location.assign(shape.open);', 'location.assign(base + destination.search);']);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign(to);', 'location.assign(shape.open);', 'location.assign(base + destination.search);',
+    // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
+    // links the server drew (Close's, and the sidebar's that N follows).
+    'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(close.getAttribute("href"));', 'location.assign(link.getAttribute("href"));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
+  // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358).
+  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));']);
   assert.match(CONSOLE_SCRIPT, /if \(r\.status === 200\) location\.assign\(r\.body && r\.body\.device === "unerased" \? "\/login\?ended=device-kept" : "\/login"\);\n\s+else unconfirmed\(\);\n\s+\}, unconfirmed\);/);
   // The signed-out sentence is said as text, in the slot's message line (slotSays), never as markup.
   assert.match(CONSOLE_SCRIPT, /function signedOut\(r\) \{[^]*?slotSays\(CONFIRM_SIGNED_OUT\);/);

@@ -22,7 +22,7 @@
  * the item is placed, so a host that stops between the two still left a record of what it made.
  */
 import { randomBytes } from "node:crypto";
-import { itemRef, memberRepo } from "./roadmap-items.mjs";
+import { memberRepo } from "./roadmap-items.mjs";
 import { planPersonMove } from "./roadmap-person.mjs";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "./roadmap-plan.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
@@ -41,17 +41,19 @@ export const ROADMAP_ASKS_MAX = 10;
 export const ROADMAP_MAKE_GITHUB_PERMISSIONS = Object.freeze({ issues: "write", metadata: "read" });
 /** A new item's title: one line of 1 to this many characters. */
 export const ROADMAP_ASK_TITLE_MAX = 256;
+/** The same on a member's own forge: a work item's title on Azure DevOps holds 255, counted as UTF-16 does. */
+export const titleMaxOf = (member) => (memberRepo(member)?.kind === "azure" ? 255 : ROADMAP_ASK_TITLE_MAX);
 /** A new item's description: at most this many bytes of UTF-8. */
 export const ROADMAP_ASK_BODY_MAX_BYTES = 8192;
 export const ROADMAP_ASK_KINDS = Object.freeze(["add", "make"]);
 export const ROADMAP_ASK_STATES = Object.freeze(["pending", "taken", "placed", "refused", "unknown", "expired"]);
 /** The states an ask is settled in: its answer is kept, the person's words are not. */
 export const ROADMAP_ASK_SETTLED = Object.freeze(["placed", "refused", "unknown", "expired"]);
-/** The forges a make reaches: Azure DevOps has no lab yet, so no work item is made there. */
-export const ROADMAP_MAKE_FORGES = Object.freeze(["github", "gitlab", "forgejo"]);
+/** The forges a make reaches. Azure DevOps' is written from its documented API and met by no lab yet, which its preview says. */
+export const ROADMAP_MAKE_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 
 export const ROADMAP_ASK_NO_HOST = "no host took it within 15 minutes: the host that keeps this roadmap may be stopped, or of an earlier release";
-export const ROADMAP_MAKE_AZURE = "Azure DevOps has no lab yet, so pi-dispatch makes no work item there: make it on Azure DevOps and add it here by its address";
+export const ITEM_MAKE_AZURE_UNTESTED = "Azure DevOps is not tested yet: the work item is made from its documented API, which no test here has met. If it answers otherwise, that is said and nothing is made twice";
 
 const ASK_ID_RE = /^[a-f0-9]{16}$/;
 const MEMBER_RE = /^(github|gitlab|forgejo|azure):(.+)$/;
@@ -75,6 +77,12 @@ function refOn(m, number, pull) {
 	if (m.kind === "azure") return pull === true ? `azure:${m.repo}!${number}` : `azure:${m.repo.split("/")[0]}#${number}`;
 	if (m.kind === "gitlab") return `gitlab:${m.repo}${pull === true ? "!" : "#"}${number}`;
 	return `${m.kind}:${m.repo}#${number}`;
+}
+
+/** A new issue's reference on `member`, as the roadmap and the work records spell it: an Azure work item belongs to its project. */
+export function newItemRef(member, number) {
+	const m = memberRepo(member);
+	return m === null || !Number.isSafeInteger(number) || number <= 0 ? null : refOn(m, number, false);
 }
 
 /** Whether `path` (as a person wrote it, maybe nothing) names member `m`: its whole path, or its last part. */
@@ -167,19 +175,28 @@ export function itemsNamed(text, members, { repository = null } = {}) {
 }
 
 /**
+ * Why `words`, what a person wrote in `field`, cannot be taken because they hold a character nobody sees (issue #1242), named as `field`
+ * and never echoed; null where they hold none. A line's end and a tab are seen; a control character has a refusal of its own.
+ */
+export function unseenIn(field, words) {
+	const character = typeof words === "string" ? hiddenCharacter(words.replace(/[\r\t]/g, "")) : null;
+	return character === null || /^U\+00[01789]/.test(character) ? null : `${field} holds a character nobody sees (${character}), so nobody could read all of it; take it out`;
+}
+
+/**
  * A new item's title and description as a person wrote them, held to what the host writes (issue #1294): `{ title, body }`
  * (the title trimmed, the body's line ends as `\n`, null for none) or `{ refusal }`. Neither holds a character the person cannot see,
  * since every run on the item reads them (issue #1242); gaps stay, which a code block is made of. `stored`: an ask that was taken before
  * that was refused is still carried out.
  */
-export function makeFieldsOf({ title, body }, { stored = false } = {}) {
-	for (const [field, words] of stored ? [] : [["title", title], ["body", typeof body === "string" ? body.replace(/[\r\t]/g, "") : body]]) {
-		const character = typeof words === "string" ? hiddenCharacter(words) : null;
-		if (character !== null && !/^U\+00[01789]/.test(character)) return { refusal: `${field} holds a character nobody sees (${character}), so nobody could read all of it; take it out` };
-	}
-	if (typeof title !== "string") return { refusal: "title must be the new item's title, one line of 1 to 256 characters" };
+export function makeFieldsOf({ title, body, member }, { stored = false } = {}) {
+	const unseen = stored ? null : unseenIn("title", title) ?? unseenIn("body", body);
+	if (unseen !== null) return { refusal: unseen };
+	const max = titleMaxOf(member);
+	const refusal = `title must be the new item's title, one line of 1 to ${max} characters${max === ROADMAP_ASK_TITLE_MAX ? "" : " on Azure DevOps"}`;
+	if (typeof title !== "string") return { refusal };
 	const t = title.trim();
-	if (t === "" || [...t].length > ROADMAP_ASK_TITLE_MAX || /\p{Cc}/u.test(t)) return { refusal: "title must be the new item's title, one line of 1 to 256 characters" };
+	if (t === "" || (max === ROADMAP_ASK_TITLE_MAX ? [...t].length : t.length) > max || /\p{Cc}/u.test(t)) return { refusal };
 	if (body === undefined || body === null || body === "") return { title: t, body: null };
 	if (typeof body !== "string") return { refusal: "body must be text, at most 8 KiB" };
 	const b = body.replace(/\r\n?/g, "\n");
@@ -203,7 +220,7 @@ export function askOf(text) {
 	if (places.length > 1 || (a.position !== null && a.position !== undefined && (!Number.isSafeInteger(a.position) || a.position < 1))) return null;
 	if ([a.above, a.below].some((r) => r !== null && r !== undefined && !ROADMAP_REF_RE.test(r))) return null;
 	if (a.kind === "add" && !ROADMAP_REF_RE.test(a.ref ?? "")) return null;
-	if (a.kind === "make" && a.state === "pending" && makeFieldsOf({ title: a.title, body: a.body }, { stored: true }).refusal) return null;
+	if (a.kind === "make" && a.state === "pending" && makeFieldsOf({ title: a.title, body: a.body, member: a.member }, { stored: true }).refusal) return null;
 	return a;
 }
 
@@ -322,7 +339,6 @@ export function makeRoadmapAskTaker({ asks, store, projects = () => [], readItem
 		let ref = a.ref ?? null;
 		let made = null;
 		if (a.kind === "make") {
-			if (!ROADMAP_MAKE_FORGES.includes(m?.kind)) return settle("refused", { sentence: ROADMAP_MAKE_AZURE });
 			// The audit row first, as every roadmap write: a make that cannot be recorded is not made.
 			try {
 				store.record({ at: iso(now()), project, outcome: "make", ask: a.id, member: a.member, writer });
@@ -347,7 +363,7 @@ export function makeRoadmapAskTaker({ asks, store, projects = () => [], readItem
 			}
 			const number = Number(got?.number);
 			if (!Number.isSafeInteger(number) || number <= 0) return settle("unknown", { sentence: `${a.member} answered with no issue number, so it is not known whether it made the issue: look on the forge before asking again; nothing was placed` });
-			made = itemRef(m.kind, m.repo, "#", number);
+			made = newItemRef(a.member, number);
 			ref = made;
 			try {
 				store.record({ at: iso(now()), project, outcome: "made", ref, ask: a.id, member: a.member, writer });

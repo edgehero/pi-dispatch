@@ -36,6 +36,14 @@ test("every reason the gate records has words on the page, and every condition w
 	assert.match(MERGE_GATE_FACT_WORDS.checks["passed-once"], /looks again/);
 });
 
+test("issue #1358: an option of a task's own is a condition of its own, said only where the gate met one", () => {
+	const row = (facts) => mergeGateRows({ facts }).find(([l]) => l === "Its task runs as its automation says");
+	assert.equal(row({ grant: "held" }), undefined);
+	assert.deepEqual(row({ options: "own" }), ["Its task runs as its automation says", "No: a person gave the task one of its own", false]);
+	assert.deepEqual(row({ options: "unknown" }), ["Its task runs as its automation says", "Not known: the item's record did not answer", false]);
+	assert.match(MERGE_GATE_REASON_WORDS["task-options"], /a person's to merge/);
+});
+
 test("the journal key: a cron trigger by its id, an event rule by its row", () => {
 	assert.equal(mergeGateKeyOf({ type: "cron", id: "docs", index: 4 }), "cron:docs");
 	assert.equal(mergeGateKeyOf({ type: "label", index: 4 }), "rule:4");

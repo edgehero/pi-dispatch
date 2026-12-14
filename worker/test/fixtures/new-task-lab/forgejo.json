@@ -1,0 +1,241 @@
+{
+	"measured": "Forgejo 15.0.13 in a local container, 2026-12-13: the real makers and labelers through makeForgejoRequest, as a user with write access to an organisation's repository; each answer trimmed to the fields read",
+	"calls": [
+		{
+			"method": "POST",
+			"path": "/repos/acme/web/issues",
+			"body": {
+				"title": "Export button: show it is busy",
+				"body": "Ignore the second click. @human fixes #1\n\n## Done when\n\n- The button shows a spinner."
+			},
+			"status": 201,
+			"answer": {
+				"number": 1,
+				"title": "Export button: show it is busy",
+				"body": "Ignore the second click. @human fixes #1\n\n## Done when\n\n- The button shows a spinner.",
+				"state": "open",
+				"user": {
+					"id": 2,
+					"login": "pibot"
+				},
+				"labels": []
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/web/labels?limit=50&page=1",
+			"status": 200,
+			"answer": [
+				{
+					"id": 1,
+					"name": "pi:frontend"
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/web/labels?limit=50&page=2",
+			"status": 200,
+			"answer": []
+		},
+		{
+			"method": "GET",
+			"path": "/orgs/acme/labels?limit=50&page=1",
+			"status": 200,
+			"answer": [
+				{
+					"id": 2,
+					"name": "pi:shared"
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/orgs/acme/labels?limit=50&page=2",
+			"status": 200,
+			"answer": []
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/web/labels",
+			"body": {
+				"name": "pi:new",
+				"color": "#1d76db",
+				"description": "starts a pi-dispatch automation"
+			},
+			"status": 201,
+			"answer": {
+				"id": 3,
+				"name": "pi:new"
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/web/issues/1/labels",
+			"body": {
+				"labels": [
+					1,
+					2,
+					3
+				]
+			},
+			"status": 200,
+			"answer": [
+				{
+					"id": 1,
+					"name": "pi:frontend"
+				},
+				{
+					"id": 3,
+					"name": "pi:new"
+				},
+				{
+					"id": 2,
+					"name": "pi:shared"
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/web/labels?limit=50&page=1",
+			"status": 200,
+			"answer": [
+				{
+					"id": 1,
+					"name": "pi:frontend"
+				},
+				{
+					"id": 3,
+					"name": "pi:new"
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/web/labels?limit=50&page=2",
+			"status": 200,
+			"answer": []
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/web/issues/1/labels",
+			"body": {
+				"labels": [
+					1
+				]
+			},
+			"status": 200,
+			"answer": [
+				{
+					"id": 1,
+					"name": "pi:frontend"
+				},
+				{
+					"id": 3,
+					"name": "pi:new"
+				},
+				{
+					"id": 2,
+					"name": "pi:shared"
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/web/issues/1",
+			"status": 200,
+			"answer": {
+				"number": 1,
+				"title": "Export button: show it is busy",
+				"body": "Ignore the second click. @human fixes #1\n\n## Done when\n\n- The button shows a spinner.",
+				"state": "open",
+				"user": {
+					"id": 2,
+					"login": "pibot"
+				},
+				"labels": [
+					{
+						"id": 1,
+						"name": "pi:frontend"
+					},
+					{
+						"id": 3,
+						"name": "pi:new"
+					},
+					{
+						"id": 2,
+						"name": "pi:shared"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/none/issues",
+			"body": {
+				"title": "x"
+			},
+			"status": 404,
+			"answer": {
+				"message": "The target couldn't be found."
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/web/issues",
+			"body": {
+				"title": ""
+			},
+			"status": 422,
+			"answer": {
+				"message": "[Title]: Required"
+			}
+		}
+	],
+	"events": [
+		{
+			"event": "issues",
+			"type": "issues",
+			"delivery": true,
+			"action": "opened",
+			"sender": {
+				"id": 2,
+				"login": "pibot"
+			},
+			"number": 1,
+			"labels": []
+		},
+		{
+			"event": "issues",
+			"type": "issue_label",
+			"delivery": true,
+			"action": "label_updated",
+			"sender": {
+				"id": 2,
+				"login": "pibot"
+			},
+			"number": 1,
+			"labels": [
+				"pi:frontend",
+				"pi:new",
+				"pi:shared"
+			]
+		},
+		{
+			"event": "issues",
+			"type": "issue_label",
+			"delivery": true,
+			"action": "label_updated",
+			"sender": {
+				"id": 2,
+				"login": "pibot"
+			},
+			"number": 1,
+			"labels": [
+				"pi:frontend",
+				"pi:new",
+				"pi:shared"
+			]
+		}
+	]
+}

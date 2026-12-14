@@ -233,6 +233,7 @@ test("Fire now is offered only where its check read what it rests on: the schedu
 const KILL_SWITCH = "the kill switch: stopping and starting the fleet or one queue is what an operator needs most when the page cannot read it";
 const DRAWN_UNREAD = new Map([
   ["data-trigger-check", "the event check on /triggers: it reads the triggers file and changes nothing"],
+  ["data-new-task-from", "Home's composer: it takes a sentence to New task's page, which offers its form only over a deployment it read"],
   ["fleet-pause", KILL_SWITCH], ["fleet-resume", KILL_SWITCH], ["queue-pause", KILL_SWITCH], ["queue-resume", KILL_SWITCH],
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
@@ -257,8 +258,8 @@ test("no page of the console draws a form that changes something over a deployme
   assert.ok(unreadPages >= 60, `${unreadPages} pages were drawn over a deployment that was not read`);
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
-  for (const form of ["trigger-edit", "trigger-delete", "trigger-environment-edit", "trigger-add", "project-edit", "project-delete", "model-role-edit", "data-trigger-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], ["data-trigger-check", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  for (const form of ["trigger-edit", "trigger-delete", "trigger-environment-edit", "trigger-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], ["data-trigger-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 

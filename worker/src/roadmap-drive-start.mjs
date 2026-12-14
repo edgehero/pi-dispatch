@@ -19,14 +19,14 @@
  * entry into Now queues one job; it is queued with no semantic window (`enqueueLateForgeJob`), so it neither swallows a
  * person's later label job nor is swallowed by an earlier one. The item gets a note saying drive started it. Anything that fails or cannot be read starts nothing, with a closed reason.
  */
-import { DRIVE_STOP_KEY, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
+import { DRIVE_STARTED_BY, DRIVE_STOP_KEY, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
 
-export const DRIVE_STARTED_BY = "roadmap-drive";
+export { DRIVE_STARTED_BY };
 export const driveClaimsKey = (p) => roadmapKeys(p).claims;
 export const driveSeqKey = (p) => `roadmap:${p}:drive:seq`;
 export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "busy", "now-full", "claimed", "unrecorded", "unread", "refused"]);
@@ -43,7 +43,7 @@ export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "bac
 /** Switches a label job carries only when armed (the receiver's `=== true` rule), so an unarmed job's data is unchanged. */
 const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer"];
 /** Each forge's label event, as the receiver names it on the job (`trigger.event`). */
-const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
+export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 
 /** A label trigger's run fields as a label job carries them (the receiver's build: absent stays absent). */
 export function driveRunFields(run, on = undefined) {

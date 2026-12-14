@@ -94,12 +94,12 @@ test("issue #1309 part 3: where an item's follow-ups stand is shown in closed wo
     sent: [{ sig: "f".repeat(64), cause: "checks", pr: 523, try: 1, jobId: "j" }], shadow: [], commented: [{ sig: "e".repeat(64) }], stopped: { why: "follow-up-repeat", pr: 523, at: 4_000 },
     state: { word: "stopped", why: "follow-up-repeat", cause: "checks", sig: "f".repeat(64), try: 2, of: 3, at: 4_000 },
   };
-  const stored = { ...RECORD(), checks: { ...RECORD().checks, failing: [{ name: HOSTILE, conclusion: "failure" }], fixable: true, signature: "f".repeat(64) }, baseTip: "b".repeat(40), refusedSeen: { head: "a".repeat(40), tip: "b".repeat(40), at: 1 }, followUps };
+  const stored = { ...RECORD(), checks: { ...RECORD().checks, failing: [{ name: HOSTILE, conclusion: "failure" }], fixable: true, signature: "f".repeat(64) }, baseTip: "b".repeat(40), refusedSeen: { head: "a".repeat(40), tip: "b".repeat(40), at: 1 }, openedFor: { by: "canary-operator", at: 1, actor: "41", labels: ["pi"], jobId: "gh-1" }, followUps };
   const says = { word: "stopped", why: "follow-up-repeat", cause: "checks", try: 2, of: 3, since: 4_000, sent: 1, wouldSend: 0, ran: 1 };
   const shown = workShown(stored);
   assert.deepEqual(shown.followUps, says);
   assert.deepEqual(agentWorkRecord(shown).followUps, says);
-  for (const copy of [shown, agentWorkRecord(shown)]) for (const kept of [HOSTILE, "f".repeat(64), "e".repeat(64), "a".repeat(40), "b".repeat(40), "Acme/Web"]) assert.equal(JSON.stringify(copy).includes(kept), false, kept);
+  for (const copy of [shown, agentWorkRecord(shown)]) for (const kept of [HOSTILE, "canary-operator", "f".repeat(64), "e".repeat(64), "a".repeat(40), "b".repeat(40), "Acme/Web"]) assert.equal(JSON.stringify(copy).includes(kept), false, kept);
   assert.equal(workShown(RECORD()).followUps, null, "an item none was ever due on");
   assert.deepEqual(workFollowUps({ state: { word: HOSTILE, why: HOSTILE, cause: HOSTILE, try: "2", of: HOSTILE, at: HOSTILE }, sent: {} }), { word: null, why: null, cause: null, try: null, of: null, since: null, sent: 0, wouldSend: 0, ran: 0 });
   assert.deepEqual(workFollowUps({ state: { word: "held", why: HOSTILE, cause: "conflict", try: 1, of: 3, at: 5 } }), { word: "held", why: null, cause: "conflict", try: 1, of: 3, since: 5, sent: 0, wouldSend: 0, ran: 0 });

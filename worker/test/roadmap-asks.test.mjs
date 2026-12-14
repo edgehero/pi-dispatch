@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROADMAP_ASKS_MAX, ROADMAP_ASK_KEEP_MS, ROADMAP_ASK_MS, ROADMAP_ASK_NO_HOST, ROADMAP_MAKE_AZURE, askOf, itemsNamed, makeFieldsOf, makeRefused, makeRoadmapAskTaker, makeRoadmapAsks, tidied } from "../src/roadmap-asks.mjs";
+import { ROADMAP_ASKS_MAX, ROADMAP_ASK_KEEP_MS, ROADMAP_ASK_MS, ROADMAP_ASK_NO_HOST, ROADMAP_MAKE_FORGES, askOf, itemsNamed, makeFieldsOf, makeRefused, makeRoadmapAskTaker, makeRoadmapAsks, tidied } from "../src/roadmap-asks.mjs";
 import { makeRoadmapCadence } from "../src/roadmap-cadence.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 
@@ -47,6 +47,11 @@ test("a new item's title is one line of 1 to 256 characters and its description 
 	assert.deepEqual(makeFieldsOf({ title: "A", body: "   " }), { title: "A", body: null }, "a blank description is none");
 	assert.deepEqual(makeFieldsOf({ title: "x".repeat(256) }).title.length, 256);
 	for (const title of ["", "   ", "x".repeat(257), "two\nlines", "tab\tin it", 12]) assert.ok(makeFieldsOf({ title }).refusal, JSON.stringify(title));
+	// A work item's title on Azure DevOps holds 255, counted in UTF-16, so the forge is never asked for one it refuses.
+	const member = "azure:Platform/runbooks";
+	assert.equal(makeFieldsOf({ title: "x".repeat(255), member }).title.length, 255);
+	for (const title of ["x".repeat(256), "\u{1F600}".repeat(128)]) assert.match(makeFieldsOf({ title, member }).refusal, /1 to 255 characters on Azure DevOps/);
+	assert.equal([...makeFieldsOf({ title: "\u{1F600}".repeat(256), member: "github:acme/web" }).title].length, 256);
 	assert.match(makeFieldsOf({ title: "A", body: "é".repeat(4097) }).refusal, /at most 8 KiB/, "bytes, not characters");
 	assert.equal(makeFieldsOf({ title: "A", body: "x".repeat(8192) }).body.length, 8192);
 	assert.match(makeFieldsOf({ title: "A", body: "a\u0007bell" }).refusal, /control character/);
@@ -220,12 +225,12 @@ test("a make whose answer does not say it was refused is unknown and never asked
 	assert.ok(makeRefused({ status: 422 }) && !makeRefused({ status: 408 }) && !makeRefused({ status: 500 }) && !makeRefused(new Error("x")));
 });
 
-test("refusals: Azure DevOps makes nothing, a closed or missing item is not placed, a member gone, an ask past its window", async () => {
+test("Azure DevOps makes a work item too, its project's; refusals: a closed or missing item is not placed, a member gone, an ask past its window", async () => {
 	let t = setup();
 	await t.ask({ kind: "make", member: "azure:Proj/repo", title: "T", lane: "next" });
 	let [s] = await t.taker.take("web");
-	assert.deepEqual([s.state, s.result.sentence], ["refused", ROADMAP_MAKE_AZURE]);
-	assert.equal(t.calls.make.length, 0);
+	assert.deepEqual([s.state, s.result.ref, s.made], ["placed", "azure:Proj#77", "azure:Proj#77"], "a work item belongs to its project, not to the repository");
+	assert.deepEqual([t.calls.make.length, ROADMAP_MAKE_FORGES], [1, ["github", "gitlab", "forgejo", "azure"]]);
 	// An add on Azure DevOps reads it, as any forge's.
 	t = setup();
 	await t.ask({ kind: "add", member: "azure:Proj/repo", ref: "azure:Proj#77", lane: "later" });
@@ -313,7 +318,7 @@ test("a make on GitHub mints a token for that repository that may open an issue 
 	assert.ok(Object.isFrozen(ROADMAP_MAKE_GITHUB_PERMISSIONS));
 	// The maker's one mint in start.mjs takes exactly these, for the item's own repository.
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	const maker = src.slice(src.indexOf("const makeRoadmapItemNow = async"), src.indexOf("const makeRoadmapItemNow = async") + 1500);
-	assert.match(maker, /auth\.mintToken\(\{ kind: m\.kind, repo: m\.repo, permissions: \{ \.\.\.ROADMAP_MAKE_GITHUB_PERMISSIONS \} \}\)/);
+	const maker = src.slice(src.indexOf("const forgeWriteRequest = async"), src.indexOf("const makeItemNow = async"));
+	assert.match(maker, /auth\.mintToken\(\{ kind, repo, permissions: \{ \.\.\.ROADMAP_MAKE_GITHUB_PERMISSIONS \} \}\)/);
 	assert.equal((maker.match(/mintToken\(/g) ?? []).length, 2, "one mint for GitHub, one for the other forges' tokens");
 });

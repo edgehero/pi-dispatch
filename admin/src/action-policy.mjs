@@ -102,6 +102,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // on the forge, so it is a proposal the person confirms.
   "roadmap-add": rule("unattended", "An operator's agent may add an existing item to a roadmap as a person does.", "dispatch_roadmap_add"),
   "roadmap-make": rule("confirm", "Making an item writes a new issue on the forge, so the person confirms it.", "dispatch_roadmap_make"),
+  // Issue #1358: a task a person writes starts a paid run on a forge issue in their name: theirs alone, in their own session.
+  "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
   "roadmap-pin": rule("unattended", "An operator's agent may pin an item as a person does.", "dispatch_roadmap_pin"),
   "roadmap-unpin": rule("unattended", "An operator's agent may take a pin off as a person does.", "dispatch_roadmap_unpin"),
   "roadmap-apply": rule("unattended", "An operator's agent may apply a roadmap proposal or request as a person does.", "dispatch_roadmap_apply"),
@@ -315,6 +317,8 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.
   const dated = payload?.plan ?? plan;
   if ((name === "trigger-fire" || name === "rerun") && (dated?.deferredStart !== undefined || dated?.job?.deferredStart !== undefined)) return { ...base, mode: "person", reason: "A dated start's moment comes from a person at the console, never from a tool." };
+  // Issue #1358: Only open the issue, and Create task that starts nothing, start no run, so the line says what they do.
+  if (name === "task-create" && payload?.ask?.mode === "open") return { ...base, reason: "A new task opens an issue; only a person makes one, on New task." };
   if (name === "rerun") {
     const p = payload?.plan ?? plan;
     if (p?.agentAdmitted === true && ["local", "cron"].includes(p.kind)) return unattended(base, "The local or cron run passes fresh process-granted admission.");

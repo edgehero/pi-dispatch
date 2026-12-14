@@ -57,6 +57,9 @@ export const SILENT_REFUSALS = Object.freeze({
 	"deferred-start-item-gone": "the item no longer exists, so there is nothing to comment on",
 	// Issue #1309 part 4: the item closed while the job waited, so the request ended with it.
 	"item-closed": "the item is closed, and its close already says why nothing started: a comment there would call people back to work that is done",
+	// Issue #1358: the task's own run is there, and the person asked for one.
+	"task-already-started": "pi-dispatch put the label on itself, and the run the person asked for is there: a comment would say that something they asked for did not start",
+	"task-not-started": "the task's page said that its run was not started and how to start it, and a person may have started it since: a comment would answer nothing they asked. A job that outwaited its item's record is on its task and in the runs with the reason",
 	// Issue #1309 part 3: a follow-up is the worker's own start, so there is nobody on the item to tell that it did not go.
 	"follow-up-cap": "nobody asked for this run on the item; the item's record and card say that following stopped and why",
 	"follow-up-repeat": "nobody asked for this run on the item; the item's record and card say that following stopped and why",

@@ -28,7 +28,7 @@ const panelOf = (page) => /<section id="p-proj-council"[^>]*>([^]*?)<\/section>/
 const textOf = (markup) => markup.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** The browser script's own `bodyOf`, over the form as the page holds it. */
 const bodyOf = (() => {
-  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form) {");
+  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form");
   const end = CONSOLE_SCRIPT.indexOf("\n  }", at);
   return new Function(`${CONSOLE_SCRIPT.slice(at, end + 4)}; return bodyOf;`)();
 })();

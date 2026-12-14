@@ -13,6 +13,7 @@ import { tempDir } from "./temp-dir.mjs";
 import { chatService } from "./chat-goldens.mjs";
 import { starterGalleryView } from "../../src/starter-apply.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
+import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 
 /**
  * The render behind `console-pages.test.mjs` (issue #641; moved here in issue #737 so later files can share it): the
@@ -85,6 +86,8 @@ export const SHOTS = Object.freeze([
   ["tasks-open", "tasks", "view=list&open=github%3Aacme%2Fapi%23131"],
   // And that task's own page, with its question in full.
   ["task", "task", "item=github%3Aacme%2Fapi%23131"],
+  // Issue #1358: New task over the same board, its places from the fixture's own projects and triggers files.
+  ["task-new", "task-new", ""],
   ["parked", "parked", ""],
   ["answer-rules", "answer-rules", ""],
   ["insights", "insights", "range=7d"],
@@ -629,6 +632,7 @@ async function renderInChild() {
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,
+      newTask: async (query) => taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }),
       paths: fleetPaths,
       // Issue #1193: the release's starters, with dev-light applied on this computer from it.
       starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin" }] }),
@@ -752,11 +756,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

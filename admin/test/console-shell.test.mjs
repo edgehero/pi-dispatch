@@ -85,6 +85,9 @@ test("the sidebar is the eight sections, Work then System, and every page is in 
   }
 });
 
+/** Issue #1358: New task, which an operator's sidebar has over its items, with the key that opens it. */
+const NEW_TASK = '<a class="btn btn--primary wf-new" href="/tasks/new" data-new-task-key><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"></use></svg>New task<kbd>N</kbd></a>';
+
 test("every page, both roles: the sidebar's eight items in order, aria-current on its section, no More menu, and the phone's tab bar", async () => {
   const paths = [...SIDEBAR.work.map(([id]) => PAGES[sectionOf(id).page].path), PAGES.system.path, ...SIDEBAR.system.map(([id]) => PAGES[sectionOf(id).page].path)];
   for (const name of Object.keys(PAGES)) {
@@ -92,7 +95,7 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       const { html } = await draw(name, { role });
       const side = sideOf(html);
       assert.ok(side !== null, `${name}.${role} has the sidebar`);
-      assert.ok(side.startsWith(`<a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">`), `${name}.${role}: the mark, then Work`);
+      assert.ok(side.startsWith(`<a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>${role === "operator" ? NEW_TASK : ""}<div class="wf-nav">`), `${name}.${role}: the mark, then an operator's New task, then Work`);
       assert.ok(new RegExp(`</div><div class="wf-navh"><a href="/system"${name === "system" ? ' aria-current="page"' : ""}>System</a></div><div class="wf-nav wf-nav--sys">`).test(side), `${name}.${role}: the System heading between the groups, the System page's way in`);
       const hrefs = [...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
       assert.deepEqual(hrefs, paths, `${name}.${role}: the items, in order`);
@@ -111,7 +114,10 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/tasks", "Tasks"], ["/system", "System"]]);
       const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
-      const want = section === "home" ? ["Home"] : section === "tasks" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
+      // Issue #1358: New task's own tab, an operator's, between Tasks and System, is the current one on its page.
+      const add = [...tabs.matchAll(/<a class="wf-tab-new" href="([^"]*)"( aria-current="page")?>/g)].map((m) => [m[1], m[2] !== undefined]);
+      assert.deepEqual(add, role === "operator" ? [["/tasks/new", name === "task-new"]] : [], `${name}.${role}: New`);
+      const want = name === "task-new" ? [] : section === "home" ? ["Home"] : section === "tasks" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
       assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
     }
   }

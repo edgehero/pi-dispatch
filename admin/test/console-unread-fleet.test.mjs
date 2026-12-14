@@ -327,6 +327,7 @@ const READ = Object.freeze({
   "project-skills": { snapshot: SNAP, projectSkills: { places: [{ kind: "repository", state: "unread", why: "timeout" }] } },
   council: { snapshot: SNAP, councils: { rows: [], more: 0, unreadable: 1 } },
   system: { snapshot: SNAP },
+  "task-new": { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, newTask: { projects: [], project: null } },
   timeline: { snapshot: SNAP },
   fleet: { snapshot: SNAP },
   setup: { snapshot: SNAP },
@@ -358,6 +359,14 @@ const MARKS = Object.freeze({
     ["whether it can be answered here", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, parkedChecks: { "gh-1": { unreachable: true } } }],
     ["whether a draft stands", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, answerer: { state: "unavailable", rows: [] } }],
     ["its request's words", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, requestTexts: { unreachable: true } }],
+  ],
+  // Issue #1358: the board behind New task, and what its dialog offers or says became of one.
+  "task-new": [
+    ["the board's lanes", { snapshot: { ...SNAP, work: { read: "partial", lanes: {}, items: [], cards: {} } } }],
+    ["the projects", { newTask: { projects: null } }],
+    ["the triggers file", { newTask: { projects: [], triggersUnread: true } }],
+    ["the places, of a read that failed", { newTask: null }],
+    ["what became of the one its address names", { newTask: { asked: { unreadable: "ETIMEDOUT" } } }],
   ],
   overview: [
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
@@ -551,7 +560,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "tasks", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "overview", "parked", "project-skills", "resident", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

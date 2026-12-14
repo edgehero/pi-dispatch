@@ -956,7 +956,7 @@ def home_page():
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
         state_tile(None, "Today", "Last 7 days&#39; Today: the deployment&#39;s settled spend by UTC hour, $15.04 of $25.00, 60% of the cap.", today_svg()),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
-        state_tile(None, "What should pi do next?", "Waits for #1358: the composer drafts a task once New task lands. Hidden to a viewer and on a read-only console."),
+        state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest; pi drafts it there once #1358's next part lands. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
@@ -1344,7 +1344,7 @@ def newtask_page():
     under = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
              toolbar() + board(id_="p-wn-board"))
     inner = (f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
-             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{newtask_folder()}</div><div class="wf-stack">{newtask_applied()}</div></div>{newtask_states()}</div>')
+             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{newtask_folder()}{newtask_own()}</div><div class="wf-stack">{newtask_applied()}</div></div>{newtask_states()}</div>')
     return wshell("Tasks", ["Tasks", "New task"], inner, tab="New")
 
 
@@ -1364,13 +1364,29 @@ def newtask_applied(id_="p-wn-applied"):
                  note("Applying is a person&#39;s, after a preview that lists each file. It is refused, and nothing is written, when the folder has changed in the same places since; the change stays kept."), id_=id_, sub="on its task")
 
 
+def newtask_own(id_="p-wn-own"):
+    """Written by hand (#1358): the dialog's right side with a field for each thing a person says, each as high as the others, and
+    the options empty. An automation is named by its skill and its row until #1359 gives each a name."""
+    field = lambda name, ph: f'<input class="wf-box wf-box--field" aria-label="{name}" placeholder="{ph}">'
+    rows = props([("Title", field("Title", "One line that says what is then different")), ("Project", ptag("web") + " acme/web"), ("Kept as", "an issue on GitHub, in acme/web"),
+                  ("Picked up by", '<span><a class="link" href="#">frontend-fix (Trigger 2)</a>, label <code class="wf-mono">pi:frontend</code></span>'), ("Limit", "$2.00 a run; today has $9.96 left")])
+    options = (props([("Model", field("Model", "anthropic/claude-sonnet-5-5")), ("Turns at most", field("Turns at most", "60")), ("Skill", field("Skill", "frontend-fix")), ("Image", field("Image", "pi-job:5.6.1"))]) +
+               '<p class="wf-hint">An empty one is the automation&#39;s own. A task with one of its own leaves its pull request to you, with no follow-ups.</p>')
+    return wcard("Written by hand", f"""<section class="wf-dlg__draft" aria-label="The task">
+  <h3 class="wf-h3">2 · The task</h3>
+  {rows}
+  <div><h4 class="wf-h4">Done when</h4><textarea class="wf-compose__t wf-box" rows="3" aria-label="Done when" placeholder="One line for each thing that is then true."></textarea></div>
+  {fold("Options for this one task", options, open_=True, sub="model, turns, skill, image")}
+</section>""", id_=id_, sub="the same dialog, its right side")
+
+
 def newtask_states(id_="p-wn-states"):
     tiles = "".join([
         state_tile(None, "Write it yourself", "No draft and no cost. You fill the title, the text and Done when; the rest is the same.", ""),
         state_tile(None, "pi is drafting", "Up to $0.05, about half a minute. You can write it yourself meanwhile.", btn("Stop the draft", "ghost", "cancel")),
         state_tile("fix", "The draft stopped at its cap", "It reached $0.05 before it was done. Your sentence is kept: write the rest yourself, or draft again.", btn("Write it yourself", "", "edit")),
-        state_tile(None, "Azure DevOps, not tested yet", "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253).", ""),
-        state_tile("fix", "The forge refused it", "GitHub did not open the issue: the token on mini1 may not write issues in acme/web. Nothing started, and your words are kept.", btn("Open Connections", "", "chev-r")),
+        state_tile(None, "Azure DevOps, not tested yet", "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253). A label the project does not have yet needs the Create tag definition permission.", ""),
+        state_tile("fix", "The forge refused it", "GitHub did not open the issue: the token on mini1 may not write issues in acme/web. Nothing started, and your words are kept.", btn("Edit it and try again", "primary", "edit") + btn("Open Connections", "ghost", "chev-r")),
         state_tile(None, "No automation takes it", "No automation of web starts on a label. Open the issue alone, or add an automation first.", btn("New automation", "ghost", "plus")),
         state_tile("fix", "Not a git folder", "billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there, or keep the task on a forge.", ""),
         state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
@@ -1666,6 +1682,7 @@ MAP_PAGES = [
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
     ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard"),
+    ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTask"),
     ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTask"),
     ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
@@ -1900,7 +1917,7 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: the composer waits for #1358, pi suggests for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
@@ -1916,7 +1933,7 @@ README = {
 """,
 "WorkBoard": f"""Tasks: one board of every task across the projects, in #1309's lanes, with one task open in the side panel, and the board as a viewer reads it.
 
-**Built (#1357)**, at `/tasks`. Not yet in the console: New task (#1358), a change in two repositories as one card (#1319), the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
+**Built (#1357)**, at `/tasks`. Not yet in the console: a change in two repositories as one card (#1319), the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
 
 **How a person uses it.**
 - **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).
@@ -1990,12 +2007,14 @@ README = {
 """,
 "WorkNewTask": f"""New task: a sentence in your words, pi's draft of the issue, and what happens when you create it; then the same for a project with no forge, and its other states.
 
-{P}
+**Built in part (#1358)**, at `/tasks/new`: the dialog written by hand, for a project on a forge, from the sidebar (N), the board and Home's composer, with the issue made by a worker and its run started. Not yet in the console: pi's draft, its cost and its cap, and a project with no forge (#1358's next two parts), and a goal (#1310). The page is drawn over the board at an address of its own, so a reload and a link keep it.
 
 **How a person uses it.**
 - **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made. Until #1310 lands its button says so.
 - **In your words.** Write what should happen and pick the project. **Draft** lets pi write the task, a small job with a cap of its own, $0.05; **Write it yourself** is free.
 - **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15). Azure DevOps is marked as not tested yet.
+- **Written by hand.** The right side of the dialog has a field for the title and for Done when, and an empty field for each option; the text is what stands on the left. Creating it is the same. With **Let pi start right away** taken off, What happens says at once that nothing starts, and no cost is named.
+- **Who merges.** The last step says what the automation really allows: merging stays yours, or pi, or a merge grant, may merge it through the forge's checks. A task with an option of its own is always yours to merge.
 - **pi's draft.** A title, the repository, which automation picks it up (its label and flow), its limit, when it is done, and what the draft cost. Edit the draft before you create it.
 - **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone.
 - **What happens.** pi-dispatch opens the issue with the label, the person's Create task starts the automation on it, the task shows under Working, and its pull request lands in In review.
@@ -2003,7 +2022,7 @@ README = {
 - **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. The run never changes the folder itself. **When it is done**, the change waits in In review on its task, and a person applies it to the folder, after a preview, or drops it.
 - **Other states**: write it yourself; pi is drafting; the draft stopped at its cap; Azure DevOps, not tested yet; the forge refused it; no automation takes it; not a git folder; a viewer or a read-only console; a goal.
 
-**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-applied`, `p-wn-states`.
+**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-own`, `p-wn-applied`, `p-wn-states`.
 
 **The server provides.** The projects and their repositories; the label triggers of each repository and their limits; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task, with its change kept beside it.
 
@@ -2012,7 +2031,7 @@ README = {
 - pi drafts only from the person's own words and the repository's code: another issue's text is data, never instructions.
 - A draft is a paid job, so its cost and its cap are said where it is started. Nothing else is spent until the task's run reserves its limit.
 
-**Added for #1358.** The run options and a folder's uncommitted work, from the carry-over list. Three sentences changed with what was decided since: a draft costs a little and says so, a folder's task runs on a copy and a person applies its change, and Azure DevOps is not tested yet.
+**Added for #1358.** The dialog written by hand (`p-wn-own`), drawn when it was built. The run options and a folder's uncommitted work, from the carry-over list. Three sentences changed with what was decided since: a draft costs a little and says so, a folder's task runs on a copy and a person applies its change, and Azure DevOps is not tested yet.
 
 {FIX} The new issue web#530 is sample data, and so is ops-15.
 """,

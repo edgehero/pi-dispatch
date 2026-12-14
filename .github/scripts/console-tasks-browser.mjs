@@ -33,6 +33,13 @@
  *   - on seven kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
  *     ends: the page that comes has its done banner in the window with nothing over it and the focus on its title, also once
  *     the page is whole, whether a person confirmed it or the page did, and at each size;
+ *   - New task (issue #1358) opens its REAL preview inside its dialog, under the form that asked, at each size with its Confirm
+ *     and Cancel in the window and nothing over them; the board behind takes no focus and no click; and what a person wrote
+ *     is there again after Escape and a way back, in this tab alone; confirmed, the page of what became of it has its done banner in
+ *     the window with the focus on its title;
+ *   - and its form as a keyboard and a mouse have it: Enter in Title asks for Create task, Escape closes an open preview
+ *     before the dialog, Let pi start right away taken off changes the steps and the cost, the project pill is its list
+ *     wherever it is pressed (Home's too), every text box shows its focus, and the fields are one height;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -49,7 +56,7 @@ import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-asse
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised" });
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/": "../overview" });
 /** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
 const PREVIEWS = JSON.parse(readFileSync(new URL("../../admin/test/fixtures/console/answer-previews.json", import.meta.url), "utf8"));
 const ASKS = Object.freeze([
@@ -117,10 +124,15 @@ async function listen() {
 			streams.add(res);
 			return req.on("close", () => streams.delete(res));
 		}
-		if (req.method === "POST" && url.pathname === "/api/act/parked-answer/preview") {
+		if (req.method === "POST" && ["/api/act/parked-answer/preview", "/api/act/task-create/preview"].includes(url.pathname)) {
 			const chunks = [];
 			req.on("data", (chunk) => chunks.push(chunk));
 			return req.on("end", () => { entry.body = JSON.parse(Buffer.concat(chunks).toString("utf8")); json(200, { ticket: "t-1", html: serving.preview }); });
+		}
+		// Create task's answer names the ask, whose page the browser goes to.
+		if (req.method === "POST" && url.pathname === "/api/act/task-create/confirm") {
+			req.resume();
+			return req.on("end", () => json(200, { ok: true, taskAsk: "0123456789abcdef" }));
 		}
 		entry.stray = true;
 		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
@@ -165,7 +177,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt') !== null", { live = true } = {}) => {
+		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
@@ -441,6 +453,94 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await previewed("a decline's preview");
 		assert.deepEqual(asked().at(-1), { jobId: "gh-7b21", decision: "decline" });
 
+		// The page that comes after a change: its done banner in the window with nothing over it, the focus on its title.
+		const readDone = async (what, pressed) => {
+			await until("document.querySelector('[data-done]') !== null && document.readyState === 'complete'", `${what} after the change`);
+			// As late as a browser puts an old scroll back.
+			await new Promise((resolve) => setTimeout(resolve, 250));
+			const at = await evaluate("(() => { const b = document.querySelector('[data-done]'); const t = b.querySelector('.banner__t'); const r = b.getBoundingClientRect(); const x = t.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), foot: Math.round(tabs.height > 0 ? tabs.top : innerHeight), clear: t.contains(document.elementFromPoint(x.x + 4, x.y + x.height / 2)), focus: document.activeElement === t, scroll: Math.round(scrollY) }; })()");
+			const said = `${what}, ${pressed}: ${JSON.stringify(at)}`;
+			assert.ok(at.top >= 0 && at.bottom <= at.foot && at.clear, `the banner is in the window, with nothing over it: ${said}`);
+			assert.ok(at.focus, `and its title holds the focus: ${said}`);
+			return at;
+		};
+
+		// New task: its preview opens in the dialog, under the form, wherever the page is scrolled; the board behind is only looked at.
+		server.serving.preview = PREVIEWS.task;
+		const typed = (name, value) => evaluate(`(() => { const e = document.querySelector('form[data-new-task] [name="${name}"]'); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			await open("/tasks/new?project=web");
+			await typed("title", "Export button: show it is busy");
+			const behind = await evaluate("(() => { const a = document.querySelector('.wf-under a, .wf-under button'); a.focus(); const r = document.querySelector('.wf-under h1').getBoundingClientRect(); return { focused: document.activeElement === a, hit: document.elementFromPoint(r.x + 2, r.y + 2)?.closest('.wf-under') !== null && document.elementFromPoint(r.x + 2, r.y + 2) !== null }; })()");
+			assert.deepEqual(behind, { focused: false, hit: false }, `at ${width}x${height} the board behind the dialog is out of reach`);
+			await click(await evaluate("(() => { const b = [...document.querySelectorAll('form[data-new-task] button')].find((x) => x.textContent.includes('Create task')); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+			await previewed("New task's preview");
+			const bar = await evaluate(BAR);
+			const said = `New task at ${width}x${height}: ${JSON.stringify(bar)}`;
+			assert.ok(bar.after === "wf-dlg__form" && await evaluate("document.getElementById('confirm-slot').closest('.wf-dlg') !== null"), `in the dialog, under its form: ${said}`);
+			inView(bar, said);
+			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			previews.push(["New task", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
+			// Confirmed, the browser goes to what became of it, and lands there as a page read again does.
+			await click(await evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+			await readDone(`New task at ${width}x${height}`, "confirmed in its dialog");
+			assert.equal(await evaluate("location.pathname + location.search"), "/tasks/new?ask=0123456789abcdef");
+		}
+		await size(1280, 800);
+
+		// The form, by the keyboard: Enter in Title is Create task, never the button before it, and the first Escape closes its preview.
+		const key = async (name, code, text) => { for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(type === "keyDown" && text && { text }) }); };
+		await open("/tasks/new?project=web");
+		await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').focus()");
+		await key("Enter", 13, "\r");
+		await previewed("the preview Enter asks for");
+		const entered = server.requests.filter((r) => r.path === "/api/act/task-create/preview").at(-1).body;
+		assert.deepEqual([entered.start, entered.only, await evaluate("document.querySelector('#confirm-slot').hidden")], [true, undefined, false], "Enter in Title previews Create task");
+		await key("Escape", 27);
+		assert.deepEqual(await evaluate("[document.getElementById('confirm-slot').hidden, location.pathname]"), [true, "/tasks/new"], "Escape closes the preview first");
+
+		// What the form says follows its box, and each text box shows that it has the focus.
+		const drawn = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()).join(' ')`;
+		const steps = () => evaluate(drawn("#p-wn-next .wf-flow, .wf-dlg__f .muted"));
+		assert.match(await steps(), /Your Create task starts frontend-fix \(Trigger 2\).*holds up to \$2\.00/);
+		const pressed = (selector) => evaluate(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		await click(await pressed("form[data-new-task] [name=start]"));
+		const off = await steps();
+		assert.ok(/Nothing starts/.test(off) && !/Your Create task|holds up to/.test(off), `with the box off nothing is said to start, and no cost: ${off}`);
+		server.push("p-wn-next", (await evaluate("document.getElementById('p-wn-next').innerHTML")).replace("A machine is free", "A machine is now free").replace('data-nt-when="start" hidden=""', 'data-nt-when="start"').replace('data-nt-when="open"', 'data-nt-when="open" hidden=""'));
+		await until("document.getElementById('p-wn-next').textContent.includes('is now free')", "the steps' update");
+		assert.equal(await steps(), off, "and the next update of the steps does not say so again");
+		await click(await pressed("form[data-new-task] [name=start]"));
+		const ring = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); const s = getComputedStyle(e); return [document.activeElement === e, s.outlineStyle, s.outlineWidth]; })()`);
+		for (const name of ["body", "doneWhen", "title"]) assert.deepEqual(await ring(`form[data-new-task] [name=${name}]`), [true, "solid", "2px"], `${name} shows its focus`);
+
+		// A pill is its list wherever it is pressed, and a list is as high as the boxes beside it. Each in both places it is drawn.
+		const pill = () => evaluate("(() => { const p = document.querySelector('.wf-pick'); p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(); const at = (x) => document.elementFromPoint(r.x + x, r.y + r.height / 2)?.tagName; return [at(8), at(r.width * 0.3), at(r.width * 0.6), at(r.width - 8), Math.round(r.height)]; })()");
+		const PILL = ["SELECT", "SELECT", "SELECT", "SELECT"];
+		assert.deepEqual((await pill()).slice(0, 4), PILL, "the dialog's project pill");
+		await size(1440, 900);
+		await open("/tasks/new?project=billing&automation=4");
+		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft input, .wf-dlg__draft select')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
+		assert.deepEqual(new Set(Object.values(fields).map(([high]) => high)), new Set([42]), `the fields of the task are one height: ${JSON.stringify(fields)}`);
+		assert.equal(Object.keys(fields).length, 7, "the title, the repository, the automation and the four options");
+		for (const name of ["Model, as provider/model", "Image"]) assert.ok(fields[name][1] > fields["Turns at most"][1] * 2, `${name} has the row to itself: ${JSON.stringify(fields)}`);
+		assert.equal(await evaluate("getComputedStyle(document.querySelector('.wf-dlg__draft select')).textOverflow"), "ellipsis", "a name longer than its list is cut with a mark");
+		await open("/");
+		assert.deepEqual((await pill()).slice(0, 4), PILL, "Home's project pill");
+		assert.deepEqual(await ring("#p-wh-new-t"), [true, "solid", "2px"], "Home's sentence shows its focus");
+		assert.equal(await evaluate("(() => { const k = document.querySelector('.wf-new kbd'); return getComputedStyle(k).color === getComputedStyle(k.parentElement).color; })()"), true, "the key on New task is in the button's own ink");
+		await size(1280, 800);
+		await open("/tasks/new?project=web");
+		await click(await pressed("form[data-new-task] .btn--primary"));
+		await previewed("New task's preview again");
+		const escaped = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.frameRequestedNavigation", "Escape leaves New task", 20_000);
+		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+		await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+		assert.equal(new URL((await escaped).params.url).pathname, "/tasks", "with no preview open, Escape is the dialog's");
+		await open("/tasks/new?project=web");
+		assert.equal(await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').value"), "Export button: show it is busy", "the words are kept in this tab");
+
 		// What became of a press, on every kind of page: pressed far down it, the page read again shows its banner.
 		const lands = [];
 		for (const [width, height] of SIZES) {
@@ -465,13 +565,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 					for (let i = 0; i < 100 && server.serving.release === null; i++) await new Promise((resolve) => setTimeout(resolve, 20));
 					server.serving.release();
 				}
-				await until("document.querySelector('[data-done]') !== null && document.readyState === 'complete'", `${what} after the change`);
-				// As late as a browser puts an old scroll back.
-				await new Promise((resolve) => setTimeout(resolve, 250));
-				const at = await evaluate("(() => { const b = document.querySelector('[data-done]'); const t = b.querySelector('.banner__t'); const r = b.getBoundingClientRect(); const x = t.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), foot: Math.round(tabs.height > 0 ? tabs.top : innerHeight), clear: t.contains(document.elementFromPoint(x.x + 4, x.y + x.height / 2)), focus: document.activeElement === t, scroll: Math.round(scrollY) }; })()");
-				const said = `${what} at ${width}x${height}, pressed ${from.scroll} px down: ${JSON.stringify(at)}`;
-				assert.ok(at.top >= 0 && at.bottom <= at.foot && at.clear, `the banner is in the window, with nothing over it: ${said}`);
-				assert.ok(at.focus, `and its title holds the focus: ${said}`);
+				const at = await readDone(`${what} at ${width}x${height}`, `pressed ${from.scroll} px down`);
 				if (take) assert.equal(await evaluate("document.querySelector('[data-done] a.btn').getAttribute('href') + ' ' + document.querySelector('[data-done] .banner__t').textContent"), `${TAKEN.open.href} ${TAKEN.summary}`, "who has the request now, and the way to it");
 				lands.push([what, `${width}x${height}`, from.scroll, at.top].join(" "));
 			}
@@ -480,7 +574,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
-		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
+		assert.deepEqual(server.requests.filter((r) => r.stray && r.path !== "/tasks").map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
 		return { ok: true, open: shown, reader, previews, lands, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
 	} finally {
 		try {

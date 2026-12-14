@@ -45,6 +45,7 @@ import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
+import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
@@ -743,7 +744,7 @@ function currentTriggerFor(entries, kind, data) {
   // re-run planned past a changed phrase would only be refused there, under a reason that names the wrong change.
   if (reason === "phrase") return refuse(`the trigger at index ${index} no longer answers the phrase it matched`);
   if (run.command !== undefined) return { refusal: `${TRIGGER_CHANGED} (the trigger at index ${index} runs a command now)`, reason: "lane" };
-  if (reason !== null) return refuse(`the trigger at index ${index} runs ${JSON.stringify(run.flow)} now, not ${JSON.stringify(data.flow)}`);
+  if (reason !== null) return refuse(`the trigger at index ${index} runs ${JSON.stringify(run.flow)} now, not ${JSON.stringify(laneFlowOf(data))}`);
   return { run, entry };
 }
 
@@ -2093,7 +2094,8 @@ export async function planRerun({
         ...(data.projectId !== undefined ? { projectId: data.projectId } : {}),
         ...(data.azure !== undefined ? { azure: data.azure } : {}),
         target: data.target,
-        ...runFieldsOf(current.entry, data.flow),
+        // Issue #1358: a task with a skill of its own runs again as its automation does now; the choices were that one run's.
+        ...runFieldsOf(current.entry, laneFlowOf(data)),
         ...(data.replica !== undefined ? { replica: data.replica } : {}),
         // Issue #1126: held until then, and the worker reads the item again at that moment; no label is checked.
         ...(dated ? { deferredStart: dated } : {}),

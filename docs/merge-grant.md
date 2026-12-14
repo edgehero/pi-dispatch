@@ -52,6 +52,9 @@ After each completed run of the trigger, the worker checks, in this order:
 1. **The trigger still grants this run.** If the trigger changed, the run is left as `grant-changed`.
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
 3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
+   A task created in the console [with an option of its own](work.md) is never merged: its run is not the one the trigger
+   was reviewed for, so the gate does not judge it, and a later run on the same issue is left as `task-options`. No
+   review is bought for either.
 4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
    this worker's forge identity, and targets the default branch. Its head is pinned at what the run pushed, read from
    the forge the moment the run's record is written: if anything pushes to the branch after that, the run is left as
@@ -79,7 +82,7 @@ checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge
 If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
-The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `floor`, `file-off-paths`,
+The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `task-options`, `floor`, `file-off-paths`,
 `review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 

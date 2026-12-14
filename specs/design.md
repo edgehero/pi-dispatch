@@ -8962,6 +8962,9 @@ decision model is still refused under a cap as `unboundable`.
   (`GITHUB_APP_GATE_PERMISSIONS`). Its checks are one page of 100 check runs and one of 100 commit statuses: a head with more
   of either reads `unreadable` (2026-12-13, #1431, for the statuses), so it is left for a person, since a failed one past
   the page would read as passed.
+- **A task with an option of its own is no subject (#1358).** `gateSubjectOf` answers none for one, as for a fork, so no step is queued.
+  The item's pull request outlives that run, so each look, and a merge review at its pickup, also asks the item's record whether its
+  task had one (`ownOptions`); a record that does not answer is `unknown`. Asked before the merge identity is, so nothing is spent.
 - **Shadow is not held by the branch; merge mode is.** What the default branch requires (an approving review, stale
   approvals dismissed, required checks) is read from its active rulesets and recorded. Shadow decides nothing with it.
   Merge mode requires all three, and reads a classic protection rule too with the merge identity's Administration
@@ -9258,7 +9261,8 @@ decision model is still refused under a cap as `unboundable`.
   comment each time, for as long as it held; that one keeps its try, and the item goes to a person, who may ask for one more.
 - **Who labelled the issue does not count, its author does** (decided 2026-12-13): an issue by someone who may not write gets no
   follow-up though a maintainer labelled it, and neither does one pi-dispatch's own App opened, whose permission a forge
-  says is none. The gate's own check, and the one person no later event replaces.
+  says is none. The gate's own check, and the one person no later event replaces. AMENDED 2026-12-13 (#1358): an issue the
+  console opened for a signed-in operator has that person, on the item's record (`DES-NEW-TASK`).
 - **The trigger's `on.all` and `on.none` are asked of the issue again**, against the live file. Not `on.any`: a run often takes off
   the label that started it.
 - **One comment a conflict, not one a commit** (accepted 2026-12-13). While main moves on under the same conflict at the same head nothing more is
@@ -9288,9 +9292,12 @@ decision model is still refused under a cap as `unboundable`.
   **One way for a press that applies at once**: the script confirms the press's own preview and reads the page again. **And one way a
   page is read again after any change (2026-12-14)**: the history entry's own state, which a reload keeps and no address shows, tells
   the page that comes to bring its done banner into view and focus it. A page whose banner went elsewhere is put back where it was.
+  A change whose own page is at another address (#1358: a new task's, a sandbox request's) is read there and lands the same way: the tab's
+  own storage names that address, once, since an entry's state stays with the entry.
   The browser would put the old scroll back, over the banner, so the page that leaves asks it not to (`scrollRestoration`), until the next
-  page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage`, which the console keeps
-  for a gateway's proof alone; and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a
+  page is left. REJECTED: redrawing the card in place, a second way to draw what the server draws; `sessionStorage` for a page that
+  is read again where it is, since it belongs to the tab and not to the entry, so it says nothing that the entry's own state does not say
+  better (it stays for the address above, which that state cannot reach, and is taken out as it is read); and a fragment, which loses the one the address has. REJECTED too: keeping typed text over the reload, since a
   form is drawn from a file that the press may have changed, so the press waits for a person instead. **An opt-out ends in the funnel's
   sight** (`writeProjects`, `followUpsBackOn`): whether a write ends one is asked of the list before and after it, not of the action, so a
   member dropped, a project deleted, an Undo and a writer nobody wrote yet are one case, and a writer that does not name the members is refused.
@@ -9329,6 +9336,81 @@ decision model is still refused under a cap as `unboundable`.
   a moment ago and every older one.
 - **Code**: `worker/src/approval-state.mjs` (`open`, `fillOpen`, `tidyOpen`), `admin/src/read-model.mjs` (`readApprovalStandings`,
   `readParkedRuns`). Tests: `worker/test/approval-state.test.mjs`, `admin/test/approval.test.mjs`, `read-model-pages.test.mjs`.
+
+## DES-NEW-TASK
+
+- **Decision** (#1358, its first part): the console keeps an ask and a worker carries it out. `worker/src/new-task.mjs` is what may be
+  asked and how it is stored, which the console shares; `worker/src/new-task-taker.mjs` opens the issue, queues the job and puts
+  the label on; `worker/src/new-task-forges.mjs` speaks to each forge. REJECTED: the console calling the forge. It holds no forge
+  credential and should not: the worker's identity is what opens an issue for a roadmap already, and what comments and pushes.
+- **The issue first, then the note, the job and the label.** The label last, since a receiver that is faster than this worker
+  would otherwise start the automation from the file, and the person's choices for this one task would be lost with no word.
+  REJECTED: the label with the issue, in one call, for that reason; and letting our own label start the job, which the self
+  refusal drops on purpose and must keep dropping.
+- **Queued directly, by the builder every forge job uses.** The job carries the ask's id as its delivery, so its id follows from
+  what was confirmed, and takes the 10-minute window a label's job takes, so a person who labels the issue meanwhile and this
+  task share one run. Where the receiver signs in as another account than the worker, our label event is no longer dropped there:
+  it meets the window, or is refused at its pickup by the item's own record (`ownLabelStart`, `task-already-started`). REJECTED: trusting
+  the window alone, which ends after 10 minutes while a delivery may come later.
+- **At most one issue, and no retry of a call that may have worked.** No forge here has an idempotent create. The ask is claimed in one
+  compare and set, the call made once, and an answer that says neither yes nor no ends it as not known. REJECTED: asking again
+  and looking for the title first: a search that lags would make the second issue, and a person sees at once which it was.
+- **The queue is kept on the ask before the job is added.** A job that needs a secret or wait profile only some hosts hold goes on the
+  queue the receiver would choose (`routeForgeJob`), and that choice follows from the hosts alive at that moment. A retry that
+  chose afresh could add the same id to another queue, where no id protects it: two paid runs.
+- **The automation is held by its digest**, the whole entry's, not its place or its name: an entry deleted above it moves another under
+  the same place. The page, the preview and the worker each compare it. Hosts' files may differ for some seconds after an edit, so
+  a worker whose file disagrees waits 10 seconds for one that agrees before it says no.
+- **The item's record decides whether the run starts, and nothing else.** It names the task's job (`openedFor.jobId`) before the job is
+  added. A worker that gives the run up takes the job off it and then ends the ask `unstarted`, whatever the queue holds by then; a host
+  that sees the job in line marks the run as standing (`begun`) before it puts the label on or says so, and the pickup marks it too
+  (`makeTaskStartCheck`). Each is one compare and set on the one key and bars the other,
+  and neither is taken back: a host that wakes late finds the run given up, names nothing and adds nothing, and a run that stands is
+  never given up. Each try also claims the ask again between the note and the add. So an add that hung past the 10 minutes, with a
+  person's label on the issue by then, ends `task-not-started` instead of being a second paid run, and a page never says "in line" of
+  a run its pickup refuses. Judged by the delivery id, so a retry and a recovery of the run are that run. REJECTED: asking the queue
+  once more after the note is cleared and putting it back, which a queue that does not answer, or a host that dies there, leaves half
+  done; a claim on the ask alone, which the hung add passed already; removing the job from the queue, which cannot see an add that
+  has not landed; and giving up later, which moves the gap and does not close it.
+- **A given-up job never starts, and a label that joined it gets a job of its own.** It holds the window every label job takes while it
+  waits in line, so the label the page asked for could join it and make no job. The host whose add came back late lets the window go
+  at once (`leaveLate`); where no host is left to, the pickup does (`leave`, `INT-ASK-TIME-KEY`), and for a label that joined it adds
+  the label's own job (`makeLabelJob`), with the triggers file as it is then: that this is owed is on the item's record before the
+  window is let go (`openedFor.again`), and the job's id follows from the given-up one's, so it is added once. This check sits after
+  the closed item's (`DES-ITEM-CLOSED-AT-PICKUP`), in the order pause, closed, not started: that one judges the late job by when the
+  label joined it, so an issue closed since is owed nothing, where the label's own job would count as asked for at this pickup. REJECTED: refusing it
+  without a word, which lost the label; and starting the late job for the label, which ran the cap, the model and the choices the
+  operator had changed or given up since.
+- **One clock, Valkey's** (`valkeyClock`, its `TIME`). Two hosts' clocks that differ by minutes ended asks another host was working on.
+  Only a host that could have taken an ask ends it when its time is over; the console ends one that nobody serves. An answer of the
+  forge that comes after an ask was called not known settles it, and writes the note, so the issue gets its follow-ups. REJECTED:
+  a margin for each host's clock, which is a guess.
+- **Four choices and no more.** The options are put into a copy of the entry and read by the file's own loader, so what the loader refuses
+  in a trigger it refuses here, and nothing is checked twice in other words. With a choice of its own the job leaves
+  `mayMerge` out, the merge gate takes no subject from it (`gateSubjectOf`), and the item's follow-ups do not start. The names of
+  the choices are on the item's record too (`openedFor.options`), since a later run on the issue works on the same branch: the gate and
+  the merge review read them where they judge everything else, and one they cannot read is a no. CHOSEN, the narrower reading: that permission was reviewed for the run the
+  file describes. A re-run takes the automation as it is, since a retained option is no reviewed configuration.
+- **Who asked is on the item's record** (`openedFor`), written by the worker that opened the issue from the forge's own answer: the
+  operator's token name, when, the account, the labels and the job. The follow-up author check accepts exactly that, with the
+  issue's author read from the forge again, since our account opens issues in other ways too (a roadmap's item, a watch's, a job with
+  an issue token), and any of those taken for a person's would let a job's own text start paid jobs. REJECTED: accepting every
+  issue of our account; a marker in the issue's text, which anyone who can edit the issue could write; the job's own word for it.
+- **The same words are one task for 30 minutes**, whoever asks: a person who saw no answer presses again, in another tab or the next
+  minute. An ask that ended with nothing made frees them at once, and one not known keeps them, where a second try is the danger.
+- **Our own label is known by the account and by which label it is** (`ownLabelStart`): another label our account puts on, an automation
+  that chains to the next, starts its run as ever. Azure DevOps' events name an account as `Name <address>` and nothing else, so
+  there the account is kept as the receiver's digest of that address (`azureActorId`), from `System.CreatedBy.uniqueName`, which the
+  create answers by its document. REJECTED: the identity's id, which no event carries, so nothing would ever have matched.
+- **Azure DevOps from its documents.** A `Task` work item with a title and an HTML description, its text escaped, and its labels as
+  tags. Nothing here has met a real organisation (#1253), so the preview says so and an answer without a number starts nothing. Make
+  a new item of a roadmap takes the same maker.
+- **The page is at an address of its own**, drawn over the board: a reload keeps it, N and a link open it, and it works without a
+  script but for the preview. Its one live panel is what happens, so no update takes a field a person is writing in. What they write is in the tab's
+  storage, for that person's name, and in no address, where a proxy's log would keep it. REJECTED: a draft kept by the console,
+  a store of people's unsent words for little gain; and a panel opened by the script on any page, which a reload would lose.
+- **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
+  `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-ITEM-CLOSED-AT-PICKUP
 
@@ -14090,7 +14172,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`; and `item-closed` (issue
   #1309, `DES-ITEM-CLOSED-AT-PICKUP`: the item is closed, and its close already says why nothing started); and the six
   ends of a follow-up (issue #1309 part 3, `DES-FOLLOW-UPS`), which nobody on the item asked for: `follow-up-cap`,
-  `follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off` and `follow-up-stale`.
+  `follow-up-repeat`, `follow-up-item-spend`, `follow-up-head-taken`, `follow-up-off` and `follow-up-stale`; and
+  `task-already-started` (issue #1358), whose task has the run its person asked for, and `task-not-started`, whose page said that
+  its run was not started and how to start it.
   Outside the net by job shape: local jobs (`REQ-LOCAL-JOB-VISIBILITY`, and every cron package canary is one), answer
   drafts, watches, question groupings, and a lost-lock replay (the first attempt already ran the net). No phrase
   guard: no refusal comment has carried one, and the receiver's bot-loop guard drops the worker's own comments first.
@@ -19069,7 +19153,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     roadmap and list boards, the dock's narrow width) read the same moved widths. The shell's own rules keep the
     window's.
     REJECTED: a switch between the old layout and the new (the owner decided one layout on 9 Dec, #1352); a New task
-    that opens nothing until #1358 builds the composer; a Tasks page before #1357 builds the board (Tasks opens the
+    that opens nothing before #1358 built it; a Tasks page before #1357 builds the board (Tasks opens the
     Parked inbox); moving each page's breakpoints by editing its stylesheet (several are pasted from the design folder,
     which the console never edits, and a source that keeps the width it was measured at says why it is that width); a
     container query on `<main>` (a container's own rules cannot query it, many page rules style `main` itself, and the
@@ -19115,7 +19199,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
     page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records now
     (#1308's outcome records are their source, and a second reckoning would drift from it); a composer or suggestions
-    with buttons that do nothing (#1358, #1314, #1268, #1313 build them). Residuals, said: the week's read assembles Spend's 7-day
+    with buttons that do nothing (#1358 built the composer; #1314, #1268 and #1313 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
     shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
     the page's at its load (the stream redraws panels, not the heading).
@@ -19125,7 +19209,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Its pill marks the console's own reads alone; a forge that gave a worker no answer is the repository's, and is said in
     other words. The trigger's page gains "What <skill> does", the WorkAutomation card's Inside Build without
     the word Build, which no page has until #1359 builds that one; the page is drawn once, so a read under way says to reload. REJECTED: the card's Board, Timeline and
-    Knowledge tabs and its New task button, whose pages are not built (#1357, #1358).
+    Knowledge tabs, whose pages are not built (#1357).
   - **Tasks (NEW 2026-12-13, #1357).** `/tasks` is the WorkBoard card: `task-board.mjs` says which cards stand in each
     lane under the page's filters and how many are drawn, once for the load and the panels, so the load reads for exactly
     what is drawn; `panels/tasks.mjs` draws the board, the list and the side panel with the parts the card uses, and the
@@ -19139,7 +19223,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     task brings its lane into view sideways: both need layout, so `.github/scripts/console-tasks-browser.mjs` holds them in
     a real browser, in the width check's step. A person's acts are the existing ones through their previews: Start
     now, a request's choices, Cancel; Message pi is a link to the run's chat, and Merge one to the forge
-    (`CONST-MERGE-NEVER-AUTOMATIC`). What is not built draws no control: New task (#1358), a change in two repositories
+    (`CONST-MERGE-NEVER-AUTOMATIC`). What is not built draws no control: a change in two repositories
     (#1319). Needs you, the section's other view, is the bullet below. REJECTED: a filter the
     script applies (the live tick would undo it); drag between lanes (a lane is worked out, never set); pi's phase names as
     if a skill had declared them (they are said as phases, and a declared step as a step); a board drawn empty over lanes
@@ -26878,5 +26962,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (#1309, a task's follow-ups and one number) | **`DES-FOLLOW-UPS` AMENDED**: NEW bullet "A person's asks", and what a restore starts again. **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "One number of what needs a person", and the badge's. **`DES-OPEN-APPROVALS-LISTED` NEW**: the list of open approval requests, how it is filled and tidied, and what an earlier release leaves out of it. `DES-WORK-LANES` AMENDED in one case: an item with a person's unused Try once more goes back to its job, so it is In line. `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: an open question without its run takes its row from the store's own index. |
 | 2026-12-14 (#1240, the council's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW "A council on the console": one reader and one leaf of words, the record before the job, and what keeps a request from being hidden. **`DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` AMENDED**: Decide now stops a vote that has begun. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: the console counts nothing, and ends a council by the worker's own function. |
 | 2026-12-13 (#1242, the council's settings) | **`DES-COUNCIL-NARROWS-ALONE` NEW**: one judgement of what narrows over the settings before and after, what asks though it looks like less, what is silent only when nothing else happens, two acts for two directions and one for the chat's Undo, the cost copied from the runner's bound and held to it, and what a roadmap's request is known by. **`DES-FLEET-CHAT` AMENDED**: a council's three tools. **`DES-OPERATOR-CONSOLE` AMENDED** ("A council on the console"): what a council made of a roadmap's request is said on the Roadmap tab, a flagged one there and on Needs you, and one reader counts the records for a council's page and the project's Settings. `DES-COUNCIL-COUNT-IS-CODE` UNCHANGED, checked: a roadmap's request is inside the mandate by its kind and every other condition is judged as before. |
+| 2026-12-14 (#1453, CI time) | A test-harness change with no product behaviour change. The width check's own deadline goes from 24 to 36 minutes and its step from 27 to 39, keeping the three minutes for the pinned Chrome, and `contract-tests`' bound from 90 to 120: a pull request's run on 2026-12-14 took 89 of the 90 (suite 16, the count check 46, the width check 23), and the width check took 1,371 s of its 1,440 where the run before it took 1,110 s for about as many pages. What is checked is unchanged. REJECTED here: the width check as a job of its own, since a new name is not required until branch protection is edited; a fourth browser, whose effect on a runner is not measured. **No `REQ-`, `DES-`, `INT-` or `CONST-` entry amended.** **Code evidence**: .github/scripts/console-width-check.mjs -> RUN_MS; .github/workflows/pi-upgrade-check.yml; worker/test/console-width-check.test.mjs, console-width-lanes.test.mjs and release-workflow.test.mjs. |
 | 2026-12-14 (#1448, what Follow it again says stands now) | **`DES-FOLLOW-UPS` AMENDED**: a run that the roadmap's drive started lifts a stop, as it did already. The rule is unchanged; the console's words over it are `REQ-FOLLOW-UPS`' (`followUpUntold`). |
 | 2026-12-14 (#1242, a flag whose council could not be read) | **`DES-OPERATOR-CONSOLE` AMENDED**, in "A council on the console": the Roadmap tab's requests follow the lanes' rule where the councils could not be read. |
+| 2026-12-13 (#1358, New task) | **`DES-NEW-TASK` NEW**: an ask a worker carries out; the issue, the note of who asked, the job and the label in that order; at most one call to the forge; the queue kept before the job is added; the automation by its digest; four choices that drop the merge permission and every grant; a run given up that stays so; one clock, Valkey's; follow-ups for such an issue by the record's note (REJECTED: for every issue of our account); Azure DevOps from its documents; a page of its own over the board. **`DES-FOLLOW-UPS` AMENDED**: whose author that is. **`DES-OPERATOR-CONSOLE` AMENDED**: three lines that said New task waits, and a change whose own page is at another address lands there as a page read again does. **`DES-DELEGATED-MERGE` AMENDED**: such a task is no subject, and a later run on its issue is asked of the item's record. `DES-WORK-LANES` and `DES-ITEM-CLOSED-AT-PICKUP` UNCHANGED, checked: a task's first run that waits is already In line, and where the new pickup checks sit: our own label's before the closed one, a task's own job's after it. |

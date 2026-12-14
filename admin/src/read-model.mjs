@@ -34,6 +34,7 @@ import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
 import { WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeNewTaskService } from "./new-task-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
@@ -6565,6 +6566,8 @@ export function createFleetReader(
     roadmap: roadmapService,
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
     councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
+    // Issue #1358: what a person asked for through New task, and what became of it (new-task-view.mjs).
+    newTask: makeNewTaskService({ redis }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps

@@ -97,6 +97,16 @@
   "parentJobId": "gh-1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
   "chainDepth": 1,
   "chainRefused": 1,
+  "startedBy": "new-task",
+  "newTask": {
+    "project": "web",
+    "by": "ops",
+    "options": [
+      "flow",
+      "model"
+    ],
+    "flow": "frontend-fix"
+  },
   "followUp": {
     "try": 2,
     "of": 3,

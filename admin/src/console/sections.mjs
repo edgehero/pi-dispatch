@@ -33,7 +33,7 @@ export const SECTIONS = Object.freeze([
  * Tasks, Projects, Automations), then System with its health line (Runs, Fleet, Spend, Settings). Each entry is
  * `[sectionId, label, icon]`; its link is the section's `page` above, so a section moves in one place. Tasks opens the
  * board (#1357), and Automations is the Automation section, renamed on the first layer.
- * New task is left out until #1358 builds it: a button that opened nothing would be a dead end on every page.
+ * New task stands above them (issue #1358, `shell.mjs`): it is an act, not a place, so it is no section of its own.
  */
 export const SIDEBAR = Object.freeze({
   work: Object.freeze([["home", "Home", "home"], ["tasks", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),

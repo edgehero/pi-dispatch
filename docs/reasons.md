@@ -644,6 +644,25 @@ What to do: nothing if the work is done. If it is still wanted, ask again (reope
 then add the label or write the comment once more), or re-run it from the console. What is asked for after the close
 starts.
 
+### task-already-started
+
+Not started: pi-dispatch itself put this label on, for a task a person made in the console, and that task's run was started
+already. Nothing was spent, and nothing is posted on the issue. [One press, one run](work.md#one-press-one-run) says when
+this happens.
+
+What to do: nothing, the task has its run. The receiver signs in on the forge as another account than the worker. With one
+account it drops pi-dispatch's own events, and this job is never made.
+
+### task-not-started
+
+Not started: the issue's work record does not name this run of a task made in the console. Nothing was spent, and nothing is
+posted on the issue. There are two ways to it. The task was given up, so its page said that its run was not started, and the
+job came in line after all: the queue did not answer for ten minutes, say. Or the record is gone: someone deleted it, or the
+job waited longer than the 35 days a record is kept. [One press, one run](work.md#one-press-one-run) says why it is refused.
+
+What to do: nothing if someone has put the automation's label on the issue since: that is the task's run. If nobody has, put
+it there to start it.
+
 ### follow-up-cap
 
 Follow-ups stopped: this pull request used all its tries, the follow-ups sent for it and the runs of a review trigger on

@@ -683,8 +683,9 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
 		// The field arrived. Whether its conditions are SATISFIED is the gate's business, not this check's.
 		const waitArrived = Array.isArray(job?.waitFor) && job.waitFor.length > 0;
 		// Issue #1309 part 3: a follow-up is queued by the worker, without its trigger's merge permission on purpose
-		// (`followUpJobFields`): nothing dropped it, and a job without it can do less, never more.
-		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => (job?.[row.key] === undefined || job[row.key] === null) && !(row.key === "mayMerge" && job?.followUp !== undefined));
+		// (`followUpJobFields`): nothing dropped it, and a job without it can do less, never more. Nor did anything drop it of a
+		// task a person gave options of its own (issue #1358, `newTaskJobFields`).
+		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => (job?.[row.key] === undefined || job[row.key] === null) && !(row.key === "mayMerge" && (job?.followUp !== undefined || job?.newTask?.options !== undefined)));
 		if (waitArrived && missing.length === 0) return { ok: true };
 
 		const triggers = file.triggers;

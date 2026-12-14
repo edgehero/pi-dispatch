@@ -9,7 +9,7 @@
  * Fields as Forgejo's API documents them, measured against Forgejo 14.0.5 (#1274, the recorded answers are tests in
  * roadmap-items.test.mjs). Reads only.
  */
-import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_DONE_PAGES, ROADMAP_LINK_READS_MAX, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_DONE_PAGES, ROADMAP_LINK_READS_MAX, readLinks, openedBy } from "./roadmap-items.mjs";
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
@@ -154,7 +154,7 @@ export function forgejoRoadmapItemReader({ request }) {
 
 /**
  * MAKE ONE (issue #1294): `POST /repos/{owner}/{repo}/issues` with the person's `title` and `body`, with the jobs' own
- * token. Answers `{ number }`; a refusal throws with Forgejo's HTTP `status`, and a timeout or a body that is no answer
+ * token. Answers `{ number, actor }`, `actor` the id of the account that opened it, as text; a refusal throws with Forgejo's HTTP `status`, and a timeout or a body that is no answer
  * throws with none (roadmap-asks.mjs never asks again). Measured on Forgejo 14.0.5, 2026-12-08: a 201 whose body's
  * `number` is the new issue's.
  */
@@ -167,6 +167,6 @@ export function forgejoRoadmapMaker({ request }) {
 			throw Object.assign(new Error("not an owner/name repository"), { notSent: true });
 		}
 		const got = await request("POST", `${path}/issues`, { title, ...(typeof body === "string" && body !== "" && { body }) });
-		return { number: got?.number };
+		return { number: got?.number, ...openedBy(got?.user?.id) };
 	};
 }

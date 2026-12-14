@@ -104,6 +104,9 @@ export function itemRef(kind, path, sep, number) {
 	return `${kind}:${path}${sep}${number}`;
 }
 
+/** A maker's `actor`: the id of the account a forge says opened an item, as text, or nothing where it named none. */
+export const openedBy = (id) => (Number.isSafeInteger(id) || (typeof id === "string" && id !== "") ? { actor: String(id) } : {});
+
 /**
  * A link a reader names, `{ path?, number, pull? }` (no path: the item's own repository), as a reference. A forge names
  * a repository in its own spelling; one that is the item's own, ignoring case, takes the member's spelling, so a link

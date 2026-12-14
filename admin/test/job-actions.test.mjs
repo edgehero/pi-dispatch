@@ -438,6 +438,27 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
   }
 });
 
+test("issue #1358: a task made in the console with a skill of its own runs again as its automation does now, with none of that run's choices", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1358-rerun-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  try {
+    forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", maxTurns: 60 } }]);
+    const shared = await v.q("pi-jobs");
+    const task = { repo: "org/repo", target: { type: "issue", number: 9, title: "T", body: "B" }, flow: "docs", maxTurns: 5, startedBy: "new-task", newTask: { project: "web", by: "ops", options: ["flow", "maxTurns"], flow: "fix" }, trigger: { event: "issues", action: "new-task", deliveryId: "console-task-0123456789abcdef", sender: {}, matched: { index: 0, type: "label", label: "pi" } } };
+    const { jobId } = await enqueueForgeJob(shared, "github", task);
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#9", outcome: "failed", reason: "exit-1" });
+    const { plan, refusal } = await planRerun({ url: URL12, logsDir, jobId, triggersPath });
+    assert.equal(refusal, undefined);
+    assert.deepEqual([plan.job.flow, plan.job.maxTurns, plan.job.startedBy, plan.job.newTask], ["fix", 60, undefined, undefined]);
+    forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "docs" } }]);
+    assert.match((await planRerun({ url: URL12, logsDir, jobId, triggersPath })).refusal, /runs "docs" now, not "fix"/, "its automation is the one it was started for, never one that runs the skill it was given");
+  } finally {
+    await v.done();
+  }
+});
+
 test("planRerun and rerunRefusalOf agree on every cheap refusal, both ways: the planner asks it first, with the same bytes (issue #710)", live, async () => {
   const v = await freshValkey();
   const dir = tempDir("pd-710-rerun-agree-");

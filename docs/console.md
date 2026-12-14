@@ -843,13 +843,13 @@ worker's settings). It then checks:
 
 ## The screens
 
-A viewer sees the read pages, but not the audit log, the trigger-add editor, the sandboxes page or the answer rules, never the reason text of a failed job (below), the queue's address or a held job's check name, and never a full local
+A viewer sees the read pages, but not the audit log, the trigger-add editor, New task, the sandboxes page or the answer rules, never the reason text of a failed job (below), the queue's address or a held job's check name, and never a full local
 folder path on the insights page (an operator can ask for those with `?paths=full`). The buttons and
 forms that change something ([Actions](#actions)) are shown to operators only, and not at all on a read only
 console.
 
 Every page is drawn in the same shell (the WorkShell design card, issue #1356). On the left a sidebar holds
-pi-dispatch, then the work: **Home** (what needs me), **Tasks** (every task pi works on, by where it stands, and the
+pi-dispatch, for an operator **New task** ([below](#new-task)), then the work: **Home** (what needs me), **Tasks** (every task pi works on, by where it stands, and the
 questions that wait for a person), **Projects** (what each project works toward) and **Automations** (what starts work on
 its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and **Settings**. At its foot are **Ask
 pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
@@ -909,6 +909,7 @@ opens the page it pointed at.
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
 | `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. A viewer reads its references, counts, steps and times. |
+| `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?ask=<id>` follows one, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
@@ -1094,7 +1095,8 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
-- **What should pi do next?**: the composer is #1358's; until then its tile says so. An operator's alone.
+- **What should pi do next?**: a sentence, its project and **Write the task**, which opens [New task](#new-task) with both
+  filled in; nothing is made here. The buttons under it start the sentence for you. An operator's alone.
 - **Needs you**: each Needs you item, the most urgent first, five at most, with **All on Tasks** ([Tasks' Needs you](#needs-you), which lists them all); then
   what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
   superseded, each read that failed by name, and the last 24 hours' failed and refused runs. All clear only when the
@@ -1829,6 +1831,39 @@ or the label hands the task back to pi. One that was asked for
 says "One more follow-up asked for" until it is sent, and the task stands in line. In shadow the page leads to the automation's
 Follow-ups, where Turn on says its cost. All three are a person's: no tool, no agent, no fleet chat card and no kept page has them. A
 viewer reads where the follow-ups stand, with no pull request's number and no button.
+
+### New task
+
+New task, at `/tasks/new`, adds a task and starts pi on it (issue #1358, the WorkNewTask card). It opens over the board from
+the sidebar's **New task**, the **N** key on any page (not while you type), **New task** on the board, the **New** tab on a
+phone and Home's composer. An operator's alone, on a console that takes changes.
+
+- **In your words**: what should happen. You write the task yourself, which is free. A draft by pi, and a project with no
+  forge, come with the next part of #1358.
+- **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
+  label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
+- **Options for this one task**: the model (`provider/model`), the turns at most, the skill and the image. An empty one is
+  the automation's own. A model needs a known price and an image a pinned name. A task with one of its own leaves its pull
+  request to you, with no follow-ups.
+- **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,
+  which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps change as
+  you fill the form: with **Let pi start right away** off nothing starts and no cost is named, and with an option of the
+  task's own merging stays yours.
+
+An automation is named by its skill and its row, "frontend-fix (Trigger 2)".
+
+**Create task**, or Enter in a field, shows a preview: the issue's title and text as they will be written, its run and what it holds, and
+who it is recorded as. **Confirm** asks a machine for it, and the page follows it: waiting for a machine, opening the issue,
+open and in line with a link to the task and the issue, or why not. **Only open the issue** makes the issue with no label
+and no run. How it is made exactly once, and what an unknown answer means, is in [work items](work.md#one-press-one-run).
+
+What you write is kept in this browser tab until the issue is there: Close, Escape, a reload and a change of project or
+automation keep it, **Cancel** and signing out drop it (Escape closes an open preview first), and another person who signs in on the tab does not see it. It is in no address.
+
+An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
+nothing: the worker holds the automation to the one you saw. A project with no forge, and **A goal, as several tasks**
+(#1310), say what they wait for. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
+form starts with, and `?ask=<id>` shows what became of one, for a day.
 
 ### Pinned
 
@@ -2934,6 +2969,7 @@ preview with what it may cost.
 | Where | Action | What it does |
 |---|---|---|
 | Home | Retry | A failed job in Needs you, as on Fleet (below). |
+| New task | Create task, Only open the issue | Opens an issue on a project's forge and starts the automation you picked on it, or opens it alone ([New task](#new-task)). Create task costs what its run costs, up to the limit the preview shows; opening the issue alone is free. No Undo: the issue stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
 | System | Cancel | A job in the Waitlists that never started ([below](#cancelling-a-queued-job)). |
 | System | Pause, Resume | One host's queue, on its Hosts row, or with Pause fleet and Resume fleet the whole fleet, as on Fleet (below). |
 | Fleet | Cancel | Stops a running job on whichever host runs it, or removes a held one. A running job that no worker acknowledges is reported as not cancelled, never as done. A held job whose removal was asked for and not answered within the time limit, or whose hold was cleared while the job itself could not be removed, is reported as a change that did not finish, never as nothing changed. A held job's preview comes within 10 seconds whatever Valkey does (past that it says the fleet did not answer within 10 seconds, and that nothing was changed), and its answer within its own time limit. |
@@ -2961,7 +2997,7 @@ preview with what it may cost.
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
 | A trigger's page | When it asks | Whether the project's council looks at this automation's requests first (`trigger-run-set`, `run.council`): off applies at once, on opens a preview ([councils](council.md#leave-it-out-of-one-automation)). |
 | A project's Roadmap | Add, Undo | The Add box under the lanes takes an item's reference (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589`) or its address on the forge, a lane and where in it, and Not on the roadmap has Add to Now, Next and Later for each open item no lane holds: each applies at once, as a move does, and its Undo takes the item off the lanes again. An item the last read does not hold is read by the host that keeps the roadmap, which then places it; its line under the board says it is being added, then where it went, with its Undo ([roadmaps](roadmaps.md#adding-and-making-items)). |
-| A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. Not on Azure DevOps yet. The fleet chat proposes one as a card. |
+| A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. On Azure DevOps it is not tested yet, and the preview says so. The fleet chat proposes one as a card. |
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
 | A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
 | A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a Gantt row within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the settings preview as every action does. |
@@ -3502,10 +3538,10 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident,
+The setup, Home, Tasks, task, New task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident,
 skills and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, a resident's page and
+some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page and
 a project's council about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current

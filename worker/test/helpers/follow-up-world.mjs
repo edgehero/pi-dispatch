@@ -29,7 +29,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		fileText: null,
 		optedOut: false,
 		forge: {
-			self: BOT, tips: { main: sha(), "pi/issue-12": null }, pushes: {}, issue: { state: "open", title: "Title", body: "Body", authorWrites: true, closedAt: null, labels: ["pi:fix"] },
+			self: BOT, tips: { main: sha(), "pi/issue-12": null }, pushes: {}, issue: { state: "open", title: "Title", body: "Body", authorWrites: true, author: PERSON, closedAt: null, labels: ["pi:fix"] },
 			pr: null, failing: [], pending: 0, checksOver: false, checksUnread: false, mainUnread: false, down: null, calls: 0,
 		},
 		asks: new Set(), others: [], paused: false, queue: new Map(), queued: [], enqueueFails: null, comments: [], logs: [], records: new Map(), schedules: [], storeFails: null, between: null,
@@ -43,6 +43,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		async reviewStateOf() { guard(); return { etag: null, review: "none" }; },
 		async itemStateOf() { guard(); return { etag: null, state: f.issue.state, closedAt: f.issue.closedAt }; },
 		async defaultBranchOf() { guard(); return "main"; },
+		async issueAuthorIdOf() { guard(); return f.issue.author; },
 		async branchTipOf({ branch }) { guard(); return f.mainUnread && branch === "main" ? null : f.tips[branch] ?? null; },
 		async pushedByOf({ branch, head }) { guard(); const last = f.pushes[branch]; return last !== undefined && last.head === head ? last.by : null; },
 	};

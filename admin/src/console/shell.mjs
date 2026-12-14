@@ -300,6 +300,9 @@ function brandPill() {
   return html`<a class="brandpill" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>`;
 }
 
+/** New task, the sidebar's one solid button (issue #1358); the script opens it at the key N. */
+const newTaskLink = () => html`<a class="btn btn--primary wf-new" href="${PAGES["task-new"].path}" data-new-task-key>${ui.icon("plus", { size: "sm" })}New task<kbd>N</kbd></a>`;
+
 /** One sidebar item: its icon and label, `aria-current` on the section shown, and Tasks' badge panel. */
 function sideItem([id, label, glyph], here, extra = null) {
   return html`<a href="${PAGES[sectionOf(id).page].path}"${id === here ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span>${extra}</a>`;
@@ -308,13 +311,14 @@ function sideItem([id, label, glyph], here, extra = null) {
 /**
  * The sidebar (the WorkShell card's `p-wsh-sidebar`): the pi-dispatch mark, Work's items, the System heading, System's
  * items, then its foot: Ask pi (an operator's, where a fleet chat is declared) and the person's menu. An item whose
- * section's page the role may not open is left out, as the pill bar left it out. `parked` is Tasks' badge panel.
+ * section's page the role may not open is left out, as the pill bar left it out. `parked` is Tasks' badge panel, `add` New
+ * task (issue #1358), drawn for an operator on a console that takes changes and for nobody else.
  */
-function sidebarHtml({ here, role, parked, person, ask }) {
+function sidebarHtml({ here, role, parked, person, ask, add = null }) {
   const item = (entry, extra = null) => (mayOpen(sectionOf(entry[0]).page, role) ? sideItem(entry, here, extra) : null);
   const work = SIDEBAR.work.map((e) => item(e, e[0] === "tasks" ? parked : null));
   const system = SIDEBAR.system.map((e) => item(e));
-  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
+  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>${add}<div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
 }
 
 /**
@@ -428,10 +432,10 @@ function toplineHtml({ crumbs, live, readOnly, ask }) {
  * The phone's tab bar (the WorkShell card, under 760 px, where the sidebar shows its mark alone): Home, Tasks, Ask pi
  * where there is one, and System, which opens the System page.
  */
-function tabbarHtml({ here, role, chat }) {
+function tabbarHtml({ here, role, chat, add = false }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
   const system = here === "system" || SIDEBAR.system.some(([id]) => id === here);
-  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("tasks", role) ? tab(PAGES.tasks.path, "issue", "Tasks", here === "tasks") : null}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("tasks", role) ? tab(PAGES.tasks.path, "issue", "Tasks", here === "tasks" && add !== "here") : null}${add === false ? null : html`<a class="wf-tab-new" href="${PAGES["task-new"].path}"${add === "here" ? html` aria-current="page"` : null}>${ui.icon("plus")}<span>New</span></a>`}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
 }
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */
@@ -479,8 +483,11 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkBoard card's `wf-panel`):
  * `{ label, section }`, its name and its one panel section, which the stream swaps like any other.
  * `greeting` (issue #1356) is the heading's words in place of the title, Home's greeting, while the crumbs and the
- * document's title keep the page's name.
- * Null, the default, draws the `<h1>` as every other page has it.
+ * document's title keep the page's name. Null, the default, draws the `<h1>` as every other page has it.
+ * `inner` may be a function of the shell's own banners (a write's done banner, the live notes), for a page that places them
+ * itself: a dialog has them inside it, where the person is.
+ * `under` (issue #1358) is the page a dialog stands over (the WorkNewTask card): drawn in the head's place, dimmed, out of
+ * the reader's and the keyboard's reach, with its own head in it; the dialog is `inner`.
  */
 /**
  * Issue #1192: a kept file's page goes back to whose it is, the resident's page or the run's, named by the query that
@@ -492,7 +499,7 @@ function artifactBack(q) {
   return null;
 }
 
-export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null, crumb = null } = {}) {
+export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null, crumb = null, under = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
@@ -534,14 +541,14 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
-${sidebarHtml({ here, role, parked, person, ask: askSide })}
+${sidebarHtml({ here, role, parked, person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
-<div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${greeting ?? heading}</h1>` : html`<div class="wf-head__title"><h1>${greeting ?? heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>
-${ro}${restart}${flash}${offer}${notes}${inner}${writes}${held}
+${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${greeting ?? heading}</h1>` : html`<div class="wf-head__title"><h1>${greeting ?? heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>`}
+${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>
-`}${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
+`}${dock}${tabbarHtml({ here, role, chat: chatOn, add: role !== "operator" || readOnly ? false : name === "task-new" ? "here" : true })}</div>`;
 }
 
 /**
@@ -569,13 +576,13 @@ export function frameHtml({ name, title, sub = null, theme = null, session = nul
     const body = html`<a class="skip" href="#main">${skip}</a>
 ${SPRITE}
 <div class="wf">
-${sidebarHtml({ here: current, role, parked: null, person: personMenuHtml({ session, role, theme }), ask: null })}
+${sidebarHtml({ here: current, role, parked: null, person: personMenuHtml({ session, role, theme }), ask: null, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: Boolean(readOnly), ask: null })}
 ${head}
 ${readOnly ? readOnlyBannerHtml() : null}${notice}${inner}
 </main>
-${tabbarHtml({ here: current, role, chat: false })}</div>`;
+${tabbarHtml({ here: current, role, chat: false, add: role === "operator" && !readOnly })}</div>`;
     return page({ title: `pi-dispatch console: ${title}`, name, body, theme });
   }
   const subLine = typeof sub === "string" && sub !== "" ? html`<p class="wf-sub">${sub}</p>` : null;

@@ -46,6 +46,7 @@ import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
+import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
 import { isFollowUpStart } from "./work-record.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
@@ -969,6 +970,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// { ok: true } | { closed }` (item-closed.mjs `makeItemClosedCheck`, the queue's own facts bound by index.mjs).
 		// Unwired, every job starts, as before it existed: this check only ever saves a run.
 		checkItemClosed = async () => ({ ok: true }),
+		// Issue #1358: whether a label job is the label pi-dispatch itself put on a task a person made in the console, whose own
+		// job was queued already, as `(job) => boolean` (new-task-job.mjs `ownLabelStart`); a throw is a record that could not
+		// be read. Unwired, no job is.
+		checkOwnLabel = async () => false,
+		// Issue #1358: whether a task's own job is the run its item's record says was started for it, as `(job) => boolean`
+		// (new-task-taker.mjs `makeTaskStartCheck`); a throw is a record that could not be read or written. Unwired, none starts.
+		checkTaskStart = async () => false,
 		// Issue #1309 part 3: whether a follow-up the worker queued may still start, everything read again, as `(job) => { ok: true }
 		// | { refused }` (follow-up-start.mjs `checkPickup`, the queue's own facts bound by index.mjs); a throw is a read that did
 		// not answer. Unwired, no follow-up starts: nobody asked for one by itself.
@@ -1580,6 +1588,21 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			log("refused_roadmap_drive_off", { project: job.roadmapDrive?.project ?? null });
 			return { outcome: "policy", reason: "roadmap-drive-off", budgetReserved: false };
 		}
+		// Issue #1358 (`CONST-TRIGGER-AUTHOR-GATE` "AN OPERATOR START"): one press starts one run. The label New task puts on an
+		// issue is pi-dispatch's own event, which the receiver drops; where it signs in as another account it queues a job, and
+		// that job ends here, however late it came. FREE (one read of the item's record) and before every reserve. A record that
+		// was not read is infrastructure: the job is tried again, never started on a guess that would pay twice.
+		let ownLabel;
+		try {
+			ownLabel = (await checkOwnLabel(job)) === true;
+		} catch {
+			throw new InfraRetry("whether this label's task already has its run could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+		}
+		if (ownLabel) {
+			// No comment (`SILENT_REFUSALS`): nobody asked twice.
+			log("refused_own_label", {});
+			return { outcome: "policy", reason: OWN_LABEL_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
 		// Issue #1309 part 4 (`DES-ITEM-CLOSED-AT-PICKUP`): the job waited, and its issue or pull request closed meanwhile. FREE
 		// (one read of the item with the worker's own credential, or none where a look just saw it open) and determinate, so it sits
 		// with the free gates, before the credential check, the mint, the clone, the token-cap read and every reserve
@@ -1593,6 +1616,24 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// No comment (`SILENT_REFUSALS`): the item is closed, and its close is what says why. The state is a fixed word.
 			log("refused_item_closed", { state: item.closed });
 			return { outcome: "policy", reason: ITEM_CLOSED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
+		// Issue #1358: the other half of one press, one run: none starts after the task's page said that none was started. A task's
+		// own job whose add landed later than that ends here, FREE (one read of the item's record) and before every credential and
+		// reserve. A record that was not read is infrastructure, as for the label above. AFTER the closed item check, which judges
+		// this job by the time a label joined it: what a label is owed (`makeTaskStartCheck` queues it a job of its own) is asked for
+		// then and not now, so on an item that closed since nothing is owed.
+		if (job.startedBy === NEW_TASK_STARTED_BY) {
+			let stands;
+			try {
+				stands = (await checkTaskStart(job)) === true;
+			} catch {
+				throw new InfraRetry("whether this task's run still stands could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			if (!stands) {
+				// No comment (`SILENT_REFUSALS`): the task's page said it, and whoever started it since has their run.
+				log("refused_task_not_started", {});
+				return { outcome: "policy", reason: TASK_NOT_STARTED_REASON, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+			}
 		}
 		// Issue #1309 part 3 (`CONST-TRIGGER-AUTHOR-GATE` "Follow-up"): a follow-up waited in line like any job, and nobody asked for
 		// this run by itself, so all it stands on is asked again: the trigger and the project still send it, the pull request is
