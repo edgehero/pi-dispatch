@@ -116,10 +116,10 @@ def watchlearn_page():
 
 # ---------------------------------------------------------------- WorkSpendViews
 def spendviews_page():
-    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "paid a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Paid", "$66.60", "this week"), ("Plan", "3 days", "left in force")])}
+    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "paid a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Paid", "$66.64", "this week"), ("Plan", "3 days", "left in force")])}
   {wt([("Project", False), ("Allocated", True), ("Paid", True), ("Floor", True), ("", False)], [
         [ptag("api"), "$40.00", "$18.20", "$10.00", ""], [ptag("web"), "$35.00", "$24.10", "$10.00", ""], [ptag("billing"), "$25.00", "$21.40", "$8.00", ""],
-        [ptag("docs"), "$5.00", "$2.15", "$1.00", ""], [ptag("ops"), "$5.00", "$0.75", "", ""]])}
+        [ptag("docs"), "$5.00", "$2.19", "$1.00", ""], [ptag("ops"), "$5.00", "$0.75", "", ""]])}
   <p class="wf-sys__l">Plan 7, written by the budget automation on Monday, until Sunday; the 25% step did not clamp it. Every host has the same envelope. It splits dollars paid; runs on a plan count against the plan, not the envelope.</p>
   <div class="tk__acts">{btn("Set priorities", "primary")}<a class="link" href="#">History</a></div>""", id_="p-wsv-split")
     caps = wcard("Capacity", f"""{stats([("Busy", "41%", "of slot time"), ("Peak", "9 of 9", "Tue 14:00"), ("Wait for a slot", "40s", "median; p95 6m"), ("Memory promised", "18 GiB", "at the busiest hour")])}

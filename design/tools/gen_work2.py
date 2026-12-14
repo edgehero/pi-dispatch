@@ -37,12 +37,12 @@ def subtabs(names, cur, label):
 # ---------------------------------------------------------------- WorkProjects
 PROJS = [
     dict(p="api", repos="acme/api, acme/api-docs", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[1, 1, 1, 2, 0],
-         merged="23", cpm="$1.40", spend=("$9.80", "$28.75", .34), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10"),
+         merged="23", cpm="$1.40", spend=("$18.20", "$40.00", .46), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10"),
     dict(p="web", repos="acme/web", goal=("flag", "Billing launch, 15 Jan", "on its path: Date format for exports"), lanes=[1, 1, 1, 1, 1],
-         merged="31", cpm="$1.12", spend=("$12.40", "$30.00", .41), health=("ok", "3 health targets met"), council=""),
+         merged="31", cpm="$1.12", spend=("$24.10", "$35.00", .69), health=("ok", "3 health targets met"), council=""),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
-         merged="9", cpm="$2.05", spend=("$14.10", "$35.00", .40), health=("ok", "2 health targets met"), council=""),
-    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 1, 0, 0], merged="6", cpm="$0.48", spend=("$1.90", "$8.00", .24), health=None, council=""),
+         merged="9", cpm="$2.05", spend=("$21.40", "$25.00", .86), health=("ok", "2 health targets met"), council=""),
+    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 1, 0, 0], merged="6", cpm="$0.48", spend=("$2.19", "$5.00", .44), health=None, council=""),
     dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
@@ -120,7 +120,7 @@ def project_page():
   <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
     tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"], "Overview", "Project views")
-    inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $9.80 of $28.75 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
+    inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $18.20 of $40.00 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
 
@@ -292,7 +292,7 @@ def automation_page():
     chain = wcard("Its chain", f'<ol class="chs">{ch}</ol>{inside}<p class="wf-sys__l">Last 30 days. The boxes are this automation&#39;s fields; one that does nothing yet is dashed, and here none is. The steps are the repository&#39;s. Another automation, repository or folder has its own.</p>',
                   sub="boxes set here, steps from the repository", id_="p-wa1-chain")
     applies = [("Job limit", "$2.00 on OpenRouter, $20.00 at list price on a plan, 60 turns", "this automation"), ("Deployment", "$15.04 of $25.00 paid today", "Spend"),
-               ("Project web", "3 at a time, $30.00 paid a week", "Projects > web"), ("Models", "the strong pool, drawn when a run starts; Claude Max left out until it signs in", "Models"),
+               ("Project web", "3 at a time, $35.00 paid a week", "Projects > web"), ("Models", "the strong pool, drawn when a run starts; Claude Max left out until it signs in", "Models"),
                ("When", "any time; quiet 22:00 to 06:00 UTC", "this automation"), ("Who must agree", "merging is a person&#39;s", "Merging, below"),
                ("Where", "mini1, mini2: hosts with the node label", "Fleet")]
     ap = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td><td><a class="link" href="#">{c}</a></td></tr>' for a, b, c in applies)
@@ -371,8 +371,8 @@ def spend_page():
   {meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%")}
   <p class="wf-sys__l">ChatGPT Pro reports no window; a limit shows here when one is met, none today. Each plan in its own unit, never added to what was paid.</p>""",
                   id_="p-wsp-plans", end='<a class="link" href="#">Models</a>')
-    rows = [[ptag("api"), "$9.80", "$28.75", "23", "$1.40", "3 now, 5 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$12.40", "$30.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
-            [ptag("billing"), "$14.10", "$35.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$1.90", "$8.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
+    rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "3 now, 5 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
+            [ptag("billing"), "$21.40", "$25.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$2.19", "$5.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
     proj = wcard("By project", wt([("Project", 0), ("Paid this week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')

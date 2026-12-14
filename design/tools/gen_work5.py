@@ -131,7 +131,7 @@ def eventcheck_page():
         ["Fix frontend issues", "starts on a label, and this is a comment"], ["Triage new api issues", "acme/api only; only its skill is borrowed"],
         ["Tidy the site folder", "a schedule, not an event"], ["Close the release issue", "a one-shot, already spent"], ["Review merge requests", "GitLab only"]]), id_="p-wec-others")
     meet = wcard("What it would meet now", wt([("", False), ("Limit or gate", False), ("Now", False)], [
-        [mark(None), "Paid today, every task", "$15.04 of $25.00"], [mark(None), "This week, web", "$12.40 of $30.00"],
+        [mark(None), "Paid today, every task", "$15.04 of $25.00"], [mark(None), "This week, web", "$24.10 of $35.00"],
         [mark("fix"), "Quiet hours, acme/web", "20:00 to 04:00 UTC on weekdays: it would wait until 04:00"],
         [mark(None), "Same task and skill in 10 minutes", "none"], [mark(None), "Its machines", "mini1, mini2: 1 slot free"], [mark(None), "Egress", "api.github.com, npm"]]) +
         note("The first row that would hold it is marked. A real delivery still checks its signature, bot loops and write access."), id_="p-wec-meet")
@@ -152,7 +152,7 @@ def projectsettings_page():
         id_="p-wps-members", end=btn("Edit", "", "edit"))
     size = wcard("Job size", props([("Given", "8 GiB and 4 CPUs a job"), ("Used", "p95 peak 2.1 GiB over 23 runs; none reached the limit; the median run used 0.9 cores"),
                                     ("Suggested", "4 GiB and 2 CPUs")]) + acts(btn("Preview this size", "", "eye")), id_="p-wps-size")
-    alloc = wcard("Share of the budget", props([("Weight", "3 of 7 (web 2, billing 1, docs 1)"), ("Floor", "$10.00 a week"), ("Share", "$28.75 of the $120.00 weekly envelope"),
+    alloc = wcard("Share of the budget", props([("Weight", "3 of 7 (web 2, billing 1, docs 1)"), ("Floor", "$10.00 a week"), ("Share", "$40.00 of the $120.00 weekly envelope"),
                                                ("Plan", "by the budget split, applied Mon 06:04 UTC")]), id_="p-wps-alloc", end='<a class="link" href="#">Budget split</a>')
     limits = wcard("Limits", props([("Jobs a day", "no cap"), ("At once", "3"), ("Dollars a day", "$6.00")]) + acts(btn("Change", "", "edit")), id_="p-wps-limits")
     bundle = wcard("Secrets", props([("Bundle", "from 1Password: " + code("api-test")), ("Its newest run received", code("API_TEST_KEY") + " " + code("DB_URL")),
