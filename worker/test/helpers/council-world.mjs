@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COUNCIL_DECISIONS_MIN } from "../../src/council-count.mjs";
-import { makeCouncilStore } from "../../src/council-record.mjs";
+import { makeCouncilStore, utcDay } from "../../src/council-record.mjs";
 import { makeCouncilRuntime } from "../../src/council-runtime.mjs";
 import { parseCouncilSettings } from "../../src/council-settings.mjs";
 import { agreed, approval, hex, NOW, outputOf, question } from "./council-fixtures.mjs";
@@ -32,12 +32,12 @@ export function councilWorld({ settings = settingsOf(), decisions = COUNCIL_DECI
 	const jobs = new Map();
 	const logs = [];
 	const world = {
-		redis, clock, store, requests, projects, jobs, logs, states: new Map(), policy: { ok: true, digest: "d" }, questionPolicy: { ok: true }, policyAsked: [], standing: [], minted: [], gitCalls: [], readable: { approval: true, question: true }, enqueueFails: false, item: { title: "Rate limits", body: "Teams ask for limits.", state: "open", comments: [{ author: "lee", at: new Date(NOW - 60_000).toISOString(), body: "Per account please." }], older: 0 },
+		redis, clock, store, requests, projects, jobs, logs, states: new Map(), policy: { ok: true, digest: "d" }, questionPolicy: { ok: true }, policyAsked: [], off: false, offAsked: [], standing: [], minted: [], gitCalls: [], readable: { approval: true, question: true }, enqueueFails: false, item: { title: "Rate limits", body: "Teams ask for limits.", state: "open", comments: [{ author: "lee", at: new Date(NOW - 60_000).toISOString(), body: "Per account please." }], older: 0 },
 		files: { "AGENTS.md": "Use npm test.", "README.md": "# API" },
 	};
 	const read = (kind, field) => ({ read: async (id) => { if (!world.readable[kind]) return { error: "timeout" }; const record = requests[kind].get(id); return { ok: true, [field]: record === undefined ? null : structuredClone(record) }; } });
 	world.runtime = makeCouncilRuntime({
-		store, projects: () => projects, approvals: read("approval", "request"), questions: read("question", "record"), approvalPolicy: async () => world.policy, questionPolicy: (ask) => { world.policyAsked.push(ask); return world.questionPolicy; },
+		store, projects: () => projects, approvals: read("approval", "request"), questions: read("question", "record"), approvalPolicy: async () => world.policy, councilOff: (ask) => { world.offAsked.push(ask); return world.off; }, questionPolicy: (ask) => { world.policyAsked.push(ask); return world.questionPolicy; },
 		standingAnswers: () => { if (world.standing instanceof Error) throw world.standing; return world.standing; },
 		mint: async (source) => { world.minted.push(source); return "ghs_host_only_token"; },
 		remoteUrlFor: (source) => `https://github.com/${source.repo}.git`,
@@ -47,9 +47,10 @@ export function councilWorld({ settings = settingsOf(), decisions = COUNCIL_DECI
 		enqueue: async (reference, jobId) => { if (world.enqueueFails) throw new Error("queue"); jobs.set(jobId, { id: jobId, data: { kind: "council", council: reference } }); await world.queued?.(); },
 		jobState: async (jobId) => world.states.get(jobId) ?? (jobs.has(jobId) ? "waiting" : "missing"),
 		git: async (_dir, args, { env } = {}) => {
-			const call = args.slice(args.findIndex((a) => ["init", "remote", "fetch", "ls-tree", "show"].includes(a)));
+			const call = args.slice(args.findIndex((a) => ["init", "remote", "fetch", "ls-tree", "show", "ls-remote"].includes(a)));
 			world.gitCalls.push({ call, token: env?.GIT_ASKPASS_TOKEN });
-			if (world.gitFails && call[0] === "fetch") throw new Error("fetch failed");
+			if (world.gitFails && ["fetch", "ls-remote"].includes(call[0])) throw new Error(`${call[0]} failed`);
+			if (call[0] === "ls-remote") return world.head ?? `${BASE}\tHEAD\n`;
 			if (call[0] === "ls-tree") { const text = world.files[call[4]]; return text === undefined ? "" : `${world.modes?.[call[4]] ?? "100644"} blob ${"c".repeat(40)} ${String(Buffer.byteLength(text)).padStart(7)}\t${call[4]}\n`; }
 			if (call[0] === "show" && world.showFails) throw new Error("show failed");
 			return call[0] === "show" ? world.files[call[1].split(":")[1]] : "";
@@ -58,6 +59,8 @@ export function councilWorld({ settings = settingsOf(), decisions = COUNCIL_DECI
 		env: { PATH: "/usr/bin" }, now: () => clock.at, log: (event, fields) => logs.push([event, fields]), ...runtime,
 	});
 	world.seedDecisions = async (n, over = {}) => { for (let i = 0; i < n; i++) redis.zsets.set(`council:d:${project}`, new Map([...(redis.zsets.get(`council:d:${project}`) ?? []), [JSON.stringify({ at: at - 1000 - i, kind: "question", class: "convention", choice: "per-key", label: "Per API key", by: "person", who: hex("ops"), ask: `Earlier ask ${i}`, said: null, runId: `gh-${i}`, ...over }), at - 1000 - i]])); };
+	/** Dollars the project's day has spent already, in micros. */
+	world.spend = (micros) => { const key = `council:day:${project}:${utcDay(at)}`; redis.hashes.set(key, new Map([...(redis.hashes.get(key) ?? []), ["spent", String(micros)]])); };
 	/** The issue as the asking run's own job held it, which is what the forge still shows unless a test moves `item`. */
 	world.given = { title: "Rate limits", body: "Teams ask for limits." };
 	/** Ask a council about a request, as a park does. */

@@ -80,7 +80,8 @@ import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } 
 import { sweepSecretFiles } from "./secret-files.mjs";
 import { grantsDirOf, runWithInput, sweepGrants } from "./endpoint-grants.mjs";
 import { endpointsOverlap, loadPrivateEndpoints, privateEndpointsPath, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
-import { builtinClassifier, builtinModel, checkModelsKnown } from "./model-catalog.mjs";
+import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
+import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, readLiveHosts } from "./host-registry.mjs";
@@ -174,7 +175,7 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -218,6 +219,8 @@ import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdap
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
+import { makeRoadmapRequests } from "./council-roadmap.mjs";
+import { makeRedactor } from "./redact-secrets.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -2787,18 +2790,9 @@ export async function startWorker(
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
 	const modelPoolCheckRuntime = makeModelPoolCheckRuntime({ triggersPath: onceTriggersFile, providerKeyNames: providerKeyCandidates, log });
-	// The decision model as a job resolves it: an overlay entry first, else the catalog's classifier of that id with the
-	// overlay's override. Shared by the grouping and answer draft pickups (issue #1097).
-	const resolveClassifier = ({ provider, id }) => {
-		const models = readOverlayModels(config.globalPiDir);
-		const entry = models?.providers?.[provider];
-		const custom = entry?.models?.find((model) => model.id === id);
-		if (custom) return custom;
-		// The classifier of that id, not whichever model the catalog lists first under it (builtinClassifier).
-		const base = builtinClassifier(provider, id);
-		const override = entry?.modelOverrides?.[id];
-		return base ? { ...base, ...override, cost: { ...base.cost, ...override?.cost } } : null;
-	};
+	// The decision model as a job resolves it, over the overlay as it is now. Shared by the grouping, answer draft and council
+	// pickups (issue #1097).
+	const resolveClassifier = (ref) => decisionModelIn(readOverlayModels(config.globalPiDir), ref);
 	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log, resolveClassifier });
 	const answerDraftStore = makeAnswerDraftStore({ redis, now, retentionDays: config.logRetentionDays });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier,
@@ -4299,6 +4293,8 @@ export async function startWorker(
 		questions: questionStore,
 		approvalPolicy: approvalPolicyOf(checkApprovalPolicy),
 		questionPolicy: checkQuestionPolicy,
+		councilOff: makeCheckCouncilOff({ triggersPath: onceTriggersFile }),
+		roadmapRequests: makeRoadmapRequests({ store: roadmapStore, projects: () => projects.current, redact: makeRedactor() }),
 		standingAnswers: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [],
 		mint: (source) => readTokenFor(source.repo, source.kind, "a council"),
 		remoteUrlFor: (source) => cloneUrlFor(source.repo, source.kind),

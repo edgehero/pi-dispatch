@@ -44,8 +44,8 @@ test("the upgrade page and the job's contract name every reason a council's job 
 	const all = [...COUNCIL_REASONS, ...beside];
 	const given = words(row).filter((w) => /^(?:council-|job-image-council-)/.test(w));
 	assert.deepEqual(sorted(given), sorted(all));
-	assert.equal(all.length, 11, "and the row says eleven");
-	assert.ok(row.includes("eleven reasons"));
+	assert.equal(all.length, 12, "and the row says twelve");
+	assert.ok(row.includes("twelve reasons"));
 	const job = entry("specs/interfaces.md", "INT-COUNCIL-JOB");
 	const ends = job.slice(job.indexOf("Ends before any spend:"), job.indexOf("A triggers file or a record of a later release"));
 	assert.deepEqual(sorted(words(ends)), sorted(COUNCIL_REASONS));

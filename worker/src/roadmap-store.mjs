@@ -27,6 +27,9 @@
  *   - `roadmap:<p>:asks`     a person's asks of the host that keeps the roadmap (issue #1294, roadmap-asks.mjs): add an
  *                            item the last read does not hold, or make a new issue and add it; a hash of ask id to the
  *                            ask, the whole key expiring 30 minutes after its last write;
+ *   - `roadmap:<p>:answers`  what was chosen for each request that no longer waits (issue #1242), by when: its digest
+ *                            (`roadmapRequestId`), `apply` or `keep`, and a role, for 35 days. No name and no text. Its project's
+ *                            council reads there what the person chose;
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -55,7 +58,9 @@
 import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { COUNCIL_KEPT_MS } from "./council-record.mjs";
 import { roadmapId } from "./roadmap-plan.mjs";
+import { ROADMAP_ANSWERS, settledRequests } from "./roadmap-request.mjs";
 
 /** Who may be named as having put an item into Now: a person, an agent, the roadmap's own job, any job of the project, a resident. */
 export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident"]);
@@ -108,10 +113,12 @@ export function personsNow(record, pins = {}) {
 
 /** The updates `roadmap:<p>:log` keeps. */
 export const ROADMAP_LOG_MAX = 50;
+/** The newest answers to its requests `roadmap:<p>:answers` is read for. */
+export const ROADMAP_ANSWERS_MAX = 200;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, answers: `roadmap:${p}:answers`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
 /** The set of every central list's id. */
 export const ROADMAP_LISTS_KEY = "roadmap-lists";
 /** A central list's keys (`l` a list id): a project's record, pins, log and placed hash under the list's own prefix, and no drive claims. */
@@ -192,6 +199,13 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			log("roadmap_lock_release_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 		}
 	}
+	/** Keep what `by` chose for the requests `ids`, as long as a council's record: a digest, a word and a role each. */
+	async function noteAnswers(p, ids, { choice, by }, at) {
+		if (ids.length === 0 || !ROADMAP_ANSWERS.includes(choice)) return;
+		await redis.zadd(keys(p).answers, ...ids.flatMap((id) => [at, JSON.stringify({ id, choice, by: by === "person" ? "person" : "agent", at })]));
+		await redis.zremrangebyscore(keys(p).answers, "-inf", at - COUNCIL_KEPT_MS);
+		await redis.pexpire(keys(p).answers, COUNCIL_KEPT_MS);
+	}
 	async function readCurrent(p) {
 		const [raw, hash] = await Promise.all([redis.get(keys(p).roadmap), redis.hgetall(keys(p).placed)]);
 		const record = parse(raw);
@@ -254,9 +268,10 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		 * Change the stored proposal under the lock: `change(proposal)` answers the proposal to keep, null to clear it, or
 		 * the very proposal it was handed to leave it as it is (`{ outcome: "unchanged" }`: nothing written, nothing
 		 * audited). `{ outcome: "applied", proposal }`, or `{ outcome: "busy" }` while another write holds the lock. `row`,
-		 * when given, is appended to the audit file first, as a write's is.
+		 * when given, is appended to the audit file first, as a write's is. `answered` (issue #1242), `{ choice, by }`, says what
+		 * somebody chose for each request this change settles, which is kept beside the roadmap for its council (`answers`).
 		 */
-		async editProposal(p, change, { row = null, now = Date.now() } = {}) {
+		async editProposal(p, change, { row = null, now = Date.now(), answered = null } = {}) {
 			const mine = await takeLock(p);
 			if (mine === null) return { outcome: "busy" };
 			try {
@@ -266,10 +281,18 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				if (row) audit.append({ at: new Date(now).toISOString(), [field]: p, ...row });
 				if (next === null || next === undefined) await redis.del(keys(p).proposal);
 				else await redis.set(keys(p).proposal, JSON.stringify(next));
+				if (answered !== null) await noteAnswers(p, settledRequests(p, held, next), answered, now);
 				return { outcome: "applied", proposal: next ?? null };
 			} finally {
 				await releaseLock(p, mine);
 			}
+		},
+		/**
+		 * What a person or an agent chose for each request that no longer waits, newest first: `[{ id, choice, by, at }]`, `id` the
+		 * request's (`roadmapRequestId`), `choice` `apply` or `keep`, `by` a role and never a name.
+		 */
+		async answers(p) {
+			return ((await redis.zrevrange(keys(p).answers, 0, ROADMAP_ANSWERS_MAX - 1)) ?? []).map(parse).filter((row) => row && !row.corrupt && typeof row.id === "string");
 		},
 		/** Append one row to the roadmap's audit file (a switch an edit changes); throws when it cannot be written. */
 		record(row) {

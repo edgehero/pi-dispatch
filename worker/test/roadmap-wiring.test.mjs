@@ -92,6 +92,21 @@ test("the processor makes a roadmap job only of its own schedule's job the live 
 	assert.equal("roadmapUpdate" in got, false);
 });
 
+test("what an update may not change alone goes to the project's council once the update is kept, and nothing else of a run does (#1242)", async () => {
+	const asked = [];
+	const councilRuntime = { afterRoadmap: async (about) => { asked.push(about); return 1; } };
+	const update = (over) => async ({ project }) => ({ project, outcome: "applied", reason: null, applied: 1, requests: 2, ...over });
+	const r = await runJob(job, deps({ councilRuntime, collectRoadmap: update({}) }).deps);
+	assert.equal(r.outcome, "completed");
+	assert.deepEqual(asked.map((a) => [a.project, a.job.trigger]), [["web", TRIGGER]], "with the roadmap's own run as the one that asked");
+	for (const [why, over] of [["nothing waits", { requests: 0 }], ["it was refused", { outcome: "refused", reason: "plan-stale" }], ["a person applies the whole of it", { outcome: "proposed" }]]) {
+		await runJob(job, deps({ councilRuntime, collectRoadmap: update(over) }).deps);
+		assert.equal(asked.length, 1, why);
+	}
+	// A worker with no council runtime, and one of a release whose runtime knows no roadmap, end the run as before.
+	for (const runtime of [undefined, {}]) assert.equal((await runJob(job, deps({ councilRuntime: runtime, collectRoadmap: update({}) }).deps)).outcome, "completed");
+});
+
 test("BY SHAPE: the roadmap's GitHub reads are each bounded, as the other forges' are (#1254)", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");

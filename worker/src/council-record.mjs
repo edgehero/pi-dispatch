@@ -73,9 +73,11 @@ const listed = (v) => none(v) || Array.isArray(v);
 const share = (v) => typeof v === "number" && v >= 0 && v <= 1;
 const key = (v) => typeof v === "string" && (REQUEST_CHOICE_KEY_RE.test(v) || v === COUNCIL_PERSON);
 
-/** The council of one request: `kind` is the store it is in (`approval` or `question`), `generation` 0 for an approval, which is asked once. */
+/** The stores a request waits in: an approval, a question, and a project's roadmap with what its update may not change alone (issue #1242). */
+export const COUNCIL_REQUEST_KINDS = Object.freeze(["approval", "question", "roadmap"]);
+/** The council of one request: `kind` is the store it is in, `generation` 0 for one that is asked once, as all but a question are. */
 export function councilId({ kind, id, generation = 0 }) {
-	if (!["approval", "question"].includes(kind) || !ID_RE.test(id ?? "") || !whole(generation)) return null;
+	if (!COUNCIL_REQUEST_KINDS.includes(kind) || !ID_RE.test(id ?? "") || !whole(generation)) return null;
 	return createHash("sha256").update(JSON.stringify([kind, id, generation])).digest("hex");
 }
 /** Its one job's queue id. */
@@ -105,7 +107,7 @@ export function councilRecordOf(value) {
 		v: value.v, id: value.id, project: value.project, mode: value.mode, state: value.state,
 		request: { kind: r.kind, id: r.id, generation: r.generation, runId: typeof r.runId === "string" ? r.runId : null, item: typeof r.item === "string" ? r.item : null, gate: typeof r.gate === "string" ? r.gate : null, choices: [...r.choices],
 			// Its priority and how much it holds, as a run's record counts it (`requestRecordOf`): what a viewer reads of a request.
-			counts: requestRecordOf(r.counts) },
+			counts: requestRecordOf(r.counts), ...(r.kind === "roadmap" ? { change: word(r.change?.kind) } : {}) },
 		members: value.members.map((m) => ({ role: m.role, model: m.model })),
 		rounds: value.rounds, capMicros: number(value.capMicros), dayMicros: number(value.dayMicros), minutes: number(value.minutes),
 		mandate: { classes: (value.mandate?.classes ?? []).filter(word), gates: (value.mandate?.gates ?? []).filter(word) },
@@ -318,7 +320,7 @@ const text = (v, max) => (typeof v === "string" ? Array.from(v.toWellFormed()).s
  * `council` and `who` the store's digest of them, never a name. `ask` and `said` are text and reach operators only.
  */
 export function councilDecisionOf(d) {
-	if (!plain(d) || !whole(d.at) || !["approval", "question"].includes(d.kind) || !["person", "council"].includes(d.by)) return null;
+	if (!plain(d) || !whole(d.at) || !COUNCIL_REQUEST_KINDS.includes(d.kind) || !["person", "council"].includes(d.by)) return null;
 	return {
 		at: d.at, kind: d.kind,
 		class: typeof d.class === "string" && WORD_RE.test(d.class) ? d.class : null,

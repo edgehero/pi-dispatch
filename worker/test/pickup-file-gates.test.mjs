@@ -478,6 +478,7 @@ const FILE_READERS = {
 	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
 	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
 	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },
+	makeCheckCouncilOff: { not: "whether a trigger leaves its project's council out of a request its run already made (issue #1242), after the run: it holds and refuses no job" },
 	makeCheckQuotaReserve: { not: "a subscription's quota reserve, which holds a job (a wait), never refuses one" },
 	makeDisarmOnce: { not: "a one-shot's disarm, written after its run" },
 	makeLocalEventRuntime: { not: "a local event's own jobs, which carry no matched index or schedule id, so no trigger's job in line" },

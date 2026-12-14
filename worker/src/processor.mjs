@@ -3544,6 +3544,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const plan = job.answerDraft || job.council || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
 				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
 				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
+				// Issue #1242: what the update may not change alone waits for a person, and goes to the project's council first where its
+				// mandate names the roadmap. A stage of this run, which its gate admitted, as a park's council is; it never throws.
+				if (roadmapUpdate?.outcome === "applied" && roadmapUpdate.requests > 0) await deps.councilRuntime?.afterRoadmap?.({ job, project: roadmapProject });
 				// Issue #1254, edits by jobs: the moves this job asked, on this branch alone, for the reason the roadmap update is (a retried
 				// attempt must not apply what a failed one asked), judged against the roadmap as it is now. Never throws.
 				if (roadmapEditProject !== null && Array.isArray(roadmapMovesOfRun) && roadmapMovesOfRun.length > 0) {
