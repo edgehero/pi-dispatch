@@ -4180,12 +4180,16 @@ test("the Tasks board's browser check opens the real previews of a choice and of
     "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)", { ask: "Per API key, or per account? The issue mentions both.", said: { decision: null, label: "Per API key", words: null } }),
     "gh-7b21": plan("gh-7b21", "/approve", { ask: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?", said: { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 8 }, runFields: { ...runFields, secretsProfile: "web-prod", maxCostUsd: "5.00" }, approval: { requestId: "7b".repeat(32), action: "budget-raise", decision: "approved", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
   };
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId] } } });
+  // Issue #1240: and Decide now's, on the question a council votes on.
+  const council = "c4".repeat(32);
+  const take = { plan: { kind: "council-take-over", council, project: "web", jobId: `council-${council.slice(0, 40)}`, item: "github:acme/web#540", runId: "gh-5401", voting: true, overdue: false, voted: 2, capMicros: 300_000, minutes: 5 } };
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId], planCouncilTakeOver: async () => take }, fleet: {} } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
   const ops = await c.cookieFor(token);
-  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html };
+  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html };
+  assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
