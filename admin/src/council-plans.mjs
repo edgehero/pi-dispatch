@@ -25,7 +25,7 @@ import { COUNCIL_DEFAULTS, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, counc
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { decisionModelIn, inputOnlyClassifier } from "@edgehero/pi-dispatch/model-status";
-import { councilChangeLines, councilCostLines, councilDrawn, councilEffectLines, councilIdleLines, councilNoStart } from "./council-words.mjs";
+import { councilChangeLines, councilCostLines, councilDrawn, councilEffectLines, councilEndedLine, councilIdleLines, councilNoStart } from "./council-words.mjs";
 import { listed } from "./words.mjs";
 import { projectAt, projectPlan, projectsPlanned } from "./write-plans.mjs";
 
@@ -38,7 +38,8 @@ const FIELD_NAMES = Object.freeze([
   [/^maxCostUsd is above dayUsd/, '"A council may cost" is above "All of them, a day"'], [/\bmaxCostUsd\b/g, '"A council may cost"'], [/\bdayUsd\b/g, '"All of them, a day"'], [/\bmaxMinutes\b/g, '"A council may take"'],
   [/^rounds\b/, '"Rounds"'], [/\bdecisionModel\b/g, '"Decision model"'], [/^notes\b/, "Your decision notes"], [/('s) looksFor\b/g, "$1 line of what it looks for"], [/^members must be/, "A council has"], [/^mandate\.(?:classes|gates)\b/, '"What it may decide"'],
 ]);
-const named = (said) => FIELD_NAMES.reduce((text, [from, to]) => text.replace(from, to), said);
+/** The same, less what only says how a file may write an amount. */
+const named = (said) => FIELD_NAMES.reduce((text, [from, to]) => text.replace(from, to), said).replace(" (a string or a number)", "");
 /** The worker's own reading of `raw`, `{ council }`, or its refusal in the page's words and without the file's path. */
 function parsed(raw) {
   try {
@@ -105,7 +106,8 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   // Judged before the words are drawn for anybody: an act that may only narrow is told what it would have widened.
   if (narrowsOnly !== null && moved.verdict !== "narrows") return { refusal: `${narrowsOnly}: ${councilChangeLines({ changes: moved.changes.filter((c) => c.how !== "narrows") }).join("; ")}. Nothing was changed` };
   const held = heldIn(after, moved.changes);
-  if (held.length > 0) return { refusal: `${listed(held)} ${held.length === 1 && held[0] !== "notes" ? "holds" : "hold"} what looks like a key or a token, and goes to every member's provider. Take it out; nothing was changed` };
+  const one = held.length === 1 && held[0] !== "notes";
+  if (held.length > 0) return { refusal: `${listed(held)} ${one ? "holds" : "hold"} what looks like a key or a token, and ${one ? "goes" : "go"} to every member's provider. Take it out; nothing was changed` };
   const merged = { ...cur, council: after };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -119,7 +121,7 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   const costs = priced ? councilCostLines(cost, { starts: noStart === null }) : [];
   const lines = [
     ...councilChangeLines(moved, { starts: noStart === null }),
-    ...councilIdleLines(after, { classifies: classifiesOf(after.decisionModel, models) }),
+    ...councilIdleLines(after, { classifies: classifiesOf(after.decisionModel, models), starts: noStart === null }),
     ...costs,
     ...councilEffectLines(effects, live),
     ...(on && noStart === null ? ["For requests asked from now on"] : []),
@@ -127,8 +129,11 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   ];
   // Nothing the lines above would have told a person who was not asked: no council stopped, no record lost, no vote ended.
   const quiet = moved.verdict === "narrows" && (!was || (!effects.stops && live !== null && live.running === 0 && !(effects.restarts && live.counted > 0)));
+  // Turning it off, and nothing else in the same press, only sends the person more: the page applies it at once whatever it ends, and its
+  // banner says that. The fleet chat and an agent's token still ask first, since `quiet` is what they are held to.
+  const offAlone = effects.stops && moved.changes.length === 1;
   const title = before === null ? `Give ${cur.id} a council` : `Change ${cur.id}'s council`;
-  return projectPlan({ paths, env, mutate, planned: judged.planned, title, message: [...(noStart === null ? [] : [noStart]), ...lines].join("\n"), extra: { project: cur.id, before, after, verdict: moved.verdict, changes: moved.changes, quiet, noStart, costSaid: costs.at(-1) ?? null, effects: councilEffectLines(effects, live), needsMicros: priced && cost.holds !== "all" && cost.holds !== "unknown" ? cost.allMicros : null }, fs });
+  return projectPlan({ paths, env, mutate, planned: judged.planned, title, message: [...(noStart === null ? [] : [noStart]), ...lines].join("\n"), extra: { project: cur.id, before, after, verdict: moved.verdict, changes: moved.changes, quiet, atOnce: quiet || offAlone, ended: offAlone ? councilEndedLine(live) : null, noStart, costSaid: costs.at(-1) ?? null, effects: councilEffectLines(effects, live), needsMicros: priced && cost.holds !== "all" && cost.holds !== "unknown" ? cost.allMicros : null }, fs });
 }
 
 /** `members` with those of `put` in it as they are given, those of `drop` out of it, and in the order `order` names. */

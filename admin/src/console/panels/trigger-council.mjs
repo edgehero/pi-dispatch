@@ -20,17 +20,27 @@ export const TRIGGER_COUNCIL_WORDS = Object.freeze({
   footViewer: "Off: every request of this automation comes straight to a person. What a council may decide is its project's.",
 });
 
-export function triggerCouncil(v) {
+/** What the card says: `{ on, acts, projects }`, the projects whose council is on by name, or null where it is not drawn. */
+function settingOf(v) {
   const t = v?.data?.triggerDetail?.trigger ?? v?.data?.triggerGets?.trigger ?? null;
   if (t === null || v.role === "agent" || t.type === "watch" || t.command) return null;
-  const projects = Array.isArray(v.data?.snapshot?.projects?.projects) ? v.data.snapshot.projects.projects : [];
-  const with_ = projects.filter((p) => councilOn(p?.council)).map((p) => p.id);
-  if (with_.length === 0 && t.council !== false) return null;
-  const on = t.council !== false;
+  const projects = (Array.isArray(v.data?.snapshot?.projects?.projects) ? v.data.snapshot.projects.projects : []).filter((p) => councilOn(p?.council)).map((p) => p.id);
+  if (projects.length === 0 && t.council !== false) return null;
+  return { on: t.council !== false, projects, acts: changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index) };
+}
+/** What How a change applies says of the switch, or null where it is not drawn, or its press opens a preview. */
+export function councilAtOnce(v) {
+  const s = settingOf(v);
+  return s === null || !s.acts || !s.on ? null : "switching the council off applies at once, with an Undo: it only sends you more.";
+}
+
+export function triggerCouncil(v) {
+  const s = settingOf(v);
+  if (s === null) return null;
+  const { on, acts, projects } = s;
   const operator = v.role === "operator";
-  const whose = with_.length === 0 || with_.length > 3 ? "Its project's council looks first" : `${listed(with_.map((id) => `${id}'s`))} council${with_.length === 1 ? " looks" : "s look"} first`;
+  const whose = projects.length === 0 || projects.length > 3 ? "Its project's council looks first" : `${listed(projects.map((id) => `${id}'s`))} council${projects.length === 1 ? " looks" : "s look"} first`;
   const digest = v.data?.triggerGets?.pageDigest;
-  const acts = changesOffered(v) && typeof digest === "string" && Number.isSafeInteger(v.query?.index);
   const label = "The council looks first";
   const sw = acts ? ui.switchHtml({ action: "trigger-run-set", hidden: [["index", v.query.index, "int"], ["pageDigest", digest], ["key", "council"], ["value", on ? "false" : "true", "json"]], on, label }) : ui.switchHtml({ on, label });
   const W = TRIGGER_COUNCIL_WORDS;

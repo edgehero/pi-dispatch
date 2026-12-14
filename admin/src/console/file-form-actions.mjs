@@ -95,13 +95,13 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
 
 /**
  * The preview of an automation that leaves its project's council out (issue #1242). It only sends a person more, so its switch applies at
- * once, unless a council waits or votes now, which the change may end (no record says whose request before the vote is in): that is said
- * and asked first.
+ * once. A council that waits or votes then ends where its request is this automation's, which no record says before its votes are in: so
+ * the banner says it of any that did.
  */
 async function councilOff(out, diff, ctx) {
   const running = await councilsRunningOf(ctx);
   const ends = running === 0 ? [] : [`${running === null ? "A council that waits or votes now ends" : running === 1 ? "One council waits or votes now. It ends" : `${running} councils wait or vote now. Each ends`} where its request is this automation's, and that request comes to you`];
-  return { ...out, free: true, diff, summary: [...out.summary, ...ends], extra: { ...out.extra, atOnce: running === 0 } };
+  return { ...out, free: true, diff, summary: [...out.summary, ...ends], plan: { ...out.plan, councilEnds: ends }, extra: { ...out.extra, atOnce: true } };
 }
 
 /** How many councils wait or vote now over every project the file names; null where the file or a project's councils could not be read. */
@@ -260,6 +260,8 @@ export const FILE_FORM_WRITE_RULES = {
   "trigger-run-set": {
     ...fileRule("trigger-run-set"),
     confirmLabel: (out) => (out.plan.follows === undefined ? fileRule("trigger-run-set").confirmLabel(out) : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
+    // The council's switch applies without its preview, so what it ended is the banner's to say (issue #1242).
+    bannerLines: (out) => out.plan.councilEnds ?? [],
   },
   "trigger-follow-up": {
     ...fileRule("trigger-follow-up"),

@@ -64,8 +64,10 @@ of the change does, shows the lines of the file, and writes nothing until you co
 - **What only narrows applies at once**, without a Confirm, and its Undo stays. Narrowing is: a mode further down (`shadow`,
   `advise`, `off`), fewer kinds of request it may decide, a lower cap on the day or on the minutes. It can only send you more. A
   line on the page then says what changed, in the words the preview would have used.
-- **One that does more than that asks first**: a change that turns the council off, starts its shadow record again, or ends a council
-  that waits or votes now. The preview says which, and how many requests the record had.
+- **Turning the council off applies at once too**, when that is all the press changes. A council that waited or voted then ends, and
+  the line says so.
+- **One that does more than that asks first**: a change that starts the shadow record again, ends a council that waits or votes now,
+  or turns the council off together with another setting. The preview says which, and how many requests the record had.
 - **Undo puts back that one change** and keeps what was changed since.
 - **Everything else opens the preview**, also where it looks like less. One member fewer is one fewer that has to agree. Shorter
   notes can say more than the longer ones did. Another member costs more. A lower cap on one council makes room in the day for one
@@ -95,8 +97,8 @@ and never the notes, what a member looks for or what was decided.
 ## Leave it out of one automation
 
 On an automation's page, **When it asks** has a switch. Off, every request of its runs, and of runs they start, comes straight to
-you. It applies at once, since it only sends you more. While a council waits or votes it asks first: one on this automation's
-request ends. On again opens a preview. In the file it is `"council": false` in the trigger's `run` ([triggers](triggers.md)).
+you. It applies at once, since it only sends you more. A council that waits or votes then ends where its request is this
+automation's, and the page says so. On again opens a preview. In the file it is `"council": false` in the trigger's `run` ([triggers](triggers.md)).
 
 ## The roadmap's requests
 

@@ -36,7 +36,7 @@
  *     it was undone once confirmed.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,6 +103,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		const page = String(await CHAT_DRAW["chat-new.operator"]());
 		// The fleet chat docked beside an ordinary page (Check an event), open, as the shell draws it.
 		const docked = String(await CHAT_DRAW["dock-open.operator"]());
+		// A project's Settings with the chat open beside them, as its golden has them.
+		const settings = readFileSync(new URL("../../admin/test/fixtures/console/panels/project-council-chat-beside.operator.html", import.meta.url), "utf8");
 		let sent = 0;
 		// Issue #1221: the person's cards waiting, as the dock's state answers it; the steps below change it.
 		let waitingNow = 1;
@@ -120,6 +122,10 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/automation/check") {
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(docked);
+			}
+			if (url.pathname === "/projects/billing/settings") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(settings);
 			}
 			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" }, waiting: waitingNow });
 			// A long conversation, thirty exchanges, the newest last: the dock must scroll its log, not the page.
@@ -379,6 +385,18 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`document.querySelector(".wf").classList.contains("page--chat-shown") && document.querySelector("#fc-dock textarea").value.includes("decision notes")`, "the drawer with the question");
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 		await until(`document.activeElement === document.getElementById("asks-pi")`, "the keyboard back on what asked");
+		// The widest form of the console beside the open chat (issue #1242): a model's box keeps room for its name at each desktop width, and
+		// the project's two columns come back where both fit.
+		for (const [width, columns] of [[1280, 1], [1440, 1], [1680, 1], [1920, 2]]) {
+			await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the settings at ${width}`);
+			loaded.catch(() => {});
+			await tab.send("Page.navigate", { url: `${server.origin}/projects/billing/settings` });
+			await loaded;
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			const form = await evaluate(`(() => { const box = document.querySelector('input[name="model-1"]').getBoundingClientRect(); const [a, b] = [...document.querySelectorAll(".project-layout > .stack")].map((el) => el.getBoundingClientRect()); const root = document.documentElement; return { box: Math.round(box.width), columns: b.top >= a.bottom ? 1 : 2, over: root.scrollWidth - root.clientWidth }; })()`);
+			assert.ok(form.box >= 200 && form.columns === columns && form.over <= 0, `the council's form beside the chat at ${width}: ${JSON.stringify(form)}`);
+		}
 		const seenDock = await evaluate("window.__seen");
 		assert.deepEqual(seenDock, [], `no CSP violation and no page error on a docked page: ${JSON.stringify(seenDock)}`);
 		const seen = await evaluate("window.__seen");

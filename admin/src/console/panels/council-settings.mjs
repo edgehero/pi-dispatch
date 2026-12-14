@@ -5,7 +5,7 @@
  * with no control. The form is sent whole, with a word for the settings it was drawn from, so nobody's later change is put back by it.
  */
 import { COUNCIL_DECISIONS_MIN } from "@edgehero/pi-dispatch/council-count";
-import { COUNCIL_LOOKS_FOR_MAX, COUNCIL_MINUTES_MAX, COUNCIL_NOTES_MAX } from "@edgehero/pi-dispatch/council-settings";
+import { COUNCIL_DEFAULTS, COUNCIL_LOOKS_FOR_MAX, COUNCIL_MINUTES_MAX, COUNCIL_NOTES_MAX } from "@edgehero/pi-dispatch/council-settings";
 import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { COUNCIL_RECORD_DAYS, councilSettingsView } from "../../council-settings-view.mjs";
 import { COUNCIL_KINDS, COUNCIL_MODE_WORDS, minutesOf, usdOf } from "../../council-words.mjs";
@@ -29,14 +29,14 @@ export const COUNCIL_SETTINGS_WORDS = Object.freeze({
   may: "What it may decide",
   floorRow: "Security, and money over a cap",
   floorWhat: "the deployment's floor",
-  advises: "With every switch off it only advises: each request comes to you, with its votes.",
+  advises: "With every switch off, each request still comes to you.",
   notes: "Your decision notes",
   notesNote: `Members read these as how you decide, so they go to each member's provider: up to 2,000 characters, and no key or token. Without notes, or with fewer than ${COUNCIL_DECISIONS_MIN} earlier decisions, a request comes to you as too little context.`,
   give: "Give it a council",
-  giveSub: "two to five models that vote first",
+  giveSub: `two to five models vote first, at most $${COUNCIL_DEFAULTS.maxCostUsd} a request`,
   preview: "Preview changes",
   draft: "Ask pi to draft them",
-  atOnce: "A change that only sends you more applies at once, with Undo. One that also turns the council off, starts its record again or ends a vote asks first, as anything else does.",
+  atOnce: "Turning the council off applies at once, with Undo, and so does a change that only sends you more. One that also starts its record again or ends a vote asks first, as anything else does.",
   decide: "Let the council decide",
   record: "Shadow record",
   counts: `Agreed counts this council's settings only; the others count ${COUNCIL_RECORD_DAYS} days.`,

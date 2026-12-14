@@ -287,7 +287,7 @@ test("the switch off applies at once and comes back by a preview that says who r
   assert.notEqual(other.extra?.atOnce, true);
 });
 
-test("the switch off asks first while a council of any project waits or votes, or where nobody could read that, and says why", async () => {
+test("the switch off applies at once while a council of any project waits or votes too, and its banner says that one may have ended", async () => {
   const dir = tempDir("council-switch-live-");
   const [triggersPath, projectsFile] = [join(dir, "triggers.json"), join(dir, "projects.json")];
   const entry = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } };
@@ -300,17 +300,19 @@ test("the switch off asks first while a council of any project waits or votes, o
     const ctx = { a: { rm: RM, plans: WP, paths, env: {}, fleet, fileForms: createFileFormActions({ paths, env: {}, fs: nodeFs }) }, fs: nodeFs, session: { role: "operator", name: "ops" }, config: {} };
     const out = await ACTIONS.find((a) => a.name === "trigger-run-set").preview({ index: 0, pageDigest: triggerEntryDigest(entry), key: "council", value: false }, ctx);
     assert.equal(out.refusal, undefined, out.refusal);
-    return [out.extra.atOnce, out.summary.filter((line) => /waits? or votes?/.test(line))];
+    const said = out.summary.filter((line) => /waits? or votes?/.test(line));
+    assert.deepEqual(actionNamed("trigger-run-set").bannerLines(out), said, "nobody read the preview, so the banner says the same");
+    return [out.extra.atOnce, said];
   };
   const where = "where its request is this automation's, and that request comes to you";
   const tally = { would: 0, agreed: 0 };
   assert.deepEqual(await ask({}), [true, []]);
   assert.deepEqual(asked, ["api", "web"], "every project with a council, and no other");
-  assert.deepEqual(await ask({ web: { running: 1, tally } }), [false, [`One council waits or votes now. It ends ${where}`]]);
-  assert.deepEqual(await ask({ api: { running: 1, tally }, web: { running: 1, tally } }), [false, [`2 councils wait or vote now. Each ends ${where}`]]);
-  assert.deepEqual(await ask({ web: { unread: true } }), [false, [`A council that waits or votes now ends ${where}`]]);
-  assert.deepEqual(await ask(undefined), [false, [`A council that waits or votes now ends ${where}`]]);
+  assert.deepEqual(await ask({ web: { running: 1, tally } }), [true, [`One council waits or votes now. It ends ${where}`]]);
+  assert.deepEqual(await ask({ api: { running: 1, tally }, web: { running: 1, tally } }), [true, [`2 councils wait or vote now. Each ends ${where}`]]);
+  assert.deepEqual(await ask({ web: { unread: true } }), [true, [`A council that waits or votes now ends ${where}`]]);
+  assert.deepEqual(await ask(undefined), [true, [`A council that waits or votes now ends ${where}`]]);
   writeFileSync(projectsFile, "{");
-  assert.equal((await ask({}))[0], false, "a projects file nobody can read says nothing of its councils");
+  assert.deepEqual(await ask({}), [true, [`A council that waits or votes now ends ${where}`]], "a projects file nobody can read says nothing of its councils");
   assert.deepEqual(await ask(undefined, { triggersPath, projectsFile: join(dir, "none.json") }), [true, []], "no projects file, no council");
 });

@@ -116,6 +116,8 @@ export const CHAT_CONSOLE_CSS = `
  * 1,440 px (served `windowWas(1183)`, 1,439), where the page keeps 716 px beside it, 16 fewer.
  */
 export const DOCK_NARROW_MAX = 1183;
+/** The widest window, in the same old frame's terms, at which a project's cards are one column beside the open dock: 1,800 px as served. */
+export const PROJECT_DOCK_MAX = 1544;
 
 export const CHAT_DOCK_CSS = `
 .fc-dockbar__scrim { display: none; }
@@ -146,6 +148,8 @@ export const CHAT_DOCK_CSS = `
   .wf--aside.page--chat-open { grid-template-columns: 248px minmax(0, 1fr); }
   .wf--aside.page--chat-open > .wf-panel { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); }
 }
+/* Issue #1242: a project's cards stand in one column while the dock holds the page's right, up to where two have room beside it: its council's form needs the width. */
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${PROJECT_DOCK_MAX}px) { [data-page="project"] .page--chat-open .project-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: ${DOCK_NARROW_MAX}px) {
   .page--chat-open { padding-right: 0; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar { top: auto; left: auto; right: 12px; bottom: 12px; width: auto; overflow: visible; }

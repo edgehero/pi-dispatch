@@ -63,7 +63,7 @@ const LINES = Object.freeze({
   members: ({ from, to }) => memberLines(from, to),
   rounds: ({ to }) => [to === 2 ? "It votes in 2 rounds: in the second each member has read the others' first votes" : "It votes in 1 round: no member reads the others' votes"],
   // Lower is no narrowing: each council takes less of the day, so near its end one more starts (council-change.mjs).
-  maxCostUsd: ({ from, to, how }) => went("A council's cap", from === null ? null : usdOf(from), usdOf(to), how).map((line) => (from !== null && how === "asks" ? `${line}: each stops sooner, and more of them fit in a day` : line)),
+  maxCostUsd: ({ from, to, how }, { starts = true } = {}) => went("A council's cap", from === null ? null : usdOf(from), usdOf(to), how).map((line) => (from !== null && how === "asks" && starts ? `${line}: each stops sooner, and more of them fit in a day` : line)),
   dayUsd: ({ from, to, how }) => went("A day's cap", from === null ? null : usdOf(from), usdOf(to), how),
   maxMinutes: ({ from, to, how }) => went("A council's time", from === null ? null : minutesOf(from), minutesOf(to), how),
   "mandate.classes": ({ how, words }) => [how === "widens" ? `It may decide ${listed(words.map(councilKindNamed))} requests too: this widens its mandate` : `It no longer decides ${listed(words.map(councilKindNamed))} requests, they come to you: this narrows its mandate`],
@@ -79,7 +79,7 @@ export function councilChangeLines(change, { starts = true } = {}) {
 }
 /** The same for a banner, which is read in passing: the first of them, each cut to a line or two, and how many more there are. */
 export function councilBannerLines(change) {
-  const lines = councilChangeLines(change).map((line) => (line.length > 240 ? `${line.slice(0, 239).trimEnd()}…` : line));
+  const lines = [...councilChangeLines(change, { starts: typeof change.noStart !== "string" }), ...(typeof change.ended === "string" ? [change.ended] : [])].map((line) => (line.length > 240 ? `${line.slice(0, 239).trimEnd()}…` : line));
   return lines.length > 4 ? [...lines.slice(0, 3), `and ${lines.length - 3} more changes`] : lines;
 }
 
@@ -88,9 +88,10 @@ export function councilBannerLines(change) {
  * inside. Each sends every request to a person, which somebody who just turned it on would not expect. `classifies` is false where the
  * decision model it names is none here, null where nobody could look.
  */
-export function councilIdleLines(c, { classifies = null } = {}) {
+export function councilIdleLines(c, { classifies = null, starts = true } = {}) {
   if (!councilOn(c)) return [];
-  if (c.mandate.classes.length + c.mandate.gates.length === 0) return ["It may decide nothing yet, so it sends every request to you, with its votes as advice"];
+  // Where no council starts there are no votes to have as advice either.
+  if (c.mandate.classes.length + c.mandate.gates.length === 0) return [starts ? "It may decide nothing yet, so it sends every request to you, with its votes as advice" : "It may decide nothing yet: each switch under What it may decide is off"];
   if (c.decisionModel === null) return ["It has no decision model, so nothing says which kind a request is and every one still comes to you"];
   return classifies === false ? [`${c.decisionModel} is no decision model this console knows, so nothing says which kind a request is and every one still comes to you`] : [];
 }
@@ -115,6 +116,13 @@ export function councilEffectLines({ restarts, moved }, live) {
   const record = !restarts || live?.counted === 0 ? [] : [live === null ? "Its shadow record, where it has one, starts again" : `Its shadow record starts again: ${plural(live.counted, "request")} counted so far, ${live.agreed} agreed, and those were another council's`];
   const running = live?.running === 0 ? [] : [live === null ? "A council that waits or votes now ends, and its request comes to you" : live.running === 1 ? "The council that waits or votes now ends, and its request comes to you" : `The ${live.running} councils that wait or vote now end, and their requests come to you`];
   return [...record, ...running];
+}
+
+/** What turning a council off at once ended, for its banner: the ones that waited or voted then, or null where none did. */
+export function councilEndedLine(live) {
+  if (live === null) return "A council that waited or voted then has ended, and its request comes to you";
+  if (live.running === 0) return null;
+  return live.running === 1 ? "The council that waited or voted then has ended, and its request comes to you" : `The ${live.running} councils that waited or voted then have ended, and their requests come to you`;
 }
 
 const usd = (micros) => `$${formatMicros(micros)}`;

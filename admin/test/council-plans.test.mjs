@@ -12,7 +12,7 @@ import { ACTION_AGENT_POLICIES, evaluateAgentAction } from "../src/action-policy
 import { actionNamed } from "../src/console/actions.mjs";
 import { councilKindField, councilMemberField } from "../src/console/council-actions.mjs";
 import { councilBack, planCouncilMandate, planCouncilNarrow, planCouncilNotes, planCouncilSettings } from "../src/council-plans.mjs";
-import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
+import { COUNCIL_KINDS, councilBannerLines, councilDrawn } from "../src/council-words.mjs";
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -45,7 +45,7 @@ const lines = (got) => { assert.ok(got.plan, JSON.stringify(got)); return got.pl
 /** A line without the price of a whole council, which moves with pi's catalog. */
 const unpriced = (line) => line.replace(/\$[\d.]+(?= holds its| at least$)/g, "$X");
 const write = (d, plan) => { const done = RM.writeProjects({ ...plan.writeArgs }); assert.equal(done.invalid, undefined, done.invalid); };
-const settings = (d, params) => planCouncilSettings({ params: { project: "api", ...params }, paths: d.paths, env: d.env });
+const settings = (d, params, live = null) => planCouncilSettings({ params: { project: "api", ...params }, paths: d.paths, env: d.env, live });
 
 /** The form the page sends for `c`, as the browser's script builds it: only what is filled and ticked. */
 const formOf = (c, over = {}) => ({
@@ -86,7 +86,7 @@ test("the page's form as it is drawn changes nothing, and each field of it moves
     const what = JSON.stringify(over);
     assert.deepEqual(out.plan?.changes.map((c) => c.field), fields, `${what} ${out.refusal ?? ""}`);
     assert.equal(out.plan.verdict, verdict, what);
-    assert.equal(out.extra.atOnce, verdict === "narrows" && over.mode !== "off", `${what}: only what narrows may go without a Confirm, and not what stops every council`);
+    assert.equal(out.extra.atOnce, verdict === "narrows", `${what}: only what narrows may go without a Confirm, turning it off among it`);
     assert.equal(done.ok, true, what);
     // The rest of the project rides along: its name, its roadmap and its opt-out, which a loss of would start paid jobs.
     const now = fresh.project();
@@ -371,7 +371,7 @@ test("a new council says what it starts as, what it lacks, and that it decides n
     "3 members vote, and all of them have to choose the same: risk on anthropic/claude-opus-5-5, maintainer on openai/gpt-5.2 and cost on anthropic/claude-haiku-5-5",
     "It votes in 2 rounds: in the second each member has read the others' first votes",
     "A council's cap is $0.30", "A day's cap is $3.00", "A council's time is 5 minutes",
-    "It may decide nothing yet, so it sends every request to you, with its votes as advice",
+    "It may decide nothing yet: each switch under What it may decide is off",
     "Once they start, one costs at most $0.30, its cap. That may not hold its 6 votes: it can stop halfway as failed, and what its votes cost is spent",
     "Kept in projects.json",
   ]);
@@ -384,6 +384,29 @@ test("a new council says what it starts as, what it lacks, and that it decides n
   const said = lines(settings(deployment(), { decisionModel: "openai/gpt-5.2" }));
   assert.ok(said.some((l) => /openai\/gpt-5\.2 is no decision model this console knows/.test(l)), said.join("\n"));
   assert.ok(lines(settings(deployment(), { decisionModel: null })).some((l) => /It has no decision model, so nothing says which kind/.test(l)));
+});
+
+test("turning a council off, and nothing else, applies at once on the page whatever it ends, and its banner says what ended; with another change it asks, and the chat's own rule stays", () => {
+  const ended = (live) => { const { plan } = settings(deployment(), { mode: "off" }, live); return [plan.atOnce, plan.quiet, plan.ended]; };
+  const tally = { would: 9, agreed: 8 };
+  assert.deepEqual(ended({ running: 0, counted: 0, agreed: 0 }), [true, false, null]);
+  assert.deepEqual(ended({ running: 1, counted: tally.would, agreed: tally.agreed }), [true, false, "The council that waited or voted then has ended, and its request comes to you"]);
+  assert.deepEqual(ended({ running: 3, counted: 0, agreed: 0 }), [true, false, "The 3 councils that waited or voted then have ended, and their requests come to you"]);
+  assert.deepEqual(ended(null), [true, false, "A council that waited or voted then has ended, and its request comes to you"]);
+  assert.deepEqual(councilBannerLines(settings(deployment(), { mode: "off" }, { running: 1, counted: 0, agreed: 0 }).plan), ["The council is off: every request comes straight to you", "The council that waited or voted then has ended, and its request comes to you"]);
+  for (const more of [{ dayUsd: "1.00" }, { classes: [] }, { notes: "Ask me." }]) { const { plan } = settings(deployment(), { mode: "off", ...more }, { running: 1, counted: 0, agreed: 0 }); assert.deepEqual([plan.atOnce, plan.ended], [false, null], JSON.stringify(more)); }
+  // A mode further down that is not off still asks where it ends a vote.
+  assert.equal(settings(deployment(), { mode: "advise" }, { running: 1, counted: 0, agreed: 0 }).plan.atOnce, false);
+});
+
+test("a cap too low for one vote says what one takes and nothing of how many fit in a day, and what holds a key says it in one grammar", () => {
+  const low = lines(settings(deployment(), { maxCostUsd: "0.01" }));
+  assert.ok(low.some((l) => /^No council starts yet: \$0\.01 is too little for one vote/.test(l)), low.join("\n"));
+  assert.ok(low.includes("A council's cap goes from $0.30 to $0.01"), low.join("\n"));
+  assert.ok(!low.some((l) => /fit in a day|as advice/.test(l)), low.join("\n"));
+  assert.match(settings(deployment(), { maxCostUsd: "free" }).refusal, /"A council may cost" must be a dollar amount above 0 and at most 1000000, with at most 6 decimals, written as a plain decimal$/);
+  const key = `sk-ant-api03-${"a".repeat(60)}`;
+  assert.match(settings(deployment(), { notes: key }).refusal, /^notes hold what looks like a key or a token, and go to every member's provider/);
 });
 
 test("the operator's own pi tool surface and an agent token get the narrowing's receipt and no more of it than that", async () => {

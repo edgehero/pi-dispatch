@@ -22879,11 +22879,14 @@ file is the last problem, after every one the card orders. No golden draws it: t
   narrow.
 - **Applied at once is still previewed.** On the page the press asks the server for its preview like any other, and the script confirms it only
   where the server's answer says so (`atOnce`): every check, the single-use ticket, the audit row and the Undo are as for any other change.
-- **Silent only when nothing else happens.** A narrowing that also turns the council off, starts its shadow record again or ends a council that
-  waits or votes now asks first and says which (the plan's `quiet`, over `admin/src/council-live.mjs`). What could not be read counts as
-  happening. The chat's narrowing is then `confirm` for that one call, so it becomes a card. Nobody read a preview of one that did apply at once,
-  so its banner carries the preview's own lines. REJECTED: applying it and telling afterwards. An Undo brings back the settings and neither the
-  vote that ended nor the record's count.
+- **Silent only when nothing else happens.** A narrowing that also starts the shadow record again or ends a council that waits or votes now
+  asks first and says which (the plan's `quiet`, over `admin/src/council-live.mjs`). What could not be read counts as happening. Nobody read a
+  preview of one that did apply at once, so its banner carries the preview's own lines. REJECTED: applying it and telling afterwards. An Undo
+  brings back the settings and neither the vote that ended nor the record's count.
+- **Off is off.** On the page, turning the council off and nothing else in the same press applies at once whatever it ends (`atOnce`), and so
+  does an automation's switch: a person who stops a council means now, and a Confirm between is one more request that council may have.
+  Its banner says that a council which waited or voted then has ended. The fleet chat and an agent's token are held to `quiet`, under which it
+  is never silent: the chat proposes it as a card.
 - **What is priced is the runner's bound, copied and held.** The worker does not ship the runner, so `councilCostOf`
   (`worker/src/council-cost.mjs`) counts a vote again as `councilCostBound` does, over a request that fills the members' room, and a test
   holds the two together over every model of pi's catalog, and the models to pi's own composer over an overlay. It gates nothing: the

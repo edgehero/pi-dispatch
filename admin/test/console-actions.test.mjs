@@ -10868,7 +10868,15 @@ test("issue #1242: a narrowing that also stops the council, begins its record ag
   assert.deepEqual(await ask(fewer, { tally: { would: 9, agreed: 8 } }), [false, ["Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's"]]);
   assert.deepEqual(await ask(fewer, { running: 1 }), [false, ["The council that waits or votes now ends, and its request comes to you"]]);
   assert.deepEqual(await ask(d.form(d.council, { dayUsd: "2.00" }), { tally: { would: 9, agreed: 8 } }), [true, []], "a day's cap keeps the record");
-  assert.equal((await ask(d.form(d.council, { mode: "off" })))[0], false);
+  // Off, and nothing else in the press, is at once even while one votes, and its banner says that one ended. An agent's token still asks.
+  assert.equal((await ask(d.form(d.council, { mode: "off" }), { running: 1 }))[0], true);
+  assert.equal((await ask(d.form(d.council, { mode: "off", dayUsd: "2.00" }), { running: 1 }))[0], false);
+  Object.assign(d.live, { running: 1 });
+  assert.equal((await c.act("council-narrow", { project: "web", mode: "off" }, await c.cookieFor(AGENT_TOKEN))).status, 403);
+  const off = await c.both("council-settings", d.form(d.council, { mode: "off" }));
+  assert.equal(off.confirm.status, 200, off.confirm.text);
+  assert.match(String(doneBannerHtml(off.confirm.json().change)), /web&#39;s council is off[^]*The council that waited or voted then has ended, and its request comes to you\. Changed by alice/);
+  assert.equal((await c.both("council-settings", off.confirm.json().change.inverse.body)).confirm.status, 200, "and its Undo starts it again");
   assert.deepEqual(await ask(fewer, { unread: true }), [false, ["Its shadow record, where it has one, starts again", "A council that waits or votes now ends, and its request comes to you"]]);
   const blind = await start({ paths: d.paths });
   assert.equal((await blind.act("council-settings", fewer)).json().atOnce, false, "a console that reads no councils never applies one unasked");

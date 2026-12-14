@@ -122,11 +122,13 @@ export function councilActions({ fileAction, write, text, BadRequest }) {
         const out = await base.preview(body, ctx);
         if (!out.plan) return out;
         const { plan: p } = out;
+        const enough = p.needsMicros === null ? [] : [enoughHtml(p, body.whole === true || body.whole === "1")];
         return {
-          ...out, extra: { ...out.extra, atOnce: p.quiet },
+          ...out, extra: { ...out.extra, atOnce: p.atOnce },
           // Why no council starts stands on its own line above what each part does: nothing under it matters until that is mended.
           ...(p.noStart === null ? {} : { about: `${p.noStart}.` }),
-          barLines: out.summary.slice(1).filter((line) => line !== p.noStart).flatMap((line) => (p.needsMicros !== null && line === p.costSaid ? [line, enoughHtml(p, body.whole === true || body.whole === "1")] : [line])),
+          // The cap that holds every vote stands under what one council costs, and first of all where the cap is too low for even one vote.
+          barLines: [...(p.costSaid === null ? enough : []), ...out.summary.slice(1).filter((line) => line !== p.noStart).flatMap((line) => (line === p.costSaid ? [line, ...enough] : [line]))],
           // A first council is thirty new lines of the file, which say what the lines above said: folded, there for who wants them.
           ...(p.before === null && out.diff ? { diff: html`<details class="wf-fold"><summary>${icon("chev-r", { size: "sm" })}<b>The lines of the file</b><span>projects.json</span></summary><div class="wf-fold__b">${out.diff}</div></details>` } : {}),
         };
