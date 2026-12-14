@@ -7,6 +7,7 @@ import { previewBarHtml } from "../src/console/confirm-view.mjs";
 import { councilOutcomeText, councilViewerText, councilWhy } from "../src/console/council-part.mjs";
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
+import { rerunRefusalOf } from "../src/job-actions.mjs";
 import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsPageOf, needsReads } from "../src/console/panels/needs.mjs";
 import { needsOf } from "../src/console/panels/overview.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
@@ -466,8 +467,10 @@ test("a council's job that waits is a council on Home, never its queue's name; i
   assert.ok(text(next).includes("A council in line") && text(next).includes("gh-9d0c in line") && !next.includes(id), text(next));
   const own = text(await drawPanelState("run-council.operator"));
   assert.ok(own.includes("Nothing to open. A council reads a request and votes on it. It changes no file."), own.slice(0, 1500));
-  assert.ok(own.includes("is a project's council, which looks at a request once: its votes are on its own page"));
-  for (const never of ["Try it before you merge", "Fork this run", "Fork unavailable"]) assert.ok(!own.includes(never), never);
+  for (const never of ["Try it", "re-run", "Fork", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
+  assert.match(panel(await drawPanelState("run-council.operator"), "p-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
+  // And the planner, which a tool or a form drawn before asks, refuses it too, off the record or the job's own data.
+  for (const [record, data] of [[{ jobId: id, purpose: "council" }, undefined], [{ jobId: id }, { kind: "council", purpose: "council" }]]) assert.match(rerunRefusalOf(record, NOW, data), /is a project's council, which looks at a request once/);
 });
 
 test("a project's page says whether a council votes on its requests first and leads to what its councils came to", async () => {
