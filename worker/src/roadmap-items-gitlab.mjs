@@ -12,7 +12,7 @@
  * Reads only.
  */
 import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
-import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, ROADMAP_LINKS_MAX, ROADMAP_READ_MS, readLinks } from "./roadmap-items.mjs";
+import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, ROADMAP_LINKS_MAX, ROADMAP_READ_MS, readLinks, openedBy } from "./roadmap-items.mjs";
 
 const PAGE = 100;
 /** The most pages of each list one project's read asks for. */
@@ -214,13 +214,13 @@ export function gitlabRoadmapItemReader({ request }) {
 
 /**
  * MAKE ONE (issue #1294): `POST /projects/:id/issues` with the person's `title` and `description`, with the jobs' own
- * token. Answers `{ number }`, the new issue's `iid`; a refusal throws with GitLab's HTTP `status`, and a timeout or a
+ * token. Answers `{ number, actor }`, the new issue's `iid` and the id of the account that opened it, as text; a refusal throws with GitLab's HTTP `status`, and a timeout or a
  * body that is no answer throws with none (roadmap-asks.mjs never asks again). Measured on GitLab CE 19.6.2,
  * 2026-12-08: a 201 whose body's `iid` is the issue's number in its project.
  */
 export function gitlabRoadmapMaker({ request }) {
 	return async function make(repo, { title, body = null }) {
 		const got = await request("POST", `${project(repo)}/issues`, { title, ...(typeof body === "string" && body !== "" && { description: body }) });
-		return { number: got?.iid };
+		return { number: got?.iid, ...openedBy(got?.author?.id) };
 	};
 }
