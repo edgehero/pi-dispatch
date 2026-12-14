@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomation",
   "pr": 1309,
-  "words": "33ee2a0a07fec5fe6585dc297b5f2f7c8eafac18f9c93b69b0672138aecc5482",
+  "words": "c97fb68c7a7f245e6e226e7034f833216f3494fbc9ce9ef52fc9ae2d5df3134e",
   "elements": [
     {"el":"p-wa1-follow","kind":"panel","status":"new","as":"p-trigger-follow","source":"admin/src/console/panels/trigger-follow.mjs#triggerFollowUps","golden":["panels/trigger-follow-up.operator","panels/trigger-follow-up.viewer"],"shows":"Follow-ups","reason":"built on today's trigger page, so its frame is that page's card, with the card's own facts, fold, buttons and note inside (`wf-props`, `wf-fold`, `tk__acts`, `wf-sys__l`)"},
     {"el":"Follow-ups (#1309): on unless the project opts out in its Settings","kind":"readme","status":"new","panel":"p-trigger-follow","source":"admin/src/console/panels/trigger-follow.mjs#FOLLOW_WORDS","holds":"as in every project that has not opted out","golden":["panels/trigger-follow-up.operator"],"shows":["<b>On</b>, as in every project that has not opted out."],"reason":"a project that did opt out is named, with its Settings linked (panels/trigger-follow-up-shadow.operator)"},
