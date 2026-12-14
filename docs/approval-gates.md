@@ -146,8 +146,10 @@ ends it the same way. It never ends a request whose job still exists, whether th
 
 **When the run that asked has left the run history.** A request waits for as long as nobody decides it, and the record of the run that
 asked is kept for less. The request stays in Needs you, from the list of open requests the workers keep. The console can send no
-answer, since the run goes on from that record; a reply on its item still decides it, and **End this request** ends it, also where
-it still follows its trigger. It never does so on a guess: where the run history could not be read it is refused.
+answer, since the run goes on from that record. A reply on its item still decides it for as long as the run's saved conversation is kept
+([sessions](sessions.md), 14 days unless you set it); after that nothing can. **End this request** ends it, also where it still follows
+its trigger. It never does so on a guess: where the run's record could not be read, or the request is less than ten minutes old, it is
+refused.
 
 A reply on the forge that was queued before the end finds the request gone and starts nothing. An `/approve` written after it
 is an ordinary comment: it approves nothing, and it can start a new run of the comment trigger, which spends. The console

@@ -2721,12 +2721,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
   shall say the same number, on every page and for every role, worked out by one function (`needsCountOf`) over one rule
   (`needsOf`): the questions and approvals nobody is answering, the roadmaps that wait, the things to fix, and the tasks of the
-  board's Needs you lane nobody asked about, a task and the request on it once. Where a part was not read, or a live machine runs an
-  earlier release, it shall read as a floor ("at least", "4+"); where the questions were not read there shall be no number, never 0.
-  The fleet reader keeps the count for the pages that do not read what it stands on (`parkedCount`, at most 5 seconds), and a page that
+  board's Needs you lane nobody asked about, a task and the request on it once. Where a part was not read, or a live machine runs a
+  release that keeps no list of open approvals (`APPROVAL_OPEN_SINCE`, never the console's own), it shall read as a floor ("at
+  least", "4+") and the lane, as Home and Needs you do, shall say which part that is; where the questions were not read there shall be
+  no number, never 0. Where Home shows no more of what is to fix it shall lead to Needs you, which lists it all. The fleet reader keeps the count for the pages that do not read what it stands on (`parkedCount`, at most 5 seconds), and a page that
   does counts from its own snapshot. **Every request that waits shall have a row**, also one whose run has left the run history, from
-  the stores' own lists: its item, its project, its run's id, when and what it asked, and nothing made up for the rest. Such a row
-  shall offer no answer, and the ways on that do not need that run: End this request, Withdraw the question, a reply on its item.
+  the stores' own lists: its item, its project, its run's id, when and what it asked, and nothing made up for the rest. Whether its run
+  left shall be read of the run's own record by its id, on this host and in the fleet's mirror (`askingRunOf`), never from the runs a
+  page holds: where the record is there the request is answered as any other; where it could not be read, or the request is less than
+  10 minutes old, its run is not called gone; and where neither holds it the row shall offer no answer but the ways on that do not need
+  that run: End this request, Withdraw the question, and a reply on its item for as long as the run's saved conversation is kept
+  (`PI_SESSIONS_TTL_DAYS`), past which it says that nothing can answer it.
   Acceptance: `admin/test/console-follow-up-asks.test.mjs` (one fleet that holds every kind), `read-model-pages.test.mjs`,
   `approval.test.mjs`, `console-shell.test.mjs`, `console-pages.test.mjs`.
 
@@ -8257,11 +8262,17 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   no secret); its page draws no card of them. A setting the loader refuses shall be said as not loaded, never shown as the default.
 - **On a task (LANDED 2026-12-14, #1309)**, on its card, in Needs you and on its page, in the WorkTask and WorkNeedsYou cards' words: going
   back to pi and which try, one more asked for, stopped and why, in shadow with the way to turn them on, or why none can go; every
-  role, a viewer without a pull request's number. Where they stopped at the tries or at a repeated failure a person has **Try once
+  role, where these sentences name a viewer no pull request, whose number its task's facts show as they did. One past the tries is
+  "once more, as a person asked", never a try of the automation's, and a task that had the most runs one ever gets says that and not its
+  tries. Each stop says why a person has it, from the worker's one list (`FOLLOW_UP_STOP_WORDS`, a conflict's own words for a conflict),
+  what the task cost over them against its limit, and, where no try can help, what starts a run and what Stop following does. Where
+  they stopped at the tries or at a repeated failure a person has **Try once
   more** (`follow-up-again`): the preview judges by the worker's own rule (`tryAgainVerdict`, over the live triggers and projects files)
   and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
-  writes the ask and starts nothing. **Stop following** (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`)
-  is its Undo, paid. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
+  writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
+  (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo: paid where the worker's own verdict says one
+  could start by itself after it (`followAgainVerdict`), else free, with the stop that holds and what starts a run, and after it the
+  task says that stop and never that a person stopped it. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
   `admin/test/console-follow-up-asks.test.mjs`, `console-actions.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
@@ -12123,7 +12134,7 @@ instead of drifting.
   operator shall be offered **End this request** (`approval-end`) in place of every answer, wherever the request is drawn. So shall
   it for one whose run has left the run history (AMENDED 2026-12-14, #1309), which no console can answer and which still refuses every
   run on its item: there a request that follows its trigger is ended too, where this host's records and the fleet's mirror were both
-  read and neither holds the run, at the preview and again at the confirm. It
+  read and neither holds the run, at the preview and again at the confirm, and never for one asked less than 10 minutes ago. It
   is the store's cancel after the worker's own judgement of the live file (`judgeApprovalEnd`), made at the preview and again
   at the confirm: a request that follows its trigger, one a job carries out and one nobody can judge (a file that cannot be
   read or is newer) are refused, whoever asks. It approves nothing, queues nothing, frees the item, records the wait's end and
@@ -14114,4 +14125,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1436, a cancel holds) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A cancel holds"; cancelling a waiting or held job that carries a question's answer ends the question, through the console, the panel and `pi-dispatch cancel`, where the sweep queued its run again until then; writer (7) added, and writer (4)'s reason ("a cancelled one is queued again") gone with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` (s) AMENDED**: the preview and the confirm say what becomes of the question. `REQ-ANSWER-WITHDRAW` UNCHANGED, checked: taking an answer back ends nothing. Tests: `worker/test/cancel-queued.integration.test.mjs` (the sweep after a cancel, a worker taking the job at that moment, held, twice), `worker/test/question-record.test.mjs`, `worker/test/processor-console-answer.test.mjs`, `admin/test/cancel-queued.test.mjs`, `admin/test/job-actions.test.mjs` (a question another flow asked, by the console, the panel and the command), `admin/test/console-questions.test.mjs`. |
 | 2026-12-13 (#1357, a request whose job is gone) | **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose decision a job took, where that job is gone, judged in one step, never one whose job exists; until now a cancel that Valkey answered in part left it `claimed` for good, with no run on its item and nothing to end it. **`REQ-QUESTION-LIFECYCLE` AMENDED**, writer (4): an operator's withdraw takes a claimed question whose run never went on. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the preview's words for it, and a cancel drops what is kept of the requests it ended. Tests: `worker/test/approval-runtime.test.mjs`, `worker/test/question-record.test.mjs`, `admin/test/job-actions.test.mjs`, `admin/test/job-actions-question.test.mjs`, `admin/test/cancel-queued.test.mjs` (the list after a cancel), `admin/test/console-actions.test.mjs`, `admin/test/console-needs.test.mjs`, `admin/test/console-questions.test.mjs`. |
 | 2026-12-13 (#1309 part 3, the settings on the console) | **`REQ-FOLLOW-UPS` AMENDED**, still PARTIAL: NEW bullet "A person sets them on the console" (an automation's page, its form, a project's switch, what each change shows before it applies, and what the sums say when a read was short). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `trigger-follow-up` and `project-follow-ups`, a person's alone, and the second kind of change a press applies at once, one that only stops paid runs. **`REQ-WORK-ITEMS` UNCHANGED, checked**: a project's Overview draws the lanes by its rule, the five and Done, and decides none. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the new panels hold no title and no check name for anyone but an operator, whose titles come from the read Tasks uses. After two reviews, the same day: both requirements say more of it, what each sum leaves out, when none will start, the cost held to its preview at the Confirm, an opt-out that ends with a member or its project, and where a person finds the result of a press that applied at once. |
-| 2026-12-14 (#1309, a task's follow-ups and one number) | **`REQ-FOLLOW-UPS` AMENDED**, LANDED on the console: NEW bullet "On a task", a person's Try once more, Stop following and Follow it again. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW top bullet, one number of what needs a person in its four places, and a row for every request that waits. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the three actions, nothing paid confirmed by a page, what a stop leaves going, a job cap that starts follow-ups, and a restore that does. **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose run has left the run history. `REQ-WORK-ITEMS` AMENDED in its status alone. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer reads no title, no check's name and no pull request's number, and the new acts are refused to every role but an operator's. |
+| 2026-12-14 (#1309, a task's follow-ups and one number) | **`REQ-FOLLOW-UPS` AMENDED**, LANDED on the console: NEW bullet "On a task", a person's Try once more, Stop following and Follow it again. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: NEW top bullet, one number of what needs a person in its four places, and a row for every request that waits, answered wherever its run's own record is there. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the three actions, nothing paid confirmed by a page, what a stop leaves going, a job cap that starts follow-ups, and a restore that does. **`REQ-APPROVAL-GATES` AMENDED**: End this request also ends one whose run has left the run history. `REQ-WORK-ITEMS` AMENDED in its status alone. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: a viewer reads no title and no check's name, no pull request's number more than before, and the new acts are refused to every role but an operator's. |

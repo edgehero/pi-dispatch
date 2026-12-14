@@ -86,6 +86,8 @@ as in shadow, whatever the mode says, with `forge-not-measured` as the why.
 | GitLab | recorded, not sent (#1250) |
 | Azure DevOps | recorded, not sent (#1253) |
 
+GitLab and Azure DevOps start to send them once their answers are measured; that work is #1443.
+
 **On GitHub the App needs Checks and Commit statuses, read-only**: which checks failed is read with them. An App made before
 the merge gate does not ask for either ([GitHub](github.md#app-permissions)); until its installation accepts them every
 pull request's checks read `unreadable`, and no failed check is ever sent back. Who pushed, and whether the author may
@@ -161,7 +163,7 @@ refused does not count. Then its push is followed again, within the same pull re
 
 A person may ask for one more past the tries or past a repeated failure (**Try once more**): one paid job, at the commit the
 person saw, with every other check above still standing. It is not offered after someone else's push, where a comment or the
-label hands the branch back, nor past `maxItemUsd`. **Stop following** ends follow-ups for the item until it is taken back.
+label hands the branch back, nor past `maxItemUsd`, nor once the item had its 20. **Stop following** ends follow-ups for the item until it is taken back.
 Both are on the task in the console ([a task whose follow-ups stopped](console.md#a-task-whose-follow-ups-stopped)). Where
 `maxItemUsd` is exactly what one try may cost, none starts once the task cost anything: raise it above the first run and a try.
 

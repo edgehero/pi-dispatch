@@ -1676,8 +1676,12 @@ why, and a task pi asks about is one row too: the question's, which says what we
 
 **A request stays on it for as long as it waits**, also once the run that asked has left the run history. Its row then has what is
 still known: the item, its project, the run's id, when it asked and what it asked. No answer can be sent from the console, since
-pi goes on from that run's record; a reply on its issue or pull request still decides it. Until it ends no other run on the task
-starts, so an approval has **End this request** and a question, on its task, **Withdraw the question**.
+pi goes on from that run's record. A reply on its issue or pull request still decides it, for as long as pi's saved conversation is kept
+([`PI_SESSIONS_TTL_DAYS`](sessions.md), 14 days unless you set it); after that nothing can answer it, and the row says so. Until it ends
+no other run on the task starts, so an approval has **End this request** and a question, on its task, **Withdraw the question**. The
+console says this only where it read the run's own record, on this machine and in the fleet's mirror, and neither holds it: a run past
+the newest the list shows is answered as any other, one asked in the last ten minutes or whose record could not be read is never
+called gone.
 
 **A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
 one action. A question's **Answer** opens [its task's page](#a-tasks-page), with the request whole and every way to answer it;
@@ -1740,7 +1744,7 @@ send. A draft that was not made says why at the top of the page. A question that
 to answer it, how often it was resumed and the end of its transcript, and lists the other reasons it can say this. An
 approval whose automation changed or moved since pi asked takes no decision, here or on the forge: the page says so, and
 **End this request** stands in place of every answer ([below](#answering-a-request)). So it does on an approval whose run has
-left the run history, which a reply on its item can still decide.
+left the run history, which a reply on its item can still decide while pi's saved conversation is kept.
 
 **Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council (which
 says it waits for #1240), what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
@@ -1771,20 +1775,26 @@ was drafted, and the page says the choices are made on a console that takes chan
 
 ### A task whose follow-ups stopped
 
-When pi went back as often as it may, or the same failure came back, a [follow-up](follow-ups.md#when-a-person-takes-over) stops and
-the task is yours. Its card, its row in Needs you and its page say so first ("Stopped: PR #538 is still red after 3 tries.") and
-have a person's two acts:
+When pi went back as often as it may, the same failure came back, the task reached its limit or someone else pushed, its
+[follow-ups](follow-ups.md#when-a-person-takes-over) stop and the task is yours. Its card, its row in Needs you and on Home, and its
+page say so first ("Stopped: PR #538 is still red after 3 tries."), then why it is yours, what it cost over them ("$1.86 of its $3.00
+limit, over 3 follow-ups") and what a person can do:
 
-- **Try once more** (`follow-up-again`): one more paid follow-up, one past the limit. Its preview says what it may cost, for which
-  failure and at which commit. The Confirm only asks for it: the next look at the pull request sends it, with every check that any
+- **Try once more** (`follow-up-again`): one more paid follow-up past the tries its automation allows, or for the same failure once
+  more, and always within the task's limit. It is called "once more, as a person asked" wherever it shows, and never a fourth try of
+  three. Its preview says what it may cost, for which failure and at which commit. The Confirm only asks for it: the next look at the pull request sends it, with every check that any
   follow-up passes read again, so a question that waits, another job of the task or a pause holds it. It is dropped when anything
   else is pushed, when it cannot go, or after an hour. Refused, with the reason, where a look would drop it: someone else pushed, the
-  task's limit, nothing wrong any more, follow-ups turned off since.
+  task's limit, nothing wrong any more, follow-ups turned off since. A Confirm that is refused leaves nothing behind: where no look can
+  come for the task, nothing is asked for.
 - **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
-  only stops new runs, so it applies at once; the banner says whether one runs now and goes on. **Follow it again**
-  (`follow-up-resume`) is its Undo and stays on the task, previewed as paid.
+  only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
+- **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. Where a failure can go back by itself again its preview is
+  paid and says what each may cost. Where the task's own stop still holds, nothing goes back even so: then it is free, and its preview
+  says which stop that is and what does start a run. After it the task says that stop again.
 
-After someone else's push only Stop following is offered: a comment or the label hands the branch back to pi. One that was asked for
+After someone else's push, at the task's limit and once a task had the 20 runs one ever gets, only Stop following is offered: a comment
+or the label hands the task back to pi. One that was asked for
 says "One more follow-up asked for" until it is sent, and the task stands in line. In shadow the page leads to the automation's
 Follow-ups, where Turn on says its cost. All three are a person's: no tool, no agent, no fleet chat card and no kept page has them. A
 viewer reads where the follow-ups stand, with no pull request's number and no button.

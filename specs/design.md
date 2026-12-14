@@ -9300,20 +9300,29 @@ decision model is still refused under a cap as `unboundable`.
   follow-up from the console, which holds no forge credential and so cannot ask who pushed or whether the author may write, and would
   be a second way past the claim. The preview runs the worker's own judgement over the record as the ask would leave it
   (`tryAgainVerdict`), so what a look would drop in silence a person is told before the Confirm. The button stands where the stop is
-  said: in what the task needs where that is what it needs, else on the page's own line for it, never in both.
+  said: in what the task needs where that is what it needs, else on the page's own line for it, never in both. THE LOOK IS SCHEDULED
+  BEFORE THE ASK IS WRITTEN, and once more after it: an ask is a paid job to come, so it is written only for an item a look is sure to
+  come to. REJECTED: writing first and taking it back where no look could be scheduled, since the same Valkey that did not answer the
+  one may not answer the other, and the ask stays armed until a later run's look sends it. A look that finds no ask starts nothing.
 
 ## DES-OPEN-APPROVALS-LISTED
 
 - **Decision** (#1309, the coordinator's of 2026-12-14): the approval requests nobody ended are in one sorted set, `run:approval:open`, the
   shape of the questions' `run:question:open`. The run history is kept for less than a request waits, and only the requests with a
   deadline were in an index, so one without stood in no list while every run on its item was refused over it. An entry is a hint and
-  the record the truth: whoever reads the set reads each record. A worker fills it as it starts, from the records it finds (a SCAN in
+  the record the truth: whoever reads the set reads each record and goes on past the ended ones, a page of 200 at a time and 5,000
+  entries at most, so that what an earlier worker left never takes the place of a request that waits. A worker fills it as it starts, from the records it finds (a SCAN in
   steps of 500 keys, at most 2,000 of them, beside its work), and takes out the entries whose request is over, then and on the
   approval sweep. REJECTED: a SCAN in the console's read, since a keyspace scan is a request's and never the live hub's
   (`REQ-OPERATOR-CONSOLE-SCREENS`); the console taking entries out, since a page that only reads must not write; and a marker that the
   filling was done, which an earlier worker's next request would make false.
 - **Mixed releases**: an earlier worker writes no entry and leaves the ones it ends. The second costs a read; the first may hide a request
-  once its run is gone, so while a live machine's release is older than the console's every count is a floor and says why.
+  once its run is gone, so while a live machine runs a release without the list (`APPROVAL_OPEN_SINCE`, one constant, which a test holds
+  to the release that comes out) every count is a floor and says why. REJECTED: comparing with the console's own release, by which a
+  fleet one patch behind would say "at least" for ever.
+- **Whether the run that asked is gone** is its own record's to say (`askingRunOf`, the read End this request makes), at the check a
+  page makes of each request it draws. REJECTED: the newest 1,000 runs the reader keeps for a few seconds, which lack a run that ended
+  a moment ago and every older one.
 - **Code**: `worker/src/approval-state.mjs` (`open`, `fillOpen`, `tidyOpen`), `admin/src/read-model.mjs` (`readApprovalStandings`,
   `readParkedRuns`). Tests: `worker/test/approval-state.test.mjs`, `admin/test/approval.test.mjs`, `read-model-pages.test.mjs`.
 
