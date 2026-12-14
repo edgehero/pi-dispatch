@@ -1921,6 +1921,8 @@ README = {
 - **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane and its spend; a running task shows its limit, and what it spent once the run ends. Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
+- **A task whose request its council has** (#1240) stays in Needs you, last, and says so in place of asking. The lane's number is of the tasks only a person can move, and its line says the others: "Only a person can move these, and 3 with a council". Home's strip and a project's board count the same way, so they agree with the one number of what needs you.
+- **What a council advises** stands on its card beside what pi suggests, and is its solid button.
 - **A question from an automation that is always on** sits under the lane's tasks, in its own words, with Answer and its page. It is no task, so the lane's count leaves it out and a line says so. Its answer starts no run and spends nothing.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
