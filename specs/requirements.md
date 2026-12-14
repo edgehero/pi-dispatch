@@ -9961,10 +9961,15 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **One validator and one judgement, whoever asks (ADDED 2026-12-13, #1242, `DES-COUNCIL-NARROWS-ALONE`).** The page, the fleet
   chat's tools, an Undo and the file by hand are judged by `parseCouncilSettings`, which refuses the floor by name; and whether a change
   narrows is `councilChange`'s answer over the settings before and after. Only what is proved to narrow applies without a person's
-  Confirm, and its banner says what it did in the preview's words. One that also stops the council, starts its record again or ends a council
-  that waits or votes asks first, as does an automation's switch while one does. Words nobody sees (tag characters, zero width ones, direction marks, rows of variation selectors, a gap that pushes what follows
-  off the screen) are refused in the notes and in what a member looks for, by place, and never taken out in silence. No setting, file or
-  tool puts `security`, `money` or a word this release does not know in a mandate.
+  Confirm, and its banner says what it did in the preview's words. One that also starts its record again or ends a council that waits or
+  votes asks first. Turning the council off and nothing else, and an automation's switch off, apply at once on the page whatever they end,
+  which the banner says. Words nobody sees (tag characters, zero width ones, direction marks, rows of variation selectors, a gap that pushes
+  what follows off the screen) are refused in the notes and in what a member looks for, by place, and never taken out in silence. No setting,
+  file or tool puts `security`, `money` or a word this release does not know in a mandate.
+- **A project's words hold nothing a person cannot see (ADDED 2026-12-14).** A project's `name`, its roadmap's `goals`, a list's name and
+  goals, a reason and a new item's title and body are refused with such a character where they are written, by the page, the fleet chat and the
+  flow alike (`worker/src/unseen.mjs`): models read them, and a Confirm is only worth what its reader could see. A file that holds one
+  already stops nothing: it is read without those characters, and the project's page says which words hold them.
 - **The preview says what one council may cost (ADDED 2026-12-13, #1242)**: at most its cap, and whether the cap holds every vote of
   the chosen models, each counted at its longest as the runner will count it (`councilCostOf`), with one press that puts the amount that
   does in the form and asks again. It says too what a council of these settings can never do: an empty mandate, no decision model and no notes

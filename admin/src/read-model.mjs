@@ -71,7 +71,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -1796,7 +1796,9 @@ export function readProjects({ projectsPath, fs = nodeFs }) {
   if (text === null) return { missing: true };
   if (isUnreadable(text)) return { unreadable: unreadableCode(text) };
   try {
-    return { projects: parseProjects(text, projectsPath) };
+    // Issue #1242: words the file holds that nobody sees are read without them, and the project's page says which.
+    const unseen = projectWordsUnseen(text);
+    return { projects: parseProjects(text, projectsPath), ...(unseen.length > 0 ? { unseen } : {}) };
   } catch (e) {
     return { invalid: e?.message ?? String(e) };
   }
@@ -1857,7 +1859,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
   let written;
   try {
-    written = parseProjects(text, projectsPath); // the loader's own validator -- never write a file it would refuse
+    written = parseProjects(text, projectsPath, { write: true }); // the loader's own validator -- never write a file it would refuse
   } catch (e) {
     return { invalid: e?.message ?? String(e) };
   }

@@ -42,6 +42,7 @@ import { isProjectId } from "./project-id.mjs";
 import { personItems } from "./roadmap-person.mjs";
 import { ROADMAP_GOALS_MAX, ROADMAP_VERSION } from "./roadmap-plan.mjs";
 import { ROADMAP_LISTS_KEY, roadmapListKeys } from "./roadmap-store.mjs";
+import { outOfSight, withoutHidden } from "./unseen.mjs";
 
 /** A list id: the project id's rule (lowercase, 1 to 32 characters, no colon), so its keys never meet another's. */
 export const ROADMAP_LIST_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -89,6 +90,11 @@ export function listDeclarationOf(raw, { projectIds = null } = {}) {
 		if (unknown !== undefined) return { refusal: `projects.json names no project ${unknown}` };
 	}
 	if (goals !== undefined && goals !== null && (typeof goals !== "string" || goals.trim() === "" || goals.length > ROADMAP_GOALS_MAX || GOALS_REFUSED.test(goals))) return { refusal: `a list's goals, when given, are 1 to ${ROADMAP_GOALS_MAX} characters with no control character but a new line` };
+	// Issue #1242: the model that keeps the list reads both, so they hold nothing the person who declares it cannot see.
+	for (const [field, words] of [["name holds", name], ["goals hold", goals]]) {
+		const why = typeof words === "string" ? outOfSight(words) : null;
+		if (why !== null) return { refusal: `a list's ${field} ${why}` };
+	}
 	if (nowLimit !== undefined && nowLimit !== null && (!Number.isSafeInteger(nowLimit) || nowLimit < 1 || nowLimit > ROADMAP_LIST_NOW_LIMIT_MAX)) return { refusal: `a list's Now limit, when given, is a whole number from 1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}` };
 	if (projectEdits !== undefined && typeof projectEdits !== "boolean") return { refusal: "a list's projectEdits, when given, is true or false: whether its projects' jobs and residents may move and pin its items" };
 	// Stored only when false: true and absent are one value, so a list declared before the switch keeps its exact text.
@@ -113,9 +119,10 @@ export function storedListOf(text) {
 	const dropped = Array.isArray(raw.dropped) ? raw.dropped.filter((d) => plain(d) && isProjectId(d.project) && typeof d.at === "string").slice(0, ROADMAP_LIST_DROPPED_MAX).map((d) => ({ project: d.project, at: d.at })) : [];
 	return {
 		id: raw.id,
-		name: raw.name,
+		// One declared before such words were refused is read without what nobody sees in them.
+		name: withoutHidden(raw.name),
 		projects: [...raw.projects],
-		...(typeof raw.goals === "string" && { goals: raw.goals }),
+		...(typeof raw.goals === "string" && { goals: withoutHidden(raw.goals) }),
 		...(Number.isSafeInteger(raw.nowLimit) && { nowLimit: raw.nowLimit }),
 		...(raw.projectEdits === false && { projectEdits: false }),
 		...(dropped.length > 0 && { dropped }),

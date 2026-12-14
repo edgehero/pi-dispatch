@@ -61,6 +61,25 @@ export function hiddenCharacter(text) {
 }
 
 /**
+ * Why `text` is not one a person can have read whole, or null (issue #1242): a character nobody sees, or a gap that puts what follows
+ * out of sight. For the words a person signs and a model reads, judged where they are WRITTEN: what a screen does not show is refused
+ * there and never taken out in silence, whoever drafted it.
+ */
+export function outOfSight(text) {
+	const hidden = hiddenCharacter(text);
+	if (hidden !== null) return `a character nobody sees (${hidden}), so nobody could read all of it; take it out`;
+	if (/\n(?:[^\S\n]*\n){3}/.test(text)) return "more than two empty lines in a row, which puts what follows out of sight; take them out";
+	return /[^\S\n]{9}/.test(text) ? "a gap of more than 8 spaces, which puts what follows out of sight; take them out" : null;
+}
+
+const SEEN_OR_HIDDEN_RE = new RegExp(`(${SEEN_BESIDE_RE.source}|\\n)|${HIDDEN_RE.source}`, "gu");
+/**
+ * `text` without the characters `hiddenCharacter` finds: how words that were stored before anything refused them are READ. A
+ * deployment does not stop over them, and no model is given what its person cannot see.
+ */
+export const withoutHidden = (text) => String(text).replace(SEEN_OR_HIDDEN_RE, (_, seen) => seen ?? "");
+
+/**
  * `text` with its secrets taken out by `redact`, judged as it is read (`asRead`). Where that reading holds a secret, the
  * redacted reading is the answer: putting the characters back around a mark would need to know where the secret was, and
  * redacting the text as written first left the end of a split key behind. Where it holds none, the text stays as written,

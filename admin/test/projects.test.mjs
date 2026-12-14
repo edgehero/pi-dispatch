@@ -213,11 +213,12 @@ test("dispatch_project_add: an approved confirm writes the project; a declined o
   assert.equal(textOf(await toolByName("dispatch_project_add").execute("id", { id: "shop", members: ["github:acme/web"] }, undefined, undefined, no.ctx)).applied, false);
   assert.deepEqual(d.read().projects, []);
   const { ctx, shown } = toolCtx({ answer: true });
-  const out = textOf(await toolByName("dispatch_project_add").execute("id", { id: "shop", name: "Web‮shop", members: ["github:acme/web", "/srv/shop"] }, undefined, undefined, ctx));
+  // A name with a character nobody sees is refused before anybody is asked (issue #1242).
+  await assert.rejects(() => toolByName("dispatch_project_add").execute("id", { id: "shop", name: "Web‮shop", members: ["github:acme/web"] }, undefined, undefined, ctx), /name holds a character nobody sees \(U\+202E\)/);
+  assert.deepEqual([shown.length, d.read().projects], [0, []]);
+  const out = textOf(await toolByName("dispatch_project_add").execute("id", { id: "shop", name: "Web shop", members: ["github:acme/web", "/srv/shop"] }, undefined, undefined, ctx));
   assert.equal(out.applied, true);
-  assert.deepEqual(d.read().projects, [{ id: "shop", name: "Web‮shop", members: ["github:acme/web", "/srv/shop"] }], "the file holds the name as given");
-  assert.ok(!shown[0].message.includes("‮") && shown[0].message.includes("Web\\\\u{202E}shop"), "the confirm shows it escaped");
-  assert.ok(!JSON.stringify(out).includes("‮"), "so does the tool result");
+  assert.deepEqual(d.read().projects, [{ id: "shop", name: "Web shop", members: ["github:acme/web", "/srv/shop"] }], "the file holds the name as given");
   assert.match(shown[0].message, /record project shop from their next pickup/);
 });
 

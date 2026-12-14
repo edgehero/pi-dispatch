@@ -175,6 +175,7 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   if (!pv || pv.unreadable || !Array.isArray(pv.projects)) return { id, state: "unreadable", problem: "The projects file could not be read. Run pi-dispatch doctor for the reason." };
   const current = pv.projects?.find((p) => p.id === id);
   if (!current) return { id, state: "missing" };
+  const unseen = (pv.unseen ?? []).filter((row) => row.id === id).map(({ field, character }) => ({ field, character }));
   let sizeMetadata = null;
   let sizeMetadataUnreadable = false;
   if (deploymentDir !== null) {
@@ -300,6 +301,8 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
     id, state: "ready", project: { id, name: current.name ?? null }, followUps: current.followUps !== false, file: basename(paths.projectsFile ?? "projects.json"), now,
     // Issue #1242: its council, for the page's own form and for nothing else: an agent's copy is rebuilt below without it.
     council: current.council ?? null,
+    // And which of its words the file has with a character nobody sees in them: `name` and `goals`, and never the words.
+    ...(unseen.length > 0 ? { unseen } : {}),
     members, memberInput: current.members.some((m) => /^(?:\/|[A-Za-z]:[\\/])/.test(m)) ? "" : current.members.join("\n"),
     historyIncomplete,
     ...(newerSkipped > 0 ? { newerSkipped } : {}),

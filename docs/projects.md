@@ -127,8 +127,9 @@ is a member now.
 
 ## How a name is shown
 
-A name is your own text, and the file accepts characters that change how text around them is drawn, such as a
-right-to-left override. Wherever a name is shown (the panel, the insights page, a confirm, a tool result), such a
+A name is your own text, without a character nobody sees, such as a right-to-left override: models read it too. One is refused
+when a name is saved. A file that already holds one still loads: the name is read without it, and the project's Settings say so.
+Where any text is still shown as it came (the panel, the insights page, a confirm, a tool result), such a
 character is written out as `\u{202E}` instead, so you can see it is there and it moves nothing. The panel puts the
 name last on its line, and the insights page draws it in its own isolated span, so a right-to-left name cannot
 reorder the id beside it. A name never goes into a run record, a log line or the host registry.

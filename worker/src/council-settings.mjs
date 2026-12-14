@@ -16,7 +16,7 @@ import { fingerprintWhole } from "./fingerprint.mjs";
 import { formatMicros, parseUsdMicros } from "./money.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
-import { hiddenCharacter } from "./unseen.mjs";
+import { outOfSight } from "./unseen.mjs";
 
 /**
  * The words a council's settings may hold, each with the version of projects.json that brought it
@@ -56,17 +56,6 @@ export const COUNCIL_FIELDS = Object.freeze(["mode", "members", "rounds", "maxCo
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 /** Text a person wrote: new lines allowed, no other control character, not blank. */
 const prose = (v, max) => typeof v === "string" && v.trim() !== "" && v.length <= max && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(v) && v.isWellFormed();
-/**
- * Why a text the members are given is not one a person can have read whole, or null (issue #1242): a character nobody sees, or a gap
- * that puts what follows out of sight. The notes are drafted by the fleet chat too, and the person's Confirm is what makes them theirs,
- * so what a screen does not show is refused here, for the page, the chat and the file by hand alike, and never taken out in silence.
- */
-function outOfSight(text) {
-	const hidden = hiddenCharacter(text);
-	if (hidden !== null) return `a character nobody sees (${hidden}), so nobody could read all of what the members are given; take it out`;
-	if (/\n(?:[^\S\n]*\n){3}/.test(text)) return "more than two empty lines in a row, which puts what follows out of sight; take them out";
-	return /[^\S\n]{9}/.test(text) ? "a gap of more than 8 spaces, which puts what follows out of sight; take them out" : null;
-}
 
 /**
  * Parse one project's `council` block, or throw a `configError` naming where it sits. Any key it does not know refuses the
@@ -96,6 +85,7 @@ export function parseCouncilSettings(raw, at, path) {
 	const [capMicros, dayMicros] = [usd("maxCostUsd"), usd("dayUsd")];
 	if (capMicros > dayMicros) refuse("maxCostUsd is above dayUsd, so no council could ever start");
 	if (raw.notes !== undefined && raw.notes !== null && !prose(raw.notes, COUNCIL_NOTES_MAX)) refuse(`notes, when given, must be 1 to ${COUNCIL_NOTES_MAX} characters with no control character but a new line`);
+	// The fleet chat drafts the notes too, and the person's Confirm is what makes them theirs: so for the page, the chat and the file alike.
 	const unseen = typeof raw.notes === "string" ? outOfSight(raw.notes) : null;
 	if (unseen !== null) refuse(`notes hold ${unseen}`);
 	if (raw.decisionModel !== undefined && splitModelEntry(raw.decisionModel) === null) refuse("decisionModel must be provider/model");

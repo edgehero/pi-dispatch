@@ -44,7 +44,7 @@ project's entry in [`projects.json`](projects.md):
 | `maxMinutes` | how long the members may take together, 1 to 30 | 5 |
 | `mandate` | the kinds of question (`classes`) and the gates (`gates`) a council's agreement would count for | none |
 | `decisionModel` | a classifier that says which kind a request is, a question or an approval ([answer rules](answer-rules.md) use the same kind of model) | no request has a kind, so the council only ever advises |
-| `notes` | how you decide, in your own words, up to 2000 characters. The members read it | the council has too little to go on |
+| `notes` | how you decide, in your own words, up to 2000 characters. The members read it. A character nobody sees, more than two empty lines or more than 8 spaces in a row are refused | the council has too little to go on |
 
 A project without `council` has none, and behaves as it always did. Every model must be installed and have a key on the
 worker's host, as for any job. The file needs `"version": 4`; the console writes that itself when it changes such a file.

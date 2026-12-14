@@ -35,7 +35,7 @@ Add a `roadmap` block to the project in `projects.json`. A file holding one is w
 | Field | What it is | Default |
 |---|---|---|
 | `mode` | `off`, `advise`, `keep` or `drive` (below) | required |
-| `goals` | your goals for the project, in your words, at most 600 characters | none |
+| `goals` | your goals for the project, in your words, at most 600 characters. A character nobody sees is refused when you save them, and left out when an older file holds one | none |
 | `hour` | the hour (UTC) of the daily update | none |
 | `nowLimit` | how many items Now holds at most, 1 to 10 | 2 |
 | `movesPerUpdate` | how many moves between Next and Later one update makes on its own, 0 to 20 | 3 |

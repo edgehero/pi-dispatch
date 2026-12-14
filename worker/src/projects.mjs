@@ -27,7 +27,7 @@ import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.m
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
 import { neededVersion } from "./store-version.mjs";
-import { SHAPING } from "./unseen.mjs";
+import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
 export const PROJECTS_VERSION = 4;
@@ -90,10 +90,14 @@ const NAME_MAX = 120;
  *
  * Refused across the file: a duplicate id, a scope claimed by two projects (both ids named, one project per scope),
  * a scope listed twice in one project, and an empty `members`.
+ *
+ * A NAME, AND A ROADMAP'S GOALS, HOLD NOTHING A PERSON CANNOT SEE (issue #1242): models read both. `write` is for a file about to be
+ * written, and refuses such text by where it sits (`outOfSight`). A file that holds it already is read with those characters left
+ * out, so that no worker stops over it, and `projectWordsUnseen` says where they are.
  */
-export function parseProjects(text, path) {
+export function parseProjects(text, path, { write = false } = {}) {
 	try {
-		return parseProjectsText(text, path);
+		return parseProjectsText(text, path, write);
 	} catch (error) {
 		// Every refusal ESCAPED at the source (PR #569's review): a folder member may hold a C1 or bidi character, and this
 		// message reaches the worker's `projects_reload_invalid` log line, doctor and an admin tool's error. JSON quoting
@@ -123,7 +127,27 @@ export function escapeControls(text) {
 	return String(text ?? "").replace(ESCAPED, (ch) => (ch === " " ? ch : `\\u{${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}}`));
 }
 
-function parseProjectsText(text, path) {
+/**
+ * Where a projects file's own words hold a character nobody sees, as the file has them: `[{ id, field, character }]`, `field` `name` or
+ * `goals`, for the page to say. Empty for a file that does not read as one.
+ */
+export function projectWordsUnseen(text) {
+	let rows;
+	try { rows = JSON.parse(text)?.projects; } catch { return []; }
+	return (Array.isArray(rows) ? rows : []).flatMap((row) => [["name", row?.name], ["goals", row?.roadmap?.goals]].flatMap(([field, words]) => {
+		const character = isProjectId(row?.id) && typeof words === "string" ? hiddenCharacter(words) : null;
+		return character === null ? [] : [{ id: row.id, field, character }];
+	}));
+}
+
+/** One of the file's free texts: refused for what nobody sees where it is about to be written, else read without it. */
+function seen(text, what, path, write) {
+	const why = write ? outOfSight(text) : null;
+	if (why !== null) throw configError(`${what} ${what.endsWith("goals") ? "hold" : "holds"} ${why}: ${path}`);
+	return withoutHidden(text);
+}
+
+function parseProjectsText(text, path, write) {
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
@@ -143,7 +167,7 @@ function parseProjectsText(text, path) {
 		throw configError(`projects file written by a newer pi-dispatch (version ${version}; this build understands ${PROJECTS_VERSION}): ${path}`);
 	}
 	if (!Array.isArray(parsed.projects)) throw configError(`projects file must have a "projects" array: ${path}`);
-	const projects = parsed.projects.map((entry, index) => normalizeProject(entry, index, path));
+	const projects = parsed.projects.map((entry, index) => normalizeProject(entry, index, path, write));
 	// Issue #1309 part 3: an opt-out in a file that does not say it needs version 3 would be dropped by an older admin, which
 	// reads the file as its own, and the paid follow-ups it stops would start again. Refused, as a triggers file is.
 	const under = projects.findIndex((project) => project.followUps === false);
@@ -171,7 +195,7 @@ function parseProjectsText(text, path) {
 	return projects;
 }
 
-function normalizeProject(entry, index, path) {
+function normalizeProject(entry, index, path, write) {
 	const at = `project at index ${index}`;
 	if (entry === null || typeof entry !== "object" || Array.isArray(entry)) throw configError(`${at}: must be an object: ${path}`);
 	if (!isProjectId(entry.id)) {
@@ -184,7 +208,8 @@ function normalizeProject(entry, index, path) {
 		if (typeof entry.name !== "string" || entry.name.trim() === "" || entry.name.length > NAME_MAX || /[\u0000-\u001f\u007f]/.test(entry.name)) {
 			throw configError(`${at} ("${id}"): name, when given, must be a string of 1 to ${NAME_MAX} characters with no control characters: ${path}`);
 		}
-		name = entry.name.trim();
+		// One that is nothing but what nobody sees is no name.
+		name = seen(entry.name, `${at} ("${id}"): name`, path, write).trim() || null;
 	}
 	if (!Array.isArray(entry.members) || entry.members.length === 0) {
 		throw configError(`${at} ("${id}"): members must be a non-empty array of scopes (github:owner/name or an absolute folder): ${path}`);
@@ -195,7 +220,7 @@ function normalizeProject(entry, index, path) {
 		if (members.includes(member)) throw configError(`${at} ("${id}") member ${m}: ${JSON.stringify(member)} is listed twice: ${path}`);
 		members.push(member);
 	});
-	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path);
+	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path, { write });
 	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
 	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }) };
@@ -257,7 +282,7 @@ export function followUpsBackOn(before, after) {
  * add-later). Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
  * echoed in a refusal: they are free text.
  */
-export function parseRoadmapSettings(raw, at, path) {
+export function parseRoadmapSettings(raw, at, path, { write = false } = {}) {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw configError(`${at}: must be an object: ${path}`);
 	const known = new Set(["mode", "goals", "hour", "nowLimit", "movesPerUpdate", "alone"]);
 	for (const key of Object.keys(raw)) if (!known.has(key)) throw configError(`${at}: unknown key ${JSON.stringify(key).slice(0, 40)} (roadmap takes ${[...known].join(", ")}): ${path}`);
@@ -265,7 +290,8 @@ export function parseRoadmapSettings(raw, at, path) {
 	const out = { ...ROADMAP_DEFAULTS, mode: raw.mode };
 	if (raw.goals !== undefined && raw.goals !== null) {
 		if (typeof raw.goals !== "string" || raw.goals.trim() === "" || raw.goals.length > ROADMAP_GOALS_MAX || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(raw.goals)) throw configError(`${at}: goals, when given, must be 1 to ${ROADMAP_GOALS_MAX} characters with no control character but a new line: ${path}`);
-		out.goals = raw.goals;
+		const goals = seen(raw.goals, `${at}: goals`, path, write);
+		out.goals = goals.trim() === "" ? null : goals;
 	}
 	const int = (key, lo, hi) => {
 		if (raw[key] === undefined || raw[key] === null) return;
