@@ -443,7 +443,7 @@ test("every host-side git invocation begins with the shared hardening flags", ()
 			// Both call shapes in the tree: `exec("git", [ ... ])` and `runCmd(spawn, "git", [ ... ])`.
 			for (const m of src.matchAll(/["'`]git["'`],\s*\[([^\]]*)/g)) {
 				const argv = m[1].trimStart();
-				if (!argv.startsWith("...GIT_READ_FLAGS") && !argv.startsWith("...GIT_SAFE_CONFIG") && !argv.startsWith("...HARDEN_FLAGS") && !argv.startsWith("...hardened")) {
+				if (!argv.startsWith("...GIT_READ_FLAGS") && !argv.startsWith("...GIT_SAFE_CONFIG") && !argv.startsWith("...HARDEN_FLAGS") && !argv.startsWith("...STORE_GIT_FLAGS") && !argv.startsWith("...hardened")) {
 					offenders.push(`${root}/${name}: git ${argv.split("\n")[0].trim().slice(0, 60)}`);
 				}
 			}

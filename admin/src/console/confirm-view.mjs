@@ -324,7 +324,8 @@ const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
  * (`summary`, the past-tense sentence of the action's `done`), who did it, its audit rows linked, and the Undo. When the
  * change has an inverse, it reads "<b>Undo:</b> <the act>" and Undo is a form for that action with the inverse's body in
  * hidden inputs, so pressing it PREVIEWS the inverse like any other write (a new ticket, the diff, a confirm): an Undo
- * never writes without being shown first. With none it reads "No undo: <what to do by hand>", nothing bold. With no
+ * never writes without being shown first. An act that stands on another page (`undoElsewhere`, issue #1358) is named after "Undo:" with no button
+ * here. With none it reads "No undo: <what to do by hand>", nothing bold. With no
  * audit seq known (an audit writer that returned no row) it says the log holds the row, with no link.
  *
  * `says` (issue #1309) is what the change leaves as it is, in the small line before the Undo: the title stays one short sentence.
@@ -332,14 +333,15 @@ const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
  * applied at once had no preview a person read.
  *
  * THE TONE. A bulk act where fewer of its jobs landed (`done`) than it listed (`count`) is in the attention tone and its
- * title says how many; every other banner is ok. (A bulk act where none landed leaves no banner at all.)
+ * title says how many; one that asked a machine for something it has yet to do (`ASKS`) is quiet, since the page under it says how that
+ * ended; every other banner is ok. (A bulk act where none landed leaves no banner at all.)
  */
 export function doneBannerHtml(change) {
   const c = change ?? {};
   const inverse = c.inverse && typeof c.inverse === "object" && typeof c.inverse.action === "string" && /^[a-z0-9-]{1,40}$/.test(c.inverse.action) ? c.inverse : null;
   // The Undo is the banner's last sentence, so it ends with its full stop as the CardsAndBanners card's does ("<b>Undo:</b>
   // set maxTurns back to 30."); an act's words ("Resume the fleet") are a sentence here, where the bar's are a button's.
-  const undo = c.undo ? (inverse ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
+  const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
   const body = html`${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
   const form = inverse
@@ -348,8 +350,10 @@ export function doneBannerHtml(change) {
   // Where the change left the next step to this person (a request they took over): the way to it, beside the Undo.
   const open = typeof c.open?.href === "string" && /^\/(?!\/)/.test(c.open.href) ? ui.btn({ href: c.open.href, kind: ["sm"], label: String(c.open.label) }) : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
-  return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
+  return ui.banner({ status: partial ? "attention" : ASKS.has(c.kind) ? "idle" : "ok", ...(ASKS.has(c.kind) && { icon: "hourglass" }), title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
 }
+
+const ASKS = new Set(["folder-task-apply", "folder-task-put-back"]);
 
 /** The kept-still note's title, in bold before its sentence: the panel takes no update while it is in use. */
 export const HELD_NOTE_CHIP = "Updates paused while you edit";

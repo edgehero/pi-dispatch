@@ -762,6 +762,31 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a task with no forge (#1358)
+
+A project whose members are folders can have tasks too: pi works on a copy of the folder, and a person applies what it changed
+([a task with no forge](work.md#a-task-with-no-forge)). **Release the job image, the worker and the console together,
+the image first.** The receiver has no change.
+
+The image keeps more files from a [draft](work.md#a-draft-by-pi) by their name: `.envrc`, `*.p8`, `*.tfvars` and `*.tfstate`, beside the ones
+it kept back before. With an image from before this, pi can still read such a file where it is committed, and its text then goes to the
+model you picked for drafts.
+
+No run starts on a folder that is not under `PI_DISPATCH_RUN_ROOTS`, which is empty unless you set it, and at most
+`PI_DISPATCH_RUN_PER_HOUR` an hour start from here, 3 unless you set it. Set both on the worker that has the folder. Until now only the
+console and the pi extension read them, for `dispatch_run`, Fire now and a re-run; all of them count on one hour.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `tasks:folder`, the tasks, while open and then 35 days; `tasks:folder:n`, each project's last number, kept; `tasks:folder:same:<hash>`, 30 minutes. They hold a person's words and a folder's path. `tasks:drafts` holds a folder's path too, for a draft on one. Work records and their facts gain references of the form `local:ops#15`. Two channels, `folder-change:request:<host>` and `folder-change:reply:<id>`, keep nothing. |
+| Files | NEW `.folder-changes` under `PI_ARTIFACTS_DIR`, one folder for each task whose change waits, `0700`. It goes as the task is applied or dropped. Beside them `.kept/`, what an Apply kept of a person's uncommitted files, and `.apply/`, what is being written and what is in, each for 7 days. An earlier worker leaves all of it alone. |
+| Job data | Such a job carries `folderTask` and is version 25, so a worker of an earlier release defers it (`newer-release`): it would have run in the folder itself. No other job moves. |
+| Run records | `target` is the task (`local:ops#15`). Five reasons: `folder-task-moved-on`, `folder-copy-too-large`, `folder-copy-unsettled`, `folder-work-changed` and `folder-change-misfit`. A run in a folder that is itself named like a task (`ops#15`) has a slash behind its target. |
+| Audit log | NEW kinds `folder-task-create`, `folder-task-again`, `folder-task-apply`, `folder-task-put-back` and `folder-task-drop`. None holds your words or a file's name. |
+| Job image | No new variable and no new exit line. A draft run by an earlier image reads the four kinds of files above. Nothing else of a task on a folder needs the new one. |
+| Mixed versions | Safe in every order, but for what an earlier image reads. With no upgraded worker on the folder's machine a task waits 5 minutes and says that none took it. A console of an earlier release shows neither the tasks nor their page. |
+| Rolling back | Apply or drop what waits first: an earlier worker applies nothing, and puts nothing back. The folder was never changed by a run. |
+
 ### 5.7.0
 
 #### A red pull request goes back to its job, up to 3 more paid jobs each (#1309)

@@ -22,6 +22,7 @@
 import { followUpNumbers } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
+import { LOCAL_ITEM_RE, folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
@@ -47,7 +48,12 @@ export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "m
  * every forge here treats a repository's path without case, and a webhook may spell it as the repository's page does,
  * so one item must not split into two records. The repository is cut nowhere: a path that does not fit is no item.
  */
-export const WORK_ITEM_RE = /^(github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
+export const WORK_FORGE_ITEM_RE = /^(github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
+/**
+ * Any task's reference: a forge's item, or one pi-dispatch keeps itself, `local:<project>#<number>` (issue #1358, local-item.mjs). What asks
+ * a forge, a look, a due set, a follow-up, a pull request, takes `WORK_FORGE_ITEM_RE`: nothing on a forge is behind the other.
+ */
+export const WORK_ITEM_RE = new RegExp(`${WORK_FORGE_ITEM_RE.source}|${LOCAL_ITEM_RE.source}`, "u");
 const RUN_ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
 const FLOW_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const REASON_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -174,7 +180,12 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 	if (WORK_UNFOLLOWED_PURPOSES.includes(record.purpose) || WORK_UNFOLLOWED_PURPOSES.includes(data.purpose)) return null;
 	let item = null;
 	let type = null;
-	if (data.purpose === "merge-review" || data.kind === "merge-review" || record.purpose === "merge-review") {
+	const own = folderTaskOfJob(data);
+	if (own !== null) {
+		// Issue #1358: a run of a task pi-dispatch keeps itself. Its project is the reference's own, whatever projects.json says now.
+		item = own.item;
+		project = parseLocalItem(item).project;
+	} else if (data.purpose === "merge-review" || data.kind === "merge-review" || record.purpose === "merge-review") {
 		const subject = data.mergeReview?.subject;
 		type = subject?.type === "cron" ? "pull_request" : subject?.target?.type ?? null;
 		if (subject?.type === "cron") item = workItemOf(subject.kind, subject.repo, { type: "pull_request", number: data.mergeReview?.pullRequest });
@@ -318,7 +329,7 @@ export function parseWorkDueMember(member) {
 	if (at < 1) return null;
 	const bucket = member.slice(0, at);
 	const item = member.slice(at + 1);
-	if (!WORK_ITEM_RE.test(item) || (bucket !== NO_PROJECT && !isProjectId(bucket))) return null;
+	if (!WORK_FORGE_ITEM_RE.test(item) || (bucket !== NO_PROJECT && !isProjectId(bucket))) return null;
 	return { item, project: bucket === NO_PROJECT ? null : bucket };
 }
 export const workOpenKey = (project, prefix = WORK_PREFIX) => `${prefix}open:${project ?? NO_PROJECT}`;
@@ -387,7 +398,7 @@ return items`;
 export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, redact = undefined }) {
 	async function aliasOf(pullRequest) {
 		const item = await redis.get(workAliasKey(pullRequest, prefix));
-		return typeof item === "string" && WORK_ITEM_RE.test(item) ? item : null;
+		return typeof item === "string" && WORK_FORGE_ITEM_RE.test(item) ? item : null;
 	}
 	/** The record a run's facts go to: its own item, or the issue a pull request was joined to. Throws on a Valkey error. */
 	async function itemOfRun(fact) {
@@ -466,7 +477,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		 * it) is listed with the issue's runs. The look calls this only after its own-pull-request test passed.
 		 */
 		async joinPullRequest(pullRequest, item) {
-			if (!WORK_ITEM_RE.test(pullRequest) || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			if (!WORK_FORGE_ITEM_RE.test(pullRequest) || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
 				await redis.set(workAliasKey(pullRequest, prefix), item, "PX", WORK_KEPT_MS);
 				return "ok";
@@ -499,7 +510,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		 * and a run moved the item's time off that lease, which stands), or `{ error }`.
 		 */
 		async schedule(item, kind, at, project = null, { leasedTo = null } = {}) {
-			if (!WORK_ITEM_RE.test(item) || !DUE_KINDS.includes(kind) || !Number.isSafeInteger(at)) return { error: "item-invalid" };
+			if (!WORK_FORGE_ITEM_RE.test(item) || !DUE_KINDS.includes(kind) || !Number.isSafeInteger(at)) return { error: "item-invalid" };
 			const bucket = isProjectId(project) ? project : null;
 			try {
 				return await redis.eval(WORK_SCHEDULE, 2 + DUE_KINDS.length, workDueKey(kind, prefix), workOpenKey(bucket, prefix), ...DUE_KINDS.map((k) => workDueKey(k, prefix)), workDueMember(item, bucket), String(at), String(WORK_DUE_MAX), String(bucket === null ? 0 : WORK_DUE_PROJECT_MAX), String(now()), item, Number.isSafeInteger(leasedTo) ? String(leasedTo) : "");
@@ -692,6 +703,8 @@ export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Da
 			}
 			if (typeof store.schedule !== "function") return;
 			const item = await store.itemOfRun(fact);
+			// Nothing to look at on a forge, and nothing to send back to a pull request.
+			if (!WORK_FORGE_ITEM_RE.test(item)) return;
 			const kind = item.slice(0, item.indexOf(":"));
 			if (onRun !== null) await Promise.resolve(onRun({ job, item, final: fact.final, runId: fact.run.runId, outcome: fact.run.outcome, reason: fact.run.reason, started: record.budgetReserved !== false })).catch(() => log("follow_up_push_unread", { runId: fact.run.runId, reason: "error" }));
 			// The record's own project, fixed by its first run, so the item is one due member however the projects file moves.

@@ -1,4 +1,5 @@
 import { localEventDigest, validLocalEvent } from "./local-event.mjs";
+import { folderTaskOfJob } from "./local-item.mjs";
 /**
  * The shared triggers-file WRITER (issue #231, DES-ONE-SHOT-DISARM-IN-THE-FILE, OQ-008).
  *
@@ -1303,6 +1304,8 @@ export function makeCheckRetainSandbox({ triggersPath, fs = nodeFs } = {}) {
 	const entryOf = makeLiveTriggerEntry({ triggersPath, fs });
 	return function checkRetainSandbox(job) {
 		try {
+			// A folder's task keeps no copy of the folder once its run is over (issue #1358): what it changed is kept, and the person has the folder.
+			if (folderTaskOfJob(job) !== null) return false;
 			// A job another job or a person made of the trigger's run is not that run, though it may carry its trigger.
 			if (["parentJobId", "chainDepth", "fork", "recoveryOf", "watch"].some((key) => job[key] !== undefined)) return true;
 			// The entry is the job's own by its folder and command (`makeLiveTriggerEntry`), and the loader lets only a

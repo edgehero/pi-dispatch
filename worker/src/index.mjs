@@ -1,4 +1,5 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
+import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
@@ -1578,7 +1579,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 
 		// Only a job that names a folder has one to guard: a grouping, a model pool check or a dispatcher decision is a
 		// local job with an empty workspace of its own and no folder, and reading the identity of none threw.
-		if (job.data?.kind === "local" && typeof job.data.folder === "string" && deps?.localWorkspaceIdentity) {
+		// Nor does a run of a folder's task (issue #1358), which reads the folder once and works on its own copy.
+		if (job.data?.kind === "local" && typeof job.data.folder === "string" && folderTaskOfJob(job.data) === null && deps?.localWorkspaceIdentity) {
 			try { localWorkspace = deps.localWorkspaceIdentity(job.data.folder); }
 			catch (error) {
 				await releaseAllHolds();

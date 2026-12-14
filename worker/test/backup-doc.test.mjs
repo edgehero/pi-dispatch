@@ -268,6 +268,7 @@ const KEY_FAMILIES = new Map([
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.
 	// Issue #1358: a person's new tasks, and pi's drafts of one.
 	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],
+	["tasks:folder*", [["worker/src/folder-tasks.mjs", 'FOLDER_TASKS_KEY = "tasks:folder"']]],
 	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],
@@ -325,6 +326,8 @@ test("every Valkey key family is pinned to its source and named in the backup pa
 const NOT_A_KEY = new Map([
 	["history:request:", "a transient pub/sub channel for retained-file reads; never a stored key"],
 	["history:reply:", "a transient pub/sub reply channel; no retained reply or store"],
+	["folder-change:request:", "a transient pub/sub channel for how a task's change stands to its folder (issue #1358); never a stored key"],
+	["folder-change:reply:", "the answer to it, on a channel of its own per question; never a stored key"],
 	["artifacts:request:", "a transient pub/sub channel for a kept file's manifest and chunks (issue #942); never a stored key"],
 	["artifacts:reply:", "a transient pub/sub reply channel, one chunk per message; no retained reply or store"],
 	["a:", "a field name prefix inside the wait answer hash, not a key"],

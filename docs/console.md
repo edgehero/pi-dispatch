@@ -909,7 +909,7 @@ opens the page it pointed at.
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
 | `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. A viewer reads its references, counts, steps and times. |
-| `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
+| `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
@@ -1839,7 +1839,7 @@ the sidebar's **New task**, the **N** key on any page (not while you type), **Ne
 phone and Home's composer. An operator's alone, on a console that takes changes.
 
 - **In your words**: what should happen. **Draft it, up to $0.05** lets pi write the task from it ([below](#a-draft-by-pi)), or
-  you write the task yourself, which is free. A project with no forge comes with the next part of #1358.
+  you write the task yourself, which is free.
 - **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
   label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
 - **Options for this one task**: the model (`provider/model`), the turns at most, the skill and the image. An empty one is
@@ -1861,13 +1861,28 @@ What you write is kept in this browser tab until the issue is there: Close, Esca
 automation keep it, **Cancel** and signing out drop it (Escape closes an open preview first), and another person who signs in on the tab does not see it. It is in no address.
 
 An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
-nothing: the worker holds the automation to the one you saw. A project with no forge, and **A goal, as several tasks**
-(#1310), say what they wait for. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
+nothing: the worker holds the automation to the one you saw. **A goal, as several tasks** (#1310) says what it waits for. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
 form starts with, and `?ask=<id>` shows what became of one, for a day.
+
+#### On a folder
+
+A project's folders are in the same form: as the project's only place, or beside its repositories in the list. pi-dispatch keeps the task
+itself, and the run works on a copy ([a task with no forge](work.md#a-task-with-no-forge)). The form says which machine has the folder,
+offers the skills there that may be started from here, and names the files that are not committed: the ones **Copy its uncommitted work
+in too** brings along, and the ones that stay out (secrets by their name, files git was told not to look at, links, repositories inside). Exactly what
+the preview names goes along: where the folder is another by then, the run does not start and the task says so. **Draft it** works here too, from the
+folder's last commit, and picks one of those skills. The options are the model, the turns and the image. Where no run could start, the form says why and has no
+Create task. `?folder=<place>` names one by its place in the project: no address holds its path.
+
+On the task's own page (`/tasks/local:ops%2315`) **Apply to the folder**, **See the change** (`?change=1`), **Drop it** and **Run it again**
+are where a pull request would be. With the change open, Apply stands with it, and is the solid button where the change fits the folder. Once it is
+applied the page names the files of yours that were kept first, up to 12 and then a count, and says until when, with **Put them back**. After that
+the card, the page and the story say that they were put back. Drop takes none of those. A viewer sees how
+many, and nothing else of them. A run's own page leads to its task, which is where it is run again.
 
 #### A draft by pi
 
-**Draft it** asks pi to write the task from your words and the code of the repository you picked. The button says what it may
+**Draft it** asks pi to write the task from your words and the code of the repository you picked, or the last commit of the folder. The button says what it may
 cost and the line under it which model your words go to; the preview says both again, with your words. [Work
 items](work.md#a-draft-by-pi) says what pi gets and what a draft costs.
 
@@ -1878,7 +1893,7 @@ meanwhile keeps the draft and its Stop on the page.
 
 Where the deployment's model can write no draft inside the cap, there is no button: the page says what one can cost and what to set.
 
-A draft fills the title, the text and Done when, and picks the automation pi suggests, if that is still the one pi was shown. All
+A draft fills the title, the text and Done when, and picks the automation pi suggests, if that is still the one pi was shown, or on a folder the skill. All
 of it is yours to change. Beside it stand what it cost, and what its text would do by itself: an account it names, or a phrase
 that closes an issue. **Put mine back** returns what you had written before it came, **Write it yourself** goes on from your
 own words, and **Draft again** asks for another.

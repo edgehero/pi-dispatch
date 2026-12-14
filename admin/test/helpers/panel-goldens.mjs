@@ -34,6 +34,7 @@ import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } fro
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
+import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1513,6 +1514,8 @@ const DRAW = {
     return councilSettingsPage({ council: councilOf({ dayUsd: "2.00" }), flash: done.body.change });
   },
   ...NEW_TASK_DRAW,
+  // Issue #1358: a task pi-dispatch keeps itself, on its own page.
+  ...FOLDER_TASK_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

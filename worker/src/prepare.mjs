@@ -1,4 +1,5 @@
 import { prepareQuestionGrouping } from "./question-group-runtime.mjs";
+import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { prepareDispatcherDecision } from "./dispatcher-runtime.mjs";
 import { prepareWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
 import { prepareModelPoolCheck } from "./model-pool-check-runtime.mjs";
@@ -108,6 +109,8 @@ export function makePrepareWorkspace({
 	councilRuntime = null,
 	// Issue #1358: prepares a draft of a task (task-draft-runtime.mjs); unwired, such a job is refused free.
 	taskDrafts = null,
+	// Issue #1358: gives a folder's task its words and its copy (folder-task-runtime.mjs); unwired, such a job is refused free.
+	folderTasks = null,
 }) {
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
@@ -205,16 +208,21 @@ export function makePrepareWorkspace({
 			// prose addressed to a MODEL reading instructions; a command handler is code, and its context
 			// channel is /job/event.json itself, which prepare-local already writes for every local job.
 			const pointer = "Context about this run -- its trigger and schedule -- is in /job/event.json.\n\n";
+			// Issue #1358: a folder's task is read from the task itself, now: its job names it and holds no word of it.
+			const ofTask = folderTaskOfJob(job) !== null;
+			const asked = ofTask ? ((await folderTasks?.words(job)) ?? null) : job.task ?? "";
+			if (asked === null) return discardOnPolicy({ outcome: "policy", reason: FOLDER_TASK_MOVED_REASON, budgetReserved: false }, jobDir);
 			const task = job.command
 				? `/${job.command}`
 				: job.flow
-					? `Use the "${job.flow}" skill for this task.\n\n${pointer}${job.task ?? ""}`
-					: `${pointer}${job.task ?? ""}`;
+					? `Use the "${job.flow}" skill for this task.\n\n${pointer}${asked}`
+					: `${pointer}${asked}`;
 			const event = localEventContext(job, queueJobId, findPreviousRun);
 			// The snapshot only for a confirmed portfolio job, and never for a chained child or a manual run, whatever its data
 			// says (the processor's gate already holds both; this keeps a direct caller to the same rule).
 			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
-			return withLiveFile(discardOnPolicy(stampSandbox(await prepareLocal({ folder: job.folder, task, jobDir, event, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot }), sandbox), jobDir));
+			const onCopy = (prepared) => (ofTask && prepared?.outcome !== "policy" ? folderTasks.copy(prepared, job) : prepared);
+			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task, jobDir, event, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
 		}
 		const prepare = preparers[job.kind];
 		if (prepare) {

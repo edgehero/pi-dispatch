@@ -76,6 +76,13 @@ import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-t
 import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
 import { draftCapFor, draftShortSaid, makeDraftNeeds, makeTaskDraftService } from "../src/task-draft-view.mjs";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeStep, endedStep, folderTaskJobId, makeFolderTasks, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folder-changes";
+import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
+import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
+import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
+import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
+import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
 // route, preview then confirm, against the read model's real funnels and the tools' real planners. File actions run on
@@ -396,6 +403,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "task-create": "task-create",
     // pi's draft of one (issue #1358 part 2).
     "task-draft": "task-draft", "task-draft-stop": "task-draft-stop",
+    // A task pi-dispatch keeps itself (issue #1358).
+    "folder-task-create": "folder-task-create", "folder-task-again": "folder-task-again", "folder-task-apply": "folder-task-apply", "folder-task-put-back": "folder-task-put-back", "folder-task-drop": "folder-task-drop",
     "cooldown-clear": "cooldown-clear",
     "retry-failed": "failed-retry",
     "remove-failed": "failed-remove",
@@ -450,7 +459,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -472,8 +481,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
-    "task-draft": ["project", "repository", "words", "again"],
+    "task-draft": ["project", "repository", "folder", "words", "again"],
     "task-draft-stop": ["draft"],
+    "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
+    "folder-task-again": ["item", "n", "on", "note", "uncommitted"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
@@ -510,10 +521,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
   // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now;
-  // issue #1358: Create task, and pi's draft of one, asked for and stopped.
+  // issue #1358: Create task, and pi's draft of one, asked for and stopped; and a task on a folder: made, run again, applied, put back and dropped.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
-  assert.equal(ACTIONS.length, 165 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 170 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -525,7 +536,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -733,6 +744,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["task-draft-stop", { target: "task-draft-0123456789abcdef", payload: { id: "0123456789abcdef" } }, twice("Ask for another draft on New task."), null, "Stop the draft", "Stopped pi's draft"],
     ["task-create", { target: "github:acme/web", reserve: r(2_000_000) }, twice("The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Create task for up to $2.00", "Asked a machine to open an issue on github:acme/web and start its run"],
     ["task-create", { target: "github:acme/web", free: true, reserve: null }, twice("The issue stays on its forge, where nothing is deleted from here: close it there."), null, "Open the issue", "Asked a machine to open an issue on github:acme/web"],
+    ["folder-task-create", { target: "ops", reserve: r(2_000_000) }, twice("Cancel its run on its task, or drop the task. The folder is not changed by it."), null, "Create task for up to $2.00", "Made a task of ops; its machine starts pi on it"],
+    ["folder-task-again", { target: "local:ops#15", reserve: r(2_000_000) }, twice("Cancel its run on its task. The folder is not changed by it."), null, "Run it again for up to $2.00", "ops-15 runs again"],
+    ["folder-task-apply", { target: "local:ops#15" }, twice("Nothing is committed, so git in the folder shows what changed, and puts back what it had."), null, "Apply to the folder", "Asked its machine to apply ops-15 to the folder"],
+    ["folder-task-apply", { target: "local:ops#15", payload: { keeps: 4 } }, ["Put them back, on the task's page, for 7 days", "Put them back, on this page, for 7 days once it is applied."], null, "Apply to the folder", "Asked its machine to apply ops-15 to the folder"],
+    ["folder-task-put-back", { target: "local:ops#15" }, twice("It is done once, and what pi made of these files is gone. Make the task again to have it done again."), null, "Put them back", "Asked its machine to put back what ops-15 wrote over"],
+    ["folder-task-drop", { target: "local:ops#15" }, twice("What pi changed is gone. Make the task again to have it done again."), null, "Drop it", "Dropped ops-15"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
     ["cooldown-clear", { payload: { model: "openai/gpt-a" } }, twice(U.cooldownCleared), null, "Clear the cooldown", "Cleared the cooldown of openai/gpt-a"],
     ["remove-failed", { payload: { jobId: "gh-5d10" } }, twice(U.removed), null, "Remove the job", "Removed failed job gh-5d10"],
@@ -4148,7 +4165,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
@@ -4213,7 +4230,7 @@ test("rerun and parked-answer previews show the forge run fields the plan takes 
 // Issue #1357: the bars the Tasks board opens for its story's own question and approval, as the console draws them over plans
 // of the planner's shape, kept as a fixture so the board's browser check (`.github/scripts/console-tasks-browser.mjs`)
 // measures the real words, never a shorter stand-in. UPDATE_CONSOLE_FIXTURES=1 writes it again.
-test("the Tasks board's browser check opens the real previews of a choice, of an approval and of a new task", async () => {
+test("the Tasks board's browser check opens the real previews of a choice, of an approval, of a new task and of a folder's", async () => {
   const { paths } = deployment();
   const runFields = { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"], maxCostUsd: "1.00", secretsProfile: "api-prod", image: "ghcr.io/acme/job:2026-10-01", backend: "docker" };
   const plan = (jobId, body, { ask, ...over }) => ({ ask, plan: { kind: "parked-answer", forge: "github", jobId, target: jobId === "gh-2f6a" ? "acme/api#131" : "acme/web#415", deliveryId: "console-0123456789abcdef", queue: "pi-jobs@mini2", job: { flow: "fix", parkedReply: true, console: { by: "ops" }, trigger: { comment: { body } } }, runFields, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false }, ...over } });
@@ -4241,6 +4258,17 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const asks = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, taskDrafts: { sameAs: async () => ({ id: null }) } } });
   drawn.draft = (await asks.act("task-draft", { project: "web", repository: "github:acme/web", words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." })).json().html;
   assert.ok(drawn.draft.includes("Draft it for up to $0.05"), drawn.draft);
+  // And of a task on a folder, and of what pi changed in it, as the folder's machine shows both.
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "ops", members: ["github:acme/ops", "/srv/site"] }] }));
+  const mini1 = { sameAs: async () => ({ item: null }), look: async () => FOLDER_LOOK, read: async () => ({ task: folderTask() }), change: async () => FOLDER_SEEN };
+  const applied = folderTask({ change: { ...folderTask().change, state: "applied" }, closed: { how: "applied", at: folderTask().at, by: "ops" }, kept: FOLDER_KEPT });
+  const back = [["index.html", "changed"], ["img/new.png", "deleted"], ["img/small.jpg", "added"], ["notes/plan.md", "changed"], ["run.sh", "mode"]].map(([path, how]) => ({ path, how, ...(path === "notes/plan.md" && { committed: true }) }));
+  const onFolder = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, folderTasks: mini1 } });
+  drawn.folder = (await onFolder.act("folder-task-create", { project: "ops", folder: 0, title: "Shrink the images on the home page", body: "Every image of the home page, not the logo.", flow: "tidy", uncommitted: true })).json().html;
+  drawn.apply = (await onFolder.act("folder-task-apply", { item: FOLDER_ITEM })).json().html;
+  const done = await start({ paths, a: { folderTasks: { ...mini1, read: async () => ({ task: applied }), kept: async () => ({ kept: { item: FOLDER_ITEM, id: FOLDER_KEPT.id, expected: "e".repeat(64), files: back, misfits: [], misfitsMore: 0 } }) } } });
+  drawn.back = (await done.act("folder-task-put-back", { item: FOLDER_ITEM })).json().html;
+  assert.ok(drawn.folder?.includes("Goes along, 3 files") && drawn.apply?.includes("Apply ops-15 to the folder: 12 files") && drawn.apply.includes("and 7 more, on the task&#39;s page") && drawn.apply.includes("that is not committed") && drawn.back?.includes("The other 7 files of the Apply stay as pi made them"), JSON.stringify([drawn.folder, drawn.apply, drawn.back]));
   assert.ok(drawn.task.includes("Create task for up to $2.00") && drawn.task.includes("40 turns at most"), drawn.task);
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
@@ -11451,6 +11479,386 @@ test("issue #1358: Stop ends one that waits, for nothing; asks the machine of on
   assert.match((await c.confirm("task-draft-stop", p.ticket)).json().error, /over by then/);
   for (const bad of [{}, { draft: "x" }]) assert.equal((await c.act("task-draft-stop", bad)).status, 400);
   assert.equal((await kept()).length, 3);
+});
+
+// ---- a task with no forge (issue #1358, REQ-FOLDER-TASK): made, run again, applied and dropped by a person's confirm alone ----------------
+
+/** A console whose projects have a folder, and that folder's machine at the other end of the test's own keys and channel. */
+async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", deploy: "deny" }, serve = true } = {}) {
+  const site = folderSite({ "index.html": "<h1>Home</h1>\n", ...Object.fromEntries(Object.entries(skills).map(([name, word]) => [`.pi/skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: d\nai-trigger: ${word}\n---\nDo it.\n`])) });
+  const { paths } = deployment();
+  const projects = [{ id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["github:acme/ops", site.folder] }];
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects }));
+  const redis = makeRedisClient(BASE);
+  const key = `test-console-folder-${randomUUID()}`;
+  const host = `h-${randomUUID().slice(0, 8)}`;
+  let now = T0;
+  const tasks = makeFolderTasks({ redis, now: () => now, key });
+  const apply = makeFolderApply({ tasks, changesDir: site.store, now: () => now });
+  const served = serve ? await serveFolderChanges({ redis, host, show: apply.show, showKept: apply.showKept, look: makeFolderLook({ projects: () => projects, roots: roots ?? [site.root], perHour, scratchRoot: site.store }) }) : null;
+  t.after(async () => {
+    await served?.close();
+    const mine = await redis.keys(`${key}*`);
+    if (mine.length > 0) await redis.del(...mine);
+    redis.disconnect();
+  });
+  const service = makeFolderTaskService({ redis, tasks, hostsOf: async () => [{ name: host }] });
+  const a = { folderTasks: service, builtinModel: (provider, model) => (provider === "anthropic" && model === "claude-haiku-4-5" ? {} : null) };
+  const c = await start({ paths, a });
+  const body = (extra = {}) => ({ project: "ops", folder: 0, title: "Shrink it", body: "The home page.", flow: "tidy", ...extra });
+  /** What the folder's machine does with run `n`: takes it, and keeps what `work` did to the copy. */
+  const run = async (item, n, work) => {
+    await tasks.step(item, (task, at) => queuedStep(task, { host, jobId: folderTaskJobId(item, n), at }));
+    const copy = await site.clone({ item, uncommitted: (await tasks.read(item)).uncommitted === true });
+    work?.(copy.at);
+    const { change = null } = await site.keep(copy, { item, n, host, at: now });
+    await tasks.step(item, (task) => changeStep(task, n, { change, said: "I did it." }));
+    return tasks.step(item, (task, at) => endedStep(task, n, { at, outcome: "completed", reason: "stop", ran: true }));
+  };
+  return { c, paths, a, site, tasks, apply, body, run, host, later: (ms) => (now += ms) };
+}
+
+test("issue #1358: pi's draft on a folder: the preview says what pi reads there and what it does not, the confirm leaves the job to the folder's machine, and no answer, row or log names where the folder is", live, async (t) => {
+  const { paths, a, site, host } = await folderConsole(t);
+  const redis = makeRedisClient(BASE);
+  const key = `test-console-draft-${randomUUID()}`;
+  t.after(async () => {
+    const mine = await redis.keys(`${key}*`);
+    if (mine.length > 0) await redis.del(...mine);
+    redis.disconnect();
+  });
+  const drafts = makeTaskDrafts({ redis, now: () => T0, key });
+  const weighed = [];
+  const c = await start({ paths, a: {
+    ...a, taskDrafts: makeTaskDraftService({ drafts }), env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" },
+    rm: { ...RM, enqueueTaskDraft: async () => assert.fail("another machine could take the job") },
+    draftNeeds: (terms, input) => { weighed.push(input); return 1; },
+  } });
+  const body = (extra = {}) => ({ project: "ops", folder: 0, words: DRAFT_WORDS, ...extra });
+  put(site.folder, "notes.txt", "mine, not committed\n");
+  const p = (await c.act("task-draft", body())).json();
+  assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["task-draft", true, "Draft it for up to $0.05"], JSON.stringify(p));
+  const said = p.summary.join("\n");
+  for (const re of [/in the files of the folder site: its last commit, read only/, /What is not committed in the folder is not read/, /picks one of the folder's skills\. Nothing is started, and nothing is written in the folder/, new RegExp(`${host} takes it within 10 minutes, or nothing is spent`), /It counts on ops and the folder site as a run of theirs does/]) assert.match(said, re);
+  assert.ok(!/forge|automation/.test(said), said);
+  assert.deepEqual(weighed[0], { repo: "site", words: DRAFT_WORDS, automations: [{ flow: "tidy" }] }, "weighed with the skills that may be started from here");
+  const done = await c.confirm("task-draft", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  const [draft] = await drafts.waiting();
+  assert.deepEqual([done.json().taskDraft, draft.member, draft.project, draft.by, draft.host], [draft.id, site.folder, "ops", "alice", undefined]);
+  for (const text of [p.html, said, done.text, JSON.stringify(c.audit.rows), seen.logs.join("\n")]) assert.ok(!text.includes(site.root), "the folder by its name, never its path");
+  assert.deepEqual(c.audit.rows.filter((r) => r.kind === "task-draft" && r.action.startsWith("write")).map((r) => [r.action, r.target, r.outcome]), [["write", "ops", "ok"], ["write-applied", "ops", "ok"]]);
+  assert.match((await c.act("task-draft", body())).json().error, /have a draft already/);
+  // Neither a repository and a folder at once, nor a place the project does not have.
+  for (const bad of [{ repository: "github:acme/ops" }, { folder: 1 }, { folder: "0" }, { project: "web" }]) assert.match((await c.act("task-draft", body({ words: "x", ...bad }))).json().error, /^say which (folder|repository) of (ops|web) this is for\. Nothing was asked$/, JSON.stringify(bad));
+  // A folder whose machine starts nothing in it, and one no machine answers for.
+  for (const [opts, re] of [[{ roots: ["/elsewhere"] }, /starts no run in the folder site[^]*PI_DISPATCH_RUN_ROOTS there\. Nothing was asked$/], [{ skills: { deploy: "deny" } }, /no skill of the folder site may be started from here/]]) {
+    const other = await folderConsole(t, opts);
+    const console = await start({ paths: other.paths, a: { ...other.a, taskDrafts: makeTaskDraftService({ drafts }), env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" } } });
+    assert.match((await console.act("task-draft", body({ words: "y" }))).json().error, re);
+  }
+  const silent = await folderConsole(t, { serve: false });
+  const quiet = await start({ paths: silent.paths, a: { ...silent.a, taskDrafts: makeTaskDraftService({ drafts }), env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" } } });
+  assert.match((await quiet.act("task-draft", body({ words: "z" }))).json().summary.join("\n"), /No machine that has the folder answered just now: the draft waits for one within 10 minutes, or nothing is spent/);
+});
+
+test("issue #1358: a task on a folder: its preview says what its machine sees and what a run may cost and keeps nothing; its confirm keeps one, and no row or log names its words or the folder", live, async (t) => {
+  const { c, site, tasks, body, host } = await folderConsole(t);
+  put(site.folder, "notes.txt", "mine\n");
+  put(site.folder, ".env", "KEY=mine\n");
+  const p = (await c.act("folder-task-create", body({ doneWhen: "It loads fast", uncommitted: true, model: "anthropic/claude-haiku-4-5", maxTurns: 9 }))).json();
+  assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["folder-task-create", true, "Create task for up to $2.00"], JSON.stringify(p));
+  const said = p.summary.join("\n");
+  for (const re of [/Make a task of ops on the folder site, and start pi on it/, /Title: Shrink it/, /as the next number of ops\. No forge is asked anything/, new RegExp(`${host} takes it within 5 minutes, or nothing starts`), /skill tidy; model anthropic\/claude-haiku-4-5, for this task alone; 9 turns at most, for this task alone/, /with the work there that is not committed\. The folder itself is not changed/, /Goes along, 1 file: notes\.txt$/m, /Stays out: \.env holds secrets by its name$/m, /waits in In review until a person applies it/]) assert.match(said, re);
+  assert.ok(!said.includes(site.root) && !p.html.includes(site.root), "the folder by its name, never its path");
+  assert.deepEqual(await tasks.rows(), [], "a preview keeps nothing");
+  const done = await c.confirm("folder-task-create", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  const [{ item, task }, ...more] = await tasks.rows();
+  assert.deepEqual([more.length, item, done.json().folderTask, task.by, task.folder, task.uncommitted, task.options], [0, "local:ops#1", item, "alice", site.folder, true, { provider: "anthropic", model: "claude-haiku-4-5", maxTurns: 9 }]);
+  assert.match(task.body, /^The home page\.\n\n## Done when\n\n- It loads fast$/);
+  const rows = c.audit.rows.filter((r) => r.kind === "folder-task-create");
+  assert.deepEqual(rows.filter((r) => r.action.startsWith("write")).map((r) => [r.action, r.target, r.outcome]), [["write", "ops", "ok"], ["write-applied", "ops", "ok"]]);
+  for (const word of ["Shrink", "home page", "notes.txt", ".env", site.root]) assert.ok(!JSON.stringify(c.audit.rows).includes(word), word);
+  const again = await c.act("folder-task-create", body({ doneWhen: "It loads fast", uncommitted: true, model: "anthropic/claude-haiku-4-5", maxTurns: 9 }));
+  assert.match(again.json().error, /you made this same task a moment ago, as ops-1/);
+  const two = await Promise.all([1, 2].map(async () => (await c.act("folder-task-create", body({ title: "Twice" }))).json().ticket));
+  const both = await Promise.all(two.map((ticket) => c.confirm("folder-task-create", ticket)));
+  assert.deepEqual([both.map((r) => r.status === 200).sort(), (await tasks.rows()).length], [[false, true], 2], "the same words from two tabs are one task");
+});
+
+test("issue #1358: what cannot start is refused before it is kept, by its place, its skill, its options and what its machine says; a machine that says nothing is waited for", live, async (t) => {
+  const { c, site, tasks, body } = await folderConsole(t);
+  const refused = async (over, re) => { const r = await c.act("folder-task-create", body(over)); assert.equal(r.status, 400, r.text); assert.match(r.json().error, re); };
+  await refused({ project: "gone" }, /pick one of the projects/);
+  await refused({ folder: 4 }, /say which folder of ops/);
+  await refused({ folder: "/etc" }, /say which folder of ops/);
+  await refused({ title: "" }, /title/i);
+  await refused({ flow: undefined }, /pick the skill/);
+  await refused({ flow: "none" }, /the last commit of the folder site has no skill none/);
+  await refused({ flow: "deploy" }, /does not let itself be started from here/);
+  await refused({ model: "haiku" }, /provider\/model/);
+  await refused({ model: "anthropic/nobody-knows" }, /no price is known/);
+  await refused({ maxTurns: 0 }, /turns/i);
+  git(site.folder, "checkout", "-q", "--orphan", "empty");
+  await refused({}, /has no commit yet/);
+  assert.deepEqual(await tasks.rows(), []);
+  for (const [opts, re] of [[{ roots: [] }, /starts no run in the folder site: add it, or a folder above it, to PI_DISPATCH_RUN_ROOTS/], [{ perHour: 0 }, /PI_DISPATCH_RUN_PER_HOUR is 0/]]) {
+    const other = await folderConsole(t, opts);
+    const r = await other.c.act("folder-task-create", other.body());
+    assert.match(r.json().error, re);
+  }
+  const silent = await folderConsole(t, { serve: false });
+  const p = (await silent.c.act("folder-task-create", silent.body())).json();
+  assert.match(p.summary.join("\n"), /No machine that has the folder answered just now: it waits for one within 5 minutes, or nothing starts/);
+  assert.equal((await silent.c.confirm("folder-task-create", p.ticket)).status, 200);
+  silent.later(FOLDER_TASK_ASK_MS + 1);
+  assert.equal((await silent.tasks.read("local:ops#1")).run.why, "no-host");
+});
+
+test("issue #1358: Apply shows the change and the folder as they are, and writes nothing where either is another by the confirm; pressed twice it is asked once", live, async (t) => {
+  const { c, site, tasks, apply, body, run, host } = await folderConsole(t);
+  const made = (await c.act("folder-task-create", body())).json();
+  await c.confirm("folder-task-create", made.ticket);
+  const item = "local:ops#1";
+  assert.match((await c.act("folder-task-apply", { item })).json().error, /a run of this task is on its way/);
+  await run(item, 1, (at) => { put(at, "index.html", "<h1>Small</h1>\n"); put(at, "new.txt", "new\n"); });
+  const first = (await c.act("folder-task-apply", { item })).json();
+  assert.deepEqual([first.kind, first.paid ?? false, first.confirmLabel], ["folder-task-apply", false, "Apply to the folder"], JSON.stringify(first));
+  const said = first.summary.join("\n");
+  for (const re of [/Apply ops-1 to the folder: 2 files/, /index\.html: changed, 1 in and 1 out/, /new\.txt: new, 1 in and 0 out/, new RegExp(`${host} writes them in the folder\\. Nothing of them is run, and nothing is committed`), /All of them or none/]) assert.match(said, re);
+  assert.equal(nodeFs.readFileSync(join(site.folder, "index.html"), "utf8"), "<h1>Home</h1>\n");
+
+  // Saved in the folder between the two: the confirm asks, and its machine writes nothing.
+  put(site.folder, "index.html", "<h1>Mine</h1>\n");
+  assert.equal((await c.confirm("folder-task-apply", first.ticket)).status, 200);
+  await apply.settle(await tasks.read(item));
+  let task = await tasks.read(item);
+  assert.deepEqual([task.change.state, task.change.undone.why, nodeFs.readFileSync(join(site.folder, "index.html"), "utf8")], ["waiting", "changed", "<h1>Mine</h1>\n"]);
+  assert.match((await c.act("folder-task-apply", { item })).json().error, /it does not fit any more: index\.html changed in the folder since pi's copy was made.*The change stays kept/);
+  put(site.folder, "index.html", "<h1>Home</h1>\n");
+  const [a, b] = [(await c.act("folder-task-apply", { item })).json(), (await c.act("folder-task-apply", { item })).json()];
+  const answers = await Promise.all([c.confirm("folder-task-apply", a.ticket), c.confirm("folder-task-apply", b.ticket)]);
+  assert.deepEqual(answers.map((r) => r.status === 200).sort(), [false, true], "two tabs ask once");
+  assert.match(answers.find((r) => r.status !== 200).json().error, /the task moved on since the preview/);
+  await apply.settle(await tasks.read(item));
+  task = await tasks.read(item);
+  assert.deepEqual([task.closed.how, task.closed.by, nodeFs.readFileSync(join(site.folder, "new.txt"), "utf8"), git(site.folder, "status", "--porcelain").split("\n").length], ["applied", "alice", "new\n", 2], "written, and not committed");
+  assert.match((await c.act("folder-task-apply", { item })).json().error, /ops-1 is over: its change was applied/);
+  assert.ok(!JSON.stringify(c.audit.rows).includes("index.html"), "no row names a file");
+  assert.match(said, /Git has all that is written over\. The 1 new file it adds stays until you delete it/);
+  assert.equal(task.kept, undefined);
+  assert.match((await c.act("folder-task-put-back", { item })).json().error, /nothing of yours was kept for ops-1/);
+});
+
+test("issue #1358: work that was never committed is kept before Apply writes over it, and Put them back, a person's preview and confirm of its own, makes the folder what it was, once", live, async (t) => {
+  const { c, site, tasks, apply, body, run, host, later } = await folderConsole(t);
+  const item = "local:ops#1";
+  put(site.folder, "index.html", "<h1>Mine, not committed</h1>\n");
+  await c.confirm("folder-task-create", (await c.act("folder-task-create", body({ uncommitted: true }))).json().ticket);
+  await run(item, 1, (at) => { put(at, "index.html", "<h1>Small</h1>\n"); put(at, "new.txt", "new\n"); });
+  const p = (await c.act("folder-task-apply", { item })).json();
+  assert.match(p.summary.join("\n"), new RegExp(`1 of these files holds work of yours that is not committed: index\\.html\n${host} keeps a copy of it for 7 days first\nPut them back, on the task's page, makes the folder what it was before the Apply, and takes away the 1 new file it adds`));
+  assert.match(p.html, /<span>Undo: <b>Put them back, on the task&#39;s page, for 7 days<\/b><\/span>/, "a way back there is, and no No undo");
+  assert.match((await c.act("folder-task-put-back", { item })).json().error, /nothing of yours was kept/);
+  const { change: made } = (await c.confirm("folder-task-apply", p.ticket)).json();
+  assert.deepEqual([made.undoElsewhere, made.inverse, made.undo], [true, null, "Put them back, on this page, for 7 days once it is applied."]);
+  await apply.settle(await tasks.read(item));
+  let task = await tasks.read(item);
+  assert.deepEqual([task.closed.how, task.kept.files, task.kept.paths, task.kept.added, task.kept.state], ["applied", 1, ["index.html"], 1, "kept"]);
+
+  const back = (await c.act("folder-task-put-back", { item })).json();
+  assert.deepEqual([back.kind, back.paid ?? false, back.confirmLabel], ["folder-task-put-back", false, "Put them back"], JSON.stringify(back));
+  const said = back.summary.join("\n");
+  for (const re of [/Make the folder what it was before ops-1 was applied: 2 files/, /index\.html: as it was/, /new\.txt: taken away, the Apply added it/, new RegExp(`${host} writes them, with the times they had\\. What pi made of these files is gone then`), /All of them or none/]) assert.match(said, re);
+  assert.equal(nodeFs.readFileSync(join(site.folder, "index.html"), "utf8"), "<h1>Small</h1>\n", "a preview writes nothing");
+  // Saved in since the preview: nothing is written over it, the file is named, and theirs stay kept.
+  put(site.folder, "index.html", "<h1>I went on here</h1>\n");
+  assert.equal((await c.confirm("folder-task-put-back", back.ticket)).status, 200);
+  await apply.settle(await tasks.read(item));
+  task = await tasks.read(item);
+  assert.deepEqual([task.kept.state, task.kept.undone.why, task.kept.undone.path, nodeFs.readFileSync(join(site.folder, "index.html"), "utf8")], ["kept", "changed", "index.html", "<h1>I went on here</h1>\n"]);
+  assert.match((await c.act("folder-task-put-back", { item })).json().error, /the folder is not as the Apply left it: index\.html changed in the folder since it was applied.*Your files stay kept on .*, in \.folder-changes\/\.kept\/ops-1\/[a-f0-9]{16} under its artifacts folder \(PI_ARTIFACTS_DIR\), where kept\.json says which is which/);
+  // Committed since: git has it, so it goes back, and the preview names it and says so before it is written over.
+  git(site.folder, "commit", "-q", "-m", "since", "--", "index.html");
+  assert.match((await c.act("folder-task-put-back", { item })).json().summary.join("\n"), /was applied: 2 files\nindex\.html: as it was\. What it holds now is as your last commit has it, so git keeps that\nnew\.txt: taken away, the Apply added it[^]*All of them or none: where another of them changed since the Apply/);
+  put(site.folder, "index.html", "<h1>Small</h1>\n");
+  // A new file of the Apply's that they went on in is theirs: the preview says that it stays, and the rest goes back.
+  put(site.folder, "new.txt", "I went on here too\n");
+  assert.match((await c.act("folder-task-put-back", { item })).json().summary.join("\n"), /was applied: 1 file\nnew\.txt: stays, you went on in it since\nindex\.html: as it was/);
+  const two = await Promise.all([1, 2].map(async () => (await c.act("folder-task-put-back", { item })).json().ticket));
+  const answers = await Promise.all(two.map((ticket) => c.confirm("folder-task-put-back", ticket)));
+  assert.deepEqual(answers.map((r) => r.status === 200).sort(), [false, true], "two tabs ask once");
+  await apply.settle(await tasks.read(item));
+  task = await tasks.read(item);
+  assert.deepEqual([task.kept.state, task.kept.by, task.kept.stays, nodeFs.readFileSync(join(site.folder, "index.html"), "utf8"), nodeFs.readFileSync(join(site.folder, "new.txt"), "utf8")], ["back", "alice", { files: 1, paths: ["new.txt"] }, "<h1>Mine, not committed</h1>\n", "I went on here too\n"]);
+  assert.match((await c.act("folder-task-put-back", { item })).json().error, /put back already, and that is done once/);
+  const rows = c.audit.rows.filter((r) => r.kind === "folder-task-put-back" && r.action.startsWith("write"));
+  assert.deepEqual([rows.filter((r) => r.action === "write-applied").map((r) => [r.target, r.outcome]), JSON.stringify(c.audit.rows).includes("index.html")], [[[item, "ok"], [item, "ok"]], false], "a row each, and no file's name");
+
+  // Past its seven days there is nothing to ask for.
+  const other = await folderConsole(t);
+  put(other.site.folder, "index.html", "<h1>Mine</h1>\n");
+  await other.c.confirm("folder-task-create", (await other.c.act("folder-task-create", other.body({ uncommitted: true }))).json().ticket);
+  await other.run(item, 1, (at) => put(at, "index.html", "<h1>Small</h1>\n"));
+  await other.c.confirm("folder-task-apply", (await other.c.act("folder-task-apply", { item })).json().ticket);
+  await other.apply.settle(await other.tasks.read(item));
+  other.later(FOLDER_KEPT_MS + 1);
+  assert.match((await other.c.act("folder-task-put-back", { item })).json().error, /kept for 7 days, and those are over/);
+  void later;
+});
+
+test("issue #1358: what cannot be kept or listed is refused before the confirm: an Apply over more than its machine keeps, and uncommitted work nobody can list", live, async (t) => {
+  const { c, a, site, body, run } = await folderConsole(t);
+  const item = "local:ops#1";
+  put(site.folder, "index.html", "<h1>Mine</h1>\n");
+  await c.confirm("folder-task-create", (await c.act("folder-task-create", body({ uncommitted: true }))).json().ticket);
+  await run(item, 1, (at) => put(at, "index.html", "<h1>Small</h1>\n"));
+  const real = a.folderTasks;
+  const { change } = await real.change((await real.read(item)).task);
+  const much = await start({ paths: deployment().paths, a: { folderTasks: { ...real, change: async () => ({ change: { ...change, keeps: { files: 2, paths: ["index.html", "a.psd"], bytes: 700 * 1024 ** 2, over: true, added: 0 } } }) } } });
+  assert.match((await much.act("folder-task-apply", { item })).json().error, /2 files it writes over hold work that is not committed, too much to keep a copy of first \(700 MB\)\. Commit it, and apply again\. Nothing was applied/);
+  for (const [work, re] of [[null, /could not be listed on .*take the tick off/], [{ count: 9_000, files: [], filesMore: 9_000, left: [], leftMore: 0, over: true }, /more than a copy takes \(5,000 files, 512 MB\)/]]) {
+    const look = await real.look(site.folder);
+    const blind = await start({ paths: deployment().paths, a: { folderTasks: { ...real, look: async () => ({ ...look, work }) } } });
+    const again = (sent) => blind.act("folder-task-again", { item, n: 1, ...sent });
+    assert.match((await again({ uncommitted: true })).json().error, re);
+    assert.equal((await again({})).status, 200, "without the tick it goes");
+  }
+  // What stays comes first in a putting back, then what their last commit has, whatever their names and however many come before them.
+  const closed = async () => { const got = await real.read(item); return { task: { ...got.task, change: { ...got.task.change, state: "applied", files: 14 }, closed: { how: "applied", at: got.task.at, by: "ops" }, kept: { id: "a".repeat(16), files: 12, at: got.task.at, state: "kept" } } }; };
+  const rows = [...Array.from({ length: 12 }, (_, i) => ({ path: `a${i}.txt`, how: "changed" })), { path: "y.txt", how: "changed", committed: true }, { path: "z.txt", how: "added", stays: true }];
+  const back = await start({ paths: deployment().paths, a: { folderTasks: { ...real, read: closed, kept: async () => ({ kept: { item, id: "a".repeat(16), expected: "e".repeat(64), files: rows, misfits: [], misfitsMore: 0 } }) } } });
+  const order = (await back.act("folder-task-put-back", { item })).json().summary.filter((l) => /^[ayz]\d*\.txt: /.test(l)).map((l) => l.split(":")[0]);
+  assert.deepEqual(order.slice(0, 3), ["z.txt", "y.txt", "a0.txt"]);
+  // Nobody can show it where no machine answers, so none of it can be said yes to: for a new task as for another run.
+  const silent = await start({ paths: deployment().paths, a: { folderTasks: { ...real, look: async () => ({ error: "host-unavailable" }) } } });
+  const NOT_SHOWN = /no machine that has the folder answered just now, so what would go along cannot be shown: take the tick off, or ask again once it is back/;
+  assert.match((await silent.act("folder-task-again", { item, n: 1, uncommitted: true })).json().error, NOT_SHOWN);
+  const none = await folderConsole(t, { serve: false });
+  assert.match((await none.c.act("folder-task-create", none.body({ uncommitted: true }))).json().error, NOT_SHOWN);
+});
+
+test("issue #1358: a change that names what a program keeps open says to close it first, both ways; and the way out of names that differ in their capitals is one that works", live, async (t) => {
+  const { c, site, tasks, apply, body, run } = await folderConsole(t);
+  const item = "local:ops#1";
+  for (const path of ["app.log", "data/notes.db", "data/notes.db-wal", "site.sqlite"]) put(site.folder, path, "mine\n");
+  await c.confirm("folder-task-create", (await c.act("folder-task-create", body({ uncommitted: true }))).json().ticket);
+  await run(item, 1, (at) => { for (const path of ["app.log", "data/notes.db", "data/notes.db-wal", "site.sqlite", "new.log", "index.html"]) put(at, path, "pi\n"); });
+  const p = (await c.act("folder-task-apply", { item })).json();
+  assert.match(p.summary.join("\n"), /Close what has app\.log, data\/notes\.db, data\/notes\.db-wal and 1 more open first: what a program writes there in the meantime can be lost/);
+  await c.confirm("folder-task-apply", p.ticket);
+  await apply.settle(await tasks.read(item));
+  assert.match((await c.act("folder-task-put-back", { item })).json().summary.join("\n"), /Close what has app\.log, data\/notes\.db/);
+  assert.deepEqual([heldOpen([{ path: "a.log", how: "added" }, { path: "login.ts", how: "changed" }, { path: "db.js", how: "changed" }, { path: "X.SQLITE3", how: "deleted" }]), heldOpen(null)], [["X.SQLITE3"], []]);
+
+  // Their own rename of a file pi changed: back to its name, as the advice says, and it fits.
+  const two = await folderConsole(t);
+  await two.c.confirm("folder-task-create", (await two.c.act("folder-task-create", two.body())).json().ticket);
+  await two.run(item, 1, (at) => put(at, "index.html", "pi\n"));
+  const move = (from, to) => { nodeFs.renameSync(join(two.site.folder, from), join(two.site.folder, "between")); nodeFs.renameSync(join(two.site.folder, "between"), join(two.site.folder, to)); };
+  move("index.html", "Index.html");
+  const folds = existsSync(join(two.site.folder, "index.html"));
+  if (folds) {
+    assert.match((await two.c.act("folder-task-apply", { item })).json().error, /index\.html is there under another spelling of its name, and this disk holds the two as one\. The change stays kept\. Give the file in the folder, or the folder it is in, the name the change has, and apply again\./);
+  }
+  move("Index.html", "index.html");
+  assert.equal((await two.c.act("folder-task-apply", { item })).status, 200);
+  // A folder that pi gave another name by its capitals: no name of theirs helps, so the advice is pi's to follow.
+  assert.match(misfitWay({ files: [{ path: "docs/a.md", how: "added" }, { path: "Docs/a.md", how: "deleted" }], misfits: [{ path: "docs/a.md", why: "case" }] }), /^Run the task again, and tell pi to keep the names as the folder has them/);
+  assert.match(misfitWay({ files: null, misfits: [{ path: "a.txt", why: "changed" }] }), /^Run the task again with the folder's uncommitted work/);
+});
+
+test("issue #1358: what goes along is fixed by the preview a person confirmed: its digest is on the task, never what is there at the confirm, and what stays out is said as it is", live, async (t) => {
+  const { c, site, tasks, body, run } = await folderConsole(t);
+  const digest = async () => (await lookAtFolder(site.folder, { roots: [site.root], perHour: 3, scratchRoot: join(site.root, "look"), exact: true })).work.digest;
+  put(site.folder, ".env", "KEY=committed\n");
+  put(site.folder, "local.php", "pass = none\n");
+  git(site.folder, "add", "-A", "-f");
+  git(site.folder, "commit", "-q", "-m", "two");
+  put(site.folder, ".env", "KEY=mine\n");
+  put(site.folder, "local.php", "pass = hunter2\n");
+  git(site.folder, "update-index", "--skip-worktree", "local.php");
+  put(site.folder, "id_rsa", "mine\n");
+  put(site.folder, "notes.txt", "mine\n");
+  const shown = await digest();
+  const p = (await c.act("folder-task-create", body({ uncommitted: true }))).json();
+  const said = p.summary.join("\n");
+  for (const re of [/Goes along, 1 file: notes\.txt/, /Stays out: id_rsa holds secrets by its name/, /What you changed stays out: \.env holds secrets by its name, local\.php is one git was told not to look at/, /The copy has the last committed version, as in every run/, /Exactly that goes along: where one of these files changes before the copy is made, or another comes, the run does not start/]) assert.match(said, re);
+  assert.ok(!/Stays out:[^\n]*\.env/.test(said), "its committed version is in the copy, so it is not said to stay out");
+  put(site.folder, "passwords.txt", "hunter2\n");
+  assert.equal((await c.confirm("folder-task-create", p.ticket)).status, 200);
+  const item = "local:ops#1";
+  assert.deepEqual([(await tasks.read(item)).work, shown === (await digest())], [shown, false]);
+  await run(item, 1, () => {});
+  // Another run says it anew, or takes none along, and then no digest either.
+  const again = (await c.act("folder-task-again", { item, n: 1, uncommitted: true })).json();
+  assert.match(again.summary.join("\n"), /Goes along, 2 files: notes\.txt, passwords\.txt/);
+  await c.confirm("folder-task-again", again.ticket);
+  assert.equal((await tasks.read(item)).work, await digest());
+  await run(item, 2, () => {});
+  await c.confirm("folder-task-again", (await c.act("folder-task-again", { item, n: 2 })).json().ticket);
+  assert.deepEqual([(await tasks.read(item)).uncommitted, (await tasks.read(item)).work], [undefined, undefined]);
+});
+
+test("issue #1358: run again, with a person's words and from the folder or the last change, by who saw the last run end; and Drop, which nothing brings back", live, async (t) => {
+  const { c, site, tasks, body, run, host } = await folderConsole(t);
+  await c.confirm("folder-task-create", (await c.act("folder-task-create", body())).json().ticket);
+  const item = "local:ops#1";
+  await run(item, 1);
+  assert.match((await c.act("folder-task-apply", { item })).json().error, /there is no change to apply/);
+  assert.match((await c.act("folder-task-again", { item, n: 1, on: true })).json().error, /no change of this task to go on from/);
+  assert.match((await c.act("folder-task-again", { item, n: 2 })).json().error, /has run again since this page was drawn/);
+  assert.match((await c.act("folder-task-again", { item, n: 1, note: "x".repeat(5000) })).json().error, /at most 4 KiB/);
+  const p = (await c.act("folder-task-again", { item, n: 1, note: "I mean <b>index.html</b>" })).json();
+  assert.deepEqual([p.paid, p.confirmLabel], [true, "Run it again for up to $2.00"]);
+  assert.ok(p.html.includes("I mean &lt;b&gt;index.html&lt;/b&gt;"), "what is said to pi is shown, as text");
+  const late = (await c.act("folder-task-again", { item, n: 1 })).json();
+  assert.equal((await c.confirm("folder-task-again", p.ticket)).status, 200);
+  assert.match((await c.confirm("folder-task-again", late.ticket)).json().error, /moved on since the preview/, "another tab that saw run 1 end starts no run 3");
+  assert.deepEqual((({ n, note, on, by }) => ({ n, note, on, by }))((await tasks.read(item)).run), { n: 2, note: "I mean <b>index.html</b>", on: "folder", by: "alice" });
+  await run(item, 2, (at) => put(at, "new.txt", "new\n"));
+  const on = (await c.act("folder-task-again", { item, n: 2, on: true })).json();
+  assert.match(on.summary.join("\n"), /It goes on from what the last run changed/);
+  await c.confirm("folder-task-again", on.ticket);
+  assert.equal((await tasks.read(item)).run.on, "change");
+  assert.equal((await tasks.read(item)).uncommitted, undefined);
+  assert.match((await c.act("folder-task-drop", { item })).json().error, /cancel it first/);
+  await run(item, 3, (at) => put(at, "new.txt", "newer\n"));
+  const drop = (await c.act("folder-task-drop", { item })).json();
+  assert.deepEqual([drop.danger, drop.confirmLabel], [true, "Drop it"]);
+  assert.match(drop.summary.join("\n"), /What pi changed, 1 file, is thrown away[^]*The folder stays as it is/);
+  // What was copied of the person's own is no part of what is dropped: its preview says what stays, where and until when.
+  const LEFT = { id: "a".repeat(16), files: 14, at: new Date(T0).toISOString(), paths: Array.from({ length: 14 }, (_, i) => `mine-${i}.txt`) };
+  await tasks.step(item, (task) => ({ ...task, left: [LEFT], copies: [{ id: "b".repeat(16), files: 3, bytes: 312 * 1024 ** 2, at: LEFT.at }], change: { ...task.change, undone: { at: LEFT.at, why: "host-lost" } } }));
+  const until = new Date(T0 + 7 * 24 * 60 * 60_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+  const stays = (await c.act("folder-task-drop", { item })).json().summary.join("\n");
+  assert.ok(stays.includes(`What 14 files of yours held before an Apply stays on ${host} until ${until}: mine-0.txt, `) && stays.includes("mine-11.txt, and 2 more"), stays);
+  assert.ok(stays.includes(`${host} began to apply it and was not heard of since: once it is back it puts the folder as it was, or says on this page that all of it is in. What it copied of your files first stays there for 7 days`), stays);
+  await tasks.step(item, (task) => ({ ...task, left: [{ ...LEFT, files: 1, paths: ["site.log"], late: true }] }));
+  assert.ok((await c.act("folder-task-drop", { item })).json().summary.includes(`What a program wrote last in 1 file of yours stays on ${host} until ${until}: site.log`));
+  assert.ok(stays.includes(`What ${host} copied before an Apply that did not go in, 3 files (312 MB), stays there until ${until}`), stays);
+  assert.ok(!stays.includes("The folder stays as it is"), "which nobody knows then");
+  assert.equal((await c.confirm("folder-task-drop", drop.ticket)).status, 200);
+  assert.deepEqual([(await tasks.read(item)).closed.how, existsSync(join(site.folder, "new.txt"))], ["dropped", false]);
+});
+
+test("issue #1358: no one but a signed-in operator makes, applies or drops one: a viewer, a read-only console, an agent and a kept page are refused, and nothing is kept", live, async (t) => {
+  const { tasks, body, c, paths, a } = await folderConsole(t);
+  const { actionAgentPolicy } = await import("../src/action-policy.mjs");
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  const ro = await start({ paths, a, readOnly: true });
+  const names = [["folder-task-create", body()], ["folder-task-again", { item: "local:ops#1", n: 1 }], ["folder-task-apply", { item: "local:ops#1" }], ["folder-task-put-back", { item: "local:ops#1" }], ["folder-task-drop", { item: "local:ops#1" }]];
+  const others = [await c.cookieFor(VIEW_TOKEN), await c.cookieFor(AGENT_TOKEN)];
+  for (const [name, sent] of names) {
+    for (const cookie of others) assert.equal((await c.act(name, sent, cookie)).status, 403, name);
+    assert.equal((await ro.act(name, sent)).status, 403, name);
+    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], name);
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), name);
+    if (name !== "folder-task-create") assert.match((await c.act(name, sent)).json().error, /no such task/, name);
+  }
+  for (const bad of [{}, { item: "github:acme/web#1" }, { item: "../x" }]) assert.equal((await c.act("folder-task-apply", bad)).status, 400);
+  assert.deepEqual(await tasks.rows(), []);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

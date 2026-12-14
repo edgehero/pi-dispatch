@@ -19,7 +19,7 @@ import { html } from "./html.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
 const bytes = (text) => Buffer.byteLength(text, "utf8");
-const modelOf = (run, env, overlay) => `${run.provider ?? overlay?.provider ?? env?.PI_PROVIDER ?? "the deployment's provider"}/${run.model ?? overlay?.model ?? env?.PI_MODEL ?? "its model"}`;
+export const modelOf = (run, env, overlay) => `${run.provider ?? overlay?.provider ?? env?.PI_PROVIDER ?? "the deployment's provider"}/${run.model ?? overlay?.model ?? env?.PI_MODEL ?? "its model"}`;
 
 const ALREADY = (id) => `you asked for this same task a moment ago, so it is not made again: see what became of it at /tasks/new?ask=${id}, or change its words`;
 

@@ -245,6 +245,20 @@ test("the re-run action: the form only where rerunRefusalOf (the planner's first
   for (const opts of [{ readOnly: true }, { role: "viewer" }]) assert.ok(!(await summaryOf(COMPLETED, { rerunCheck: { refusal: cmd } }, opts)).includes("re-run"), JSON.stringify(opts));
 });
 
+test("a run of a task pi-dispatch keeps itself offers no re-run and no workspace: Open its task, on the page as from the planner", async () => {
+  const own = { ...COMPLETED, jobId: "folder-task-ops-15-2", kind: "local", target: "local:ops#15", flow: "tidy" };
+  for (const record of [own, { ...own, outcome: "failed", reason: "timeout", exitCode: 1 }]) {
+    const actions = await summaryOf(record, { rerunCheck: { ok: true } });
+    assert.ok(!/data-action="rerun"|Not offered for a re-run/.test(actions) && actions.includes('href="/tasks/local%3Aops%2315"') && actions.includes("Open its task"), actions);
+    const workspace = await workspaceOf(record, { sandboxCheck: { retained: true, why: null } });
+    assert.ok(!/pi-dispatch sandbox|fromRun=|pi-dispatch-open/.test(workspace) && workspace.includes("What it changed waits on its task") && !workspace.includes("retention") && workspace.includes("Open its task"), workspace);
+    const banner = (await panelsOf("operator", { run: { record, source: "local" } }, record.jobId)).find((p) => p.id === "p-outcome")?.html ?? joined(await panelsOf("operator", { run: { record, source: "local" } }, record.jobId));
+    assert.ok(!banner.includes("Try it in its workspace"), "nor a button to one");
+  }
+  for (const data of [undefined, { kind: "local", folderTask: { item: "local:ops#15", n: 2 } }]) assert.match(rerunRefusalOf(own, NOW, data), /^folder-task-ops-15-2 is a run of ops-15: run it again on that task/);
+  assert.equal(rerunRefusalOf({ ...own, jobId: "local-1", target: "/srv/site" }, NOW, undefined), null);
+});
+
 test("rerunRefusalOf, table-driven: each cheap refusal, the record-only inference with its slack, and what it leaves to the planner", () => {
   const rec = (over = {}) => ({ jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY), ...over });
   const forge = { kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "fix" };

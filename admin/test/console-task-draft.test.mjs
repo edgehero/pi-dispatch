@@ -406,3 +406,99 @@ test("a title is one line in a field that wraps: pasted lines are joined, and En
   typed(world, field(world, "title"), "One\n  two\r\nthree");
   assert.equal(field(world, "title").value, "One two three");
 });
+
+// ---- on a folder -------------------------------------------------------------------------------------------------------------
+
+const drawOn = (state) => NEW_TASK_DRAW[`task-draft-folder-${state}.operator`]();
+const arrivesOn = async (world) => world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await drawOn("done")) });
+const ticked = (world, name, value = true) => { const box = field(world, name); box.checked = value; box.dispatchEvent(new Event("input", { bubbles: true })); };
+const chosen = (world, value) => { const list = field(world, "flow"); list.value = value; list.dispatchEvent(new Event("input", { bubbles: true })); };
+
+test("on a folder the page says what pi reads there before a press, and offers none where no run starts; a press sends the folder by its place", async () => {
+  const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
+  assert.match(texts(page), /pi reads only what you write here and the last commit of the folder site, with anthropic\/claude-sonnet-5-5 \. It drafts; you decide\./);
+  assert.ok(!/only for a repository on a forge/.test(page));
+  for (const state of ["no-repo", "no-commit", "roots", "no-skill"]) assert.ok(!/wn-ask|Draft it/.test(await NEW_TASK_DRAW[`task-new-folder-${state}.operator`]()), state);
+  const sent = [];
+  const fetch = (url, opts) => { sent.push([String(url), JSON.parse(opts.body)]); return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ticket: "t".repeat(43), html: '<button type="button" data-confirm>Draft it</button>' }), headers: { get: () => null } }); };
+  const world = open(page, "/tasks/new?project=ops", { fetch });
+  typed(world, words(world), "Smaller images");
+  world.submit(world.document.querySelector("#wn-ask"), world.document.querySelector('button[form="wn-ask"]'));
+  await settle();
+  assert.deepEqual(sent, [["/api/act/task-draft/preview", { project: "ops", folder: 0, words: "Smaller images" }]]);
+});
+
+test("a folder's draft fills its form and stands on the skill pi suggested, where that may still be started; its text is marked for no forge, and where the folder is stands nowhere", async () => {
+  const done = await drawOn("done");
+  const world = open(done);
+  assert.deepEqual([field(world, "title").value, field(world, "flow").value, words(world).value], ["Shrink the images on the home page", "fix", "The images of the home page are far too large."]);
+  assert.match(field(world, "body").value, /^img\/hero\.jpg is 4\.2 MB/);
+  assert.match(texts(done), /pi suggested this skill\./);
+  assert.match(done, /data-action="folder-task-create"[^>]*data-nt-draft=/);
+  const said = () => [...world.document.querySelectorAll("[data-nt-skill-is]")].filter((el) => !el.hidden).map((el) => el.textContent);
+  assert.deepEqual(said(), ["pi suggested this skill."]);
+  chosen(world, "tidy");
+  assert.deepEqual(said(), ["You picked this one. pi suggested fix."]);
+  chosen(world, "fix");
+  assert.deepEqual(said(), ["pi suggested this skill."]);
+  // One that does not let itself be started any more, and none that fits: the list stands on neither.
+  const gone = await drawOn("held-back");
+  assert.match(texts(gone), /pi suggested gone, which does not let itself be started from here any more: pick one\./);
+  assert.match(texts(gone), /What looks like a key in the folder site was kept from pi\./);
+  assert.ok(!/data-nt-mark/.test(gone), "no forge reads it, so nobody is told and nothing is closed");
+  const none = await drawOn("none-fits");
+  assert.match(texts(none), /pi found none that fits: pick one\./);
+  for (const page of [gone, none]) assert.equal(field(open(page), "flow").value, "");
+  assert.equal(field(open(await drawOn("silent")), "flow").value, "fix", "and by its name where no machine answered");
+  for (const name of Object.keys(NEW_TASK_DRAW).filter((n) => n.includes("folder"))) assert.ok(!/\/srv\//.test(await NEW_TASK_DRAW[name]()), name);
+});
+
+test("where a folder's draft stands: its own machine takes it, each end says why, and it is for the folder the form is on and no other", async () => {
+  const says = async (state, re) => assert.match(texts(panelOf(await drawOn(state))), re, state);
+  await says("pending", /^Waiting for the machine that has the folder It takes it within 10 minutes, or nothing is spent\./);
+  await says("running", /^pi is drafting Up to/);
+  await says("failed-repository", /^No last commit to draft from mini1 found none of the folder site that it can read, or starts nothing there, so nothing was bought\./);
+  await says("failed-changed", /^Not drafted The folder left the project after you confirmed it/);
+  await says("expired", /^No machine took it None that has the folder answered within 10 minutes, so nothing was spent\./);
+  const elsewhere = await drawOn("elsewhere");
+  assert.match(texts(panelOf(elsewhere)), /^pi is drafting for the folder site-docs Up to/);
+  assert.match(elsewhere, /data-action="folder-task-create"[^]*name="folder" value="0"/);
+  const left = await drawOn("left");
+  assert.ok(!/data-nt-draft=|data-action="task-create"|data-action="folder-task-create"/.test(left), "a folder that left the project is no other folder, nor the project's repository");
+  // And a repository's draft, with a folder of its project picked meanwhile.
+  const both = [{ id: "web", members: ["github:acme/web", "/srv/site"] }];
+  const moved = await drawNewTask({ query: `draft=${ID}&project=web&folder=1`, projects: both, drafted: { ...DRAFT, state: "running", startedAt: DRAFT.at } });
+  assert.match(moved, /data-action="folder-task-create"/);
+  assert.match(texts(panelOf(moved)), /^pi is drafting for acme\/web Up to/);
+});
+
+test("a folder's draft opens by itself over a form nobody touched, and a skill, a tick or an option the person set goes into it", async () => {
+  const running = await drawOn("running");
+  const done = await drawOn("done");
+  const untouched = open(running);
+  await arrivesOn(untouched);
+  assert.equal(untouched.location.reloads, 1, "the skill the list stands on is nobody's choice");
+  for (const [name, change, has] of [
+    ["flow", (w) => chosen(w, "fix"), (w) => field(w, "flow").value === "fix"],
+    ["uncommitted", (w) => ticked(w, "uncommitted"), (w) => field(w, "uncommitted").checked === true],
+    ["maxTurns", (w) => typed(w, field(w, "maxTurns"), "15"), (w) => field(w, "maxTurns").value === "15"],
+  ]) {
+    const tab = fakeStorage();
+    const world = open(running, AT, { sessionStorage: tab });
+    change(world);
+    await arrivesOn(world);
+    assert.equal(world.location.reloads, 0, name);
+    const then = open(done.replace('value="fix" selected', 'value="fix"').replace('<option value="tidy">', '<option value="tidy" selected>'), AT, { sessionStorage: tab });
+    assert.ok(has(then), `${name} goes along`);
+    // To another folder only the words go: the tick was for what stands in this one.
+    const list = world.document.querySelector('[data-new-task-go="project"]');
+    list.value = "web";
+    list.dispatchEvent(new Event("change", { bubbles: true }));
+    assert.deepEqual(Object.keys(JSON.parse(tab.getItem("pd-new-task")).fields).filter((f) => ["flow", "uncommitted", "maxTurns"].includes(f)), [], name);
+  }
+  const tab = fakeStorage();
+  const plain = open(running, AT, { sessionStorage: tab });
+  typed(plain, field(plain, "title"), "Mine");
+  const draft = open(done, AT, { sessionStorage: tab });
+  assert.deepEqual([field(draft, "flow").value, field(draft, "uncommitted").checked, field(draft, "title").value], ["fix", false, "Shrink the images on the home page"], "pi's suggestion stands where the person chose none");
+});

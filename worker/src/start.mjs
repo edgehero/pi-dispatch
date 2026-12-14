@@ -190,7 +190,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -228,6 +228,13 @@ import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck, taskQueueOf } from "./new-task-taker.mjs";
+import { makeFolderTasks } from "./folder-tasks.mjs";
+import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
+import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
+import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mjs";
+import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-look.mjs";
+import { FOLDER_CHANGES_STORE } from "./artifacts-record.mjs";
+import { DISPATCH_RUN_COUNT_SCRIPT } from "./dispatch-run.mjs";
 import { ITEM_LABELERS, ITEM_MAKERS } from "./new-task-forges.mjs";
 import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -2433,6 +2440,9 @@ export async function startWorker(
 	let mergeGate = null;
 	let mergeReview = null;
 	let taskDrafts = null;
+	let folderTasks = null;
+	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
+	const folderSlots = makeInFlight();
 	// Issue #834: the merge identity's auth, made at the first merge-mode look that needs it.
 	let mergeAuth = null;
 	// Issue #1231: Forgejo's merge identity's own account id, read once it answers (null until then).
@@ -2502,6 +2512,8 @@ export async function startWorker(
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
 		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId });
+		// Issue #1358: and on the task pi-dispatch keeps itself, which says that its run is over and how.
+		void folderTasks?.ended({ job, record, final: isFinalOutcome({ job, result, error }) });
 		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never
 		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
 		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
@@ -2659,11 +2671,27 @@ export async function startWorker(
 		projects: () => projects.current,
 		mint: (repo, kind) => readTokenFor(repo, kind, "a task's draft"),
 		remoteUrlFor: cloneUrlFor,
+		// And of a folder's last commit, on the host that has the folder.
+		folderOf: makeDraftFolder({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour }),
+		scratchRoot: join(config.artifactsDir, FOLDER_CHANGES_STORE),
 		redact: publishRedactor(secretValuesIn(env)),
 	});
 	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
 	// identity's access, and the one merging file. Named here so the work look (issue #1309) reads with the same
 	// credentials, handed only the reads and the identity.
+	const folderChangesDir = join(config.artifactsDir, FOLDER_CHANGES_STORE);
+	const folderTaskStore = makeFolderTasks({ redis });
+	// Issue #1358: the runs of tasks with no forge, each on a copy of its folder (folder-task-runtime.mjs), and the Apply of what they changed.
+	folderTasks = makeFolderTaskRuntime({ tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)), log });
+	const folderApply = makeFolderApply({
+		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", now, log,
+		refuses: makeRefusesFolder({ projects: () => projects.current, roots: config.dispatchRunRoots }),
+		// The slot a job that works in the folder itself takes (index.mjs), so neither ever writes under the other.
+		hold: (folder) => {
+			const { key } = readLocalWorkspaceIdentity(folder);
+			return folderSlots.tryAcquire(key, 1) ? { release: () => folderSlots.release(key) } : null;
+		},
+	});
 	const gateForges = {
 		github: githubGateAdapter({
 			reads: async (repo) => {
@@ -3795,6 +3823,25 @@ export async function startWorker(
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 	}).start());
+	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
+	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
+	extraClosers.push(makeFolderTaskTaker({
+		tasks: folderTaskStore, host: config.workerName ?? "worker", changesDir: folderChangesDir, now, log,
+		projects: () => projects.current,
+		roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour,
+		count: async (key, ttl) => Number(await redis.eval(DISPATCH_RUN_COUNT_SCRIPT, 1, key, ttl)),
+		queueName: hostQueue ?? QUEUE,
+		enqueue: (queue, fields, jobId) => enqueueFolderTaskJob(queueNamed(queue), fields, jobId),
+		jobOf: async (queue, jobId) => {
+			const job = await queueNamed(queue).getJob(jobId);
+			if (!job) return null;
+			const result = job.returnvalue !== null && typeof job.returnvalue === "object" ? job.returnvalue : {};
+			return { state: await job.getState(), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
+		},
+		settleApply: folderApply.settle, resumeApply: folderApply.resume,
+		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
+	}).start());
+	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
 	if (subscriptions) {
 		const publish = () => publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime).catch(() => log("subscription_status_unavailable", {}));
 		await publish();
@@ -4457,6 +4504,7 @@ export async function startWorker(
 	});
 	const worker = createWorkerFn({
 		endpointSlots,
+		inFlight: folderSlots,
 		connection: valkeyConn(),
 		// Issue #596, phase 2 (DES-HOST-BUDGET): the host budget's inputs. `createWorker` builds the ONE budget from them and
 		// shares it between both queues' processors. The settings and the default size were refused at boot if bad.
@@ -4634,6 +4682,8 @@ export async function startWorker(
 			councilRuntime,
 			// Issue #1358: a draft of a task, resolved at pickup and collected after its container.
 			taskDrafts,
+			// And the run of a folder's task: whether it still stands, and what it changed.
+			folderTasks,
 			workflowRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
@@ -4902,6 +4952,7 @@ export async function startWorker(
 				councilRuntime,
 				// Issue #1358: and a draft of a task its own (task-draft-runtime.mjs).
 				taskDrafts,
+				folderTasks,
 				// Issue #643: with PI_LIVE_TRANSCRIPTS=0 no live file is staged either, so a job without a resume transcript
 				// runs exactly as it did before the feature (its session in memory, no /session mount). Since issue #644 the
 				// progress reader needs the same file, so it is left out only when both switches are off.

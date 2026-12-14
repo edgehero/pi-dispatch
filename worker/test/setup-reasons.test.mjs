@@ -17,7 +17,7 @@ const LEFT_OUT = [
 	["a follow-up that stopped or had nothing left: its pull request's own state says whose it is (`followUp`)", /^follow-up-(?:cap|repeat|item-spend|head-taken|off|stale)$/],
 	["no run on an issue or a pull request: pi-dispatch's own jobs", /^(?:watch|decide|question-group|dispatcher|workflow|merge-review|model-pool-check|package-canary|answer-draft|task-draft|portfolio|roadmap|council)-.+$/],
 	["no run on an issue or a pull request: an image too old for one of those jobs", /^job-image-(?:merge-review|question-grouping|dispatcher-workflow|model-pool-check|package-canary|answer-draft|task-draft|watch|council)-unsupported$/],
-	["no run on an issue or a pull request: a folder on the host", /^(?:local-.+|resident-folder|venue-local-folders-unsupported)$/],
+	["no run on an issue or a pull request: a folder on the host", /^(?:local-.+|folder-.+|resident-folder|venue-local-folders-unsupported)$/],
 ];
 
 test("every reason of the catalogue asks a person to change the setup, or is in one group that says why it does not", () => {

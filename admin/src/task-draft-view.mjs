@@ -11,6 +11,7 @@ import { MICROS_PER_USD, formatMicros } from "@edgehero/pi-dispatch/money";
 import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap } from "@edgehero/pi-dispatch/task-draft";
 import { draftModelOf, draftNeedsMicros, draftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
+import { folderName, foldersOf } from "./folder-task-view.mjs";
 import { TaskRefused } from "./new-task-view.mjs";
 
 /**
@@ -83,12 +84,17 @@ export function makeTaskDraftService({ redis, drafts = makeTaskDrafts({ redis })
 
 const refuse = (sentence) => { throw new TaskRefused(sentence); };
 
+/** A folder's draft as a page has it: the folder by its place in its project now (`at`, null once it left) and its name, and no path. */
+export function draftOnFolder({ member, ...draft }, place) {
+  return { ...draft, folder: { at: place?.at ?? null, name: folderName(member) } };
+}
+
 /**
  * A press of Draft against projects.json and the settings as they are now (`termsNow()`, `draftTermsOf`): `{ fields, again, place }`,
- * `fields` what is kept for the worker. Throws `TaskRefused` with the sentence a person reads; nothing is written and no one is asked.
+ * `place` the repository (`{ kind, repo }`) or the folder (`foldersOf`'s), and `fields` what is kept for the worker. Throws `TaskRefused` with the sentence a person reads; nothing is written and no one is asked.
  */
 export function planTaskDraft(body, { projects, termsNow, env = {} }) {
-  const { project, repository, words, again } = body ?? {};
+  const { project, repository, folder, words, again } = body ?? {};
   const terms = termsNow();
   if (terms.capMicros === 0) refuse("drafts by pi are turned off here (PI_TASK_DRAFT_COST_USD is 0): write the task yourself, which is free. Nothing was asked");
   if (terms.capMicros === null) refuse("what a draft may spend (PI_TASK_DRAFT_COST_USD) does not read, so none is asked for. Nothing was asked");
@@ -96,12 +102,14 @@ export function planTaskDraft(body, { projects, termsNow, env = {} }) {
   if (again !== undefined && !isTaskDraftId(again)) refuse("again must be the id of a draft. Nothing was asked");
   const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
   if (entry === undefined) refuse("pick one of the projects this deployment has. Nothing was asked");
-  const place = memberRepo(repository);
-  if (place === null || !(Array.isArray(entry.members) ? entry.members : []).includes(repository)) refuse(`say which repository of ${project} this is for. Nothing was asked`);
+  const on = folder === undefined ? null : foldersOf(entry).find((f) => f.at === folder);
+  if (on === undefined) refuse(`say which folder of ${project} this is for. Nothing was asked`);
+  const place = on ?? memberRepo(repository);
+  if (on !== null ? repository !== undefined : place === null || !(Array.isArray(entry.members) ? entry.members : []).includes(repository)) refuse(`say which repository of ${project} this is for. Nothing was asked`);
   const said = draftWordsOf(words);
   if (said.refusal) refuse(`${said.refusal}. Nothing was asked`);
   // Before they leave this machine for a provider: a key of this deployment's, or anything shaped like a token.
   // A character nobody sees in the middle of a key hides nothing: it was refused above, and the worker reads the kept words without one.
   if (redactAsRead(said.words, publishRedactor(secretValuesIn(env))) !== said.words) refuse("your words hold what looks like a key or a token, and they would go to a model: take it out, or write the task yourself. Nothing was asked");
-  return { fields: { project, member: repository, provider: terms.provider, model: terms.model, capMicros: terms.capMicros, words: said.words }, again: again ?? null, place };
+  return { fields: { project, member: on?.folder ?? repository, provider: terms.provider, model: terms.model, capMicros: terms.capMicros, words: said.words }, again: again ?? null, place };
 }

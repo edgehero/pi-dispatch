@@ -50,6 +50,10 @@ test("issue #1309: This work's words, the WorkRun card's, for every state the re
   assert.equal(workSpentText({ ...RECORD(), spentEarlierMicros: 1 }, usdText), "$0.89 across 2 runs and earlier ones");
   assert.equal(workRunText(RECORD().runs[1], "gh-4c2e"), "the first run: completed (this attempt)");
   assert.equal(workRunText({ ...RECORD().runs[0], final: false, outcome: "failed" }, "x"), "a comment: not ended yet");
+  // One run is the first, however the record orders them and however many attempts it took; a run started after it is another.
+  const run = (runId, endedAt, over = {}) => ({ runId, endedAt, cause: "start", outcome: "completed", reason: null, final: true, ...over });
+  const runs = [run("r3", 30), run("r2", 20, { cause: "answer" }), run("r1", 10), run("r1", 5, { final: false, outcome: "failed" })];
+  assert.deepEqual(runs.map((r) => workRunText(r, "r3", runs)), ["another run: completed (this attempt)", "an answer: completed", "the first run: completed", "the first run: not ended yet"]);
   for (const cause of WORK_CAUSES) assert.equal(typeof WORK_CAUSE_WORDS[cause], "string", `every cause the worker writes has its words: ${cause}`);
   assert.equal(workReviewText({ ...RECORD(), measured: false }), WORK_NOT_MEASURED);
   assert.equal(workMergeText({ ...RECORD(), mergeable: "conflict" }), "a conflict");

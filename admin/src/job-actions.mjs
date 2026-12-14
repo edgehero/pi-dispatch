@@ -50,6 +50,7 @@ import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
+import { folderTaskOfJob, localShort } from "@edgehero/pi-dispatch/local-item";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
 import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
@@ -1903,6 +1904,9 @@ export function rerunRefusalOf(record, now, data) {
   if (record.purpose === "council" || data?.purpose === "council") return `${jobId} is a project's council, which looks at a request once: its votes are on its own page, and pi's next request gets a council of its own`;
   const kind = typeof data?.kind === "string" ? data.kind : record.kind;
   if (kind === "local" && cronTriggerId(jobId) !== null) return null;
+  // Issue #1358: a run of a task pi-dispatch keeps itself goes on from its task, which holds its words and what it changed.
+  const own = folderTaskOfJob(data)?.item ?? (kind === "local" && localShort(record.target) !== null ? record.target : null);
+  if (own !== null) return `${jobId} is a run of ${localShort(own)}: run it again on that task, from the folder or from what its last run changed`;
   // Issue #834: a cron run on a repository is fired again from its trigger, by a person on its worker host. Its trigger's
   // admission for an agent is a local flow's, which a repository run does not have, so the console offers neither.
   if (cronTriggerId(jobId) !== null) return `${jobId} is a scheduled run on a repository: fire its trigger again with pi-dispatch run --trigger on its worker host, since the console does not re-run one`;

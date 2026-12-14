@@ -50,7 +50,7 @@ Since 13 Dec the cards draw every item under #1357 and #1358 below, #1239's Coun
 ## #1358: New task
 
 No report found a gap on WorkNewTask.
-- [ ] **Run options.** WorkNewTask: the draft offers the model, turn limit, image and skill for this one task, and running on a folder with uncommitted work. Source: `pi-dispatch run <folder>` with --provider, --model, --max-turns, --image, --force; `/dispatch run`.
+- [x] **Run options.** WorkNewTask: the draft offers the model, turn limit, image and skill for this one task, and running on a folder with uncommitted work. Source: `pi-dispatch run <folder>` with --provider, --model, --max-turns, --image, --force; `/dispatch run`.
 
 ## #1359: Automations
 

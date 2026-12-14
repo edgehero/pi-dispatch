@@ -14,8 +14,9 @@
  * PI'S DRAFT OF THE TASK is asked for under the person's words and stands in a live panel of its own (`p-wn-pi`,
  * task-draft.mjs); the form is filled with it when the page is drawn anew, at the draft's own address (`?draft=`).
  *
- * WHAT IS NOT BUILT YET DRAWS NO CONTROL: a project with no forge says so in the card's place for it (#1358), a goal names
- * #1310.
+ * A PROJECT WITH NO FORGE has the same dialog on one of its folders (`folder-task.mjs`).
+ *
+ * WHAT IS NOT BUILT YET DRAWS NO CONTROL: a goal names #1310.
  */
 import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -25,6 +26,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
+import { folderBefore, folderForm } from "./folder-task.mjs";
 import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";
 import { tasksBoard, tasksHeadline, tasksTools } from "./tasks.mjs";
 
@@ -37,7 +39,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   words: "1 · In your words",
   wordsFor: "Say what should happen, in a sentence or a few.",
   kept: "Where the task is kept follows its project",
-  keptNote: "Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. A project with no forge comes with the next part of #1358.",
+  keptNote: "Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. With no forge, the change waits in In review, and applying it to the folder is yours.",
   task: "2 · The task",
   doneWhen: "Done when",
   doneWhenFor: "One line for each thing that is then true.",
@@ -53,8 +55,9 @@ export const NEW_TASK_WORDS = Object.freeze({
   only: "Only open the issue",
   readOnlyTitle: "No task is added here",
   readOnlyText: "An operator adds one on a console that takes changes.",
-  noForgeTitle: "No forge yet",
-  noForgeText: "This project has no repository on a forge. Keeping its tasks here, and running each on a copy of its folder, comes with the next part of #1358.",
+  noForgeTitle: "Nowhere to work yet",
+  noForgeText: "This project has no repository and no folder. Add one to it first.",
+  pickFolderTitle: "That folder is not in this project",
   noProjectTitle: "No project yet",
   noProjectText: "A task belongs to a project, and this deployment has none. Add one with its repositories first.",
   projectsUnread: "The projects file could not be read, so where a task may go is not known. Reload to try again.",
@@ -79,16 +82,16 @@ const NOT_OFFERED = Object.freeze({
   shadowed: "never gets its label: one above it in the file takes it first",
 });
 
-const code = (text) => html`<code class="wf-mono">${text}</code>`;
+export const code = (text) => html`<code class="wf-mono">${text}</code>`;
 const listed = (words) => (words.length < 2 ? html`${words}` : html`${words.slice(0, -1).map((w, i) => html`${i === 0 ? null : ", "}${w}`)} and ${words.at(-1)}`);
 
 /** This page's address with the choices of `over` put over the ones it was asked with. */
 function newTaskHref(view, over = {}) {
   const q = view?.query ?? {};
-  const kept = { project: q.project ?? null, repository: q.repository ?? null, automation: q.automation ?? null, draft: q.draft ?? null, ...over };
+  const kept = { project: q.project ?? null, repository: q.repository ?? null, folder: over.repository === undefined && Number.isSafeInteger(q.folder) ? q.folder + 1 : null, automation: q.automation ?? null, draft: q.draft ?? null, ...over };
   return hrefTo(view, "task-new", { ...kept, automation: Number.isSafeInteger(kept.automation) ? kept.automation + 1 : null }) ?? "/tasks/new";
 }
-const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
+export const closeHref = (view) => hrefTo(view, "tasks") ?? "/tasks";
 
 /** An issue's page on its forge, and the repository's list of them, or null where this deployment does not know the forge. */
 function issueHref(view, member, n = null) {
@@ -100,11 +103,11 @@ function issueHref(view, member, n = null) {
 const shortIssue = (ref) => /([^/:#]+#[0-9]+)$/.exec(String(ref ?? ""))?.[1] ?? String(ref ?? "");
 const numberOf = (ref) => Number(/#([1-9][0-9]*)$/.exec(String(ref ?? ""))?.[1]);
 
-const ptag = (view, id) => {
+export const ptag = (view, id) => {
   const slot = projectSlot(id, view.data?.snapshot ?? null);
   return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${id}</span>`;
 };
-const props = (rows) => html`<dl class="wf-props">${rows.map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl>`;
+export const props = (rows) => html`<dl class="wf-props">${rows.map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl>`;
 
 // ---- the form --------------------------------------------------------------------------------------------------------------
 
@@ -112,29 +115,30 @@ const props = (rows) => html`<dl class="wf-props">${rows.map(([name, value]) => 
 const automationText = (a) => `${automationName(a)}, ${a.labels.length === 1 ? "label" : "labels"} ${a.labels.length < 2 ? a.labels : `${a.labels.slice(0, -1).join(", ")} and ${a.labels.at(-1)}`}`;
 
 /** What one run of it may spend, what it holds meanwhile, and what today's limit leaves, from the newest read of them. */
-function limitOf(automation, view) {
+export function limitOf(automation, view) {
   const rows = Array.isArray(view.data?.snapshot?.dollars?.rows) ? view.data.snapshot.dollars.rows : [];
   const row = rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null;
   const left = row !== null && Number.isSafeInteger(row.capMicros) && Number.isSafeInteger(row.counterMicros) ? Math.max(0, row.capMicros - row.counterMicros) : null;
   const of = (v) => (automation !== null && Number.isSafeInteger(v) ? v : null);
   return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left };
 }
-function limitHtml({ cap, left }) {
+export function limitHtml({ cap, left }) {
   const run = cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
   return html`<span>${run}${left === null ? null : html`; today has ${moneyHtml(left)} left`}</span>`;
 }
 
 /** A list in the form, as the card's box; `go` names what the script takes to the address, so it is no field of the body. */
 const pick = ({ go, label, options, value, cls = "select", id = null }) => html`<select class="${cls}"${id === null ? null : html` id="${id}"`} data-new-task-go="${go}" aria-label="${label}">${options.map((o) => html`<option value="${o.value}"${o.value === value ? html` selected` : null}>${o.label}</option>`)}</select>`;
-const box = ({ name, label, placeholder = null, type = null, mono = false, says = null }) => html`<input class="${`wf-box wf-box--field${mono ? " wf-mono" : ""}`}" name="${name}" aria-label="${label}" autocomplete="off" spellcheck="false"${type === "int" ? html` inputmode="numeric" data-type="int"` : null}${says === null ? null : html` data-says="${says}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}>`;
+export const box = ({ name, label, placeholder = null, type = null, mono = false, says = null, value = null }) => html`<input class="${`wf-box wf-box--field${mono ? " wf-mono" : ""}`}" name="${name}" aria-label="${label}" autocomplete="off" spellcheck="false"${type === "int" ? html` inputmode="numeric" data-type="int"` : null}${says === null ? null : html` data-says="${says}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${value === null ? null : html` value="${value}"`}>`;
 
 /** Where each project's tasks are kept: the one chosen first, then the rest, five at most. */
 const KEPT_SHOWN = 5;
-function keptHtml(nt, view) {
+export function keptHtml(nt, view) {
   const rows = [...nt.projects].sort((a, b) => Number(b.id === nt.project?.id) - Number(a.id === nt.project?.id)).slice(0, KEPT_SHOWN);
   const where = (p) => {
     const kinds = [...new Set(p.repositories.map((r) => FORGE_WORDS[r.kind]))];
-    return kinds.length === 0 ? "no forge yet" : html`an issue on ${listed(kinds)}`;
+    const here = p.folders.length === 0 ? null : `kept here, run on a copy of its ${p.folders.length === 1 ? "folder" : "folders"}`;
+    return kinds.length === 0 ? here ?? "nothing to work on yet" : html`an issue on ${listed(kinds)}${here === null ? null : `; on a folder, ${here}`}`;
   };
   return html`<div class="wf-kept" id="p-wn-kept" aria-label="Where the task is kept"><h4 class="wf-h4">${NEW_TASK_WORDS.kept}</h4><ul>${rows.map((p) => html`<li${p.id === nt.project?.id ? html` class="wf-kept--on"` : null}>${ui.icon(p.repositories.length === 0 ? "folder" : "git", { size: "sm" })}<span><b>${p.id}</b> ${where(p)}</span></li>`)}</ul>${nt.projects.length > rows.length ? html`<p class="wf-hint">And ${plural(nt.projects.length - rows.length, "more project")}.</p>` : null}<p class="wf-hint">${NEW_TASK_WORDS.keptNote}</p></div>`;
 }
@@ -152,7 +156,7 @@ function taskSection(nt, view) {
   const fields = draftFields(nt);
   const forge = FORGE_WORDS[r.kind];
   const offered = nt.automations.filter((x) => x.not === null);
-  const where = repositories.length === 1 ? html`<span>${r.repo}</span>` : repositoryPick(nt);
+  const where = repositories.length + nt.project.folders.length === 1 ? html`<span>${r.repo}</span>` : repositoryPick(nt);
   const rows = [
     ["Title", html`<textarea class="wf-box wf-title" name="title" rows="1" aria-label="Title" required maxlength="${String(titleMaxOf(r.member))}" autocomplete="off" placeholder="One line that says what is then different">${ui.textareaText(fields.title)}</textarea>`],
     ["Project", html`${ptag(view, nt.project.id)} ${where}`],
@@ -179,6 +183,7 @@ function taskSection(nt, view) {
 }
 
 function formHtml(nt, view, next) {
+  if (nt.folder) return folderForm(nt, view, next);
   const draft = draftShown(nt);
   const a = nt.automation;
   const { holds } = limitOf(a, view);
@@ -194,14 +199,17 @@ function formHtml(nt, view, next) {
 
 /** A list's first entry where nothing is chosen, so that picking any of them is a change. */
 const unpicked = (chosen) => (chosen === null ? [{ value: "", label: "pick one" }] : []);
-const repositoryPick = (nt, id = null) => pick({ go: "repository", id, label: "Repository", value: nt.repository?.member ?? "", options: [...unpicked(nt.repository), ...nt.repositories.map((x) => ({ value: x.member, label: x.repo }))] });
+/** Where in the project: its repositories, and its folders by their place in it (`folder:2`), which the script takes to the address. */
+const placeLabel = (nt) => (nt.project.folders.length === 0 ? "Repository" : nt.repositories.length === 0 ? "Folder" : "Repository or folder");
+const repositoryPick = (nt, id = null) => pick({ go: "repository", id, label: placeLabel(nt), value: nt.repository?.member ?? (nt.folder ? `folder:${nt.folder.at + 1}` : ""), options: [...unpicked(nt.repository ?? nt.folder ?? null), ...nt.repositories.map((x) => ({ value: x.member, label: x.repo })), ...nt.project.folders.map((f) => ({ value: `folder:${f.at + 1}`, label: `the folder ${f.name}` }))] });
+export const placePick = repositoryPick;
 /** The project as the card's pill, with its list inside. */
-const projectPick = (nt) => html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project ${pick({ go: "project", label: "Project", cls: "wf-pick__s", value: nt.project?.id ?? "", options: [...unpicked(nt.project), ...nt.projects.map((p) => ({ value: p.id, label: p.id }))] })}${ui.icon("chev", { size: "sm" })}</label>`;
+export const projectPick = (nt) => html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project ${pick({ go: "project", label: "Project", cls: "wf-pick__s", value: nt.project?.id ?? "", options: [...unpicked(nt.project), ...nt.projects.map((p) => ({ value: p.id, label: p.id }))] })}${ui.icon("chev", { size: "sm" })}</label>`;
 
 // ---- what happens, before and after --------------------------------------------------------------------------------------------
 
 /** When the run starts, from the machines as the newest read has them. */
-function whenHtml(view) {
+export function whenHtml(view) {
   const s = view.data?.snapshot ?? null;
   if ((Array.isArray(s?.queueCounts) ? s.queueCounts : []).find((q) => q?.queue === "pi-jobs")?.paused === true) return "pi is paused, so it waits in line until you resume.";
   const hosts = (Array.isArray(s?.hostBudgets) ? s.hostBudgets : []).filter((h) => beatFresh(h));
@@ -209,14 +217,14 @@ function whenHtml(view) {
   return hosts.some((h) => slotsOf(h).free > 0) ? "A machine is free, so it starts in about a minute." : "Every machine is busy, so it waits its turn in line.";
 }
 
-const step = (n, icon, text, done = false) => html`<li><span class="wf-n">${n}</span>${ui.icon(done ? "done" : icon, { size: "sm" })}<span>${text}</span></li>`;
+export const step = (n, icon, text, done = false) => html`<li><span class="wf-n">${n}</span>${ui.icon(done ? "done" : icon, { size: "sm" })}<span>${text}</span></li>`;
 const steps = (title, rows) => html`<div class="wf-next2"><h3 class="wf-h3">${title}</h3>${flow(rows)}</div>`;
 /**
  * A reading of the form that holds only as it stands: `when` is `start` or `open` (Let pi start right away), `plain` or `own`
  * (an option of the task's own). The script shows the one that holds at every change; with no script the form is as it was
  * drawn, started and with no option, and a `<noscript>` line beside it says the other.
  */
-const flow = (rows, when = null) => html`<ol class="wf-flow"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows}</ol>`;
+export const flow = (rows, when = null) => html`<ol class="wf-flow"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows}</ol>`;
 /** Step 4: where the pull request goes, and who merges it: by the automation as it is, and by the options the person gives. */
 const mergeStep = (merge, own = null) => step(4, "pr", html`Its pull request lands in <b>In review</b>. ${own !== null || merge === null
   ? taskMergeWords(merge, own)
@@ -289,7 +297,8 @@ export function newTaskNext(view) {
   const nt = view.data?.newTask ?? null;
   if (!canAct(view)) return html``;
   if (typeof view.query?.ask === "string") return afterHtml(nt?.asked, view);
-  return nt?.repository && view.query?.goal !== true && changesOffered(view) ? beforeHtml(nt, view) : html``;
+  if (view.query?.goal === true || !changesOffered(view)) return html``;
+  return nt?.folder ? folderBefore(nt, view) : nt?.repository ? beforeHtml(nt, view) : html``;
 }
 
 // ---- the dialog ----------------------------------------------------------------------------------------------------------------
@@ -303,7 +312,8 @@ function insteadOf(view, nt) {
   if (nt === null || nt.projects === null) return tile("Not known now", NEW_TASK_WORDS.projectsUnread, { fix: true });
   if (nt.projects.length === 0) return tile(NEW_TASK_WORDS.noProjectTitle, NEW_TASK_WORDS.noProjectText, { acts: ui.btn({ kind: ["sm", "primary"], icon: "folder", label: "Open Projects", href: hrefTo(view, "projects") ?? "/projects" }) });
   if (nt.project === null) return html`${projectPick(nt)}${tile(NEW_TASK_WORDS.pickProjectTitle, NEW_TASK_WORDS.pickText)}`;
-  if (nt.repository === null && nt.repositories.length > 0) return html`${projectPick(nt)}<div class="wf-dlg__cols"><div class="field"><label for="p-wn-repository">Repository</label>${repositoryPick(nt, "p-wn-repository")}</div></div>${tile(NEW_TASK_WORDS.pickRepositoryTitle, NEW_TASK_WORDS.pickText)}`;
+  if (nt.folder) return null;
+  if (nt.repository === null && nt.repositories.length + nt.project.folders.length > 0) return html`${projectPick(nt)}<div class="wf-dlg__cols"><div class="field"><label for="p-wn-repository">${placeLabel(nt)}</label>${repositoryPick(nt, "p-wn-repository")}</div></div>${tile(nt.folderGone ? NEW_TASK_WORDS.pickFolderTitle : NEW_TASK_WORDS.pickRepositoryTitle, NEW_TASK_WORDS.pickText)}`;
   if (nt.repository === null) return html`${projectPick(nt)}${tile(NEW_TASK_WORDS.noForgeTitle, NEW_TASK_WORDS.noForgeText)}`;
   return null;
 }

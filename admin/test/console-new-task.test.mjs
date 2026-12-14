@@ -350,8 +350,8 @@ test("each end has one thing to do, and one that started nothing shows no steps 
   assert.ok(!/wf-flow|put in line:/.test(unstarted), "no step says a run is on its way");
 });
 
-test("every state says the next part of #1358 once at most, and one with no automation on a label says so", async () => {
-  for (const [name, draw] of Object.entries(NEW_TASK_DRAW)) if (name.endsWith(".operator")) assert.ok([...(await draw()).matchAll(/the next part of #1358/g)].length <= 1, name);
+test("no state says that a part of #1358 is still to come, and one with no automation on a label says so", async () => {
+  for (const [name, draw] of Object.entries(NEW_TASK_DRAW)) if (name.endsWith(".operator")) assert.ok(!/part of #1358/.test(await draw()), name);
   assert.match(await drawNewTask({ query: "project=docs", triggers: [] }), /No automation of docs starts on a label\./);
   assert.match(await drawNewTask({ query: "project=web", triggers: NEW_TASK_MANY.filter((t) => t.run.command === "review") }), /No automation of web that starts on a label can be started from here\./);
 });

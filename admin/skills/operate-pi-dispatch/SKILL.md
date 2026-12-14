@@ -48,7 +48,7 @@ A read tool writes nothing to Valkey: it creates no queue key and prunes no stal
   IDs, doctor counts and venue declarations/provenance. Never a doctor fix's text, a host path or a command.
 - `dispatch_failed`: failed job IDs, queues, attempts and reason tokens. Never BullMQ's raw failure text.
 - `dispatch_waiting`: queued work's reason, due time and holder, from the waiting read model without reading job data.
-- `dispatch_work`: one issue's or pull request's work record by its reference (`github:owner/repo#12`): every run on it with its cause and outcome, its pull request's checks, review and whether it merges, and what it cost; no check name, no text.
+- `dispatch_work`: one issue's or pull request's work record by its reference (`github:owner/repo#12`): every run on it with its cause and outcome, its pull request's checks, review and whether it merges, and what it cost; no check name, no text. A task on a project's folder has one too (`local:ops#15`): its runs and where it stands.
 - `dispatch_setup`: first-run checklist states and trusted setup command arguments. A command in this result is advice,
   not permission to execute a person-only step.
 - `dispatch_triggers`: indices, configured execution facts, cron stalls and one-shot disarmed state. Indices are

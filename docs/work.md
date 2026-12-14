@@ -8,7 +8,9 @@ so far are in one place (issue #1309).
 
 The record is kept by the worker in Valkey, one per item, under `work:i:<item>`. The item is written forge first and
 in lower case, as the roadmap writes its references: `github:acme/web#12`, `gitlab:acme/web!7`. Every forge here reads
-a repository's path without case, so `Acme/Web` and `acme/web` are one item.
+a repository's path without case, so `Acme/Web` and `acme/web` are one item. A [task with no forge](#a-task-with-no-forge) is
+`local:<project>#<number>`, and the pages write it `ops-15`: its record holds its runs, their causes and their cost, and no pull
+request, no checks and no look.
 
 | Field | What it holds |
 |---|---|
@@ -47,7 +49,7 @@ token or `dispatch_work`, not the fleet chat, and not a log line. An item withou
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a
 refusal is an answer to someone's request on that item. A merge review is listed on the item whose change it reviewed.
 Runs on no item are not listed: a cron run on a repository (until the look finds its pull request), a roadmap's own
-jobs, local jobs, and pi-dispatch's internal runs (grouping questions, drafting answers, a dispatcher's decision, a
+jobs, runs in a folder itself, and pi-dispatch's internal runs (grouping questions, drafting answers, a dispatcher's decision, a
 model check). An attempt the queue retries, or a run that continues as a recovery, adds what it cost and stays open
 until its last record ends it. A record written twice adds nothing twice.
 
@@ -199,7 +201,7 @@ that it asks for by name. Not the other issues, not the history, and no token of
 says is data to it. An `AGENTS.md`, a `.pi/SYSTEM.md`, a skill or a package of the repository is no instruction there and nothing of it runs. Nor is your own [overlay](global-pi-overlay.md) in it: its house style holds in the run, not in the draft.
 
 **Keys in the repository stay out of it.** A file that holds secrets by its name is never read or named to pi: `.env` and its kind (not
-`.env.example`), `*.pem`, `*.key`, `id_rsa` and its kind (not `.pub`), `.npmrc`, `.netrc`, `credentials`, `credentials.json` and a few more; source such as
+`.env.example`), `.envrc`, `*.pem`, `*.key`, `*.p8`, `id_rsa` and its kind (not `.pub`), `.npmrc`, `.netrc`, `credentials`, `credentials.json`, `*.tfvars`, `*.tfstate` and a few more; source such as
 `credentials.ts` or `id_map.ts` is read. In everything else pi
 gets, the file list and the README too, what has the shape of a key or a token is taken out first. The draft then says that
 something was kept from pi, not what. A key in a shape nobody knows, in an ordinary file, is not found: take it out of the repository.
@@ -232,6 +234,11 @@ in System, Runs as any other, without your words and without the draft.
 
 The draft and your words are kept for a day, in Valkey, and any operator who has the address can read them. A worker needs a job
 image that declares [`taskDraft`](job-image.md).
+
+**On a folder** it is the same job for [a task with no forge](#a-task-with-no-forge). pi gets your words and the files of the folder's last
+commit. What you have not committed is not read, so none of it is in a draft. In place of an automation it picks one of the folder's skills that
+may be started from here. Only the machine that has the folder takes it, where a run may start in that folder too
+(`PI_DISPATCH_RUN_ROOTS`), and within 10 minutes, or nothing is spent. pi is told the folder's name, never where it is.
 
 ### One press, one run
 
@@ -274,6 +281,104 @@ and the page says that the label was not taken. An event of Azure DevOps names a
 worker keeps a digest of its own account's address beside the work item, never the address, and tells its own label from
 someone else's by that.
 
+## A task with no forge
+
+A project whose members are folders has no issue to keep a task in, so pi-dispatch keeps it (issue #1358). An operator makes one in
+**New task**: a title, what should happen, what is then true, and which of the folder's skills pi works with, or lets
+[pi draft it](#a-draft-by-pi). The task gets the
+project's next number, `ops-15`. A number is never given twice, also when two people press at once or a task was dropped.
+
+**The run never changes your folder.** The machine that has the folder makes a copy of its last commit, and pi works there. Tick
+**Copy its uncommitted work in too** and the copy holds that work as well, at most 5,000 files and 512 MB. The form and the preview name
+the files that go along and the ones that stay, up to 50 of each, and count the rest. Exactly what the preview named goes along: where one
+of those files changes before the copy is made, another comes or goes, or the folder gets another commit, nothing is copied, nothing is
+spent, and the task says so. Run it
+again shows what is there now. Where no machine can say what would go along, nothing can. What stays out:
+
+- what git ignores, by the folder's `.gitignore` files, its repository's `info/exclude` and your own list (`core.excludesFile`, or
+  `~/.config/git/ignore`);
+- a file that holds secrets by its name, ignored or not: `.env` and its kind, `.envrc`, keys and certificates, `credentials*`, `.npmrc`, `.netrc`,
+  `*.tfvars` and `*.tfstate`. A key in a file with an ordinary name is not seen, so read the names;
+- a file you told git not to look at (`git update-index --skip-worktree` or `--assume-unchanged`), as many keep a local password in one;
+- a symbolic link, and a repository of its own inside the folder.
+
+Where one of these is in the last commit too, what you changed in it stays out and the copy has the committed version, as in every run. The
+form and the preview say which.
+
+The copy has no remote, no history and no way back to the folder.
+
+**What it needs.** A git folder with a commit, the top one of its repository or a worktree of it, in a project of `projects.json`, on a
+machine whose worker lists it there too. The run is held to what `dispatch_run` and a local trigger's Fire now are held to, by that
+machine and at that moment:
+
+- the folder is under `PI_DISPATCH_RUN_ROOTS`, which is empty unless you set it, so no run starts until you do;
+- the skill is in the last commit and says `ai-trigger: allow`;
+- the hour has a start left (`PI_DISPATCH_RUN_PER_HOUR`, 3 unless you set it).
+
+New task asks the folder's machine for all of this as you open it, and says what is in the way. A machine that does not answer is
+waited for: 5 minutes after your Confirm the task says that none took it, and nothing was spent. The folder's and the project's
+[limits](scoped-limits.md) and [pause windows](pause-windows.md) count the run as any run there. It waits for no job that works in
+the folder itself, and keeps none out of it.
+
+**What pi changed waits for you**, in In review on the board. The task's page has what pi says of it, how many files it changed,
+and **See the change**: every file and its lines, read from the folder's machine as you open it. Then:
+
+- **Apply to the folder** writes it there, after a preview. It is all of it or nothing. Each file must still hold exactly what pi
+  started from; where one does not, nothing is written, the page names it, and the change stays kept. The preview belongs to what
+  it showed: a folder someone saved in before your Confirm asks for a new one. Nothing is committed: `git status` shows it, and
+  committing is yours.
+- **Run it again** gives pi your words, up to 4 KiB, and starts a paid run: from what the last one changed, or from the folder's last
+  commit, and with the folder's uncommitted work if you tick that. This is also how you answer what pi asks: on a folder it ends and
+  says what it needs, it does not wait. Where a change does not fit because of work you have not committed, tick that and take **Go on
+  from what the last run changed** off: pi then starts from the folder as it is. A run from the last commit would meet the same file.
+- **Drop it** throws the change away and ends the task. Nothing brings it back. What an Apply copied of your own files is no part of
+  that: the preview says what stays, where and until when.
+
+A run that stopped halfway leaves what it had changed by then, said as that. Files that git ignores are left out of the change.
+
+**Your own work is never lost to an Apply.** Before it writes, it keeps every file it replaces, deletes or changes the run bit of that is
+not in the last commit as it stands: byte for byte, with its mode and its time. Where that cannot be done, for want of room on the disk or
+over 512 MB, nothing is written and the page says so. The preview names these files, the first 12 and then a count, and so does the task once
+it is applied, with the size of the copies where that is over 100 MB. They are kept for 7 days, with **Put them
+back**: a preview and a Confirm of its own, after which the folder is what it was before the Apply. Your files are back, what was
+committed is as it was, and the new files the Apply added are gone. A new file you went on in since is yours: it stays, and is named. It is
+all of it or nothing here too, and once: where one of the other files changed since the Apply, nothing is written over it, and the page
+names it and the place your files are in. A file that is as your last commit has it, because you took it back with `git checkout .` or committed what you wrote since, is no such change: it
+is written over, the preview names it first and says so, and git has it. Once they are back, the task's card, its page and its story say so. What you save in the folder while an Apply writes is
+yours as well: it stays, the Apply is taken back, and what the file held before is kept and named. So is what a
+program that had a file open still writes in it until the Apply is done: the folder has the new file, and what the program wrote is kept and named.
+
+**Close what keeps a file open first**, a server with its log or a program with its SQLite file. Such a program writes on in the file it opened,
+under whatever name, and what it writes while the Apply is at that file can be lost. The preview says so where a `*.sqlite`, `*.db` or
+`*.log` is among the files that change.
+
+The copies are on the folder's machine, in `.folder-changes/.kept/` under the [artifacts folder](artifacts.md), for its worker's account
+alone, never in the folder and never in Valkey. `kept.json` says which file each number is. **Only the 7 days take them**: not a Drop, not a
+project that goes, not a task that Valkey lost, and not an Apply that was taken back, whose copies stay as long though the folder holds
+your files again. Where those are over 100 MB the task's page says how many, how large, where and until when. The 7 days begin when the page tells you of them, so a machine that was off in between takes nothing early. After that the
+task's page says that they were kept until then.
+
+**What Apply never does.** It runs nothing: no hook, no filter, no merge driver and no command of the folder's git config, and it does
+not use `git apply`. It writes no symbolic link and follows none, writes nothing below `.git` or in a repository inside the folder,
+and nothing outside the folder. A change with such a file in it is shown and can never be applied: run the task again and say so.
+When a write fails halfway, or the machine stops in it, everything is put back as it was, at once or when its worker starts again,
+and the page says so. That machine goes by what is on its own disk, whatever Valkey still knows of it. While it writes there is a folder
+`.pi-dispatch-<number>` at the top of yours, which is gone again when it is done. While a job works in the folder itself Apply says that
+and writes nothing.
+
+**Pressed twice** it is one task, one run and one Apply, from two tabs, two people or two consoles: each press is one step on the
+task, and the second finds it moved on.
+
+**Who sees what.** An operator signed in to the console reads the task. A viewer, an agent token, `dispatch_work` and `/api/state` get
+its number, its lane, its runs and their times, and how many files of yours were kept: no title, no words, no path of the folder and no
+file names. No job data and no log line holds your words, and pi's own secrets and this worker's are taken out of what pi writes to you.
+
+**Where it is kept.** The task is in Valkey (`tasks:folder`), while it is open and then 35 days, as its work record. What pi changed is
+on the folder's machine, in `.folder-changes` under the [artifacts folder](artifacts.md), for its worker's account alone, and goes when
+the task is applied or dropped; what an Apply kept of yours stays 7 days. At most 200 tasks are open at once, 50 in one project.
+
+Follow-ups, merge grants and the roadmap's drive are about pull requests, and a folder has none.
+
 ## Closed items stop costing
 
 A job can wait a long time: in the queue, for its date, for a pause window to end or for a lock. When its issue or pull
@@ -310,7 +415,7 @@ record; one that closed, or that nothing touched for 35 days, lets it go. The va
 a viewer alike, with no check name.
 
 **From an agent or the fleet chat**, `dispatch_work` reads it by its reference (`github:owner/repo#12`,
-`gitlab:group/project!7`): the record without check names, and beside it the panel's own sentences for the same facts.
+`gitlab:group/project!7`, `local:ops#15`): the record without check names, and beside it the panel's own sentences for the same facts.
 
 On the worker's host:
 

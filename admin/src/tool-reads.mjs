@@ -186,7 +186,7 @@ export async function readOperationalTool(kind, { paths, env = {}, now = Date.no
 
 /**
  * Issue #1309: one item's work record for an agent (`dispatch_work`), by its reference as the roadmap writes it
- * (`github:owner/repo#12`, `gitlab:group/project!7`): every run on it with why it started and how it ended, its pull
+ * (`github:owner/repo#12`, `gitlab:group/project!7`, or `local:ops#15` for a task pi-dispatch keeps itself): every run on it with why it started and how it ended, its pull
  * request with its checks, review and whether it merges, what it cost, and the panel's own sentences. References, ids,
  * numbers, closed words and times only (work-view.mjs `workShown`): no check name, no text. A reference that is not one
  * answers a refusal; a read that failed says so, never an empty record.
@@ -194,7 +194,7 @@ export async function readOperationalTool(kind, { paths, env = {}, now = Date.no
 export async function readWorkTool(item, { paths, now = Date.now, fleet: provided, reads = {} } = {}) {
   reads = { ...testReads, ...reads };
   const ref = typeof item === "string" ? item.trim().toLowerCase() : "";
-  if (ref !== "" && !WORK_ITEM_RE.test(ref)) return { work: null, refusal: "item must be a reference such as github:owner/repo#12 or gitlab:group/project!7" };
+  if (ref !== "" && !WORK_ITEM_RE.test(ref)) return { work: null, refusal: "item must be a reference such as github:owner/repo#12 or gitlab:group/project!7, or local:project#15 for a task pi-dispatch keeps itself" };
   // Every running job of each queue, as the console reads them (`activeLimit`), so a running item is in Working and not
   // taken for a queued one.
   const fleet = provided ?? (reads.fleet ?? rm.createFleetReader)(paths, { readOnly: true, nowFn: now, activeLimit: rm.ACTIVE_PER_QUEUE_MAX });

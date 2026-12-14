@@ -1353,7 +1353,7 @@ def newtask_page():
         <ul>
           <li class="wf-kept--on">{sm("git")}<span><b>web</b> an issue on GitHub</span></li>
           <li>{sm("git")}<span><b>billing-ui</b> an issue on GitLab</span></li>
-          <li>{sm("folder")}<span><b>ops</b> kept here as ops-15, run on a copy of its folder on mini1</span></li>
+          <li>{sm("folder")}<span><b>ops</b> kept here, run on a copy of its folder</span></li>
         </ul>
         <p class="wf-hint">Forgejo works as GitHub does. Azure DevOps too, but it is not tested yet. With no forge, the change waits in In review, and applying it to the folder is yours.</p>
       </div>
@@ -1380,16 +1380,17 @@ def newtask_page():
     under = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) +
              toolbar() + board(id_="p-wn-board"))
     inner = (f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
-             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{newtask_folder()}{newtask_own()}</div><div class="wf-stack">{newtask_pi()}{newtask_applied()}</div></div>{newtask_states()}</div>')
+             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{newtask_folder()}{newtask_own()}</div><div class="wf-stack">{newtask_pi()}{newtask_applied()}{newtask_back()}</div></div>{newtask_states()}</div>')
     return wshell("Tasks", ["Tasks", "New task"], inner, tab="New")
 
 
 def newtask_folder(id_="p-wn-folder"):
     """A project with no forge (#1358): pi-dispatch keeps the task, and it runs on a copy of its folder."""
     return wcard("A project with no forge", props([("Title", "<b>Shrink the images on the home page</b>"), ("Project", ptag("ops") + " the folder site, on mini1"),
-                                                    ("Kept as", "ops-15, in pi-dispatch"), ("Picked up by", "the skill tidy, as you chose"), ("Runs on", "a copy of the folder, from its last commit"), ("Limit", "$1.00 a run")]) +
+                                                    ("Kept as", "the next number of ops, in pi-dispatch"), ("Picked up by", '<select class="select" aria-label="Skill"><option>tidy</option><option>fix</option></select><p class="wf-hint">pi suggested this skill.</p>'), ("Runs on", "a copy of the folder, from its last commit"), ("Limit", "$1.00 a run")]) +
                  '<label class="wf-check"><input type="checkbox" checked> Copy its uncommitted work in too: 3 changed files</label>' +
-                 note("The run never changes your folder: it works on the copy, and what it changed is kept for you to apply. It needs a git folder, for the copy and for the change. The options, the draft and its cap are as above."),
+                 fold("What goes along", '<p class="wf-hint"><span class="code">index.html</span>, <span class="code">img/new.png</span> and <span class="code">notes/plan.md</span>.</p><p class="wf-hint"><b>Stays out:</b> <span class="code">id_rsa</span> holds secrets by its name.</p><p class="wf-hint"><b>What you changed stays out:</b> <span class="code">.env</span> holds secrets by its name, <span class="code">config/local.php</span> is one git was told not to look at. The copy has the last committed version, as in every run.</p><p class="wf-hint">What git ignores stays out too.</p>', open_=True, sub="3 files, and 3 that stay") +
+                 note("The run never changes your folder: it works on the copy, and what it changed is kept for you to apply. It needs a git folder, for the copy and for the change. The options are as above. pi drafts one here too, from what you write and the folder&#39;s last commit: what is not committed is not read."),
                  id_=id_, sub="the same dialog, on ops")
 
 
@@ -1405,10 +1406,21 @@ def newtask_pi(id_="p-wn-pi"):
 
 
 def newtask_applied(id_="p-wn-applied"):
-    return wcard("When it is done", f"""<div class="tk__top">{mark()}{ptag("ops")}<span class="tk__ref">ops-15</span><span class="badge tone-attention">{ic("pr")}In review</span></div>
+    return wcard("Its change waits for you", f"""<div class="tk__top">{mark()}{ptag("ops")}<span class="tk__ref">ops-15</span><span class="badge tone-attention">{ic("pr")}In review</span></div>
   <p class="wf-say"><b>12 files changed.</b> pi shrank 11 images and their page: 8.2 MB less. Your folder is as you left it.</p>""" +
                  acts(btn("Apply to the folder", "primary", "done"), btn("See the change", "", "eye"), btn("Drop it", "ghost")) +
-                 note("Applying is a person&#39;s, after a preview that lists each file. It is refused, and nothing is written, when the folder has changed in the same places since; the change stays kept."), id_=id_, sub="on its task")
+                 note("Applying is a person&#39;s, after a preview that lists the files. It is refused, and nothing is written, when the folder has changed in the same files since; the change stays kept.") +
+                 fold("Run it again", '<textarea class="wf-compose__t wf-box wf-grow wf-grow--3" rows="3" aria-label="What you say to pi for this run" placeholder="Answer what pi asks, or say what should be different."></textarea><label class="wf-check"><input type="checkbox" checked> Go on from what the last run changed</label><label class="wf-check"><input type="checkbox"> Copy the folder&#39;s uncommitted work in too</label><p class="wf-hint">Without the first, pi starts from the folder&#39;s last commit. Where the change does not fit any more because of work that is not committed, take the first off and tick the second: pi then starts from the folder as it is.</p>' + acts(btn("Run it again", "", "rerun")), open_=True, sub="with what you say to pi"), id_=id_, sub="on its task")
+
+
+def newtask_back(id_="p-wn-back"):
+    """After Apply (#1358): what it wrote over that git does not have is kept, and the folder can be made what it was."""
+    return wcard("Applied to the folder", f"""<div class="tk__top">{mark()}{ptag("ops")}<span class="tk__ref">ops-15</span><span class="badge tone-ok">{ic("done")}Done</span></div>
+  <p class="wf-say"><b>12 files applied to the folder</b>, by ops. Nothing was committed: that is yours.</p>
+  <p class="wf-say"><b>4 files of yours were kept</b> on mini1, until 21 December, with the work in them that was not committed: <span class="code">index.html</span>, <span class="code">img/hero.jpg</span>, <span class="code">img/team.jpg</span>, <span class="code">run.sh</span>.</p>""" +
+                 acts(btn("Put them back", "")) +
+                 note("Put them back makes the folder what it was before the Apply, and takes away the 3 new files it added. One you went on in stays, and is named. It is refused, and nothing is written, where one of these files changed since; one that is as your last commit has it is written over, and the preview names it: git has it. More than 12 files are a count, and more than 100 MB says its size. Done, its card, its page and its story say that they were put back. A viewer sees the number alone."),
+                 id_=id_, sub="on its task, for 7 days")
 
 
 def newtask_own(id_="p-wn-own"):
@@ -1438,7 +1450,7 @@ def newtask_states(id_="p-wn-states"):
         state_tile(None, "Azure DevOps, not tested yet", "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253). A label the project does not have yet needs the Create tag definition permission.", ""),
         state_tile("fix", "The forge refused it", "GitHub did not open the issue: the token on mini1 may not write issues in acme/web. Nothing started, and your words are kept.", btn("Edit it and try again", "primary", "edit") + btn("Open Connections", "ghost", "chev-r")),
         state_tile(None, "No automation takes it", "No automation of web starts on a label. Open the issue alone, or add an automation first.", btn("New automation", "ghost", "plus")),
-        state_tile("fix", "Not a git folder", "billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there, or keep the task on a forge.", ""),
+        state_tile("fix", "Not a git folder", "The folder billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there and commit, or keep the task on a forge.", ""),
         state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
         state_tile(None, "A goal, as several tasks", "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue (WorkGoal).", "")])
     return wcard("New task in its other states", f'<div class="stts">{tiles}</div>', id_=id_)
@@ -2059,7 +2071,7 @@ README = {
 """,
 "WorkNewTask": f"""New task: a sentence in your words, pi's draft of the issue, and what happens when you create it; then the same for a project with no forge, and its other states.
 
-**Built in part (#1358)**, at `/tasks/new`: the dialog written by hand or from pi's draft, for a project on a forge, from the sidebar (N), the board and Home's composer, with the issue made by a worker and its run started. Not yet in the console: a project with no forge (#1358's next part), and a goal (#1310). The page is drawn over the board at an address of its own, so a reload and a link keep it.
+**Built (#1358)**, at `/tasks/new`: the dialog written by hand or from pi's draft, for a project on a forge, from the sidebar (N), the board and Home's composer, with the issue made by a worker and its run started; and the same for a folder of a project, whose task pi-dispatch keeps itself, with its change on the task's own page. Not yet in the console: a goal (#1310). The page is drawn over the board at an address of its own, so a reload and a link keep it.
 
 **How a person uses it.**
 - **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made. Until #1310 lands its button says so.
@@ -2072,10 +2084,10 @@ README = {
 - **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone.
 - **What happens.** pi-dispatch opens the issue with the label, the person's Create task starts the automation on it, the task shows under Working, and its pull request lands in In review.
 - **Create task** opens the issue and starts pi on it. **Only open the issue** opens it without the label, and nothing starts.
-- **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. The run never changes the folder itself. **When it is done**, the change waits in In review on its task, and a person applies it to the folder, after a preview, or drops it.
+- **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. No automation starts it: the person picks one of the skills the folder has that may be started from here. The run never changes the folder itself. What goes along of the uncommitted work is named, and so is what stays: files that hold secrets by their name, files git was told not to look at, links, repositories inside. Exactly what the preview named goes along. **pi's draft** is the same here: from the person's words and the folder's last commit, with one of its skills picked in place of an automation. **Its change waits** in In review on its task (`/tasks/local:ops#15`), with what pi says of it, every file and its lines. A person applies it to the folder, after a preview, or drops it, or runs the task again with words of their own; that form is closed until they open it, so the page goes on being told what is new. With the change open, Apply stands with it, solid where it fits. Apply writes all of it or none, and commits nothing. **What it writes over and git does not have is kept** on the folder's machine for 7 days: Put them back makes the folder what it was before the Apply. Dropping the task takes none of that.
 - **Other states**: write it yourself; the draft stopped at its cap, its model needs a larger one, its machine could not read the repository or has an old image, or nobody knows how it ended; Azure DevOps, not tested yet; the forge refused it; no automation takes it; not a git folder; a viewer or a read-only console; a goal.
 
-**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-pi`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-own`, `p-wn-applied`, `p-wn-states`.
+**Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-pi`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-own`, `p-wn-applied`, `p-wn-back`, `p-wn-states`.
 
 **The server provides.** The projects and their repositories; the label triggers of each repository and their limits; pi's draft, from a small job of a worker's that has the words and the code and no token of a forge; today's room under the limits; #1294's issue creation on each forge; #1309's work records for a project with no forge, where the record is the task, with its change kept beside it.
 
@@ -2085,6 +2097,8 @@ README = {
 - A draft is a paid job, so its cost and its cap are said where it is started. Pressed twice, in two tabs or after an answer that was lost, it is one draft and one spend. Nothing else is spent until the task's run reserves its limit.
 
 **Added for #1358.** The dialog written by hand (`p-wn-own`) and where a draft stands (`p-wn-pi`), drawn when they were built: a draft's title, text and Done when are the same fields, filled, in place of a list with an Edit link, since the person goes on from them. The run options and a folder's uncommitted work, from the carry-over list. Three sentences changed with what was decided since: a draft costs a little and says so, a folder's task runs on a copy and a person applies its change, and Azure DevOps is not tested yet.
+
+**Changed for #1358's folders.** The form says the next number and not ops-15, since the number is given as the task is made. A draft by pi reads the folder's last commit on the machine that has it, and suggests one of its skills. Run it again is new: a person answers what pi asked, or asks for something else, and the next run goes on from the last change, or starts from the folder as it is with the work there that is not committed. Put them back (`p-wn-back`) is new: Apply may never make a person's uncommitted work disappear.
 
 {FIX} The new issue web#530 is sample data, and so is ops-15.
 """,

@@ -7,6 +7,7 @@
  * (`@edgehero/pi-dispatch/new-task`, whose rules these are). Everything here is config the operator wrote: projects.json's
  * members and the triggers file's label triggers.
  */
+import { foldersOf } from "./folder-task-view.mjs";
 import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -88,7 +89,9 @@ const shownAutomation = ({ index, digest, flow, labels, not, entry }) => ({
  * What the page draws the form from: `{ projects, project, repositories, repository, automations, automation }`, the chosen
  * ones being those the address names, else the first that can start something, else the first there is. `optionsFor`: the automation is
  * the one the person's options are for, and not one they picked. A project or a
- * repository the address names and the deployment does not have is null, never another in its place: the person picks again.
+ * repository the address names and the deployment does not have is null, never another in its place: the person picks again. `query.draftOf` is
+ * the folder a draft of pi's is for, `{ project, folder }` with its path: the form is on it where nothing else was picked, and `draftOf` says
+ * which of the project's folders it is, by its place.
  * `projects` null where
  * projects.json could not be read; `triggersUnread` where the triggers file could not. `reserveOf(run)` is the worker's own
  * estimate of a run (`estimateReserve`): what the chosen one may spend and what it holds.
@@ -97,11 +100,17 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   if (!Array.isArray(projects)) return { projects: null };
   const entries = triggers?.unread === true ? [] : triggers?.entries ?? [];
   const offered = (member) => taskAutomationsOf(entries, member).filter((a) => a.not === null);
-  const rows = projects.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, repositories: repositoriesOf(p), folders: (Array.isArray(p.members) ? p.members : []).length - repositoriesOf(p).length }));
+  const rows = projects.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, repositories: repositoriesOf(p), folders: foldersOf(p).map(({ at, name }) => ({ at, name })) }));
   const starts = (p) => p.repositories.some((r) => offered(r.member).length > 0);
   const project = rows.find((p) => p.id === query.project) ?? (query.project === undefined ? rows.find(starts) ?? rows.find((p) => p.repositories.length > 0) ?? rows[0] : undefined) ?? null;
   const repositories = project?.repositories ?? [];
-  const repository = repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
+  // A folder of the project (issue #1358): the one the address names by its place, or, where no repository is there to take a task, the first.
+  const folders = project?.folders ?? [];
+  const { draftOf } = query;
+  const ofDraft = draftOf === undefined ? null : foldersOf(projects.find((p) => p?.id === draftOf.project)).find((f) => f.folder === draftOf.folder) ?? null;
+  const at = query.folder ?? (query.repository === undefined && draftOf !== undefined && project?.id === draftOf.project ? ofDraft?.at ?? -1 : undefined);
+  const folder = query.repository !== undefined ? null : Number.isSafeInteger(at) ? folders.find((f) => f.at === at) ?? null : repositories.length === 0 ? folders[0] ?? null : null;
+  const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
   const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
   const automations = found.map(shownAutomation);
   // The one a draft of pi's suggests is picked only where it is still the automation pi was shown, and none else was asked for.
@@ -116,8 +125,17 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const setFor = query.automation === undefined && !unplaced ? one(query.options) : undefined;
   const asked = picked ?? setFor ?? (query.automation === undefined ? fits : undefined);
   const automation = asked ?? (unplaced ? null : automations.find((a) => a.not === null)) ?? null;
-  const reserve = automation === null ? null : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
-  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, projects: rows, project, repositories, repository, automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
+  const reserve = automation === null ? (folder === null ? null : reserveOf({ kind: "local" })) : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
+  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
+}
+
+/**
+ * The same places, with what the chosen folder is (`look`, folder-task-view.mjs), read from the machine that has it. Its path is this host's and the
+ * projects file's, and is in nothing the page is drawn from.
+ */
+export async function withFolderLook(places, { projects, look }) {
+  const path = places.folder === undefined ? undefined : foldersOf((projects ?? []).find((p) => p?.id === places.project.id)).find((f) => f.at === places.folder.at)?.folder;
+  return path === undefined ? places : { ...places, look: await Promise.resolve().then(() => look(path)).catch(() => ({ error: "folder-unread" })) };
 }
 
 /** A refusal a plan throws, which the action answers as it is. */
@@ -136,7 +154,7 @@ export function planNewTask(body, { projects, triggers }) {
   const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
   if (entry === undefined) refuse("pick one of the projects this deployment has; nothing was made");
   const repositories = repositoriesOf(entry);
-  if (repositories.length === 0) refuse(`${project} has no repository on a forge; keeping its tasks here comes with the next part of #1358. Nothing was made`);
+  if (repositories.length === 0) refuse(`${project} has no repository on a forge: a task of it is made on one of its folders. Nothing was made`);
   const place = repositories.find((r) => r.member === repository) ?? (repository === undefined && repositories.length === 1 ? repositories[0] : undefined);
   if (place === undefined) refuse(`${project} has ${repositories.length === 1 ? "one repository" : "several repositories"}: say which one this task is for (${repositories.map((r) => r.repo).join(", ")}); nothing was made`);
   const words = taskWordsOf({ title, body: text, doneWhen, member: place.member });
