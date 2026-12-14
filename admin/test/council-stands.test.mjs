@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { after, test } from "node:test";
 import { COUNCIL_KEPT_MS, councilRecordOf, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, agentCouncil, councilHas, councilIdOfRow, councilKindWord, councilStands, makeCouncilReads } from "../src/council-view.mjs";
-import { councilFactHtml, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
+import { councilFactHtml, councilFold, councilOutcomeText, councilViewerText, councilWhy, noClassText, standsText, votedText } from "../src/console/council-part.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
@@ -31,6 +31,7 @@ test("a council has a request while it votes or was asked a moment ago, and neve
     "votes, past its end and not yet given up": [votes({ deadlineAt: NOW - COUNCIL_OVERDUE_MS }), "voting"],
     "votes, its worker gone": [votes({ deadlineAt: NOW - COUNCIL_OVERDUE_MS - 1 }), "overdue"],
     "votes, with no end": [votes({ deadlineAt: null }), "overdue"],
+    "votes, its end not there at all": [votes({ deadlineAt: undefined }), "overdue"],
     "votes, and began later than now": [votes({ startedAt: NOW + MIN + 1, deadlineAt: NOW + 9 * MIN }), "unclear"],
     "votes, and began a moment later than now": [votes({ startedAt: NOW + MIN, deadlineAt: NOW + 9 * MIN }), "voting"],
     "votes, and was asked later than now": [votes({ at: NOW + MIN + 1 }), "unclear"],
@@ -137,6 +138,16 @@ test("a task whose council a person took over, and a viewer's facts of it, say t
     assert.doesNotMatch(html, /votes now|votes on it now|0s of 5m/, role);
   }
   assert.ok(text((await drawWith("task", item, { world })).html).includes("A person took it over. The votes that come in stay as advice."));
+});
+
+test("the fold and the table of who has voted say what came of a council that counts no votes: taken over before it began, stopped, or its worker gone", async () => {
+  const fold = (record) => { const { sub, body } = councilFold(record, { now: NOW }); return text(`${sub}. ${body}`); };
+  assert.ok(fold(dead()).includes("the council · did not finish in its time. It did not finish in its time. No vote came of it that this page can show."), fold(dead()));
+  assert.ok(fold({ ...WAITING().record, taken: { at: NOW } }).includes("the council · a person took it over. No member was asked yet."));
+  assert.ok(fold(votes()).includes("the council · votes now. Round 1: 2 of 3 voted, 40s of 5m. What each chose shows once the votes are counted."), fold(votes()));
+  const table = async (over) => panel(await drawCouncil({ councils: [{ ...VOTING(), record: votes(over) }] }), "p-wco-votes");
+  for (const over of [{ taken: { at: NOW } }, { person: { by: "person", at: NOW, choice: null, ended: null, agreed: null } }]) assert.ok((await table(over)).includes("cost claude-haiku-5-5 stopped stopped"), await table(over));
+  assert.ok((await table({})).includes("cost claude-haiku-5-5 votes now waits"));
 });
 
 // ---- what a record does not say ------------------------------------------------------------------------------------------------------
