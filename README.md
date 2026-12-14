@@ -416,8 +416,8 @@ updates by itself ([updates](docs/console.md#updates)).
 [what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-13">
-  <img src="docs/images/console/console-project.png?v=2026-12-13" alt="One project: what it has spent, its runs of the last day, what its runs loaded on each machine and where they differ, its members and its limits">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-14">
+  <img src="docs/images/console/console-project.png?v=2026-12-14" alt="One project: what it has spent, its runs of the last day, whether a council looks at its requests first, what its runs loaded on each machine and where they differ, its members and its limits">
 </picture>
 
 **A trigger:** what starts it, what it has cost and [what its jobs get](#what-a-job-gets) on each machine, which you can change right there.
