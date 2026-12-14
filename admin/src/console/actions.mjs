@@ -672,6 +672,8 @@ async function snapshotOf(ctx, opts = {}, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
 
 /** How long an answer's preview waits to know what its request's council made of it: a line of it, and never a reason to wait. */
 export const COUNCIL_LINE_READ_MS = 1500;
+/** How long a council may still take, of a record or a plan that may not say its minutes. */
+const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its ${plural(minutes, "minute")}` : "in its own time");
 /**
  * Issue #1240 (the WorkTask card): what this answer is to the project's council, one line or none: that it counts in the shadow
  * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
@@ -683,8 +685,7 @@ async function councilLines(ctx, asks, key) {
   if (record === null || record.taken || typeof record.project !== "string") return [];
   // One whose worker is gone finishes nothing, so it is nothing to wait for or to say here (`councilStands`).
   if (record.state === "voting") {
-    const within = record.minutes === null ? "in its own time" : `within its ${plural(record.minutes, "minute")}`;
-    return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${within}: its votes stay beside your answer as advice.`];
+    return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
   }
   if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
@@ -2284,7 +2285,7 @@ const jobActions = [
       if (!taken.voting) return { ok: true, jobId: plan.jobId };
       const stop = await Promise.resolve().then(() => ctx.a.fleet.cancelActive({ jobId: plan.jobId })).catch(() => null);
       if (stop?.ack !== undefined) return { ok: true, jobId: plan.jobId, ack: stop.ack === "" ? "the worker" : String(stop.ack) };
-      return { ok: true, jobId: plan.jobId, note: plan.overdue ? `no worker answered for the job: it settles nothing, and its whole ${usd2(plan.capMicros)} stays counted in ${plan.project}'s day.` : `no worker said that it stopped the job: it ends by itself within its ${plural(plan.minutes, "minute")}, and what it says settles nothing.` };
+      return { ok: true, jobId: plan.jobId, note: plan.overdue ? `no worker answered for the job: it settles nothing, and its whole ${usd2(plan.capMicros)} stays counted in ${plan.project}'s day.` : `no worker said that it stopped the job: it ends by itself ${withinText(plan)}, and what it says settles nothing.` };
     },
   },
   {

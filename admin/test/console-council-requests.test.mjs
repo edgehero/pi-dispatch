@@ -545,12 +545,23 @@ test("an agent's copy of a waiting request says what its council came to in clos
   assert.equal(navParkedCount({ snapshot: copy, now: NOW }).count, needsCountOf(needsOf(copy, { now: NOW, held: true })).count - 1, "nor does its count");
 });
 
+test("after Decide now the banner leads to where the request is answered, and to nowhere on that page itself", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": ["taken"] } });
+  const flash = { summary: "You decide api#131 (gh-2f6a) now, in place of api's council", by: "alice", auditSeq: 41, count: 1, undo: "Nothing", open: { label: "Open api#131", href: "/tasks/github%3Aacme%2Fapi%23131" } };
+  const banner = async (name, query, open = flash.open) => /<div class="banner[^>]*data-done.*?<\/section>/s.exec((await drawWith(name, query, { world, flash: { ...flash, open } })).html)?.[0] ?? "";
+  const leads = async (...args) => { const html = await banner(...args); assert.ok(html.includes("in place of api&#39;s council"), html); return html.includes(">Open api#131</a>"); };
+  assert.deepEqual([await leads("parked", ""), await leads("tasks", ""), await leads("task", "item=github%3Aacme%2Fweb%23415"), await leads("task", "item=github%3Aacme%2Fapi%23131")], [true, true, true, false]);
+  // A run is named by its address's query, and the page it is on may say more there.
+  const run = { label: "Open api#131", href: "/run?id=gh-2f6a" };
+  assert.deepEqual([await leads("parked", "", run), await leads("parked", "", { ...run, href: "/parked?x=1" }), await leads("parked", "", { ...run, href: "/parked" })], [true, true, false]);
+});
+
 test("an agent reads the same number as a person, whatever its council does with a request: waits, votes, is gone, was taken over, was decided first or ended", async () => {
   const lane = (html) => text(/<section class="ln ln--you".*?<p class="ln__hint">.*?<\/p>/s.exec(html)[0]);
   const strip = (html) => text(/<a class="fl__s tone-parked fl__s--you".*?<\/a>/s.exec(html)[0]);
   const seen = new Map();
   const CASES = {
-    waiting: ["waiting"], late: ["waiting", { at: NOW - COUNCIL_LINE_MS }], voting: ["voting"], unclear: ["voting", { startedAt: NOW + 5 * MIN, deadlineAt: NOW + 10 * MIN }],
+    waiting: ["waiting"], late: ["waiting", { at: NOW - COUNCIL_LINE_MS }], voting: ["voting"], unclear: ["voting", { startedAt: NOW + 60 * MIN, deadlineAt: NOW + 65 * MIN }], ahead: ["voting", { startedAt: NOW + 5 * MIN, deadlineAt: NOW + 10 * MIN }],
     overdue: ["voting", { deadlineAt: NOW - COUNCIL_OVERDUE_MS - 1 }], taken: ["taken"], decided: ["voting", { person: { choice: null, by: "person", at: NOW - MIN, ended: null, agreed: null } }], split: ["split"],
   };
   for (const [what, [came, over]] of Object.entries(CASES)) {
@@ -564,7 +575,7 @@ test("an agent reads the same number as a person, whatever its council does with
     assert.deepEqual(person.home, person.board, what);
     seen.set(what, person.home.count);
   }
-  assert.deepEqual(Object.fromEntries(seen), { waiting: 9, late: 10, voting: 9, unclear: 10, overdue: 10, taken: 10, decided: 10, split: 10 });
+  assert.deepEqual(Object.fromEntries(seen), { waiting: 9, late: 10, voting: 9, unclear: 10, ahead: 9, overdue: 10, taken: 10, decided: 10, split: 10 });
 });
 
 test("no page says any more that a council waits for #1240, and what still waits for #1241 is named", () => {

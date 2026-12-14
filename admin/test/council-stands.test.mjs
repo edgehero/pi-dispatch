@@ -32,9 +32,13 @@ test("a council has a request while it votes or was asked a moment ago, and neve
     "votes, its worker gone": [votes({ deadlineAt: NOW - COUNCIL_OVERDUE_MS - 1 }), "overdue"],
     "votes, with no end": [votes({ deadlineAt: null }), "overdue"],
     "votes, its end not there at all": [votes({ deadlineAt: undefined }), "overdue"],
-    "votes, and began later than now": [votes({ startedAt: NOW + MIN + 1, deadlineAt: NOW + 9 * MIN }), "unclear"],
+    "votes, and began later than now, while the request was its own": [votes({ startedAt: NOW + MIN + 1, deadlineAt: NOW + 9 * MIN }), "unclear", true],
+    "votes, and began later than now, long after it was asked": [votes({ startedAt: NOW + 30 * MIN, deadlineAt: NOW + 35 * MIN }), "unclear"],
+    "votes, and began in its last minute in line": [votes({ at: NOW - 10 * MIN, startedAt: NOW - MIN, deadlineAt: NOW + 4 * MIN }), "voting", false],
+    "votes, and began a moment before that": [votes({ at: NOW - 10 * MIN, startedAt: NOW - MIN - 1, deadlineAt: NOW + 4 * MIN }), "voting"],
+    "votes, and does not say when it began": [votes({ startedAt: null }), "voting", false],
     "votes, and began a moment later than now": [votes({ startedAt: NOW + MIN, deadlineAt: NOW + 9 * MIN }), "voting"],
-    "votes, and was asked later than now": [votes({ at: NOW + MIN + 1 }), "unclear"],
+    "votes, and was asked later than now": [votes({ at: NOW + MIN + 1, startedAt: NOW + 2 * MIN }), "unclear"],
     "waits": [waits, "waiting"],
     "waits, its last moment": [{ ...waits, at: NOW - COUNCIL_LINE_MS + 1 }, "waiting"],
     "waits too long": [{ ...waits, at: NOW - COUNCIL_LINE_MS }, "late"],
@@ -45,9 +49,9 @@ test("a council has a request while it votes or was asked a moment ago, and neve
     "is in a state nobody knows": [votes({ state: "adjourned" }), null],
     "is a later release's": [{ newer: true, id: "x" }, null],
   };
-  for (const [what, [record, stands]] of Object.entries(cases)) {
+  for (const [what, [record, stands, has = ["voting", "waiting"].includes(stands)]] of Object.entries(cases)) {
     assert.equal(councilStands(record, NOW), stands, what);
-    assert.equal(councilHas(record, NOW), ["voting", "waiting"].includes(stands), what);
+    assert.equal(councilHas(record, NOW), has, what);
   }
   for (const record of [null, undefined]) assert.equal(councilHas(record, NOW), false);
 });
@@ -73,6 +77,29 @@ test("how long it has it is told by Valkey's clock: a console an hour behind the
   // Without Valkey's own count a record from later than now is not believed: the request is the person's.
   assert.deepEqual(await after(MIN, -HOUR, { blind: true }), [false, false]);
   assert.deepEqual(await after(MIN, 0, { blind: true }), [true, true]);
+});
+
+test("a request once given back to the person never hides again, whenever its votes begin, whatever the voting worker's clock says and though that worker dies", () => {
+  // A worker an hour ahead of the one that asked, dead after its first vote: until its end was "past", the request came back and hid again.
+  const hour = votes({ at: NOW, startedAt: NOW + 60 * MIN, deadlineAt: NOW + 65 * MIN });
+  for (const t of [0, 30, 59, 60, 70, 80, 81, 200]) assert.equal(councilHas(hour, NOW + t * MIN), false, `${t} minutes on`);
+  const longest = [];
+  for (const ahead of [-60, -1, 0, 1, 2, 5, 8, 9, 10, 30, 60, 600]) {
+    for (const starts of [0, 2, 8, 9, 10, 12, 40]) {
+      const had = [];
+      for (let t = 0; t <= starts + Math.max(0, ahead) + 40; t += 0.5) {
+        const startedAt = NOW + (starts + ahead) * MIN;
+        const record = t < starts ? { ...WAITING().record, at: NOW } : votes({ at: NOW, startedAt, deadlineAt: startedAt + 5 * MIN });
+        had.push(councilHas(record, NOW + t * MIN));
+        assert.equal(councilHas(agentCouncil(record), NOW + t * MIN), had.at(-1), "and an agent's copy says the same");
+      }
+      const given = had.indexOf(false);
+      assert.ok(given >= 0 && !had.slice(given).includes(true), `its clock ${ahead} minutes ahead, its votes begun after ${starts}: ${had.map(Number).join("")}`);
+      longest.push(given / 2);
+    }
+  }
+  // Begun eight minutes after it was asked, five minutes of its own and fifteen past them: the first look after that.
+  assert.equal(Math.max(...longest), 28.5, "no council of five minutes has it longer");
 });
 
 test("an agent's copy and a page's own council carry the same clock, so each says the same of one request", async () => {
@@ -102,6 +129,7 @@ test("one whose worker is gone, or whose request a person took, votes nowhere: n
   assert.equal(councilOutcomeText(agentCouncil(dead()), NOW), "did not finish in its time, so it went to a person");
   assert.equal(councilViewerText(agentCouncil(taken), NOW), "A person took this over from the council.");
   assert.equal(standsText(agentCouncil(votes()), NOW), "It votes now");
+  assert.deepEqual([standsText(agentCouncil(decided), NOW), councilViewerText(agentCouncil(decided), NOW)], ["It was decided while it looked", "It was decided while the council looked at it."], "and never that it votes now");
   assert.deepEqual([agentCouncil({ ...decided, person: { ...decided.person, choice: "per-key" } }).person, agentCouncil(votes({ person: { by: null, at: null, ended: "expired" } })).person, councilStands(agentCouncil(decided), NOW)], [{ at: NOW }, { at: null }, "decided"], "when it was decided, and never which choice, who or how it ended");
   // A vote that runs over says that, and one whose times nobody here can read says no time.
   assert.equal(votedText(votes({ startedAt: NOW - 6 * MIN, deadlineAt: NOW - MIN }), NOW), "Round 1: 2 of 3 voted, past its 5 minutes");

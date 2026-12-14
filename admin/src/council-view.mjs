@@ -99,8 +99,18 @@ export function councilStands(record, now) {
   if (voting) return t > record.deadlineAt + COUNCIL_OVERDUE_MS ? "overdue" : "voting";
   return t - record.at < COUNCIL_LINE_MS ? "waiting" : "late";
 }
-/** Whether a council has the request now, so that it is not a person's yet: it votes, or it was asked a moment ago and waits to start. */
-export const councilHas = (record, now) => ["voting", "waiting"].includes(councilStands(record, now));
+/**
+ * Whether a council has the request now, so that it is not a person's yet: it was asked a moment ago and waits to start, or it votes
+ * and began while the request was still its own. One that began later, or whose worker's clock is so far ahead that it seems to,
+ * never takes back what a person's list had: `startedAt` is that worker's clock and `at` the asking one's, a minute apart at most.
+ */
+export function councilHas(record, now) {
+  const stands = councilStands(record, now);
+  if (stands === "waiting") return true;
+  const inLine = Number.isSafeInteger(record?.startedAt) && record.startedAt - record.at < COUNCIL_LINE_MS - COUNCIL_CLOCK_MS;
+  // One that began in line and a little later than now, by that other clock, has it all the same: else it would go and come back.
+  return inLine && (stands === "voting" || (stands === "unclear" && record.state === "voting" && councilClock(record, now) >= record.at - COUNCIL_CLOCK_MS));
+}
 
 /** Whether the members were ever asked anything. A council that a cap, a thin context or a person stopped before that spent nothing. */
 export const councilStarted = (record) => record?.startedAt !== null && record?.startedAt !== undefined;

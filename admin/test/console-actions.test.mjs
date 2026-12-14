@@ -3904,6 +3904,8 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
     assert.equal(late.status, 200, late.text);
     assert.ok(late.json().change.summary.endsWith("in place of api's council, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
   }
+  planned = { plan: { ...plan, minutes: null } };
+  assert.ok((await again()).json().change.summary.endsWith("it ends by itself in its own time, and what it says settles nothing."), "a record that does not say its minutes");
   // Its worker is gone: nothing goes back, before the confirm or after it.
   planned = { plan: { ...plan, overdue: true } };
   const gone = (await c.act("council-take-over", { council })).json();

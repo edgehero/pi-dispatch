@@ -295,6 +295,14 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   assert.equal(got.plan.voting, false);
   assert.deepEqual(await waiting.take(got.plan), { ok: true, voting: false });
   assert.deepEqual((await waiting.store.read(waiting.id)).outcomes.includes("taken-over"), true);
+  // The take over is what ended it, so the next person reads that and not that it finished.
+  for (const answer of [await waiting.take(got.plan), { invalid: (await waiting.plan()).refusal }]) assert.match(answer.invalid, /^a person was first: this request was taken over or decided already/);
+  const person = { choice: "per-key", by: "person", at: COUNCIL_NOW, ended: null, agreed: null };
+  for (const [what, record, says] of [
+    ["decided while it votes", { ...VOTING().record, person }, /^a person was first/],
+    ["decided while it voted, which ended it", councilEnded({ ...VOTING().record, votes: CARD_VOTES, person }, {}, { at: COUNCIL_NOW }), /^a person was first/],
+    ["finished, and decided after that", { ...CARD().record, person }, /^this council finished first/],
+  ]) assert.match((await (await at({ record, text: CARD().text })).plan()).refusal, says, what);
 
   // It finished between the preview and the confirm: one of the two is first, and it was the council.
   const raced = await at(VOTING());

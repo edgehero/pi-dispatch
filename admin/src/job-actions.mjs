@@ -2872,7 +2872,9 @@ export async function planCouncilTakeOver({ url, council, redisFn = makeRedisCli
   try {
     const store = makeCouncilStore({ redis, now });
     const record = await within(store.read(council), timeoutMs, () => "unread").catch(() => "unread");
-    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : record.state === "finished" ? "finished" : record.taken !== null || record.person !== null ? "decided" : !councilCounts(record.mode) ? "mode" : null;
+    // A person who was first ended it (`taken-over`), so that is said of it and not that it finished; one decided after its end did.
+    const first = (r) => r.taken !== null || r.outcomes.includes("taken-over") || (r.person !== null && r.state !== "finished");
+    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : first(record) ? "decided" : record.state === "finished" ? "finished" : !councilCounts(record.mode) ? "mode" : null;
     if (why !== null) return { refusal: COUNCIL_TAKE_REFUSED[why], ...(why === "unread" ? { status: 503 } : {}) };
     // Its age by Valkey's clock, as every page that lists it tells it: without it, by this console's own.
     const ages = record.state === "voting" ? await within(store.ages([council]), timeoutMs, () => new Map()).catch(() => new Map()) : new Map();

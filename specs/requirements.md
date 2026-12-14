@@ -9918,11 +9918,12 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
 - **Whose a request is meanwhile (2026-12-14)**: while its council waits or votes a request is not a person's yet. Home, Needs you's
   list and the count in the sidebar leave it out, and Needs you lists it under With the council. It is the person's again the
   moment the council ended, was taken over or the request was decided; ten minutes after it was asked where the council never
-  started (`COUNCIL_LINE_MS`: a full queue or a paused worker hides nothing for longer; one that starts later has it while it votes); and fifteen minutes past its own deadline
+  started (`COUNCIL_LINE_MS`: a full queue or a paused worker hides nothing for longer); and fifteen minutes past its own deadline
   where one that voted never ended (`COUNCIL_OVERDUE_MS`). Both by Valkey's own clock, which says how long ago the record was
   written (`INT-COUNCIL-RECORD`), never by the difference of two machines'. Where that does not answer, a record that says it was
-  asked or began over a minute later than now (`COUNCIL_CLOCK_MS`) gives the request back at once, as one that names no deadline
-  always does. One rule (`councilStands`, and `councilHas` over it) for every list and count, and one set of words for every page:
+  asked over a minute later than now (`COUNCIL_CLOCK_MS`) gives the request back at once, as one that names no deadline
+  always does. What was the person's once stays it: a council whose votes began later than that line, less that one minute, after it
+  was asked, or whose worker's clock is so far ahead that they seem to, votes on and has the request no more. One rule (`councilStands`, and `councilHas` over it) for every list and count, and one set of words for every page:
   a council whose worker is gone, or whose request a person took or decided, is never said to vote. A person may answer it
   at any time, from its task, which the board keeps in Needs you, saying that the council has it. That lane's number, Home's strip
   with its references and a project's board in short are of the tasks only a person can move, and say beside it how many a council

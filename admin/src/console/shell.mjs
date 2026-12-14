@@ -230,6 +230,14 @@ export const LIVE_NOTES = Object.freeze({
   stale: Object.freeze({ status: "attention", icon: "clock", title: "Shown as last seen", body: "The console could not read the deployment's data; this is the page as it was last seen. The next refresh tries again." }),
 });
 
+/** A done banner's change without its way on (`open`) where that leads to the page it is drawn on, whatever else its address says. */
+function withoutHere(change, here) {
+  const href = change.open?.href;
+  if (typeof href !== "string" || !/^\/(?!\/)/.test(href) || here === null) return change;
+  const [to, at] = [href, here].map((path) => new URL(path, "http://console.invalid"));
+  return to.pathname === at.pathname && [...to.searchParams].every(([key, value]) => at.searchParams.get(key) === value) ? { ...change, open: null } : change;
+}
+
 /** A page's own address with its query: what Reload opens (a GET of the same page, so it works without the script). */
 function selfHref(name, query) {
   return ui.pageHref(PAGES, name, new URLSearchParams(pageQueryString(name, query)));
@@ -505,7 +513,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const ro = readOnly ? readOnlyBannerHtml() : null;
   const restart = restartBannerHtml(ctx?.restart ?? null, { operator: role === "operator", readOnly });
   // A flash is a write's done banner, or since issue #849 a notice about this browser's sign-in (`notice`), which changed nothing to undo.
-  const flash = ctx?.flash !== null && typeof ctx?.flash === "object" ? (ctx.flash.notice === true ? noticeFlashHtml(ctx.flash) : doneBannerHtml(ctx.flash)) : null;
+  const flash = ctx?.flash !== null && typeof ctx?.flash === "object" ? (ctx.flash.notice === true ? noticeFlashHtml(ctx.flash) : doneBannerHtml(withoutHere(ctx.flash, reload))) : null;
   const offer = ctx?.offer === true && role !== null && role !== "agent" ? rememberOfferHtml() : null;
   const notes = meta.live ? liveNoteHtml({ maxStreams: ctx?.maxStreams, reload }) : null;
   const writes = role === "operator" && !readOnly && ctx?.slot !== false ? confirmSlotHtml() : null;
