@@ -1419,7 +1419,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const cut = () => { data.deadlineSpent = true; };
   const passed = () => { cut(); throw new PageDeadlinePassed(); };
   // Issue #1357: what the board's reads ask for, on the board and, for its one task, on that task's own page.
-  const boardQuery = name === "tasks" ? q : name === "task" ? { open: q.item, only: true } : null;
+  // `now` with it: which of a lane's tasks a council has is judged by the load's clock, here as where they are drawn.
+  const boardQuery = name === "tasks" ? { ...q, now } : name === "task" ? { open: q.item, only: true } : null;
   const asked = (read) => deadline.settle(read, passed);
   const askedOr = (read, unread) => deadline.settle(read, () => { cut(); return typeof unread === "function" ? unread() : unread; });
   let shortened = false;
@@ -2346,7 +2347,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.chat === true || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of its board in short, and no more titles are read for it.
-    const named = name === "project-home" ? Object.values(shortBoardOf(data.snapshot, q.id)?.lanes ?? {}).flatMap((lane) => lane.cards) : cardsToRead(data.snapshot, boardQuery);
+    const named = name === "project-home" ? Object.values(shortBoardOf(data.snapshot, q.id, now)?.lanes ?? {}).flatMap((lane) => lane.cards) : cardsToRead(data.snapshot, boardQuery);
     const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => deps.fleet.workTitles(items), { unreachable: true });
   };

@@ -9,10 +9,12 @@ import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { rerunRefusalOf } from "../src/job-actions.mjs";
 import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsPageOf, needsReads } from "../src/console/panels/needs.mjs";
-import { needsOf } from "../src/console/panels/overview.mjs";
+import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
+import { projectBoard } from "../src/console/panels/tasks.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
 import { JOURNEY_OTHERS, ANSWER_JOURNEY, REQUEST_PARTS } from "../src/console/panels/task.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { boardOf, cardsToRead } from "../src/console/task-board.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { API_COUNCIL, CARD_REASONS, hex } from "./helpers/council-goldens.mjs";
 import { CAME, NOW, SETTLED, councilWorld, drawWith, settled } from "./helpers/council-requests.mjs";
@@ -165,7 +167,8 @@ test("a request its council has now is not a person's yet: no item on Home, no r
   const world = await councilWorld();
   const need = needsOf(world.snapshot, { now: NOW });
   assert.deepEqual([need.questions.length, need.withCouncil.map((p) => p.jobId), needsOf(world.snapshot, { now: NOW, held: true }).questions.length], [4, ["gh-5401"], 5]);
-  assert.equal(navParkedCount({ snapshot: world.snapshot, now: NOW }), 5, "four requests and a roadmap");
+  const all = needsOf(world.snapshot, { now: NOW, held: true });
+  assert.deepEqual([navParkedCount({ snapshot: world.snapshot, now: NOW }), needsCountOf(all).count], [{ count: 9, atLeast: false }, 10], "the one number leaves it out");
   const home = await drawWith("overview", "", { world });
   assert.ok(!said(home.html, "p-wh-you").includes("web#540"));
   assert.ok(said(home.html, "p-wh-you").includes("1 more request is with a council, and not a person's yet."));
@@ -253,13 +256,35 @@ test("a live load of several tabs holds an operator's words, and a viewer's tab 
   assert.ok(said((await drawWith("parked", "", { world, live: true })).html, "p-wrq-council").includes("web#415 “Raise this task's limit"));
 });
 
+test("Home's strip, the board's lane and a project's board count the tasks only a person can move, and say beside it how many a council has; the references are theirs", async () => {
+  const world = await councilWorld({ came: { "gh-2f6a": "voting", "gh-7b21": "would", "gh-5401": "voting" } });
+  const strip = panel((await drawWith("overview", "", { world })).html, "p-wh-flow");
+  const you = /<a class="fl__s tone-parked fl__s--you".*?<\/a>/s.exec(strip)[0];
+  assert.ok(text(you).includes("Needs you 3 and 2 with a council docs#88 web#415 billing#260"), text(you));
+  assert.ok(text(strip).includes("21 tasks in 5 projects"), "every task is still on the strip");
+  const board = panel((await drawWith("tasks", "", { world })).html, "p-wb-board");
+  const lane = /<section class="ln ln--you".*?<\/section>/s.exec(board)[0];
+  assert.ok(lane.includes('aria-label="Needs you, 3, and 2 with a council"') && text(lane).includes("Needs you 3 Only a person can move these, and 2 with a council"), text(lane).slice(0, 200));
+  const refs = [...lane.matchAll(/<a class="tk__ref[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.ok(refs.indexOf("api#131") > refs.indexOf("billing#260") && refs.indexOf("web#540") > refs.indexOf("billing#260"), `the council's stand last: ${refs}`);
+  const own = text(projectBoard({ role: "viewer", now: NOW, query: { id: "api" }, data: { snapshot: world.snapshot } }));
+  assert.ok(own.includes("Needs you 0 1 with a council"), own);
+  // With none, the lane says what it said; with nothing else, that no person is waited for.
+  const quiet = await councilWorld({ came: {} });
+  assert.ok(text(panel((await drawWith("tasks", "", { world: quiet })).html, "p-wb-board")).includes("Needs you 5 Only a person can move these ? api"));
+  const api = text(panel((await drawWith("tasks", "project=api", { world })).html, "p-wb-board"));
+  assert.ok(api.includes("Needs you 0 1 with a council, and none for a person yet"), api.slice(0, 900));
+  // The same cards are read for as are drawn.
+  assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item), cardsToRead(world.snapshot, { now: NOW }).filter((c) => c.lane === "you").map((c) => c.item));
+});
+
 test("a task raised by itself gives way to the question asked on it, also while a council has that question; the board counts neither twice", async () => {
   const raised = await raisedSnapshot();
-  const item = needsPageOf({ role: "operator", now: NOW, query: {}, data: { snapshot: raised } }).items.find((it) => it.items?.length > 0).items[0];
-  const row = { target: item.replace(/^github:/, ""), kind: "github", jobId: "gh-9999", project: "web", parkedAt: NOW - MIN, ageMs: MIN, answered: false, pendingScan: { jobId: null }, question: { id: "77".repeat(32), state: "open", mode: "resume", cue: "decision", options: "choice", generation: 1 }, request: { priority: "normal" } };
+  const item = needsPageOf({ role: "operator", now: NOW, query: {}, data: { snapshot: raised } }).items.find((it) => it.raised === true && it.forge === "github").target;
+  const row = { target: item, kind: "github", jobId: "gh-9999", project: "web", parkedAt: NOW - MIN, ageMs: MIN, answered: false, pendingScan: { jobId: null }, question: { id: "77".repeat(32), state: "open", mode: "resume", cue: "decision", options: "choice", generation: 1 }, request: { priority: "normal" } };
   const asked = { ...raised, parked: [{ ...row, council: CAME.voting(row).record }] };
   const page = needsPageOf({ role: "operator", now: NOW, query: {}, data: { snapshot: asked } });
-  assert.ok(!page.items.some((it) => it.items?.includes(item)), "what stands first is the question, which its council has");
+  assert.ok(!page.items.some((it) => it.raised === true && it.target === item), "what stands first is the question, which its council has");
   assert.deepEqual(page.council.map((it) => it.jobId), ["gh-9999"]);
   // Lanes read before the question was asked: what a council has is no thing more that needs you.
   const fresh = await councilWorld();
@@ -502,7 +527,7 @@ test("an agent's copy of a waiting request says what its council came to in clos
   assert.deepEqual(of("gh-2f6a").outcomes, ["split", "unsure", "outside-mandate"]);
   for (const never of ["per-key", "maintainer", "gpt-5.2", "votes"]) assert.ok(!JSON.stringify(copy.parked.map((p) => p.council)).includes(never), never);
   assert.equal(councilHas(of("gh-5401"), NOW), true, "so an agent's lists leave out what a person's do");
-  assert.equal(navParkedCount({ snapshot: copy, now: NOW }), 5);
+  assert.equal(navParkedCount({ snapshot: copy, now: NOW }).count, needsCountOf(needsOf(copy, { now: NOW, held: true })).count - 1, "nor does its count");
 });
 
 test("no page says any more that a council waits for #1240, and what still waits for #1241 is named", () => {

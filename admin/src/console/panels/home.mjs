@@ -17,10 +17,11 @@ import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
+import { waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
 import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
-import { workItemOfRun } from "../../work-view.mjs";
+import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
@@ -162,12 +163,17 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
   const total = WORK_LANES.reduce((n, lane) => n + (block.lanes[lane]?.count ?? 0), 0);
   const untracked = (Array.isArray(s.active) ? s.active : []).filter((row) => row && typeof row.jobId === "string" && workItemOfRun(row) === null).length;
+  // Needs you holds the tasks only a person can move, and its references are theirs; what a council has for now is said beside (#1240).
+  const held = waitsForCouncil(s, view.now);
+  const yours = Array.isArray(block.cards?.you) ? block.cards.you.filter((card) => !held(card)) : null;
+  const withCouncil = yours === null ? 0 : block.cards.you.length - yours.length;
   const steps = WORK_LANES.map((lane) => {
-    const l = block.lanes[lane] ?? { count: 0, refs: [] };
+    const read = block.lanes[lane] ?? { count: 0, refs: [] };
+    const l = lane === "you" && withCouncil > 0 ? { ...read, count: yours.length, refs: yours.slice(0, WORK_LANE_REFS).map(({ item }) => ({ item })) } : read;
     const w = HOME_LANES[lane];
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${(lane === "you" ? withCouncilText(l.count, withCouncil) : null) ?? laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.

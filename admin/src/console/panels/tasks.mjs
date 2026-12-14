@@ -26,7 +26,7 @@ import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from 
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
-import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf } from "../task-board.mjs";
+import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
@@ -535,7 +535,7 @@ function besideNeeds(view, items, board) {
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
     + Math.max(0, (inAll ?? 0) - items.filter((it) => it.withCouncil !== true).length);
   const all = hrefTo(view, "parked");
-  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
+  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
 
 // ---- the lanes ---------------------------------------------------------------------------------------------------------------------
@@ -554,7 +554,11 @@ function laneHtml(lane, board, view, items) {
   const w = HOME_LANES[lane];
   const cards = l.cards.map((card) => (lane === "you" ? needCard(card, view, items) : taskCard(card, view)));
   const fold = view.query?.all === lane ? html`<a class="link" href="${tasksHref(view, { all: null })}">Show fewer</a>` : null;
-  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(l.total)}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(l.total)}</span></div><p class="ln__hint">${TASK_WORDS.hints[lane]}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
+  // The lane's number is of the tasks only a person can move; the ones a council has for now are said beside it (#1240).
+  const own = l.total - (l.council ?? 0);
+  const council = withCouncilText(own, l.council ?? 0);
+  const hint = council === null ? TASK_WORDS.hints[lane] : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
+  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
 }
 
 /** A mark as the list draws it: the shape and words the Needs you card gives the same thing. */
@@ -600,7 +604,7 @@ function listHtml(board, view, items) {
 export function tasksBoard(view) {
   const s = view?.data?.snapshot;
   if (!s) return html`<div class="wf-card"><p class="wf-sys__l">${snapshotMissingText(view)}</p></div>`;
-  const board = boardOf(s, view.query);
+  const board = boardOf(s, { ...view.query, now: view.now });
   if (board === null) return html`<div class="wf-card"><p class="wf-sys__l">${TASK_WORDS.unread}</p></div>`;
   const need = needsOf(s, { now: view.now, held: true });
   const items = needsItemsOf(need, view, projectsByJob(s));
@@ -635,14 +639,14 @@ export function projectBoard(view) {
   if (s === null) return card(html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
   // Without the projects file no task is any project's, which six zeros would not say.
   if (s.projects?.invalid !== undefined || s.projects?.unreadable !== undefined) return card(html`<p class="wf-sys__l">${TASK_WORDS.projectsOnce}</p>`);
-  const board = shortBoardOf(s, id);
+  const board = shortBoardOf(s, id, view.now);
   if (board === null) return card(html`<p class="wf-sys__l">${TASK_WORDS.unreadOnce}</p>`);
   const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true;
   const lanes = WORK_LANES.map((lane) => {
-    const { total, cards } = board.lanes[lane];
+    const { total, cards, council = 0 } = board.lanes[lane];
     const w = HOME_LANES[lane];
     const href = lane === "done" ? `${tasks({ all: "done" })}#lane-done` : `${tasks()}#lane-${lane}`;
-    return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total)}</span></b>${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
+    return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total - council)}</span></b>${council === 0 ? null : html`<small>${withCouncilText(total - council, council)}</small>`}${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
   });
   return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partialOnce}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesOnce}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
 }
