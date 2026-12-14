@@ -945,6 +945,7 @@ opens the page it pointed at.
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first), what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, what changed, a Timeline view of its forecasts with what was done in the last 14 days, and Update now (a paid run, a person's) where a trigger keeps it. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
+| `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
@@ -1703,7 +1704,7 @@ in line behind it on the same item, what an answer holds (a job slot and up to t
 limit; nothing where it cannot be answered here), when it ends by itself, and what the worker replaced or left out of its
 words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches
 you** says the way from the agent to you, with a link to [the answer rule](answer-rules.md), and **Every state a request
-can be in** explains each. What a project's council is voting on and what it settled wait for #1240 and say so.
+can be in** explains each. Where a [council](council.md) looked at the request, its members, rounds, time and cost are among the facts.
 
 On a window of 1438 px and wider these two stand beside the list; on a narrower one they go under it, so that no row's
 buttons are cut off. Below 1181 px the list scrolls sideways.
@@ -1711,6 +1712,22 @@ buttons are cut off. Below 1181 px the list scrolls sideways.
 A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many items it blocks and its wait: no
 title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and **Open**,
 and offers no choice.
+
+**With the council** lists the requests a project's [council](council.md) has now: each with its votes so far ("2 of 3 voted, 40s of
+5m"), a link to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
+the votes so far stay as advice. The press waits up to 10 seconds for a worker to stop it and says so; the banner after it names who
+has the request now and opens it. These are not in the list above, not on Home and not in the count in the sidebar, since they are
+not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
+past its own end: after that the request is yours again, whatever the council does. On the board the task keeps its place in
+the Needs you lane, last in it, and says *With the council*. The lane's number, Home's strip and a project's board count the tasks
+only a person can move and say the others beside it: "5, and 3 with a council".
+
+**Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
+way to the votes, and what a person then chose. "A person agreed: web 6 of 10" counts the same council's requests: after a change of its members,
+mandate or notes it starts again. Past ten rows a line leads to each project's own. While the projects file does not load, what was
+settled is not known. A council that settles a request by itself waits for #1241.
+
+Where a council's records could not be read, every request is in the first list and a line says so.
 
 ### A task's page
 
@@ -1734,7 +1751,12 @@ answer, and a box for your own words shows once you pick its row:
   that asked. A choice question of this kind takes one of its choices and nothing else.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
-Nothing is picked before you are where pi suggests nothing. The button opens the
+**Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
+it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
+advises in place of pi's, whose own suggestion stays beside it, on the board too: "The council advises Per account, 3 of 3". One in
+shadow marks nothing. A request a member flagged says **Flagged by the council**, and nothing of it is picked.
+
+Nothing is picked before you are where neither suggests anything. The button opens the
 [preview](#answering-a-parked-run), right under the form: it quotes what pi asked, and only its Confirm sends.
 
 **What an answer rule drafted** stands above the form with its sources, why it might draft it and which run wrote it:
@@ -1746,8 +1768,9 @@ approval whose automation changed or moved since pi asked takes no decision, her
 **End this request** stands in place of every answer ([below](#answering-a-request)). So it does on an approval whose run has
 left the run history, which a reply on its item can still decide while pi's saved conversation is kept.
 
-**Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council (which
-says it waits for #1240), what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
+**Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council, where its
+project has one (each member's last vote, how sure it was, why, and the way to [the council's own page](#a-projects-council)),
+what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
 when it is open), what an approval cannot do, how the draft was classed, and the
 [terminal route](chat.md).
 
@@ -3473,11 +3496,11 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident and
-skills pages update
+The setup, Home, Tasks, task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, host, Residents, resident,
+skills and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page and a resident's page
-about every 2 seconds, a project's Skills about every 3 seconds, and
+some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, a resident's page and
+a project's council about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
@@ -3585,6 +3608,7 @@ or a value you sent.
 | 404 | a run page (`/run?id=`) for an id that this host's run history, the fleet's run mirror, every queue (a stopped host's included, looked for again after you asked), the live transcript and the progress were each read for and found none of (when the console could not read one of those, or it did not answer in time, the run page itself answers 503 and says what it could not read); and a run's short link (`/run/acme/web/12`) that no run in the history or the queue answers, in its own words, or with status 503 when one of them could not be read ([A run's short link](#a-runs-short-link)) | the runs search filled with that id, or with the short link's issue (`acme/web#12`) (only one the search takes, and nowhere else on the page), Go to Runs, Go to Overview, with Runs marked as the section you are in |
 | 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Projects current in the sidebar; existing records keep their project id |
 | 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Automations current in the sidebar |
+| 404 | Council not found: `/projects/<id>/council?run=` names no council of that project, or one whose record is past its 35 days; a record that could not be read is no "not found" | Its latest councils, Go to Home, with Projects current in the sidebar |
 | 405 | an address that takes requests from the console's own buttons, not a page | Go to Home |
 | 400 | a page refused its address (a filter or a cursor it cannot use); the sentence names the parameter and its rule | that page without its query (Runs, for a run page), and Overview |
 | 403 | the audit log, for a viewer | Go to Home |
@@ -3622,8 +3646,10 @@ tool's name (never a phase name or note), or null when it has none, and `steer` 
 with `inbox`, that job's messages as `{id, mode, source, state, at, bytes}` and never their text (null when the job is
 not steer-armed or its inbox could not be read). A row in `parked` names its run and its item, or, for a question a
 resident asked on its page, `resident` with neither; a run that parked with a request carries `request`, its priority and
-how many blocks, choices, details, links and images it has, never a word, a name or an address of them. A part the console could not read is marked with a boolean (`fleetDegraded`,
-`parkedUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
+how many blocks, choices, details, links and images it has, never a word, a name or an address of them; and where its project's [council](council.md) was asked
+about it, `council`, `{state, outcomes}`: where the council stands and what it came to, in fixed words. `parked` and its count hold every request
+that waits, one a council has now too. A part the console could not read is marked with a boolean (`fleetDegraded`,
+`parkedUnknown`, `councilsUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
 a short `error` sentence. Beside `fleetDegraded`, `registryReadInPart` says the host registry answered and some hosts' rows were not read, and
 `unreadHosts` names those hosts, each with the code of Valkey's error reply for its row (`WRONGTYPE` for a key that is not a hash) or null
 for a row that got no answer; `fleetError` is that code for the registry itself. Whether waiting reads a row with a code depends on the code:
@@ -4429,6 +4455,36 @@ yet.
 commit are for operators. An agent reads which skills there are and how many steps each has, never a step's name. Only an
 operator's page has a repository read: a viewer's and an agent's show what was last read, and a viewer's says so where that is
 nothing. The page changes nothing, so a read-only console shows it whole.
+
+### A project's council
+
+A project with a [council](council.md) has its latest ones at `/projects/<id>/council`, newest first: the request, what the
+council came to, what a person then chose and what it cost. Choose one to read it whole. Its address
+(`/projects/<id>/council?run=<the council's id>`) stays the same for as long as its record is kept, 35 days.
+
+- **What it does now**, or what stopped it, with the one thing to do about it: it waits or votes, a member flagged the request,
+  there was too little to go on, a cap had no room, it failed, its worker never ended it, or a person was first.
+- **The request it judged**: what pi asked, quoted as it was judged, its choices with their keys and what each does, its
+  priority, how much it holds, and what the decision model took it for, or why it has no class.
+- **Votes**: each member's choice in each round, how sure it was and whether it had enough to go on, and what its votes cost. Why
+  it chose that is folded under the table.
+- **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
+- **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
+  before on requests like this one, and your decision notes. The issue's text is gone once a council ended.
+- **The job**: its run, its machine, how long it took, its cost and its caps.
+
+**Decide now** takes the request over while its council waits or votes. It has a preview and a Confirm, costs nothing and is in
+the audit log under your name. One that votes is stopped, and the votes it had stay beside the request as advice; one that has
+not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
+first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
+while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's solid button.
+
+The council's own run, on Runs, leads to its votes. It changed no file, so there is nothing to open, to try, to run again or to fork.
+
+**Who reads what.** Viewers read the members, their votes as the choices' keys, the count, the job and its cost, and of the
+request its priority and how much it holds. The request's words, the reasons, the earlier choices and the notes are for
+operators. An agent reads the priority, the counts, where the council stands with its times, and the outcome, here, in `/api/state` and in its tools. Only a
+person has Decide now, and not on a read-only console.
 
 
 ## Zero touch

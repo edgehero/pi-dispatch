@@ -142,6 +142,8 @@ export const SHOTS = Object.freeze([
   ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
   // Issue #1355: web's skills as the workers keep them (`seedSkills`).
   ["project-skills", "project-skills", "id=web"],
+  // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
+  ["council", "council", "id=web"],
   ["automation", "automation", ""],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
@@ -950,7 +952,7 @@ export function assertPanelsMatch(key, page) {
   assert.ok(page.panels.length > 0, `${key} has panels`);
   for (const { id, html } of page.panels) {
     assert.match(id, /^(?:p|cf)-[a-z-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) ? "span" : id === "p-wt-head" ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) ? "span" : ["p-wt-head", "p-wco-head"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

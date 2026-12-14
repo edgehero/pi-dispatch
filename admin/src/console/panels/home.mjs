@@ -17,10 +17,11 @@ import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
+import { waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
 import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
-import { workItemOfRun } from "../../work-view.mjs";
+import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
@@ -162,12 +163,17 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
   const total = WORK_LANES.reduce((n, lane) => n + (block.lanes[lane]?.count ?? 0), 0);
   const untracked = (Array.isArray(s.active) ? s.active : []).filter((row) => row && typeof row.jobId === "string" && workItemOfRun(row) === null).length;
+  // Needs you holds the tasks only a person can move, and its references are theirs; what a council has for now is said beside (#1240).
+  const held = waitsForCouncil(s, view.now);
+  const yours = Array.isArray(block.cards?.you) ? block.cards.you.filter((card) => !held(card)) : null;
+  const withCouncil = yours === null ? 0 : block.cards.you.length - yours.length;
   const steps = WORK_LANES.map((lane) => {
-    const l = block.lanes[lane] ?? { count: 0, refs: [] };
+    const read = block.lanes[lane] ?? { count: 0, refs: [] };
+    const l = lane === "you" && withCouncil > 0 ? { ...read, count: yours.length, refs: yours.slice(0, WORK_LANE_REFS).map(({ item }) => ({ item })) } : read;
     const w = HOME_LANES[lane];
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${(lane === "you" ? withCouncilText(l.count, withCouncil) : null) ?? laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.
@@ -251,10 +257,12 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const ref = typeof row.target === "string" && row.target !== "" ? row.target : row.jobId;
     const p = row.progress ?? null;
     const tool = typeof p?.running?.tool === "string" && p.running.tool !== "" && p.ended !== true ? p.running.tool : null;
-    const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${tool === null ? "Working" : `${tool} running`}</span></p>` : null;
+    // A project's council is a job too (#1240), and no work on an item: its row names what it is, its id on hover.
+    const council = COUNCIL_JOB_RE.test(row.jobId);
+    const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${council ? "Votes on what a run asked" : tool === null ? "Working" : `${tool} running`}</span></p>` : null;
     const limit = Number.isSafeInteger(holds[row.jobId]) ? html`<span>limit ${moneyHtml(holds[row.jobId])}</span>` : null;
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
-    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${shortRef(ref) === ref ? null : html` title="${ref}"`}>${shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
+    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
   const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
@@ -306,6 +314,8 @@ export function homePins(view) {
   return wfCard({ title: HOME_WORDS.pinsTitle, sub: `${pins.length} of ${ARTIFACT_PINS_MAX}, the same on every console`, body: html`${items.length > 0 ? html`<ul class="pins">${items}</ul>` : null}${more}` });
 }
 
+/** The job ids of councils (`councilJobId`, worker/src/council-record.mjs). */
+const COUNCIL_JOB_RE = /^council-[a-f0-9]{40}$/;
 /** Each outcome's icon in What pi did (the card's: a question asked as Parked, a refusal as Refused). */
 const ACTIVITY_ICONS = Object.freeze({ completed: "done", "awaiting-input": "parked", "awaiting-approval": "parked", refused: "refused", failed: "failed", cancelled: "cancel" });
 
@@ -316,8 +326,10 @@ function activityHtml(r, view) {
   const ref = shortRef(name) === name ? html`<b>${name}</b>` : html`<b title="${name}">${shortRef(name)}</b>`;
   const on = typeof r.host === "string" ? ` on ${r.host}` : "";
   const key = outcomeKey(r.outcome, r.reason);
-  const glyph = ACTIVITY_ICONS[key] ?? "info";
-  const sentence = key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
+  const council = r.ofCouncil === true;
+  const glyph = council && key === "completed" ? "fleet" : ACTIVITY_ICONS[key] ?? "info";
+  // A council's run is no work on the item (#1240): it looked at what another run asked there, and the question may still wait.
+  const sentence = council ? html`${key === "completed" ? "A council looked at" : key === "refused" ? "A council did not run on" : key === "cancelled" ? "A council was stopped on" : "A council failed on"} ${ref}` : key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
   return html`<li><span class="wf-act__t">${agoText(view.now - r.endedAt)}</span>${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
 }
 
@@ -439,7 +451,7 @@ export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
   const waiting = (w === null ? [] : w.rows).filter((r) => r && typeof r.jobId === "string").slice(0, HOME_NEXT_MAX);
   const lineRows = waiting.map((r) => {
     const short = explainWait(r, ctx)?.short ?? null;
-    return html`<li>${ptagHtml(r.project, s)}<span><b>${r.jobId}</b><small>in line${short ? `: ${short}` : ""}</small></span></li>`;
+    return html`<li>${ptagHtml(r.project, s)}<span><b>${COUNCIL_JOB_RE.test(r.jobId) ? "A council" : r.jobId}</b><small>in line${short ? `: ${short}` : ""}</small></span></li>`;
   });
   const read = view.data?.roadmapNow ?? null;
   const rows = Array.isArray(read?.rows) ? read.rows : [];

@@ -1,3 +1,4 @@
+import { councilId } from "@edgehero/pi-dispatch/council-record";
 import { test } from "node:test";
 import { APPROVAL_OPEN_SINCE } from "@edgehero/pi-dispatch/approval-state";
 import { countNeeds } from "../src/console/pages.mjs";
@@ -1339,6 +1340,41 @@ test("createFleetReader: the roadmaps that wait for a person are in the snapshot
   assert.equal(Object.hasOwn(await readerOf().snapshot(), "roadmapsWaiting"), false, "a deployment with no projects file keeps no roadmap");
 });
 
+test("createFleetReader: a waiting request carries its council's record, read once for them all, and a read that failed is said and never reads as no council (issue #1240)", async () => {
+  const id = (c) => c.repeat(64);
+  const logsDir = tempDir("pd-1240-rows-");
+  for (const [jobId, n, requestId] of [["gh-p1", 1, id("a")], ["gh-p2", 2, id("b")]]) writeLocal(logsDir, rec(jobId, AT - n * 10 * MIN, { kind: "github", target: `acme/web#${n}`, reason: "awaiting-approval", approval: { requestId, action: "budget-raise" } }));
+  const council = councilId({ kind: "approval", id: id("a") });
+  const record = { v: 1, id: council, project: "web", mode: "shadow", state: "finished", request: { kind: "approval", id: id("a"), generation: 0, runId: "gh-p1", item: "github:acme/web#1", gate: "budget-raise", choices: ["approve", "decline"] }, members: [{ role: "risk", model: "a/b" }, { role: "cost", model: "c/d" }], rounds: 1, at: AT - 9 * MIN, outcomes: ["split"], votes: [], secret: "x" };
+  let down = false;
+  const reads = [];
+  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async mget(...keys) { const list = keys.flat(); if (!list.some((k) => k.startsWith("council:r:"))) return list.map(() => null); reads.push(list); if (down) throw new Error("Command timed out"); return list.map((k) => (k === `council:r:${council}` ? JSON.stringify(record) : null)); }, async get(key) { const of = /^run:approval:request:(.*)$/.exec(key)?.[1]; return of === undefined ? null : JSON.stringify({ version: 1, kind: "github", repo: "acme/web", action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT - 60 * MIN, identity: "x", requestId: of, runId: of === id("a") ? "gh-p1" : "gh-p2", target: { type: "issue", number: of === id("a") ? 1 : 2 }, state: "pending" }); } };
+  const readerOf = () => createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
+  const reader = readerOf();
+  const snap = await reader.snapshot();
+  const of = (s, jobId) => s.parked.find((p) => p.jobId === jobId);
+  assert.deepEqual([of(snap, "gh-p1").council.outcomes, of(snap, "gh-p1").council.secret, Object.hasOwn(of(snap, "gh-p2"), "council"), Object.hasOwn(snap, "councilsUnreachable")], [["split"], undefined, false, false]);
+  assert.deepEqual(reads, [[`council:r:${council}`, `council:r:${councilId({ kind: "approval", id: id("b") })}`]], "one read for every row");
+  // The one number a page that reads no snapshot says keeps the list's rule: one its council has now is not a person's yet.
+  const alone = await countOf(reader);
+  assert.equal(alone, 2, "its council ended");
+  Object.assign(record, { state: "voting", startedAt: AT - 60_000, deadlineAt: AT + 60_000, outcomes: [] });
+  assert.deepEqual([await countOf(reader), await countOf(readerOf())], [2, 1], "kept a while, and then one fewer");
+  reader.forgetQuestions();
+  assert.equal(await countOf(reader), 1, "at once after a person answered or took one over here");
+  down = true;
+  assert.equal(await countOf(readerOf()), 2, "and where no council was read, every request is the person's");
+  // A project's councils are kept a few seconds, until a person answers or takes one over here.
+  let lists = 0;
+  Object.assign(redis, { zrevrange: async () => { lists += 1; return []; }, hgetall: async () => ({}) });
+  for (const n of [1, 1]) { await reader.councils.ofProject("web"); assert.equal(lists, n); }
+  reader.forgetQuestions();
+  await reader.councils.ofProject("web");
+  assert.equal(lists, 2);
+  const cut = await reader.snapshot();
+  assert.deepEqual([cut.councilsUnreachable, cut.parked.length, cut.parked.some((p) => Object.hasOwn(p, "council"))], [true, 2, false], "the requests are still there, and what is not known of them is said");
+});
+
 test("createFleetReader: an approval waits while its request does, whatever was refused over it since, is gone once it ended, and is not known where the store did not answer (issue #1357)", async () => {
   const id = (c) => c.repeat(64);
   const logsDir = tempDir("pd-1357-standing-");
@@ -1736,10 +1772,12 @@ test("createFleetReader: the day's runs, today's settled spend per UTC hour and 
   writeLocal(logsDir, rec("gh-r6", AT + 5 * MIN, { dollars: dollars(5) })); // dated ahead of the clock
   writeLocal(logsDir, rec("gh-r7", AT - 13 * HOUR, { outcome: "policy", reason: "soft-hold" })); // yesterday's soft hold
   writeLocal(logsDir, rec("gh-r8", AT - 2 * HOUR, { kind: "<b>", target: "acme/web#1\u001b[2J", project: "Shop", host: "bad host", outcome: "weird", reason: "NOT A TOKEN", parentJobId: "a b" }));
+  writeLocal(logsDir, rec("council-1", AT - 4 * HOUR, { kind: null, target: "github:acme/web#1", purpose: "council", council: { id: "c".repeat(64) }, dollars: dollars(0) })); // no work on its item (#1240)
   writeLocal(logsDir, rec("gh-r9", AT - 3 * HOUR, { dollars: { reservedMicros: 1, settledMicros: -5, basis: "metered" } }));
   writeLocal(logsDir, rec("gh-r10", AT + 6 * MIN, { outcome: "policy", reason: "soft-hold", dollars: null })); // a soft hold dated ahead of the clock
   const snap = await fleetOf(logsDir, emptyRedis()).snapshot();
-  assert.deepEqual(snap.runsDay.runs.map((r) => r.jobId), ["gh-r3", "gh-r1", "gh-r2", "gh-r8", "gh-r9", "gh-r4", "gh-r7"], "the last 24 hours, newest first");
+  assert.deepEqual(snap.runsDay.runs.map((r) => r.jobId), ["gh-r3", "gh-r1", "gh-r2", "gh-r8", "gh-r9", "council-1", "gh-r4", "gh-r7"], "the last 24 hours, newest first");
+  assert.deepEqual(snap.runsDay.runs.filter((r) => Object.hasOwn(r, "ofCouncil")).map((r) => [r.jobId, r.ofCouncil]), [["council-1", true]], "a council's run says that it was one, and no other run says anything");
   assert.deepEqual(snap.runsDay.runs.find((r) => r.jobId === "gh-r2"), { jobId: "gh-r2", kind: "github", target: "acme/web#1", project: null, host: "hosta", outcome: "failed", reason: "container-lost", startedAt: AT - 91 * MIN, endedAt: AT - 90 * MIN, parentJobId: "gh-r0" });
   assert.equal(snap.runsDay.runs.find((r) => r.jobId === "gh-r1").project, "shop");
   const bad = snap.runsDay.runs.find((r) => r.jobId === "gh-r8");

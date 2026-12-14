@@ -65,6 +65,7 @@ import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
  */
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { createHash } from "node:crypto";
+import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
@@ -76,6 +77,8 @@ import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
+import { councilStands } from "../council-view.mjs";
+import { hrefOf } from "./addresses.mjs";
 import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
@@ -666,6 +669,29 @@ async function snapshotOf(ctx, opts = {}, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
   }
   return { refusal: SNAPSHOT_UNREAD_SENTENCE, status: 503 };
 }
+
+/** How long an answer's preview waits to know what its request's council made of it: a line of it, and never a reason to wait. */
+export const COUNCIL_LINE_READ_MS = 1500;
+/** How long a council may still take, of a record or a plan that may not say its minutes. */
+const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its ${plural(minutes, "minute")}` : "in its own time");
+/**
+ * Issue #1240 (the WorkTask card): what this answer is to the project's council, one line or none: that it counts in the shadow
+ * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
+ * null for their own words, which no council chose. A record that is not read in time says nothing.
+ */
+async function councilLines(ctx, asks, key) {
+  const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
+  const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
+  if (record === null || record.taken || typeof record.project !== "string") return [];
+  // One whose worker is gone finishes nothing, so it is nothing to wait for or to say here (`councilStands`).
+  if (record.state === "voting") {
+    return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
+  }
+  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
+}
+/** A preview's lines with the council's before the last, which says how the answer is audited. */
+const beforeLast = (lines, more) => [...lines.slice(0, -1), ...more, ...lines.slice(-1)];
 
 /**
  * A fleet switch's snapshot (issue #1072): none at all where the reader already knows Valkey is silent (`knownSilent`,
@@ -1431,6 +1457,10 @@ export function answeredItem(target, runId) {
   if (typeof target !== "string" || target === "") return run ?? "its item";
   return `${shortRef(target)}${run === null ? "" : ` (${run})`}`;
 }
+/** The same of a council's plan. */
+const councilItem = (plan) => answeredItem(plan.item, plan.runId);
+/** Where the request a person took over is answered: its task, or the run that asked where it is about no item. */
+const councilOpen = (plan) => (typeof plan.item === "string" ? { label: `Open ${shortRef(plan.item)}`, href: hrefOf("task", { item: plan.item }) } : typeof plan.runId === "string" ? { label: "Open the run that asked", href: hrefOf("run", { id: plan.runId }) } : null);
 
 /** The whole reference and its forge, a line of its own: two repositories, or two forges, can share the short name. */
 const answeredWhere = (plan) => (typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
@@ -2033,6 +2063,7 @@ const jobActions = [
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
       return {
         target: jobId,
         payload: { plan: p, says: said },
@@ -2040,7 +2071,7 @@ const jobActions = [
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...said.lines, ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, council), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2116,7 +2147,7 @@ const jobActions = [
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: [p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."],
+        summary: beforeLast([p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
         diff: textHtml(answer),
       };
     },
@@ -2217,6 +2248,44 @@ const jobActions = [
         if (undone !== true) out.note = "its draft still counts as sent";
       }
       return out;
+    },
+  },
+  {
+    // Issue #1240 (REQ-PROJECT-COUNCIL): Decide now, a person takes a request over while its council waits or votes. The record is
+    // the worker's and is written by the worker's own function first, so that of a person and a council that finishes at that
+    // moment one is first; only then is the job asked to stop, by the cancel a person already has. What it had stays as advice. A
+    // worker that does not answer changes nothing of that: the votes it goes on collecting are counted as taken over.
+    name: "council-take-over",
+    kind: "council-take-over",
+    paid: false,
+    bulk: false,
+    // Its write gives a person their request back, on every list and in every count.
+    forgetsQuestions: true,
+    needs: [...JOB_NEEDS, "fleet"],
+    async preview(body, ctx) {
+      const got = planned(await ctx.a.rm.planCouncilTakeOver({ url: ctx.a.paths.valkeyUrl, council: str(body, "council", { required: true, max: 64 }), now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      return {
+        target: p.jobId, payload: { plan: p }, open: councilOpen(p), ...(p.voting ? { waits: "Waiting for its worker to say that it stopped the job, 10 seconds at most." } : {}),
+        summary: [
+          `Decide ${councilItem(p)} yourself, as ${ctx.session.name}, without waiting for ${p.project}'s council`,
+          p.voting ? `Its job ${p.jobId} is stopped. The votes it has${Number.isSafeInteger(p.voted) && p.voted > 0 ? `, ${p.voted} so far,` : ""} stay beside the request as advice.` : `It has not started, so it never will: no member is asked.`,
+          !p.voting ? "This costs nothing, and nothing was spent."
+            : p.overdue ? `This costs nothing. It ran out of time long ago and its worker never said what its votes cost, so its whole ${usd2(p.capMicros)} stays counted in ${p.project}'s day.`
+              : `This costs nothing. What its votes cost so far is spent, and the rest of its ${usd2(p.capMicros)} goes back to ${p.project}'s day when its worker ends it.`,
+          "The request still waits for your answer, on its task. If the council finishes before you confirm, nothing is stopped and its votes stand.",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { plan } = entry.payload;
+      const taken = await ctx.a.rm.takeCouncil(plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
+      if (!taken?.ok) return funnelResult(taken, {});
+      if (!taken.voting) return { ok: true, jobId: plan.jobId };
+      const stop = await Promise.resolve().then(() => ctx.a.fleet.cancelActive({ jobId: plan.jobId })).catch(() => null);
+      if (stop?.ack !== undefined) return { ok: true, jobId: plan.jobId, ack: stop.ack === "" ? "the worker" : String(stop.ack) };
+      return { ok: true, jobId: plan.jobId, note: plan.overdue ? `no worker answered for the job: it settles nothing, and its whole ${usd2(plan.capMicros)} stays counted in ${plan.project}'s day.` : `no worker said that it stopped the job: it ends by itself ${withinText(plan)}, and what it says settles nothing.` };
     },
   },
   {
@@ -2773,6 +2842,7 @@ export const UNDO_SENTENCES = Object.freeze({
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
+  councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
   approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
@@ -3231,6 +3301,7 @@ const WRITE_RULES = {
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
@@ -3895,7 +3966,7 @@ function metaOf(action, out, body) {
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
   // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)) };
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoable: inverse !== null || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null };
 }
 
 /**
@@ -4042,7 +4113,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
   });
 }
 
@@ -4131,7 +4202,7 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
       undo = "Ask an operator to review and restore the previous limit from their configuration history.";
     }
   }
-  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, kind: action.kind, at: clockOf(ctx.deps) };
+  const change = { summary: ctx.session?.role === "agent" ? `${action.name} applied to ${done} of ${count}` : summary ?? String(meta.done ?? meta.title ?? action.name), by: String(ctx.session?.name ?? ""), auditSeq, auditLast, count, done, undo, inverse, kind: action.kind, at: clockOf(ctx.deps), ...(meta.open && ctx.session?.role !== "agent" ? { open: meta.open } : {}) };
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;

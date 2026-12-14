@@ -35,6 +35,9 @@ import { approvalConfigDigest, approvalReply, makeCheckApprovalPolicy } from "@e
 import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
 import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
+import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
+import { councilCounts } from "@edgehero/pi-dispatch/council-count";
+import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
@@ -60,6 +63,7 @@ import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
 import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
@@ -1876,6 +1880,7 @@ export const RERUN_KEPT_SLACK_MS = DAY_MS;
  * In the planner's order:
  *   - a run id outside the run-id charset;
  *   - a record a newer pi-dispatch wrote (`fromNewerRelease`), which reaches here as its stable core alone;
+ *   - a project's council (issue #1240), which looks at one request once: asked again, pi's next request brings the next one;
  *   - a cron run (`repeat:`/`manual:` ids) is rebuilt from its trigger, never from data, so nothing here refuses it;
  *   - data a newer pi-dispatch queued (`jobDataNewer`: a `dataVersion` this build cannot read), whose fields the copy
  *     would drop, refused as a record a newer release wrote is;
@@ -1893,6 +1898,7 @@ export function rerunRefusalOf(record, now, data) {
   // Issue #761: a record a newer pi-dispatch wrote is read here as its stable core alone, and that release's job may
   // carry fields this build would drop on the copy, so the run is re-run from a console of that release.
   if (fromNewerRelease(record)) return `${jobId} was recorded by a newer pi-dispatch, whose run this console cannot rebuild, so it cannot be re-run from here; re-run it from a console of that release`;
+  if (record.purpose === "council" || data?.purpose === "council") return `${jobId} is a project's council, which looks at a request once: its votes are on its own page, and pi's next request gets a council of its own`;
   const kind = typeof data?.kind === "string" ? data.kind : record.kind;
   if (kind === "local" && cronTriggerId(jobId) !== null) return null;
   // Issue #834: a cron run on a repository is fired again from its trigger, by a person on its worker host. Its trigger's
@@ -2834,6 +2840,68 @@ export async function endApproval(plan, { url, by, triggersPath, logsDir = null,
     if (out.ok) return { ok: true, ...(out.touchWarning ? { touchWarning: out.touchWarning } : {}) };
     if (out.error) return { unreachable: "the approval store did not answer; whether the request ended is not known, reload the page" };
     return { invalid: endRefusal(out) };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+// ---- taking a request over from its council (issue #1240, REQ-PROJECT-COUNCIL) -------------------------------------------------
+
+/** What each state of a council says to the person who pressed Decide now, where there is nothing to take over any more. */
+const COUNCIL_TAKE_REFUSED = Object.freeze({
+  finished: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed",
+  decided: "a person was first: this request was taken over or decided already. Nothing was changed",
+  missing: "no council has this id any more. Nothing was changed",
+  newer: "a newer release wrote this council's record, so this console cannot take its request over. Nothing was changed",
+  mode: "a newer release runs this council in a mode this console does not know, so it cannot take its request over: answer the request itself. Nothing was changed",
+  unread: "the council could not be read. Nothing was changed; try again",
+});
+const COUNCIL_TAKE_UNKNOWN = "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page";
+
+/**
+ * Plan a person's Decide now (the `council-take-over` action, person-only and audited): `{ plan }` with the council's project, its
+ * request, whether it votes, whether its worker is gone (`overdue`) and what it holds, or `{ refusal }`. Reads the record alone.
+ */
+export async function planCouncilTakeOver({ url, council, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (typeof council !== "string" || !/^[a-f0-9]{64}$/.test(council)) return { refusal: "a council is named by its own id; nothing was changed" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const store = makeCouncilStore({ redis, now });
+    const record = await within(store.read(council), timeoutMs, () => "unread").catch(() => "unread");
+    // A person who was first ended it (`taken-over`), so that is said of it and not that it finished; one decided after its end did.
+    const first = (r) => r.taken !== null || r.outcomes.includes("taken-over") || (r.person !== null && r.state !== "finished");
+    const why = record === "unread" ? "unread" : record === null ? "missing" : record.newer ? "newer" : first(record) ? "decided" : record.state === "finished" ? "finished" : !councilCounts(record.mode) ? "mode" : null;
+    if (why !== null) return { refusal: COUNCIL_TAKE_REFUSED[why], ...(why === "unread" ? { status: 503 } : {}) };
+    // Its age by Valkey's clock, as every page that lists it tells it: without it, by this console's own.
+    const ages = record.state === "voting" ? await within(store.ages([council]), timeoutMs, () => new Map()).catch(() => new Map()) : new Map();
+    const overdue = councilStands(councilAhead(record, ages, now()), now()) === "overdue";
+    return { plan: { kind: "council-take-over", council, project: record.project, jobId: record.jobId, item: record.request.item, runId: record.request.runId, voting: record.state === "voting", overdue, voted: record.voted, capMicros: record.capMicros, minutes: record.minutes } };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * Take the request over, through the worker's own function (`takeCouncilOver`): one compare-and-set on the record, which a council
+ * that finishes at that moment either lost or won. `{ ok: true, voting }`, its job still to be stopped where it votes, or
+ * `{ invalid }`; with `partial` where Valkey did not say whether it was written.
+ */
+export async function takeCouncil(plan, { url, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.kind !== "council-take-over") return { refusal: "not a council-take-over plan" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const out = await within(takeCouncilOver({ store: makeCouncilStore({ redis, now }), id: plan.council, now }), timeoutMs * 2, () => null).catch(() => null);
+    if (out === null) return { invalid: COUNCIL_TAKE_UNKNOWN, partial: true };
+    if (out.ok) return { ok: true, voting: out.voting };
+    return { invalid: COUNCIL_TAKE_REFUSED[out.finished ? "finished" : out.decided ? "decided" : out.mode !== undefined ? "mode" : "missing"] };
   } finally {
     try {
       redis.disconnect?.();

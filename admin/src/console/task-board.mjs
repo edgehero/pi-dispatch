@@ -11,6 +11,7 @@
  */
 import { FOLLOW_UP_STOPS } from "@edgehero/pi-dispatch/follow-up";
 import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
+import { councilHas } from "../council-view.mjs";
 import { workIsPeoples, workItemOfRun } from "../work-view.mjs";
 
 /** How many cards a lane draws, and how many once the reader asks for all of it (`?all=<lane>`). */
@@ -25,9 +26,29 @@ export const TASK_WHO = Object.freeze(["pi", "people"]);
 const PRIO_RANK = Object.freeze({ blocking: 0, high: 1 });
 
 /**
- * The board of `snapshot` under `query` (`{ project, who, all }`, each absent one null), or null where the lanes were not
+ * Which cards of Needs you only wait there for now (issue #1240): the task stays in its lane, since a person may decide it at any
+ * time, and its project's council has every request open on it, so nobody has to move it yet. The rule is the one count's
+ * (`needsOf`, through `councilHas`), so the lane, the strip on Home and that number never say two things. A card kept from before
+ * the question was asked is read by its item, as `raisedCardsOf` reads it.
+ */
+export function waitsForCouncil(snapshot, now) {
+  const open = snapshot?.parkedUnreachable || !Array.isArray(snapshot?.parked) ? [] : snapshot.parked.filter((p) => p && p.answered !== true && typeof p.answering !== "string");
+  if (!open.some((p) => councilHas(p.council, now))) return () => false;
+  return (card) => {
+    const items = cardItems(card).map((item) => String(item).toLowerCase());
+    const its = open.filter((p) => (card?.asks ?? []).includes(p.jobId) || items.includes(workItemOfRun(p)));
+    return its.length > 0 && its.every((p) => councilHas(p.council, now));
+  };
+}
+/** A lane's number where some of its tasks are with a council, `and 3 with a council`, beside how many only a person can move; null where none are. */
+export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `${held} with a council` : `and ${held} with a council`);
+
+/**
+ * The board of `snapshot` under `query` (`{ project, who, all, now }`, each absent one null), or null where the lanes were not
  * asked for or could not be read: `{ read, lanes: { [lane]: { total, cards, more } }, total, of, projects }`. `total` is how
  * many cards the filters leave, `of` how many there are without them, `cards` the ones drawn and `more` how many past them.
+ * Needs you has `council` beside it: how many of its `total` a council has for now (`waitsForCouncil`, judged at `now`), which
+ * stand last in it.
  *
  * Every lane is oldest first, as the lanes read gives it ("the longest waiting first"), but two: Needs you keeps the order
  * every Needs you list has (Blocking, then High, then the oldest), and Done, where nothing waits, has what ended last
@@ -41,16 +62,17 @@ export function boardOf(snapshot, query = {}) {
   const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card));
   const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[p.request?.priority] ?? 2]));
   const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
+  const held = waitsForCouncil(snapshot, query?.now);
   const lanes = {};
   let total = 0;
   let of = 0;
   for (const lane of WORK_LANES) {
     const all = Array.isArray(block.cards[lane]) ? block.cards[lane] : [];
     const kept = all.filter(keeps);
-    if (lane === "you") kept.sort((a, b) => rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
+    if (lane === "you") kept.sort((a, b) => held(a) - held(b) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
     if (lane === "done") kept.reverse();
     const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" ? 0 : TASK_LANE_SHOWN;
-    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown) };
+    lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
     total += kept.length;
     of += all.length;
   }
@@ -61,14 +83,14 @@ export function boardOf(snapshot, query = {}) {
 /** How many tasks a project's Overview names in each lane of its board in short. */
 export const SHORT_LANE_SHOWN = 2;
 /**
- * One project's board in short, for its Overview (the WorkProject card): `{ read, lanes: { [lane]: { total, cards } },
+ * One project's board in short at `now`, for its Overview (the WorkProject card): `{ read, lanes: { [lane]: { total, cards } },
  * flight }`, every lane with its count and its first tasks in the board's own order, Done's newest first; `flight` is how many
  * are in the five lanes, the number the sidebar says of a project. Null where the lanes were not read.
  */
-export function shortBoardOf(snapshot, project) {
-  const board = boardOf(snapshot, { project, all: "done" });
+export function shortBoardOf(snapshot, project, now = null) {
+  const board = boardOf(snapshot, { project, all: "done", now });
   if (board === null) return null;
-  const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, { total: board.lanes[lane].total, cards: board.lanes[lane].cards.slice(0, SHORT_LANE_SHOWN) }]));
+  const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, { ...board.lanes[lane], cards: board.lanes[lane].cards.slice(0, SHORT_LANE_SHOWN) }]));
   return { read: board.read, lanes, flight: board.total - lanes.done.total };
 }
 

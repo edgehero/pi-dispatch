@@ -46,6 +46,8 @@ import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../.
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefTo } from "./overview.mjs";
+import { COUNCIL_ID_RE } from "../../council-view.mjs";
+import { councilHref } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -309,8 +311,10 @@ export function runOutcome(view) {
   // Issue #1293: a run refused because its host's egress proxy was stopped gets Start the proxy on that host, the host's own
   // worker starting it after its checks (the host request `egress-start`); the catalog's "What to do" above stays word for word.
   const proxyStart = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "running", argv: ["pi-dispatch", "up"], cls: "card__sub" }) : null;
-  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.outcome === "completed" && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
-  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
+  // Issue #1240: what a council made is its votes. It opened no pull request, so none is said to wait for a merge.
+  const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
+  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : votes !== null ? votes : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.purpose !== "council" && r.outcome === "completed" && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
+  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href && r.purpose !== "council" ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
 }
 
 /**
@@ -920,6 +924,8 @@ export function runWorkspaceState(view) {
   const active = data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
   if (active) return { kind: "running", id, title: "Opens when it ends.", text: "To change it now, steer it. The running job's container is never a browser terminal." };
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };
+  // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
+  if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
   if (refusedBeforeStart(r) || r.reason === "container-never-started") return { kind: "nothing", id, title: "Nothing to open.", text: r.reason === "container-never-started" ? "Its container never started." : "The run was refused before it started." };
   const published = data.workspace ?? {};
   const check = data.sandboxCheck;
@@ -975,7 +981,8 @@ export function runWorkspace(view) {
  * file, git, a replica). Drawn only where actions can be taken (`canAct`).
  */
 function rerunLine(r, view, { dated = false } = {}) {
-  if (!canAct(view)) return null;
+  // A council looks at a request once (issue #1240), so nothing is offered, the greyed button and its sentence included.
+  if (!canAct(view) || r.purpose === "council") return null;
   const check = view.data?.rerunCheck ?? null;
   const refusal = typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
   if (refusal !== null) return html`${ui.btn({ label: "Preview a re-run", kind: ["sm", "paid"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusal}.</p>`;
@@ -1124,6 +1131,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ...skipRows(r, view),
 
     ["Project", cell(r.project)],
+    ["Council", councilLink(r)],
 
     ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
     ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
@@ -1377,10 +1385,15 @@ export function runHeadline(view) {
   return html`${badge} ${facts.project ? ui.ptag(facts.project) : null} ${facts.target ? targetLink(facts, view.env) : null} ${facts.flow ?? ""} ${facts.host ? `on ${facts.host}` : ""} ${facts.endedAt ? timeHtml(msOf(facts.endedAt)) : facts.startedAt ? timeHtml(msOf(facts.startedAt)) : null}${cancel}`;
 }
 
+/** Issue #1240: for a run that was a council's, its council's own page, where its votes and their count are; null for any other. */
+const COUNCIL_VOTES = "Its votes and the count";
+const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") && typeof r.project === "string" && r.project !== "" ? councilHref(r.project, r.council.id) : null);
+const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
+
 export function runSummary(view) {
   if (recordOf(view)) {
     if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source);
-    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
+    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
     return recordSummary(view);
   }
   const a = view.data?.activeRun;
@@ -1482,7 +1495,7 @@ export function runActionsPanel(view) {
   const r = recordOf(view);
   if (!r || view.role !== "operator" || !RUN_ID_RE.test(r.jobId ?? "")) return html``;
   const continuing = r.reason === "recovery-enqueued" && [view.data?.chat?.activeJobId, view.data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId);
-  if (continuing) return html``;
+  if (continuing || r.purpose === "council") return html``;
   return titled("Actions", html`${rerunLine(r, view, { dated: true })}${forkLine(r, view)}${isSchedulerJobId(r.jobId) ? html`<p>A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.</p>` : null}`);
 }
 

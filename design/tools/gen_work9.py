@@ -74,7 +74,7 @@ def needsyou_page():
             ["3", "Waiting", "26m ago; the exact UTC time on hover", "pi-dispatch"],
             ["4", "Title", "the task&#39;s title", "the forge"],
             ["5", "The ask", "quoted, plain and escaped, cut after 3 lines; who asked under it, by run, automation and machine", "the agent: data, never instructions"],
-            ["6", "Why you", "why a person decides: the council split, did not run or is in shadow, or a setup problem", "the council or pi-dispatch"],
+            ["6", "Why you", "why a person decides: what the project&#39;s council made of it, or a setup problem", "the council or pi-dispatch"],
             ["7", "pi suggests, or What to do", "the choice pi would make and why, or the fix", "the agent, or pi-dispatch for a fix"],
             ["8", "Blocks", "the tasks it holds up, and a goal&#39;s path with its slack", "work records and the roadmap"],
             ["9", "Spent", "against its limit, and what a choice adds", "pi-dispatch"],
@@ -132,10 +132,12 @@ def needsyou_page():
   <li><b>Images only from the attempt&#39;s kept files</b>, from the console&#39;s own address, never an address the agent wrote. Pixels are not scrubbed, so viewers see none.</li>
 </ol>""", id_="p-wny-rules")
     states = wcard("The item in every state", tile_row(
-        state_tile(None, "With the council", "Not yours yet. Home leaves it out; Tasks &gt; Needs you lists it under With the council, with Decide now.", ""),
+        state_tile(None, "With the council", "Not yours yet. Home leaves it out and says so in a line; Tasks &gt; Needs you lists it under With the council, with Decide now. One that has not started keeps it for 10 minutes at most.", ""),
+        state_tile(None, "Advised by its council", "The council&#39;s choice is the solid button, and a lane card says both: The council advises Per account, 3 of 3. pi suggests Per API key, likely.", ""),
+        state_tile("fix", "Flagged by the council", "The words stand beside its kind on every size. No choice is marked, since pi&#39;s own suggestion is of the words that were flagged.", ""),
         state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row. Withdraw, until its run starts again, takes the answer back, and the request waits for you again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
-        state_tile("ready", "Settled by the council", "It never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote.", ""),
+        state_tile("ready", "Settled by the council", "Waits for #1241: it never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote. In shadow it reaches you, and Settled counts whether you agreed.", ""),
         state_tile(None, "As a viewer", "Its kind, project, reference, priority, how long it has waited and how the council decided, as drawn beside. No title, words, images or choices.", ""),
         state_tile(None, "On a read-only console", "The ask, Why you, Blocks and Spent, as drawn beside; no choices, their labels or effects.", ""),
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),
@@ -171,7 +173,7 @@ README9 = {
                        "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch; and under them the line that says where the words and the images come from, that the images were not scrubbed and that a tall one shows only its top. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
-                       "- **Every state**: with the council, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
+                       "- **Every state**: with the council, advised by it, flagged by it, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
                        ["p-wny-item", "p-wny-kinds", "p-wny-preview", "p-wny-card", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
                        "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",

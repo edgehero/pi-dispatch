@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "ae62bde60349e84a3633456e912f5ccd41ae563ee3a5e921eda1efa21117f6c0";
+export const PULSE_CSS_SHA256 = "5247443ae7251b0f06f65a652ac8bc7be019e4fc3a404429aabd20dd50ba391e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -675,6 +675,8 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 .wf-fold__b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command wraps in its card */
+.wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
+.wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
 
 /* columns and lists */
 .wf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
@@ -814,6 +816,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .ny__opt em { justify-self: start; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; }
 .ny__opt small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ny__opt--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.ny__opts:has([required]):not(:has(:checked)) ~ .ny__acts .btn--answer { background: var(--surface-3); color: var(--ink); }  /* nothing is suggested and nothing picked: no solid button until a person picks */
 .ny__opts:not(:has([value="decline"]:checked)) ~ .field[data-with="decline"], .ny__opts:not(:has([value="_words"]:checked)) ~ .field[data-with="_words"] { display: none; }  /* a box for words shows while its row is picked; a browser without :has shows them all */
 .ny--full .ny__acc { margin-top: 4px; }
 
@@ -941,7 +944,8 @@ a.chip { text-decoration: none; }
 
 /* a story with whole times, and tables */
 .wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); overflow-wrap: anywhere; }
-.wt-wrap { overflow-x: auto; }
+.wt-wrap { margin: 0 -6px -4px; padding: 0 6px 4px; overflow-x: auto; }  /* room around its rows for the ring of one whose preview is open */
+tr.tk--asked { outline-offset: 2px; }
 .wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
 .wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .wt td { padding: 10px; border-top: 1px solid var(--line); vertical-align: middle; }
@@ -949,7 +953,7 @@ a.chip { text-decoration: none; }
 .wt td:first-child, .wt th:first-child { padding-left: 0; }
 .wt--rows th { width: 150px; color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; vertical-align: top; padding: 10px 10px 10px 0; border-top: 1px solid var(--line); }
 .wt--rows tr:first-child th, .wt--rows tr:first-child td { border-top: 0; }
-.wt__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a row's kind, under what it says */
+.wt__t small, .wt__r small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a row's kind, under what it says */
 .wt__t, .wt__r { overflow-wrap: anywhere; }  /* a reference or a question with no space in it wraps in its cell, and pushes no column out of the table */
 .wt__t, .wt__r { display: block; min-width: 150px; }  /* and what a row says keeps a width it reads in: a narrow table scrolls instead */
 .wt__r { min-width: 84px; }  /* references beside it: a repository and its number in one line */

@@ -130,6 +130,7 @@ import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MA
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { makeSkillReads } from "@edgehero/pi-dispatch/skill-asks";
+import { councilIdOfRow, makeCouncilReads } from "./council-view.mjs";
 import { listedFacts, listSkills } from "@edgehero/pi-dispatch/skill-listing";
 import { readingTime, skillFileOf } from "@edgehero/pi-dispatch/skill-file";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
@@ -1410,7 +1411,7 @@ import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, 
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -6492,6 +6493,7 @@ export function createFleetReader(
   };
 
   const roadmapService = makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn });
+  const councilReads = makeCouncilReads({ redis, now: nowFn });
   /**
    * The roadmaps that wait for a person (issue #1357): `{ rows }` of counts (`roadmap-view.mjs` `waitingNow`), `{ rows: [],
    * unreadable }` where Valkey did not answer or the projects file could not be read (which projects keep a roadmap is then
@@ -6540,6 +6542,8 @@ export function createFleetReader(
     },
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),
+    // Issue #1240: the councils of a project, one council and those of the requests that wait (council-view.mjs).
+    councils: councilReads,
     // Issue #1357: the titles of `items` and who opened them, `{ titles: { [item]: title }, openedBy: { [item]: login } }`, or `{ unreachable: true }`: text a stranger chose,
     // for an operator's Tasks page and nothing else. A reader of its own, off the `work` service above, which the run page,
     // `/api/state` and `dispatch_work` read for every role, so a title is never in an answer nobody asked it of.
@@ -6561,6 +6565,8 @@ export function createFleetReader(
       parkedPending = null;
       answerBackKept.clear();
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
+      // Issue #1240: and each project's kept councils: what a person decided, or took over, is what their list says next.
+      councilReads.forget();
       // Issue #1357: and the lanes, or a task stays under Needs you with nothing to ask for their fifteen seconds.
       forgetLanes();
     },
@@ -6917,6 +6923,11 @@ export function createFleetReader(
         for (const row of failed.rows) row.supersededBy = superseded.get(row.jobId) ?? null;
       }
 
+      // Issue #1240: the council each waiting request was put to, its record beside the row (no text in one, `INT-COUNCIL-RECORD`):
+      // one read of them all. Where it failed, `councilsUnreachable` says so, and no row says that a request has none.
+      const councilRows = fold.parked.filter((p) => councilIdOfRow(p) !== null);
+      const councilsOf = councilRows.length === 0 ? new Map() : await withTimeout(councilReads.ofRows(councilRows), FLEET_READ_TIMEOUT_MS, null).catch(() => null);
+      for (const p of councilsOf === null ? [] : councilRows) { const record = councilsOf.get(councilIdOfRow(p)); if (record !== undefined) p.council = record; }
       // Issue #647: whether each waiting park is being answered now (a job queued or running on its target, which has no
       // record yet: `readPendingOnTargets`, the rule the Chat panel and the planner use). Read only while something is
       // parked, and at most once per DOLLAR_RECORDS_TTL_MS for the same parks, so a park left for days does not list the
@@ -7092,6 +7103,8 @@ export function createFleetReader(
         activeUnreachable: activeLists.some((list) => !Array.isArray(list)) || hostQueuesUnasked,
         parked: fold.parked,
         parkedUnreachable: fold.parkedUnreachable,
+        // Issue #1240: true where the councils of the rows above could not be read. Absent where they were.
+        ...(councilsOf === null ? { councilsUnreachable: true } : {}),
         parkedQuestionsMore: fold.parkedQuestionsMore ?? 0,
         // Issue #1357: `[{ jobId, kind, target, at }]`, the approval requests a person ended while their records are kept;
         // absent where there is none, so a deployment without one reads the snapshot it did.
@@ -8301,6 +8314,8 @@ function dayRunOf(r) {
     startedAt: msOf(r.startedAt),
     endedAt: msOf(r.endedAt),
     parentJobId: typeof r.parentJobId === "string" && RUN_ID_RE.test(r.parentJobId) ? r.parentJobId : null,
+    // Issue #1240: a project's council, which did no work on its item: it looked at what another run asked there.
+    ...(r.purpose === "council" ? { ofCouncil: true } : {}),
   };
 }
 

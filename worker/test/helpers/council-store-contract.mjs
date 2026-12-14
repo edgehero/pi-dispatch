@@ -1,7 +1,8 @@
 // Issue #1240: what the council store promises, run once on the in-memory stand-in and once on a real Valkey.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { COUNCIL_DECISIONS_KEPT, COUNCIL_DECISIONS_KEPT_MS, COUNCIL_LISTED, councilId, councilJobId, councilRecordOf, councilTextOf, makeCouncilStore } from "../../src/council-record.mjs";
+import { councilEnded, takeCouncilOver } from "../../src/council-end.mjs";
+import { COUNCIL_DECISIONS_KEPT, COUNCIL_DECISIONS_KEPT_MS, COUNCIL_KEPT_MS, COUNCIL_LISTED, councilId, councilJobId, councilRecordOf, councilTextOf, makeCouncilStore } from "../../src/council-record.mjs";
 
 const AT = Date.UTC(2026, 11, 13, 10, 0, 0);
 const hex = (text) => createHash("sha256").update(text).digest("hex");
@@ -140,6 +141,55 @@ export function councilStoreContract(test, where, connect) {
 		await store.update(live.id, (r) => ({ record: { ...r, state: "finished" } }));
 		assert.equal((await store.readText(live.id)).item, undefined);
 		assert.equal(await redis.get(`${prefix}i:${live.id}`), null);
+	});
+
+	on("many councils in one read: those that are there, by their ids, whatever was asked for", async (store, redis, prefix) => {
+		const [one, two] = [recordOf({}, "1"), recordOf({ state: "finished" }, "2")];
+		await store.open(one, TEXT);
+		await store.open(two, TEXT);
+		const astray = `${prefix}r:../x`;
+		if (redis.set) await redis.set(astray, JSON.stringify(one)); else redis.strings.set(astray, JSON.stringify(one));
+		const got = await store.readMany([one.id, hex("none"), two.id, one.id, "../x", null]);
+		assert.deepEqual([...got].map(([id, r]) => [id, r.state]), [[one.id, "queued"], [two.id, "finished"]]);
+		assert.equal((await store.readMany([])).size, 0);
+	});
+
+	on("how long ago a request was put to its council, by the store's own clock, and nothing of one whose life nobody can tell", async (store, redis, prefix) => {
+		const [one, two] = [recordOf({}, "1"), recordOf({}, "2")];
+		await store.open(one, TEXT);
+		await store.open(two, TEXT);
+		const left = async (id, ms) => (redis.lives ? redis.lives.set(`${prefix}r:${id}`, ms) : ms === -1 ? redis.persist(`${prefix}r:${id}`) : redis.pexpire(`${prefix}r:${id}`, ms));
+		await left(one.id, COUNCIL_KEPT_MS - 90_000);
+		await left(two.id, -1);
+		const got = await store.ages([one.id, two.id, hex("none"), "../x"]);
+		assert.deepEqual([...got.keys()], [one.id], "one with no end and one that is gone say nothing");
+		assert.ok(got.get(one.id) >= 90_000 && got.get(one.id) < 95_000, String(got.get(one.id)));
+		await left(one.id, COUNCIL_KEPT_MS + 60_000);
+		assert.equal((await store.ages([one.id])).size, 0, "a life this release did not give");
+	});
+
+	on("a council in a mode this build does not count is never ended or marked here, and says which mode", async (store) => {
+		for (const state of ["queued", "voting"]) {
+			const record = recordOf({ state, mode: "decide" }, state);
+			await store.open(record, TEXT);
+			const got = await takeCouncilOver({ store, id: record.id, now: () => AT });
+			assert.deepEqual([got.ok, got.mode, (await store.read(record.id)).state, (await store.read(record.id)).taken], [undefined, "decide", state, null]);
+		}
+	});
+
+	on("a council a person takes over and one that finishes at that moment: one of the two is written", async (store) => {
+		for (let i = 0; i < 12; i++) {
+			const record = recordOf({ state: "voting", setup: hex("s"), knows: { notes: true, decisions: 5, whole: true, files: 1 } }, `w${i}`);
+			await store.open(record, TEXT);
+			const [person, worker] = await Promise.all([
+				takeCouncilOver({ store, id: record.id, now: () => AT }),
+				store.update(record.id, (r) => (r.state === "voting" ? { record: councilEnded(r, { stop: "lost" }, { at: AT }), open: null } : null)),
+			]);
+			assert.ok(worker.ok, "the worker always has the last word on its own council");
+			const end = await store.read(record.id);
+			assert.deepEqual([end.state, end.outcomes.includes("taken-over"), end.taken !== null], ["finished", person.ok === true, person.ok === true]);
+			if (!person.ok) assert.equal(person.finished, true);
+		}
 	});
 
 	on("a project's list is newest first, bounded, and says what it could not read", async (store, redis, prefix) => {

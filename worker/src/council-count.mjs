@@ -64,6 +64,8 @@ export const COUNCIL_STOPS = Object.freeze(["flagged", "unanswered", "time", "co
 const NEVER_STARTED = new Set(["unasked", "cap", "refused"]);
 const RACES = Object.freeze(["taken-over", "request-changed"]);
 const SUCCESS = Object.freeze({ advise: "advised", shadow: "would-settle" });
+/** Whether this build counts a council in `mode`: a later release's own mode is no council of this one to end. */
+export const councilCounts = (mode) => Object.hasOwn(SUCCESS, mode);
 
 const micros = (v) => Number.isSafeInteger(v) && v > 0;
 
@@ -134,7 +136,7 @@ function leanOf(last, flagged) {
  * choice the votes lean to, and the choice a council that met every condition settled on.
  */
 export function countCouncil({ mode, members, rounds, choices, votes = [], request, classed = null, mandate, knows, stop = null, race = null }) {
-	if (!Object.hasOwn(SUCCESS, mode)) throw new TypeError("council mode is not one this build counts");
+	if (!councilCounts(mode)) throw new TypeError("council mode is not one this build counts");
 	if (race !== null && !RACES.includes(race)) throw new TypeError("council race is unknown");
 	if (stop !== null && !COUNCIL_STOPS.includes(stop)) throw new TypeError("council stop is unknown");
 	const started = !NEVER_STARTED.has(stop);

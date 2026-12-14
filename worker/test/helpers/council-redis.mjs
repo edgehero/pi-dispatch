@@ -8,11 +8,14 @@ export function fakeCouncilRedis() {
 	const hashes = new Map();
 	/** The life a script gave the keys a test asks about. */
 	const ttls = new Map();
+	/** What is left of a key's life, where a test says: this one has no clock of its own, so a key it says nothing of has no end. */
+	const lives = new Map();
 	const z = (key) => zsets.get(key) ?? zsets.set(key, new Map()).get(key);
 	const ranked = (key) => [...(zsets.get(key) ?? [])].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1));
 	const trim = (key, keep) => { for (const [member] of ranked(key).slice(0, Math.max(0, z(key).size - keep))) z(key).delete(member); };
 	const redis = {
-		strings, zsets, hashes, ttls, raced: null, scripts: 0,
+		strings, zsets, hashes, ttls, lives, raced: null, scripts: 0,
+		pttl: async (key) => (strings.has(key) ? lives.get(key) ?? -1 : -2),
 		get: async (key) => strings.get(key) ?? null,
 		mget: async (...keys) => keys.map((key) => strings.get(key) ?? null),
 		hgetall: async (key) => Object.fromEntries(hashes.get(key) ?? []),

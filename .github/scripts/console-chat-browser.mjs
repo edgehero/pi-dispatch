@@ -50,6 +50,8 @@ const CONV = "c9e1d2c3b4a5f6e7d8c9";
 // Issue #1292: the fleet chat's markdown, drawn as elements, beside injections that must stay text.
 const MARKDOWN = "Two runs park.\n- **gh-2f6a** waits on [Parked](/parked)\n- `labeler` is paused\n\n<img src=x onerror=\"window.__pwned=1\"> [x](javascript:window.__pwned=2) [y](//evil.example) **open";
 const TURN = "t0a1b2c3d4e5f6a7b8c9";
+/** The preview a press asked for is here, armed. The slot's placeholder has a Confirm too, so this looks for what its ticket alone brings: how long it still holds. */
+const PREVIEWED = `!!document.querySelector("#confirm-slot [data-expires]") && !!document.querySelector("#confirm-slot [data-confirm]:not([disabled])")`;
 // Issue #1292: the body an answer card binds, whole: what the console's preview is asked with, and what the card shows.
 const ANSWER_BODY = { jobId: "gh-4f21", text: "Use the staging database.\n<img src=x onerror=\"window.__pwned=4\"> then run the migrations." };
 const ANSWER = [
@@ -127,7 +129,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 					// A dock answer that keeps streaming, so New conversation must stop it.
 					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
 					res.write(`data: ${JSON.stringify({ type: "data-turn", data: { turn: "t3d4e5f6a7b8c9d0e1f2", conv: CONV }, transient: true })}\n\n`);
-					res.write(`data: ${JSON.stringify({ type: "start", messageId: "m10" })}\n\n`);
+					for (const part of [{ type: "start", messageId: "m10" }, { type: "text-start", id: "k" }, { type: "text-delta", id: "k", delta: "Counting the runs" }]) res.write(`data: ${JSON.stringify(part)}\n\n`);
 					return;
 				}
 				if (sent === 4) {
@@ -213,7 +215,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`!document.querySelector("[data-chat-convs-empty]") && document.querySelectorAll("[data-chat-convs] a").length === 1`, "the conversation listed and the empty line gone");
 		// Review, then Confirm a second later: the console's own preview, asked by the conversation.
 		await evaluate(`document.querySelector("#p-chat [data-chat-review]").click()`);
-		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "Confirm armed");
+		await until(PREVIEWED, "Confirm armed");
 		// The preview opens right after the card, in the conversation; the page keeps its three columns.
 		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); const before = slot && slot.previousElementSibling; return !!before && before.matches(".fc-card") && !!slot.closest("#p-chat"); })()`), "the preview is after the card");
 		assert.ok(await evaluate(`(() => { const chat = document.getElementById("p-chat").getBoundingClientRect(); const about = document.getElementById("p-chat-about").getBoundingClientRect(); return about.left >= chat.right && about.top < chat.top + 40; })()`), "This conversation stays in the right column");
@@ -233,7 +235,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.ok(!card.words.includes("the card's own words"), "the answer is read from the body, never the card's words");
 		assert.ok(card.words.includes("Why: the thread names staging"), card.words);
 		await evaluate(`document.querySelector("#p-chat [data-chat-answer] [data-chat-review]").click()`);
-		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "the answer's Confirm armed");
+		await until(PREVIEWED, "the answer's Confirm armed");
 		const answerPreview = server.requests.find((r) => r.path === "/api/act/parked-answer/preview");
 		assert.equal(answerPreview?.asked, `chat=${CONV}&card=${encodeURIComponent("call_2|fc_9")}`, "the preview is asked with the card's own ask");
 		assert.deepEqual(JSON.parse(answerPreview?.body ?? "null"), ANSWER_BODY, "the preview is asked with the bound answer, whole");
@@ -310,12 +312,14 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.equal(await evaluate("location.pathname"), "/automation/check", "the page's address never changes for the dock");
 		// New conversation while an answer streams: the old turn is stopped, never left running unseen.
 		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "keep going"; box.closest("form").requestSubmit(); })()`);
-		await until(`!document.querySelector("#fc-dock [data-chat-stop]").hidden`, "the dock's answer streaming");
+		// Its words come after the turn's own name, so a page that shows them knows which turn to stop.
+		await until(`document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Counting the runs") && !document.querySelector("#fc-dock [data-chat-stop]").hidden`, "the dock's answer streaming");
 		const stopsBefore = server.requests.filter((r) => r.path === "/api/chat/stop").length;
 		waitingNow = 2;
 		await evaluate(`[...document.querySelectorAll("#fc-dock button")].find((b) => b.textContent === "New conversation").click()`);
 		await until(`(document.querySelector("#fc-dock .fc-drawer__h .fc-note") || {}).textContent === "A new conversation"`, "a new conversation in the dock");
 		await until(`(document.querySelector("#fc-dock [data-chat-waiting] .sr") || {}).textContent === "2 approvals waiting"`, "the count back with the next state read");
+		for (let i = 0; i < 80 && server.requests.filter((r) => r.path === "/api/chat/stop").length === stopsBefore; i++) await new Promise((resolve) => setTimeout(resolve, 100));
 		const stopsAfter = server.requests.filter((r) => r.path === "/api/chat/stop");
 		assert.equal(stopsAfter.length, stopsBefore + 1, "the streaming turn was stopped");
 		assert.deepEqual(JSON.parse(stopsAfter.at(-1).body), { turn: "t3d4e5f6a7b8c9d0e1f2" });
@@ -451,15 +455,14 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		const rolesSent = server.requests.filter((r) => r.path === "/api/chat")[2];
 		assert.deepEqual(JSON.parse(rolesSent.body), { text: "strong openai/gpt-6-luna, cheap ollama/qwen3:8b", conv: CONV, answer: { call: "call_10", roles: { strong: "openai/gpt-6-luna", cheap: "ollama/qwen3:8b" } } });
 		await evaluate(`document.querySelector('#p-chat [data-chat-map-role="strong"]').click()`);
-		// The slot's skeleton has a Confirm too, disabled while the console is asked.
-		await until(`!!document.querySelector("[data-confirm]:not([disabled])")`, "the role edit's preview");
+		await until(PREVIEWED, "the role edit's preview");
 		const mapAsk = server.requests.find((r) => r.path === "/api/act/model-role-edit/preview");
 		assert.deepEqual(JSON.parse(mapAsk.body), { scope: "default", role: "strong", model: "openai/gpt-6-luna" });
 		assert.equal(mapAsk.asked, null, "no fleet chat mark: the person picked the model");
 		// The preview opens right after the card, and its Confirm tells the card, with no reload.
 		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); return !!slot && !!slot.previousElementSibling && slot.previousElementSibling.matches("[data-chat-ask-card]"); })()`), "the preview right after the card");
 		await evaluate("window.__mark = 'kept'");
-		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "Confirm armed");
+		await until(PREVIEWED, "Confirm armed");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
 		await until(`/Mapped strong to openai\\/gpt-6-luna\\./.test(document.querySelector("[data-chat-log]").innerText)`, "the card saying it was mapped");
 		assert.equal(await evaluate("window.__mark"), "kept", "the page was not loaded again");

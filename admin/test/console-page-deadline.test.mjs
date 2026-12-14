@@ -78,6 +78,9 @@ const READS = {
   "fleet.runsPage": ["bound", () => ({ runs: [], next: null, mirror: "ok", truncated: false, examined: 0 })],
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
   // Issue #1355: what the workers read of a project's skills, and whether a person's page asks for them again.
+  // Issue #1240: a project's councils, and one of them.
+  "councils.ofProject": ["valkey", () => ({ rows: [], more: 0, unreadable: 0, day: null, tallies: {} })],
+  "councils.one": ["valkey", () => ({ none: true })],
   "skills.read": ["valkey", () => ({ repositories: new Map(), hosts: new Map(), asks: new Map() })],
   hostLoads: ["valkey", () => ({ hosts: [], more: 0 })],
   "answerer.read": ["bound", () => ({ state: "ok", partial: false, rows: [] })],
@@ -199,6 +202,7 @@ function outageAnswers() {
     if (Object.hasOwn(real, name)) return real[name];
     if (name.startsWith("fleet.")) return (...args) => reader[name.slice("fleet.".length)](...args);
     if (name === "skills.read") return (...args) => reader.skills.read(...args);
+    if (name.startsWith("councils.")) return (...args) => reader.councils[name.slice("councils.".length)](...args);
     if (name.startsWith("watch.")) return (...args) => reader.watch[name.slice("watch.".length)](...args);
     if (kindOf(name) === "bound") return READS[name][1];
     return () => Promise.reject(refused());
@@ -242,7 +246,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     if (verdict === "refuse") return Promise.reject(refused());
     return new Promise((_, reject) => { time.timers.setTimeout(() => reject(refused()), verdict); });
   };
-  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") } };
+  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") }, councils: { ofProject: read("councils.ofProject"), one: read("councils.one") } };
   for (const name of Object.keys(READS)) if (name.startsWith("fleet.") && !without.includes(name)) fleet[name.slice("fleet.".length)] = read(name);
   const deps = {
     now: () => NOW, env: {}, fleet,
@@ -346,7 +350,7 @@ const CASES = [
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
-  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "automation" },
+  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
   // for once the snapshot and the skew check answered.
   { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [2] } },
@@ -694,7 +698,7 @@ const STARTS = {
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
   // What takes the snapshot.
-  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
+  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "councils.ofProject": [0], "councils.one": [0], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
   // What is keyed on a run's record.
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.

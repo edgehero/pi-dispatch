@@ -31,6 +31,7 @@
  */
 import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref } from "../artifact-links.mjs";
+import { councilHas } from "../council-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { ageText } from "./panels/common.mjs";
@@ -67,7 +68,7 @@ export const NEED_KINDS = Object.freeze({
 const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "merge-left": "A merge left to a person" });
 export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[kind] : null) ?? NEED_KINDS[kind]?.word ?? kind;
 
-/** Why each kind came to a person: the item's Why you, pi-dispatch's words. The council's count joins it with #1240. */
+/** Why each kind came to a person: the item's Why you, pi-dispatch's words; one a council looked at says what came of that (`council-part.mjs` `councilWhy`). */
 export const NEED_WHY = Object.freeze({
   question: "pi asked a person, and its run waits for the answer",
   // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
@@ -90,8 +91,9 @@ export const NEED_WHY = Object.freeze({
   "setup-rerun": "nothing runs on it until a person acts",
 });
 
-/** What a viewer reads of a request in place of its words. */
+/** What a viewer reads of a request in place of its words; `needViewerText` says its council's outcome first where it has one (#1240). */
 export const NEED_VIEWER_TEXT = "A person decides this. Only an operator sees the rest.";
+export const needViewerText = (item) => (typeof item.said === "string" ? `${item.said} Only an operator sees the rest.` : NEED_VIEWER_TEXT);
 
 /** What an operator reads on a console that takes no change, in place of an item's choices (the card's read-only row). */
 export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are made on one that takes changes.";
@@ -194,12 +196,13 @@ export function needsYouOrder(items) {
 
 /**
  * The open requests among the snapshot's parked rows whose words a load reads (`requestTexts`): the most urgent
- * `NEEDS_YOU_HOME_MAX` of each kind, by the same order, so a page asks for exactly what its rows can draw.
+ * `NEEDS_YOU_HOME_MAX` of each kind, by the same order, so a page asks for exactly what its rows can draw: none of one its
+ * project's council has at `now`, which is not a person's yet (#1240).
  */
-export function needsYouRequestIds(snapshot) {
+export function needsYouRequestIds(snapshot, now = null) {
   // Parked rows that could not be read draw no request, so none of their words are asked for.
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
-  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string");
+  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now));
   const ordered = needsYouOrder(rows.map((p) => ({ p, prio: p.request?.priority ?? null, at: p.parkedAt })));
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
@@ -267,6 +270,11 @@ export function markHtml(kind) {
   return html`<span class="mk mk--${mark}" role="img" aria-label="${words}" title="${words}">${inner}</span>`;
 }
 
+/** What a request a member of its council flagged is marked with (#1240): an operator's row, card and task say it, and anyone else's row says the same in its sentence. */
+export const NEED_FLAGGED = "Flagged by the council";
+/** An item's mark, or the triangle of a flagged request, whose words stand beside it wherever it is drawn. */
+export const itemMark = (item) => (item.flagged === true ? html`<span class="mk mk--fix" aria-hidden="true">${ui.icon("attention", { size: "sm" })}</span>` : markHtml(item.kind));
+
 /** Priority as a glyph and a word on a neutral ground; only Blocking and High show. */
 function prioHtml(prio) {
   if (prio !== "blocking" && prio !== "high") return null;
@@ -297,7 +305,7 @@ function whenHtml(at, now, since) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : markHtml(item.kind)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**
@@ -437,8 +445,8 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
     const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", viewer }) : null;
-    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}${item.counts ? html`<dl class="wf-props"><div><dt>The request</dt><dd>${item.counts}</dd></div></dl>` : null}</div>`;
-    return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}</article>` : html`<li class="ny">${top}<p class="ny__s">${NEED_VIEWER_TEXT}</p>${beside}</li>`;
+    if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}${item.counts || item.councilText ? html`<dl class="wf-props">${item.counts ? html`<div><dt>The request</dt><dd>${item.counts}</dd></div>` : null}${item.councilText ? html`<div><dt>Council</dt><dd><span>${item.councilText}</span></dd></div>` : null}</dl>` : null}</div>`;
+    return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</article>` : html`<li class="ny">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</li>`;
   }
   const title = item.title ? html`<b class="ny__t">${size === "card" && typeof item.titleHref === "string" ? html`<a href="${item.titleHref}">${item.title}</a>` : item.title}</b>` : null;
   let answer = null;
@@ -456,6 +464,8 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   const ro = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
   const detail = item.detail ? html`<p class="ny__s">${item.detail}</p>` : null;
   if (size === "card") {
+    // Issue #1240: a council's advice is the choice its button marks, so it is said first, and pi's own stands beside it.
+    const advice = item.advice ? html`<p class="ny__s">The council advises ${item.advice}</p>` : null;
     const suggest = item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
     const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
@@ -468,7 +478,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);

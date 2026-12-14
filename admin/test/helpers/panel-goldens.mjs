@@ -22,6 +22,8 @@ import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-gold
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
+import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
+import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
@@ -1242,6 +1244,8 @@ const RUN_ASKS = Object.freeze({
   work: { record: { v: 1, item: "github:acme/api#131", type: "issue", project: "api", spentMicros: 120_000, spentEarlierMicros: 0, runs: [{ runId: ASK.jobId, flow: "triage", triggerIndex: 1, outcome: "completed", reason: "awaiting-input", cause: "start", endedAt: NOW - 26 * MIN, settledMicros: 120_000, attempts: ["1"], final: true }], pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 37 * MIN, updatedAt: NOW - 6 * MIN, lookedAt: NOW - 6 * MIN, closedAt: null } },
   transcript: { exists: true, ended: true, outcome: "completed" },
 });
+/** What api's council made of that question, as its record says it. */
+const SPLIT = CAME.split({ ...ASK, project: "api" }).record;
 const RUN_CARD_STATES = {
   // Issue #1355: the steps the skill declares, on a running job for each role, on a run that has ended, and unreadable.
   "run-steps.operator": () => runCard(STEPS_LIVE()),
@@ -1280,6 +1284,10 @@ const RUN_CARD_STATES = {
   "run-parked-question.operator": () => runCard({ id: "gh-2f6a", rec: record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 52 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { exists: true, ended: true, outcome: "completed" } }),
   // Issue #1357 (#1239): a run that waits on a question, with the request's own words, choices and what waits behind it.
   "run-asks.operator": () => runCard(RUN_ASKS),
+  // Issue #1240: the same with its project's council, for each role, and the page of the run that was that council.
+  "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
+  "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
+  "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
     const answer = await actionWorld({ rm: { planSteer } }).preview("steer", { jobId: "gh-b3d7", mode: "steer", text: STEER_TEXT });
@@ -1453,6 +1461,8 @@ const DRAW = {
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
   ...SKILLS_DRAW,
+  ...COUNCIL_DRAW,
+  ...COUNCIL_REQUEST_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.

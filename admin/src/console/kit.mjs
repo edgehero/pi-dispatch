@@ -1080,18 +1080,18 @@ export function needAnswerForms({ jobId, choices = [], approve = false, raise = 
  * label, effect? }]`: `send` the body key the row's value is posted under (`choice`, `decision`), or null for the row whose
  * words alone are the answer, named with a leading `_` so no choice a request names can be taken for it. `words` are `[{ with, label, placeholder, required? }]`, a box sent only while the row of that
  * value is the one picked (`data-with`, `script.mjs` `bodyOf`), which typing in it picks. `suggested` is the row pi would
- * take: marked, and picked as the page opens, since nothing is sent before a preview and its Confirm. Without `options` the
+ * take, or the one its project's council advises (`suggestedBy`, #1240): marked, and picked as the page opens, since nothing is sent before a preview and its Confirm. Without `options` the
  * answer is words alone. `hidden` are further `[name, value, type?]` fields. Labels and effects are model text, escaped here.
  * Its button works once the script has armed it (`scripted`), so without one no words a person wrote land in an address.
  */
-export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], suggested = null, id, submit, icon: glyph = "comment", after = null, above = null, extra = null }) {
+export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], suggested = null, suggestedBy = "pi suggests", id, submit, icon: glyph = "comment", after = null, above = null, extra = null }) {
   const fid = idOf(id, "requestForm");
   if (options.length === 0 && words.length === 0) throw new TypeError("kit.requestForm: a way to answer");
   const values = options.map((o) => o.value);
   if (new Set(values).size !== values.length || values.some((v) => !/^[a-z_][a-z0-9-]{0,23}$/.test(v))) throw new TypeError("kit.requestForm: one row a way, each with its own value");
-  // Only what pi suggests is picked before the person is: with no suggestion nothing is, and the browser asks for one.
+  // Only what is suggested is picked before the person is: with no suggestion nothing is, and the browser asks for one.
   const picked = values.includes(suggested) ? suggested : null;
-  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>pi suggests</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
+  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
   const box = (w, i) => {
     const at = `${fid}-w${i + 1}`;
     return html`<div class="field"${w.with === undefined ? null : html` data-with="${w.with}"`}><label for="${at}">${w.label}</label>${textarea({ id: at, name: "text", value: w.value ?? "", rows: w.rows ?? 2, maxlength: ANSWER_MAX, placeholder: w.placeholder, required: w.with === undefined && w.required === true })}</div>`;

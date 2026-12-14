@@ -132,6 +132,7 @@ export function countdownText(ms) {
  *   - `lines`, the summary's other lines, one `<li>` each (a string, or a fragment for a line with markup: a change's
  *     values in bold), then `reserve` (the reserve sentence, `reserveText`), the `diff` (a fragment from `diffHtmlOf` or
  *     `textHtml`), and the Undo line (`undoLineHtml`);
+ *   - `waits`, hidden until Confirm is pressed: what its answer then waits for, where that can take seconds;
  *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause the fleet"), Cancel, and the expiry.
  *
  * THE EXPIRY IS A DURATION. `data-expires` holds the milliseconds the ticket had left when the server drew the bar
@@ -139,12 +140,12 @@ export function countdownText(ms) {
  * (a tunnel from a laptop) still counts the same five minutes. The script disables Confirm at 0:00; the server refuses
  * an expired ticket whatever the page says.
  */
-export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null }) {
+export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
   const ring = paid ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
   const fill = paid ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: "Cancel" })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
+  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: "Cancel" })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
 }
 
 /**
@@ -341,8 +342,10 @@ export function doneBannerHtml(change) {
   const form = inverse
     ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;
+  // Where the change left the next step to this person (a request they took over): the way to it, beside the Undo.
+  const open = typeof c.open?.href === "string" && /^\/(?!\/)/.test(c.open.href) ? ui.btn({ href: c.open.href, kind: ["sm"], label: String(c.open.label) }) : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
-  return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: form, done: true });
+  return ui.banner({ status: partial ? "attention" : "ok", title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
 }
 
 /** The kept-still note's title, in bold before its sentence: the panel takes no update while it is in use. */

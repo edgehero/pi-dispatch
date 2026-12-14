@@ -2026,6 +2026,9 @@ ${FIT_JS}
     var mine = slotGen;
     slotDisable("[data-confirm]", true);
     slotDisable("[data-cancel]", true);
+    // What the answer waits for, where the action says it may take a while (a worker that has to stop a job).
+    var waitsFor = inSlot("[data-waits]");
+    if (waitsFor) { waitsFor.hidden = false; slotInView(); }
     var confirmStarted = Date.now();
     slotConfirming = true;
     post("/api/act/" + slotAction + "/confirm", { ticket: ticket }, true).then(function (c) {

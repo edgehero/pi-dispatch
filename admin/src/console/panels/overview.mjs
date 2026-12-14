@@ -53,6 +53,8 @@ import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
+import { councilHas } from "../../council-view.mjs";
+import { councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
@@ -61,7 +63,7 @@ import { docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { cardOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
@@ -284,17 +286,6 @@ const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jo
 
 const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
-/** A duration to the second under an hour ("1m 48s"), else `ageText`'s ("2h 14m"). */
-function durText(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return "unknown";
-  if (ms < 60_000) return `${Math.floor(ms / 1000)}s`;
-  if (ms < 3_600_000) {
-    const s = Math.floor((ms % 60_000) / 1000);
-    return s === 0 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 60_000)}m ${s}s`;
-  }
-  return ageText(ms);
-}
-
 /** An age in whole words, for a line that says how old something is ("2 minutes", "3 days"): its largest unit alone. */
 function ageWords(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "an unknown time";
@@ -496,8 +487,10 @@ const residentsReadWhole = (s) => {
  * it), and an unconfirmed grant only once it lasts longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` at `now`. `clear` is
  * the one All clear rule (the card's, `REQ-OPERATOR-CONSOLE-SCREENS` (a2)): every read made, a worker online to run
  * what is in line, nothing to answer or fix, and a day read whole with no failure and no refusal.
+ * Issue #1240: a request its project's council has now (`councilHas`) is not a person's yet, so it is in `withCouncil` and no
+ * need (the WorkNeedsYou card); `held` true keeps it among them, for the task a person opened and its card on the board.
  */
-export function needsOf(s, { now = null } = {}) {
+export function needsOf(s, { now = null, held = false } = {}) {
   const parkedRead = Array.isArray(s?.parked) && !s.parkedUnreachable;
   const failedRead = s?.failed !== null && typeof s?.failed === "object" && !s.failed.unreachable && Array.isArray(s.failed.rows);
   const doctorRead = s?.doctor !== null && typeof s?.doctor === "object" && !s.doctor.unreachable;
@@ -506,11 +499,12 @@ export function needsOf(s, { now = null } = {}) {
   const parked = parkedRead ? s.parked.filter((p) => p && p.answered !== true) : [];
   const answering = parked.filter((p) => typeof p.answering === "string").length;
   // Every request nobody is answering (`asked`), and of those the ones that wait for a person now (`questions`), the only ones that
-  // count. They are the same today. THE ONE PLACE for a request that leaves the count for a while, as one its project's council has
-  // (#1240): take it out of `questions` here and every number follows (`needsCountOf`). `asked` keeps it, so that its task, which
-  // the board holds in Needs you meanwhile, is not counted as one nobody asked about.
+  // count. THE ONE PLACE for a request that leaves the count for a while, as one its project's council has (#1240): it is not in
+  // `questions`, and every number follows (`needsCountOf`). `asked` keeps it, so that its task, which the board holds in Needs you
+  // meanwhile, is not counted as one nobody asked about.
   const asked = parked.filter((p) => typeof p.answering !== "string");
-  const questions = asked;
+  const withCouncil = asked.filter((p) => councilHas(p.council, now));
+  const questions = held ? asked : asked.filter((p) => !withCouncil.includes(p));
   // A failed job whose work a later run has since done (issue #897) asks nothing of anyone: it is not a row, not in "to
   // fix" and not in the headline, and the card says how many it left out. The jobs past the rows read (`more`) were not
   // judged, so they still count.
@@ -549,7 +543,7 @@ export function needsOf(s, { now = null } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, withCouncil, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -774,6 +768,12 @@ export function needsItemsOf(need, view, projects) {
     // Issue #1357: a request its trigger left behind takes no answer, so it suggests none and says nothing of its choices.
     const moved = endsOf(check) !== null;
     const rec = full && !moved ? request?.recommendation : null;
+    // Issue #1240: what a council advises is the choice marked, over pi's own suggestion, which stays beside it in words. One in
+    // shadow marks nothing: it records, and the choice is the person's. One a member flagged has no choice marked at all: its text
+    // tries to steer whoever reads it, and what pi suggests is of that text. The suggestion still stands in words.
+    const advised = full && !moved && p.council?.outcomes?.includes("advised") && typeof p.council.would === "string" ? p.council.would : null;
+    const flagged = p.council?.outcomes?.includes("flagged") === true;
+    const marked = flagged ? null : advised ?? (typeof rec?.choice === "string" ? rec.choice : null);
     const suggest = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}` : null;
     // The lane card's short forms (issue #1357): the choice and how sure, and the references alone.
     const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
@@ -795,7 +795,7 @@ export function needsItemsOf(need, view, projects) {
     let answerHref = null;
     if (answerable) {
       const raise = approval && p.approval?.action === "budget-raise" && Number.isSafeInteger(check.raiseMicros) ? usd2(check.raiseMicros) : null;
-      answer = { jobId: p.jobId, choices, approve: approval, raise, suggested: typeof rec?.choice === "string" ? rec.choice : null };
+      answer = { jobId: p.jobId, choices, approve: approval, raise, suggested: marked };
       after = approval ? html`Each opens a preview first. A reason for declining, or a question back, goes on ${taskAt === null ? "its run" : html`<a href="${taskAt}">its task</a>`}.` : html`Each opens a preview first. pi goes on in <span class="code">${p.jobId}</span> where it stopped.`;
     } else if (act && operator && moved) {
       // Issue #1357: nothing can decide it any more, so a person ends it, here as on its task.
@@ -814,12 +814,14 @@ export function needsItemsOf(need, view, projects) {
     // stays, its choices do not), where this page's load read them: the board's does (#1357), Home's reads its cue alone.
     const spoken = resident && operator ? own(view.data?.questionChoices?.words, p.question?.id) : null;
     const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
+    // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
+    const council = p.council ?? null;
     // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
     const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
     items.push({
       kind, project, prio: p.request?.priority ?? null, at, request: p, limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
-      asked: full ? { text: said, choices, suggested: typeof rec?.choice === "string" ? rec.choice : null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], suggested: null, why: null, change: null },
+      asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
       ref: resident ? p.resident : target === null ? String(p.jobId ?? "-") : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
       refTitle: resident ? null : target,
@@ -832,7 +834,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: NEED_WHY[kind], suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: councilViewerText(council, view.now), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });
@@ -921,6 +923,7 @@ export function needsItemsOf(need, view, projects) {
  * 24 hours' failed and refused runs, linked. `whole` (issue #1357) is Tasks' Needs you, which lists every item page by page
  * and names each question being answered itself, and leaves the day to Home: what is left is what the list cannot show.
  */
+export const COUNCILS_UNREAD_TEXT = "Whether a council looked at these could not be read. The next refresh tries again.";
 export function needsNotes(s, view, need, items, shownCount, { whole = false } = {}) {
   const shown = items.slice(0, shownCount);
   const fixHidden = (!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length;
@@ -932,6 +935,9 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
     ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
+    // Issue #1240: what a council has is said and not counted, and what was not read of one is never taken for none.
+    ...(need.withCouncil.length > 0 && !whole ? [note(html`<a class="link" href="${`${hrefTo(view, "parked")}#p-wrq-council`}">${plural(need.withCouncil.length, "more request is", "more requests are")} with a council</a>, and not a person's yet.`)] : []),
+    ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
     ...need.unread.map((key) => note(unreadText(key))),

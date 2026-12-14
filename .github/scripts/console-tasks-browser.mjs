@@ -28,7 +28,9 @@
  *   - on a task's own page the previews open right under the form that asked with their Confirm in the window; the form sends
  *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
  *     an update of the request waits while a person writes;
- *   - on six kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
+ *   - Decide now (issue #1240), pressed on Needs you in the row it is on, rings that row clear of its words, says what it waits for
+ *     in the window while the console stops the council's job, and the page that comes names who has the request and opens it;
+ *   - on seven kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
  *     ends: the page that comes has its done banner in the window with nothing over it and the focus on its title, also once
  *     the page is whole, whether a person confirmed it or the page did, and at each size;
  *   - no CSP violation, no page error, and no request the server does not serve.
@@ -68,12 +70,15 @@ const LANDS = Object.freeze([
 	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "follow-up-again" },
 	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
 	{ what: "Fleet", path: "/fleet", page: "fleet-running", action: "retry-failed" },
+	{ what: "With the council", path: "/parked?council", page: "needs-council", action: "council-take-over", take: true },
 ]);
+/** What the console says after Decide now: who has the request, and the way to it. */
+const TAKEN = Object.freeze({ summary: "You decide web#540 (gh-5401) now, in place of web's council", by: "ops", auditSeq: 7, undo: "The council is not asked about this request again. The votes it had stay on its page.", open: { label: "Open web#540", href: "/tasks/github%3Aacme%2Fweb%23540" } });
 /** The page as the console draws it after the change: its banner right under the page's head. */
-const landed = (page) => {
+const landed = ({ page, take = false }) => {
 	const html = golden(page);
 	const head = html.indexOf("\n", html.indexOf('<div class="wf-head">')) + 1;
-	return `${html.slice(0, head)}${doneBannerHtml({ summary: "One more follow-up asked for on web#704", by: "ops", auditSeq: 7, undo: "stop following it" })}${html.slice(head)}`;
+	return `${html.slice(0, head)}${doneBannerHtml(take ? TAKEN : { summary: "One more follow-up asked for on web#704", by: "ops", auditSeq: 7, undo: "stop following it" })}${html.slice(head)}`;
 };
 /** A desktop's window, a laptop's and a phone's. */
 const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
@@ -82,7 +87,7 @@ const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 async function listen() {
 	const requests = [];
 	const streams = new Set();
-	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false };
+	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false, hold: false, release: null };
 	const server = createServer((req, res) => {
 		applySecurityHeaders(res);
 		const url = new URL(req.url, "http://127.0.0.1");
@@ -90,14 +95,16 @@ async function listen() {
 		requests.push(entry);
 		const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 		const lands = LANDS.find((l) => l.path === req.url);
-		if (req.method === "GET" && lands !== undefined && (serving.done || !Object.hasOwn(PAGES, req.url))) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed(lands.page) : golden(lands.page));
+		if (req.method === "GET" && lands !== undefined && (serving.done || !Object.hasOwn(PAGES, req.url))) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed(lands) : golden(lands.page));
 		const act = /^\/api\/act\/([a-z-]+)\/(preview|confirm)$/.exec(url.pathname);
 		if (req.method === "POST" && act !== null && LANDS.some((l) => l.action === act[1])) {
 			req.resume();
 			return req.on("end", () => {
 				if (act[2] === "preview") return json(200, { ticket: "t-2", html: serving.preview, ...(serving.atOnce ? { atOnce: true } : {}) });
-				serving.done = true;
-				json(200, { ok: true });
+				const answer = () => { serving.done = true; json(200, { ok: true }); };
+				// A worker that has to stop a job first: the answer waits until the check has looked.
+				if (serving.hold) serving.release = answer;
+				else answer();
 			});
 		}
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
@@ -438,14 +445,25 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		const lands = [];
 		for (const [width, height] of SIZES) {
 			await size(width, height);
-			for (const { what, path, action, atOnce = false } of LANDS) {
-				Object.assign(server.serving, { preview: PREVIEWS.choice, atOnce, done: false });
+			for (const { what, path, action, atOnce = false, take = false } of LANDS) {
+				Object.assign(server.serving, { preview: take ? PREVIEWS.take : PREVIEWS.choice, atOnce, done: false, hold: take, release: null });
 				await open(path, "document.getElementById('confirm-slot') !== null", { live: false });
 				const from = await evaluate(`(() => { const b = [...document.querySelectorAll('form[data-action="${action}"]' + (${atOnce} ? '[data-at-once]' : ':not([data-at-once])') + ' button[type=submit]')].filter((x) => x.getClientRects().length > 0).at(-1); b.scrollIntoView({ block: 'end', inline: 'center', behavior: 'instant' }); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); if (tabs.height > 0) scrollBy(0, tabs.height + 8); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, scroll: Math.round(scrollY) }; })()`);
 				await click(from);
 				if (!atOnce) {
 					await previewed(`${what}'s preview`);
+					if (take) {
+						const ring = await evaluate("(() => { const row = document.querySelector('tr.tk--asked'); const r = row.getBoundingClientRect(); const wrap = row.closest('.wt-wrap'); const w = wrap.getBoundingClientRect(); const s = getComputedStyle(row); const t = row.querySelector('a, b').getBoundingClientRect(); const out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth); return { drawn: s.outlineStyle, gap: t.left - (r.left - parseFloat(s.outlineOffset)), left: r.left + wrap.scrollLeft - out - w.left, foot: w.bottom - r.bottom - out }; })()");
+						assert.ok(ring.drawn === "solid" && ring.gap >= 2 && ring.left >= 0 && ring.foot >= 0, `the row that asked is ringed, clear of its words and whole: ${JSON.stringify(ring)}`);
+					}
 					await click(await evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
+				}
+				if (take) {
+					await until("(() => { const n = document.querySelector('#confirm-slot [data-waits]'); return n !== null && !n.hidden; })()", "what Decide now waits for");
+					const note = await evaluate("(() => { const n = document.querySelector('#confirm-slot [data-waits]'); const r = n.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); return { text: n.textContent, inside: r.top >= 0 && r.bottom <= (tabs.height > 0 ? tabs.top : innerHeight), pressed: document.querySelector('#confirm-slot [data-confirm]').disabled }; })()");
+					assert.deepEqual(note, { text: "Waiting for its worker to say that it stopped the job, 10 seconds at most.", inside: true, pressed: true }, `${what} at ${width}x${height} says what it waits for`);
+					for (let i = 0; i < 100 && server.serving.release === null; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+					server.serving.release();
 				}
 				await until("document.querySelector('[data-done]') !== null && document.readyState === 'complete'", `${what} after the change`);
 				// As late as a browser puts an old scroll back.
@@ -454,6 +472,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				const said = `${what} at ${width}x${height}, pressed ${from.scroll} px down: ${JSON.stringify(at)}`;
 				assert.ok(at.top >= 0 && at.bottom <= at.foot && at.clear, `the banner is in the window, with nothing over it: ${said}`);
 				assert.ok(at.focus, `and its title holds the focus: ${said}`);
+				if (take) assert.equal(await evaluate("document.querySelector('[data-done] a.btn').getAttribute('href') + ' ' + document.querySelector('[data-done] .banner__t').textContent"), `${TAKEN.open.href} ${TAKEN.summary}`, "who has the request now, and the way to it");
 				lands.push([what, `${width}x${height}`, from.scroll, at.top].join(" "));
 			}
 		}

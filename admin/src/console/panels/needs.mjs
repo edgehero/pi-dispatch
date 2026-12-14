@@ -20,21 +20,26 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { councilKindWord } from "../../council-view.mjs";
+import { DECIDE_NOW_TEXT, ENDED, councilFactHtml, councilHref, councilOutcomeText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
+import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { FORGE_LABELS, shortRef } from "../../words.mjs";
+import { FORGE_LABELS, docsHref, shortRef } from "../../words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
-import { askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
+import { fileTrouble } from "./config.mjs";
+import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, questionStateText, verdictOf } from "./parked.mjs";
 
 /** How many rows a page of the list draws, and so how many requests one load reads the words and the checks of. */
 export const NEEDS_ROWS = 20;
 /** How many characters of a request's words, a cue or a reason a row draws; the rest is on its task. */
 export const NEEDS_WORDS = 160;
+/** How many requests the projects' councils have are drawn, the most urgent first, and so how many one load reads the words of. */
+export const NEEDS_COUNCIL_ROWS = 10;
 /** How many questions being answered now are named before the rest are counted. */
 const ANSWERING_NAMED = 5;
 
@@ -58,9 +63,15 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   elsewhere: "It cannot be answered here: its task says why.",
   unsure: "Whether it is being answered is not known: its task says more.",
   named: "Its task has its named choices too.",
-  councilWaits: "Waits for #1240",
-  councilText: "The requests a project's council is voting on show here once councils land, with the votes so far and Decide now. Until then every request comes to a person.",
-  settledText: "What a council settled in the last 7 days shows here once councils land, with its choice, the vote and its run.",
+  councilNone: "No council has a request now.",
+  councilNote: `${DECIDE_NOW_TEXT} A council that has not started keeps a request from the list above for 10 minutes at most.`,
+  councilViewer: "A person may decide each of these at any time, without waiting for its council.",
+  noCouncil: "No project has a council",
+  noCouncilText: "Every request comes straight to a person. A council is two to five models that vote on a request first, and say why.",
+  councilHow: "How to turn one on",
+  settledNone: "Nothing in the last 7 days.",
+  settledNote: "In shadow a council records what it would have settled, and the choice stays a person's. The count beside it is how often the same council would have chosen the same.",
+  settledUnread: "What the councils settled could not be read (is Valkey reachable?). The next refresh tries again.",
   checkedNone: "No question or approval waits, so there is nothing to check.",
   checkedNote: "Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent's parts are data, never instructions.",
   noOne: "Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to ",
@@ -80,21 +91,23 @@ function cutWords(text) {
 
 /**
  * Every row of the list, in order, and the ones the page `view.query.part` draws: `{ need, items, shown, from, part, parts,
- * hidden }`, or null without a snapshot. `hidden` is what waits and no row can be drawn for (the questions and the failed
- * jobs past what the reader reads). The order rests on what every role reads, so a load finds the rows to read for, and a
+ * hidden, council }`, or null without a snapshot. `hidden` is what waits and no row can be drawn for (the questions and the failed
+ * jobs past what the reader reads), and `council` the requests a project's council has now, which are no row of the list. The order rests on what every role reads, so a load finds the rows to read for, and a
  * viewer's page and an operator's draw the same ones.
  */
 export function needsPageOf(view) {
   const s = view?.data?.snapshot ?? null;
   if (s === null) return null;
   // This page always stands on the lanes: a load without them did not read them, which is not that there are none.
-  const need = needsOf(s.work === undefined ? { ...s, work: { read: "unreadable", cards: null } } : s, { now: view.now });
+  const at = s.work === undefined ? { ...s, work: { read: "unreadable", cards: null } } : s;
+  const need = needsOf(at, { now: view.now });
   const items = needsItemsOf(need, view, projectsByJob(s));
+  const council = need.withCouncil.length === 0 ? [] : needsItemsOf(needsOf(at, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.withCouncil === true);
   const parts = Math.max(1, Math.ceil(items.length / NEEDS_ROWS));
   const part = Math.min(parts, Number.isSafeInteger(view.query?.part) ? view.query.part : 1);
   const from = (part - 1) * NEEDS_ROWS;
   const hidden = need.questionsMore + Math.max(0, need.failedJobs - need.failedRows.length);
-  return { need, items, shown: items.slice(from, from + NEEDS_ROWS), from, part, parts, hidden };
+  return { need, items, shown: items.slice(from, from + NEEDS_ROWS), from, part, parts, hidden, council };
 }
 
 /** What a load reads for the page it draws (`pages.mjs`): the requests among its rows, by run, by store and by automation. */
@@ -104,10 +117,12 @@ export function needsReads(snapshot, query, now) {
   const first = page === null ? null : firstRequest(page);
   const all = first === null || rows.includes(first.request) ? rows : [...rows, first.request];
   const ids = (list) => [...new Set(list.filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")))];
+  // The words of what a council has, read beside the rows': nothing of one can be answered there, so no check is made of it.
+  const worded = [...all, ...(page?.council ?? []).slice(0, NEEDS_COUNCIL_ROWS).map((it) => it.request)];
   return {
     runs: new Set(all.map((p) => p.jobId).filter((id) => typeof id === "string")),
-    questions: ids(all.filter((p) => p.reason !== "awaiting-approval" && typeof p.resident !== "string").map((p) => p.question?.id)),
-    approvals: ids(all.filter((p) => p.reason === "awaiting-approval").map((p) => p.approval?.requestId)),
+    questions: ids(worded.filter((p) => p.reason !== "awaiting-approval" && typeof p.resident !== "string").map((p) => p.question?.id)),
+    approvals: ids(worded.filter((p) => p.reason === "awaiting-approval").map((p) => p.approval?.requestId)),
     // The approval the Checked panel says the end of: one, whichever page its row is on.
     ends: first?.kind === "approval" ? ids([first.request.approval?.requestId]) : [],
     residents: ids(all.filter((p) => typeof p.resident === "string" && p.question?.state === "open").map((p) => p.question?.id)),
@@ -139,7 +154,7 @@ function saysOf(it, view) {
   }
   const draft = it.request ? draftLine(view, it.request) : null;
   const state = questionStateText(it.request);
-  if (!operatorOf(view)) return { says: null, notes: [word, it.beside ?? null, state, draft?.text ?? null] };
+  if (!operatorOf(view)) return { says: null, notes: [word, it.beside ?? null, state, it.said ?? null, draft?.text ?? null] };
   const words = typeof it.lead === "string" && it.lead !== "" && it.quote ? `“${cutWords(it.lead)}”` : null;
   const unread = it.unread ? NEEDS_WORDS_OF_PAGE.unread : null;
   if (it.kind === "resident-question") return { says: words ?? it.lead, notes: [word, unread] };
@@ -147,10 +162,11 @@ function saysOf(it, view) {
   const check = checkOf(it, view);
   const stuck = !canAct(view) ? null : endsOf(check) !== null ? endWords(check).short : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
   const none = words === null && unread === null ? NEEDS_WORDS_OF_PAGE.olderRunner : null;
+  const flagged = it.flagged === true ? NEED_FLAGGED : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
-  if (it.kind === "approval") return { says: it.title, notes: [words, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
-  return { says: words ?? `${it.title}.`, notes: [unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
+  if (it.kind === "approval") return { says: it.title, notes: [words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
+  return { says: words ?? `${it.title}.`, notes: [flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
 }
 
 /** The planner's check of a request's run this load read, or null. */
@@ -243,7 +259,7 @@ function rowHtml(it, view, solid, shared) {
   const says = said.says;
   const notes = [...said.notes, forgeNote(it, view, shared)];
   const acts = actsOf(it, view, solid);
-  return html`<tr data-slot-here><td>${markHtml(it.kind)}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
+  return html`<tr data-slot-here><td>${itemMark(it)}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
 }
 
 // ---- the panels ---------------------------------------------------------------------------------------------------------------
@@ -296,9 +312,87 @@ export function needsList(view) {
   return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`);
 }
 
-/** `p-wrq-council` and `p-wrq-settled`: what a council holds and settled is #1240's; until then each panel says so, with no button. */
-export const needsCouncil = () => cardHtml(NEEDS_WORDS_OF_PAGE.council, null, tile(NO_MARK, NEEDS_WORDS_OF_PAGE.councilWaits, NEEDS_WORDS_OF_PAGE.councilText));
-export const needsSettled = () => cardHtml(NEEDS_WORDS_OF_PAGE.settled, null, tile(NO_MARK, NEEDS_WORDS_OF_PAGE.councilWaits, NEEDS_WORDS_OF_PAGE.settledText));
+/** Whether a project of the file has a council that votes; null where the file was not read, and an agent's copy says the mode alone. */
+function anyCouncil(s) {
+  const file = s?.projects;
+  if (file?.unset === true) return false;
+  if (!file || file.unreadable || file.invalid || !Array.isArray(file.projects)) return null;
+  return file.projects.some((p) => p?.council && p.council.mode !== "off");
+}
+const tableOf = (label, heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0" data-slot-above><table class="wt"><thead><tr>${heads.map(([words, name]) => html`<th scope="col"${name ? html` aria-label="${name}"` : null}>${words}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+
+/** `p-wrq-council`: the requests a project's council has now, each with its votes so far and Decide now, which gives it to a person. */
+export function needsCouncil(view) {
+  const page = needsPageOf(view);
+  if (page === null) return cardHtml(NEEDS_WORDS_OF_PAGE.council, null, note(snapshotMissingText(view)));
+  const s = view.data.snapshot;
+  if (page.council.length === 0) {
+    if (page.need.unread.includes("parked") || page.need.councilsUnread) return cardHtml(NEEDS_WORDS_OF_PAGE.council, "not known", note(COUNCILS_UNREAD_TEXT));
+    if (anyCouncil(s) !== false) return cardHtml(NEEDS_WORDS_OF_PAGE.council, "0", note(NEEDS_WORDS_OF_PAGE.councilNone));
+    const how = operatorOf(view) ? docsHref("docs/council.md#turn-it-on") : null;
+    return cardHtml(NEEDS_WORDS_OF_PAGE.council, null, html`<article class="stt">${NO_MARK}<div><b>${NEEDS_WORDS_OF_PAGE.noCouncil}</b><p>${NEEDS_WORDS_OF_PAGE.noCouncilText}</p>${how === null ? null : html`<div class="tk__acts">${ui.outLink({ href: how, label: NEEDS_WORDS_OF_PAGE.councilHow })}</div>`}</div></article>`);
+  }
+  const shown = page.council.slice(0, NEEDS_COUNCIL_ROWS);
+  const rows = shown.map((it) => {
+    const words = operatorOf(view) ? (typeof it.lead === "string" && it.lead !== "" && it.quote ? `“${cutWords(it.lead)}”` : it.kind === "approval" ? it.title : null) : null;
+    const votes = standsText(it.council, view.now);
+    const href = typeof it.council.project === "string" ? councilHref(it.council.project, it.council.id) : null;
+    return html`<tr data-slot-here><td><span class="wt__t">${refOf(it, view)}${words === null ? null : html` ${words}`}<small>${needWordOf(it.kind, !operatorOf(view))}</small></span></td><td><span class="wt__r">${href === null ? votes : html`<a class="link" href="${href}">${votes}</a>`}</span></td><td>${canAct(view) ? html`<div class="tk__acts">${decideNowForm(it.council)}</div>` : null}</td></tr>`;
+  });
+  const more = page.council.length - shown.length;
+  return cardHtml(NEEDS_WORDS_OF_PAGE.council, count(page.council.length), html`${tableOf("The requests a council has", [["Request"], ["Votes so far"], ["", "What you can do"]], rows)}${more === 0 ? null : note(`${plural(more, "more request")} ${more === 1 ? "is" : "are"} with a council.`)}${note(canAct(view) ? NEEDS_WORDS_OF_PAGE.councilNote : NEEDS_WORDS_OF_PAGE.councilViewer)}`);
+}
+
+/**
+ * What a person did with a request its council settled, or would have, and how often the two agreed: "a person agreed: web 6 of 10".
+ * No record says which person, so nobody reads here that they did it.
+ */
+function choseHtml(record, tally, labelOf, view) {
+  const p = record.person;
+  if (record.outcomes.includes("settled")) return "settled by the council";
+  if (p === null) return record.taken ? "a person took it over" : operatorOf(view) ? "waits for you" : "waits for a person";
+  if (p.by === null) return ENDED[p.ended] ?? "it ended with no choice";
+  const of = tally !== null && tally !== undefined && tally.would > 0 ? `: ${record.project} ${count(tally.agreed)} of ${count(tally.would)}` : "";
+  return p.agreed === true ? `a person agreed${of}` : html`a person ${p.choice === null ? "answered in other words" : html`chose ${keyWords(p.choice, labelOf)}`}${of}`;
+}
+
+/** The rest of Settled, past the rows it draws: how many, and the page of each project's council, which lists its own. */
+function moreSettled(got) {
+  if (!(got.more > 0)) return null;
+  const rest = Array.isArray(got.rest) ? got.rest : [];
+  if (rest.length === 0) return note(`${count(got.more)} more in these 7 days.`);
+  return note(html`${count(got.more)} more in these 7 days, on ${rest.length === 1 ? "its project's page" : "their projects' pages"}: ${rest.map(([project, n], i) => html`${i === 0 ? null : ", "}<a class="link" href="${councilHref(project)}">${project}'s council</a> (${count(n)})`)}.`);
+}
+
+/** `p-wrq-settled`: what the projects' councils settled in the last 7 days, or in shadow would have, and what the person then chose. */
+export function needsSettled(view) {
+  const title = NEEDS_WORDS_OF_PAGE.settled;
+  const s = view.data?.snapshot ?? null;
+  if (s === null) return cardHtml(title, null, note(snapshotMissingText(view)));
+  const got = view.data.councilsSettled;
+  const under = note(NEEDS_WORDS_OF_PAGE.settledNote);
+  // Which projects have a council is the projects file's to say: where it does not load, nothing here is known, and nothing is none.
+  if ((got === undefined || got === null) && anyCouncil(s) === null) return cardHtml(title, "not known", note(fileTrouble(s.projects, "projects file", s) ?? NEEDS_WORDS_OF_PAGE.settledUnread));
+  if (got === undefined || got === null) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${under}`);
+  if (got.unreachable) return cardHtml(title, "not known", note(NEEDS_WORDS_OF_PAGE.settledUnread));
+  const unshown = got.unreadable > 0 ? note(unshownText(got.unreadable)) : null;
+  if (got.rows.length === 0) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${unshown}${under}`);
+  // An agent's copy holds when each was asked and what it came to, and no choice, project or run.
+  const named = got.rows.every((record) => Array.isArray(record.members));
+  const rows = got.rows.map((record) => {
+    if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
+    const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
+    const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
+    const ref = record.request.item === null ? "a run's request" : shortRef(record.request.item);
+    const href = record.request.item === null ? null : hrefTo(view, "task", { item: record.request.item });
+    // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
+    const key = record.would ?? record.person?.choice ?? record.lean ?? null;
+    const votes = lastVotes(record).filter((v) => v.choice === key).length;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${ageText(Math.max(0, view.now - record.endedAt))} ago</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+  });
+  const heads = named ? [["Request"], ["Choice"], ["Council run"], ["A person"]] : [["Asked"], ["What it came to"]];
+  return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}${under}`);
+}
 
 /** The asking run's record, where the window of runs the snapshot holds has it. */
 function recordOf(s, jobId) {
@@ -359,6 +453,9 @@ function heldText(view, it) {
   return parts.filter((x) => x !== null).join("; ");
 }
 
+/** The council that looked at a request, as one fact and the way to its page; an agent's copy holds what it came to alone. */
+const councilFact = (view, record) => (Array.isArray(record.members) ? html`<a class="link" href="${councilHref(record.project, record.id)}">${councilFactHtml(record, view.now)}</a>` : councilOutcomeText(record, view.now));
+
 /** `p-wrq-checked`: pi-dispatch's own facts of the most urgent question or approval, whichever page its row is on. */
 export function needsChecked(view) {
   const page = needsPageOf(view);
@@ -373,6 +470,7 @@ export function needsChecked(view) {
   const expires = expiresText(view, it, ref);
   const facts = [
     ["Asked", html`${Number.isFinite(it.at) ? `${shortUtc(it.at)} ` : null}by <span class="code">${p.jobId}</span>${who === "" ? null : `, ${who}`}`],
+    ...(it.council !== null ? [["Council", councilFact(view, it.council)]] : s.councilsUnreachable === true ? [["Council", "not known: the councils could not be read"]] : []),
     ["Waiting behind it", behindHtml(view, it, ref)],
     // What an answer holds is for the person who may give one.
     ...(canAct(view) ? [["Answering holds", holdsText(it, view)]] : []),
@@ -388,11 +486,9 @@ export function needsHow(view) {
   const step = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   // The card speaks to the person who decides; to anyone else it says that a person does.
   const rule = operator ? html`<a class="link" href="${hrefOf("answer-rules")}">${NEEDS_WORDS_OF_PAGE.rule}</a>` : NEEDS_WORDS_OF_PAGE.rule;
-  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too")}${step("fleet", "The council votes", `${NEEDS_WORDS_OF_PAGE.councilWaits}. Then, when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request until then; after that, what the council could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${operator ? NEEDS_WORDS_OF_PAGE.noOne : NEEDS_WORDS_OF_PAGE.noOne.replace("come to you", "come to a person")}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`);
+  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${operator ? NEEDS_WORDS_OF_PAGE.noOne : NEEDS_WORDS_OF_PAGE.noOne.replace("come to you", "come to a person")}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`);
 }
 
-/** The states only a council can put a request in: drawn, and said to wait for what builds it. */
-const COUNCIL = ` ${NEEDS_WORDS_OF_PAGE.councilWaits}.`;
 /**
  * `p-wrq-states`, the card's fifteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
  * the card's words speak to the person who decides.
@@ -400,17 +496,17 @@ const COUNCIL = ` ${NEEDS_WORDS_OF_PAGE.councilWaits}.`;
 export const NEED_STATES = Object.freeze([
   ["ask", "Awaiting a decision", "Its choices, the agent's recommendation, and your own answer.", "Its choices, the agent's recommendation, and a person's own answer."],
   ["decide", "Awaiting approval", "A raise inside the automation's declared cap, or an approval gate."],
-  [null, "With the council", `Votes so far and Decide now.${COUNCIL}`],
-  ["ready", "Settled by the council", `Its choice, the vote and the run it resumed.${COUNCIL}`],
-  [null, "Advised", `The council's vote marks the recommended choice; you decide.${COUNCIL}`, `The council's vote marks the recommended choice; a person decides.${COUNCIL}`],
-  ["fix", "Flagged", `A member flagged it: its details ask you to approve without checking. The council did not vote.${COUNCIL}`, `A member flagged it: its details ask for an approval without checking. The council did not vote.${COUNCIL}`],
-  [null, "Too little context", `Fewer than 5 earlier decisions, or no notes.${COUNCIL}`],
-  [null, "The council did not run", `Its daily cap was spent, so it came straight to you.${COUNCIL}`, `Its daily cap was spent, so it came straight to a person.${COUNCIL}`],
+  [null, "With the council", "Votes so far and Decide now."],
+  ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
+  [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
+  ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked."],
+  [null, "Too little context", "Fewer than 5 earlier decisions, or no notes."],
+  [null, "The council did not run", "Its daily cap was spent, so it came straight to you.", "Its daily cap was spent, so it came straight to a person."],
   ["fix", "Parts held back", "A link the redactor changed is left out, and a secret in its words is replaced."],
   [null, "From an older runner", "No request fields: read it on its issue or run."],
   [null, "Expired", `An approval whose gate has a deadline is declined by the system when it passes, with no raise, and pi goes on with that. A question closes after ${QUESTION_EXPIRY_DAYS} days.`],
   [null, "Withdrawn", "A person took the question back. Its run stops waiting, and no answer starts one."],
-  [null, "As a viewer", "Each row keeps its mark, reference, kind, priority, how many it blocks and its wait. No title or words, and no buttons."],
+  [null, "As a viewer", "Each row keeps its mark, reference, kind, priority, how many it blocks and its wait, and says how the council decided. No title or words, and no buttons."],
   [null, "On a read-only console", "Each row keeps its ask, priority, blocks and wait, with no choice and no suggestion. This console is read-only: the choices are made on one that takes changes. References and Open stay."],
   ["ready", "Nothing needs you", "All clear. Nothing waits for a person, and what still waits for a time or a check is said beside it."],
 ]);

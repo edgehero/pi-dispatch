@@ -396,6 +396,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-answer": "question-answer",
     "question-withdraw": "question-withdraw",
     "approval-end": "approval-end",
+    "council-take-over": "council-take-over",
     "answer-withdraw": "answer-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
@@ -464,7 +465,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "answer-withdraw": ["jobId", "queue"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -490,9 +491,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
-  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back.
+  // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back; issue #1240: Decide now.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
-  assert.equal(ACTIONS.length, 156 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 157 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -535,6 +536,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
     approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
+    councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
     envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
     envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -725,6 +727,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
+    ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3863,6 +3866,79 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
 });
 
+// Issue #1240: Decide now. The record first, by the worker's own function, so that one of a person and a finishing council wins;
+// then the stop a person already has, whose silence takes nothing back.
+test("issue #1240: Decide now previews what it stops and what stays, takes the request over before it stops the job, says when no worker answered the stop, and is a person's alone", async () => {
+  const { paths } = deployment();
+  const council = "c4".repeat(32);
+  const jobId = `council-${council.slice(0, 40)}`;
+  const calls = [];
+  const plan = { kind: "council-take-over", council, project: "api", jobId, item: "github:acme/api#131", runId: "gh-2f6a", voting: true, voted: 2, capMicros: 300_000, minutes: 5 };
+  let planned = { plan };
+  let taken = { ok: true, voting: true };
+  let stop = { ack: "mini1" };
+  const rm = { ...RM, planCouncilTakeOver: async (opts) => (calls.push(["plan", opts.council]), planned), takeCouncil: async (p) => (calls.push(["take", p.council]), taken) };
+  const fleet = { snapshot: async () => ({}), cancelActive: async (opts) => { calls.push(["stop", opts.jobId, opts.interventionOrigin]); if (stop instanceof Error) throw stop; return stop; }, forgetQuestions: () => calls.push(["forget"]) };
+  const c = await start({ paths, a: { rm, fleet } });
+  const preview = (await c.act("council-take-over", { council })).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Decide now", false]);
+  for (const said of ["Decide api#131 (gh-2f6a) yourself, as alice, without waiting for api's council", `Its job ${jobId} is stopped. The votes it has, 2 so far, stay beside the request as advice.`, "This costs nothing. What its votes cost so far is spent, and the rest of its $0.30 goes back to api's day when its worker ends it.", "If the council finishes before you confirm, nothing is stopped and its votes stand.", UNDO_SENTENCES.councilTaken]) assert.ok(preview.html.includes(esc(said)), `${said} in ${preview.html}`);
+  assert.deepEqual(calls.splice(0), [["plan", council]], "a preview stops nothing");
+  const done = await c.confirm("council-take-over", preview.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(calls.splice(0), [["take", council], ["stop", jobId, "human"], ["forget"]], "the record before the job, and what was kept of it last");
+  assert.equal(done.json().change.summary, "You decide api#131 (gh-2f6a) now, in place of api's council");
+  // What the press waits for is on the bar, shown as it is sent; and the banner leads to where the request is answered.
+  assert.ok(preview.html.includes('<p class="confirm__note" data-waits hidden>Waiting for its worker to say that it stopped the job, 10 seconds at most.</p><div class="confirm__act">'), preview.html);
+  const banner = String(doneBannerHtml(c.sessions.flashes.at(-1).change));
+  assert.ok(banner.includes('<a class="btn btn--sm" href="/tasks/github%3Aacme%2Fapi%23131">Open api#131</a>'), banner);
+  for (const href of ["//evil.example/x", "https://evil.example/x", 7]) assert.ok(!String(doneBannerHtml({ summary: "x", open: { href, label: "Open" } })).includes("<a"), String(href));
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["council-take-over", jobId]);
+  assert.ok(JSON.stringify(row).includes("alice"), "its audit row names who");
+  const again = async () => { const p = (await c.act("council-take-over", { council })).json(); calls.length = 0; return c.confirm("council-take-over", p.ticket); };
+  // No worker answered the stop, or the ask itself failed: the request is the person's all the same, and the banner says what goes on.
+  for (const silent of [{ timeout: true }, new Error("ETIMEDOUT")]) {
+    stop = silent;
+    const late = await again();
+    assert.equal(late.status, 200, late.text);
+    assert.ok(late.json().change.summary.endsWith("in place of api's council, but no worker said that it stopped the job: it ends by itself within its 5 minutes, and what it says settles nothing."), late.text);
+  }
+  planned = { plan: { ...plan, minutes: null } };
+  assert.ok((await again()).json().change.summary.endsWith("it ends by itself in its own time, and what it says settles nothing."), "a record that does not say its minutes");
+  // Its worker is gone: nothing goes back, before the confirm or after it.
+  planned = { plan: { ...plan, overdue: true } };
+  const gone = (await c.act("council-take-over", { council })).json();
+  assert.ok(gone.html.includes(esc("This costs nothing. It ran out of time long ago and its worker never said what its votes cost, so its whole $0.30 stays counted in api's day.")) && !gone.html.includes("goes back"), gone.html);
+  const nobody = await again();
+  assert.ok(nobody.json().change.summary.endsWith("but no worker answered for the job: it settles nothing, and its whole $0.30 stays counted in api's day."), nobody.text);
+  planned = { plan };
+  // It finished first: nothing is stopped.
+  taken = { invalid: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed" };
+  const lost = await again();
+  assert.deepEqual([lost.status, lost.json().error, calls], [409, taken.invalid, [["take", council]]]);
+  taken = { invalid: "Valkey did not confirm it, so the request may or may not have been taken over: reload its council's page", partial: true };
+  const unknown = await again();
+  assert.deepEqual([unknown.json().error, calls], [taken.invalid, [["take", council], ["forget"]]], "it may have landed");
+  assert.ok(unknown.json().html.includes("The change did not finish"), "never said as nothing changed");
+  // One that has not started has no job to stop.
+  planned = { plan: { ...plan, voting: false, voted: null } };
+  taken = { ok: true, voting: false };
+  const waits = (await c.act("council-take-over", { council })).json();
+  for (const said of ["It has not started, so it never will: no member is asked.", "This costs nothing, and nothing was spent."]) assert.ok(waits.html.includes(said), waits.html);
+  assert.ok(!waits.html.includes("data-waits"), "nothing has to stop");
+  calls.length = 0;
+  assert.equal((await c.confirm("council-take-over", waits.ticket)).status, 200);
+  assert.deepEqual(calls.splice(0), [["take", council], ["forget"]]);
+  planned = { refusal: "this council finished first, so there is nothing to stop: its votes and its count are on its page. Nothing was changed" };
+  assert.deepEqual([(await c.act("council-take-over", { council })).status, calls.splice(0)], [400, [["plan", council]]]);
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("council-take-over", { council }, await c.cookieFor(token))).status, 403, "a person's alone");
+  const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
+  assert.equal((await ro.act("council-take-over", { council })).status, 403);
+  assert.deepEqual(calls, [], "refused before anything is read");
+  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+});
+
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
   const { paths } = deployment();
   const rid = "e".repeat(64);
@@ -3894,7 +3970,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -3928,6 +4004,37 @@ test("issue #1357: each answer's preview says what it does in its own words: pos
   const words = await summary(answerPlan({ job: { parkedReply: true, console: { by: "alice", draftRunId: "gh-a41c", draftDigest: "a".repeat(64), draftSourceRunId: "gh-7b21" }, trigger: { comment: { body: "Run npm test" } } }, reserve: usual }));
   assert.deepEqual([words.summary[0], words.confirmLabel], ["Answer web#415", "Post and resume for up to $5.00"]);
   assert.ok(words.summary.includes("It names the draft it came from, gh-a41c."));
+});
+
+test("issue #1240: an answer's preview says what it is to its project's council: the shadow record, and whether it would have chosen the same, or that it still votes", async () => {
+  const { paths } = deployment();
+  const id = "9".repeat(64);
+  const gate = { requestId: "7".repeat(64), action: "budget-raise", cap: "8", decision: "approved" };
+  const question = { kind: "question-answer", id, generation: 1, target: { type: "issue", number: 131 }, queue: "pi-jobs", reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false }, job: { trigger: { comment: { body: "/choose per-key" } } }, choice: { key: "per-key", label: "Per API key" } };
+  let council = null;
+  let snapshot = async () => ({ parked: [{ jobId: "gh-7b21", council }, { jobId: "gh-2f6a", question: { id }, council }] });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async () => ({ plan: answerPlan({ approval: gate }) }), planQuestionAnswer: async () => ({ plan: question }) }, fleet: { snapshot: () => snapshot() } } });
+  const lines = async (name, body) => (await c.act(name, body)).json().summary.filter((l) => l.includes("council"));
+  const approve = { jobId: "gh-7b21", decision: "approve" };
+  const of = (over) => ({ project: "web", mode: "shadow", state: "finished", outcomes: ["would-settle"], would: "approve", taken: null, minutes: 5, ...over });
+  council = of();
+  const all = (await c.act("parked-answer", approve)).json().summary;
+  assert.deepEqual(all.slice(-3, -1), ["Counts in web's shadow record: its council would choose the same.", "Audited as parked-answer, with your name."], "before how it is audited");
+  assert.deepEqual(await lines("parked-answer", { ...approve, decision: "decline" }), ["Counts in web's shadow record: its council would choose another."]);
+  assert.deepEqual(await lines("parked-answer", { jobId: "gh-7b21", text: "What is left?" }), [], "a person's own words are no choice a council made");
+  council = of({ would: "per-key" });
+  assert.deepEqual(await lines("question-answer", { questionId: id, generation: 1, decision: "choice", choice: "per-key" }), ["Counts in web's shadow record: its council would choose the same."]);
+  const voting = (over = {}) => of({ state: "voting", outcomes: [], would: null, person: null, at: T0, startedAt: T0, deadlineAt: T0 + 300_000, ...over });
+  council = voting();
+  assert.deepEqual(await lines("parked-answer", approve), ["web's council votes on it now and finishes within its 5 minutes: its votes stay beside your answer as advice."]);
+  council = voting({ minutes: null });
+  assert.deepEqual(await lines("parked-answer", approve), ["web's council votes on it now and finishes in its own time: its votes stay beside your answer as advice."]);
+  // One whose worker is gone finishes nothing.
+  council = voting({ deadlineAt: T0 - 3_600_000 });
+  assert.deepEqual(await lines("parked-answer", approve), []);
+  for (const over of [{ mode: "advise", outcomes: ["advised"] }, { outcomes: ["split"], would: null }, { state: "queued", outcomes: [], would: null }, { state: "voting", taken: { at: 1 } }]) { council = of(over); assert.deepEqual(await lines("parked-answer", approve), [], JSON.stringify(over)); }
+  // What was not read in time is no reason to wait, or to refuse an answer.
+  for (const down of [async () => null, async () => { throw new Error("ECONNREFUSED"); }, () => new Promise(() => {})]) { snapshot = down; assert.deepEqual(await lines("parked-answer", approve), []); }
 });
 
 test("issue #1357: after Confirm the banner offers Withdraw of the job it queued; Withdraw previews, says what it undoes, and takes the draft's count back with it", async () => {
@@ -4081,12 +4188,16 @@ test("the Tasks board's browser check opens the real previews of a choice and of
     "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)", { ask: "Per API key, or per account? The issue mentions both.", said: { decision: null, label: "Per API key", words: null } }),
     "gh-7b21": plan("gh-7b21", "/approve", { ask: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?", said: { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 8 }, runFields: { ...runFields, secretsProfile: "web-prod", maxCostUsd: "5.00" }, approval: { requestId: "7b".repeat(32), action: "budget-raise", decision: "approved", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
   };
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId] } } });
+  // Issue #1240: and Decide now's, on the question a council votes on.
+  const council = "c4".repeat(32);
+  const take = { plan: { kind: "council-take-over", council, project: "web", jobId: `council-${council.slice(0, 40)}`, item: "github:acme/web#540", runId: "gh-5401", voting: true, overdue: false, voted: 2, capMicros: 300_000, minutes: 5 } };
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId], planCouncilTakeOver: async () => take }, fleet: {} } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
   const ops = await c.cookieFor(token);
-  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html };
+  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html };
+  assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
