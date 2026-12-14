@@ -601,14 +601,20 @@ export async function startPoller(env = process.env, deps = {}) {
 	// leak across tests. Its own seam since issue #325, so a test can arm the REAL default sleep
 	// without inheriting the handlers.
 	if (signals) {
+		// `process.on`, kept for the process's life, and a repeat changes nothing (issue #1465): a one-shot listener
+		// leaves a later signal-exit counting itself alone, and it then sends the signal again and cuts the stop short
+		// (`DES-STOP-HANDLERS-STAY-ARMED`).
+		let stopSignal = null;
 		const shutdown = async (signal) => {
+			if (stopSignal !== null) return;
+			stopSignal = signal;
 			out({ event: "poller_stopping", signal });
 			stop();
 			await done;
 			process.exit(0);
 		};
-		process.once("SIGTERM", () => void shutdown("SIGTERM"));
-		process.once("SIGINT", () => void shutdown("SIGINT"));
+		process.on("SIGTERM", () => void shutdown("SIGTERM"));
+		process.on("SIGINT", () => void shutdown("SIGINT"));
 	}
 
 	return { stop, done };

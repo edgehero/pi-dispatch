@@ -3729,16 +3729,38 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// drains to that code on its own. The closure keeps the name `shutdown` because the source pin in
 	// `wiring.test.mjs` reads the registration lines below, deliberately, rather than constructing a
 	// Worker to observe them.
-	const shutdown = async () => {
+	//
+	// The handlers are `process.on` and stay for the process's life (issue #1465, `DES-STOP-HANDLERS-STAY-ARMED`).
+	// `auth-store.mjs` imports proper-lockfile at its first transaction (a job on a subscription connection, a renewal, or
+	// the console reading a plan's usage), and proper-lockfile registers signal-exit, whose listener sends the signal to
+	// this process AGAIN whenever it counts itself the only listener left. A one-shot listener is removed before it runs,
+	// so every stop after that found signal-exit alone and died by the second SIGTERM at the start of the drain: exit
+	// 143, the containers of running jobs left to a `docker stop` nothing waited for, and launchd's KeepAlive starting the
+	// worker again within a second, so `service stop` and `backup` saw it running. A listener that stays keeps signal-exit
+	// counting two, and it never sends. A second signal during the drain is said and changes nothing: the drain it would
+	// cut is the one that stops the containers, and SIGKILL stays each service manager's way to force a stop. Node hands
+	// each listener the signal's name.
+	let stopSignal = null;
+	const shutdown = async (signal = "SIGTERM") => {
+		if (stopSignal !== null) {
+			// `force` names the one way to cut the drain short, for the person pressing Ctrl-C again.
+			deps?.log?.("worker_stop_signal_repeated", { signal, first: stopSignal, force: "SIGKILL" });
+			return;
+		}
+		stopSignal = signal;
+		// The stop's two lines are the only record of it: without them a stop cut short and a clean one read alike.
+		deps?.log?.("worker_stopping", { signal, jobs: runningJobs.size() });
 		await stop();
-		process.exit(fatalExit ? 1 : 0);
+		const code = fatalExit ? 1 : 0;
+		deps?.log?.("worker_stopped", { signal, code });
+		process.exit(code);
 	};
-	process.once("SIGTERM", shutdown);
-	process.once("SIGINT", shutdown);
+	process.on("SIGTERM", shutdown);
+	process.on("SIGINT", shutdown);
 	// Windows never delivers an external SIGTERM. nssm's console-stop delivers Ctrl-C => SIGINT
 	// (handled above); SIGBREAK covers console-close. Route it to the same shutdown so a stopped
 	// worker still aborts in-flight jobs and docker-stops their containers rather than orphaning them.
-	if (process.platform === "win32") process.once("SIGBREAK", shutdown);
+	if (process.platform === "win32") process.on("SIGBREAK", shutdown);
 
 	// Beside `hostWorker` and for the same reason it rides the return value rather than changing it:
 	// every existing caller keeps receiving exactly what it received before, and the one new caller --

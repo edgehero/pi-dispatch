@@ -128,8 +128,14 @@ export async function startWatchPuller(env = process.env, deps = {}) {
 		if (ownedRedis) redis.disconnect();
 		if (ownedQueue) void queue.disconnect().catch(() => {});
 	};
-	const signal = () => stop();
-	if (signals) { process.once("SIGTERM", signal); process.once("SIGINT", signal); }
+	// `process.on`, kept for the process's life (issue #1465): a listener that is gone, a one-shot one or one removed, leaves
+	// a later signal-exit counting itself alone, and it then sends the signal again and cuts the stop short
+	// (`DES-STOP-HANDLERS-STAY-ARMED`).
+	// `stop` is safe to call again: a repeat finds the loop stopped and the clients already let go. Once the loop has
+	// settled the process exits, as the poller's does: the `watch` command only returns, so a handle left open would
+	// otherwise keep a stopped collector up past every later signal.
+	const signal = () => { stop(); void done.finally(() => process.exit(0)); };
+	if (signals) { process.on("SIGTERM", signal); process.on("SIGINT", signal); }
 	// Whether the last pass threw (issue #1027): `watch_pull_failed` is said once per streak of passes cut short by a lease
 	// request or release that Valkey answered with an error, and a pass that finishes ends the streak. A source's own
 	// failure is said by `pollWatchSources`, never here, so the line no longer repeats it every second. A Valkey that does
@@ -149,7 +155,9 @@ export async function startWatchPuller(env = process.env, deps = {}) {
 				if (!stopped) await wait(); clearTimeout(timer);
 			}
 		} finally {
-			clearTimeout(timer); if (signals) { process.removeListener("SIGTERM", signal); process.removeListener("SIGINT", signal); }
+			// The stop listeners stay (issue #1465): removed here, a second signal during the disconnect below would take the
+			// default action, and a later signal-exit would count itself alone. A stop signal ends the process once this settles.
+			clearTimeout(timer);
 			if (ownedRedis) redis.disconnect(); if (ownedQueue) await queue.disconnect().catch(() => {});
 		}
 	})();

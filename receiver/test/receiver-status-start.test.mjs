@@ -46,7 +46,7 @@ test("a refused listen creates no publisher or timer; invalid telemetry names pr
 test("shutdown stops the receiver's shared-client publisher before disconnecting that client (#775)", async () => {
 	const { readFileSync } = await import("node:fs");
 	const source = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	const shutdown = source.slice(source.indexOf("const shutdown ="), source.indexOf('process.once("SIGTERM"'));
+	const shutdown = source.slice(source.indexOf("const shutdown ="), source.indexOf('process.on("SIGTERM"'));
 	assert.ok(shutdown.indexOf("receiverPublisher?.close()") < shutdown.indexOf("await queue.close()"));
 	assert.ok(shutdown.indexOf("receiverPublisher?.close()") > shutdown.indexOf("server.close(resolve)"));
 });

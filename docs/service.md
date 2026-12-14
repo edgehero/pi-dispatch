@@ -82,6 +82,16 @@ From any terminal:
   answers, when it did not) to see each queue, put right what Valkey refused or failed on, and run the same command
   again: pausing a paused queue or resuming a running one is harmless. Where Valkey was only busy or loading, nothing
   has to be put right and the line says a later run may go through.
+- `pi-dispatch service stop` stops the worker the way its service manager does: a SIGTERM on Linux and macOS, Ctrl-C (which
+  the worker reads as SIGINT) on Windows. The worker stops the containers of the jobs it runs, lets go of what it holds and
+  exits 0, so no unit starts it again. A second signal meanwhile changes nothing and its log line says so; SIGKILL is the way
+  to force a stop. Its log says both ends: `worker_stopping` with the signal and how many jobs it was running, and
+  `worker_stopped` with the exit code. A worker of 5.7.0 or before that had opened its credential store since it started (a
+  job on a subscription connection, a renewal, or the console reading a plan's usage) died at the start of that stop
+  (exit 143, issue #1465) and left its jobs' containers to a `docker stop` nothing waited for. On Linux systemd leaves it
+  stopped; on macOS launchd started it again at once, so `service stop`, `backup`, `restore` and `restart --drain` found it
+  still running. To stop such a worker on macOS, `launchctl bootout gui/$UID/com.pi-dispatch.worker`, and to start it
+  again, `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.pi-dispatch.worker.plist`.
 - `pi-dispatch service restart --drain` restarts the worker without stopping a job halfway. It pauses the queues this host's worker takes
   jobs from: the shared one and, when `PI_WORKER_NAME` is set, the host's own (`pi-jobs@<name>`, where its cron, chained and manual runs and
   the forge deliveries [routed to it](multi-host.md#a-forge-delivery-that-needs-one-particular-machine) wait). It waits until none of them has

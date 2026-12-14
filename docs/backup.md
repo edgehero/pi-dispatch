@@ -76,7 +76,9 @@ run; its two bolded rules are the ones the commands keep for you, because gettin
    gateway through its own systemd unit) and waits until it has stopped. Then it looks at the process list, so a
    worker someone runs by hand in a terminal counts too. While any writer still runs, nothing is copied: the backup
    names it (with its process id) and starts again what it stopped. A writer that a system unit runs is named with
-   the `sudo systemctl stop` line, since this command never runs a root command.
+   the `sudo systemctl stop` line, since this command never runs a root command. A macOS worker of 5.7.0 or before
+   that has run a job on a subscription connection, or had a plan's usage read, is started again by launchd as soon as
+   it stops, so the backup says "the worker still runs 60 s after its stop" ([why, and what to do](service.md#control-the-worker)).
 4. **Copies the Valkey volume**, on the host that runs this deployment's Valkey: the container `pi-dispatch up`
    started, compose's `valkey` of this folder, or the rootless Podman unit `pi-dispatch-valkey.service`, each only
    when it is provably this deployment's. It reads the dollar counters and the wait list first (for `restore

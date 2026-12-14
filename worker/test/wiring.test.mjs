@@ -27,17 +27,18 @@ const skip = mod ? false : `bullmq not installed (node ${process.version} < 22.1
 
 test("createWorker registers a win32-guarded SIGBREAK shutdown alongside SIGTERM/SIGINT", () => {
 	// The signal registration lives inside createWorker, AFTER `new Worker(...)`. Constructing a real
-	// Worker to observe process.once at runtime leaves a dangling ioredis reconnect handle that keeps
+	// Worker to observe the registration at runtime leaves a dangling ioredis reconnect handle that keeps
 	// `node --test` from exiting (verified), so this asserts the contract against the source instead:
 	// SIGTERM/SIGINT register unconditionally, SIGBREAK only on win32, and all three route to the same
 	// `shutdown` closure (Windows never delivers an external SIGTERM; SIGBREAK covers console-close).
 	// No bullmq import here, so this runs even below the node floor where the other tests skip.
 	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
-	assert.match(src, /process\.once\("SIGTERM", shutdown\)/, "SIGTERM must route to shutdown");
-	assert.match(src, /process\.once\("SIGINT", shutdown\)/, "SIGINT must route to shutdown");
+	// `process.on`, never a one-shot listener (issue #1465): stop-signals.test.mjs says why and holds every tree to it.
+	assert.match(src, /process\.on\("SIGTERM", shutdown\)/, "SIGTERM must route to shutdown");
+	assert.match(src, /process\.on\("SIGINT", shutdown\)/, "SIGINT must route to shutdown");
 	assert.match(
 		src,
-		/process\.platform === "win32"\)\s*\{?\s*process\.once\("SIGBREAK", shutdown\)/,
+		/process\.platform === "win32"\)\s*\{?\s*process\.on\("SIGBREAK", shutdown\)/,
 		"SIGBREAK must be win32-guarded and route to the same shutdown closure",
 	);
 });
