@@ -398,7 +398,8 @@ jobs:
     # run took 42 minutes before #771's additional browser coverage. In #908 every check passed, but the
     # 60-minute cap cancelled the last browser step's cleanup. Leave headroom for repeated suites and browsers;
     # existing file and step deadlines are unchanged, and the overall cap remains the final backstop.
-    timeout-minutes: 90
+    # Issue #1453: a run on 2026-12-14 took 89 of the 90 minutes that were here (suite 16, count check 46, width check 23).
+    timeout-minutes: 120
     services:
       # A real Valkey backs the queue integration test (enqueue + dedup). AOF is not needed for a
       # test run; the point is a genuine Redis-protocol server, not the fake. Every Valkey image in this
@@ -593,16 +594,17 @@ jobs:
       # maintainer's Mac said. worker/test/console-width-check.test.mjs runs this block with its tools
       # stubbed and holds that order.
       #
-      # timeout-minutes: the script has its own deadlines (20 s a navigation, 24 minutes a run).
+      # timeout-minutes: the script has its own deadlines (20 s a navigation, 36 minutes a run).
       # #751 adds full-content exceptional states at nineteen widths in both themes, beside the unchanged shell
       # sweep. The measured expanded run reached the old 12-minute bound; main's run on 2026-12-04 took 17.5 of the
-      # next 20, and issue #1193 adds the starters pages and the setup phases. Twenty-seven minutes
+      # next 20, and issue #1193 adds the starters pages and the setup phases; a run on 2026-12-14 took 22.8 of the
+      # next 24 (issue #1453). Thirty-nine minutes
       # gives its bounded run 3 minutes for the pinned Chrome download, verification and unzip,
       # while a wait nothing ends still frees the job long before its overall deadline.
       # Quoted: unquoted, YAML reads " #737)" as a comment and the step is named "...(issue".
       - name: "The console under its CSP at two phone widths and fifteen desktop widths (issue #737)"
         if: (success() || failure()) && steps.install.outcome == 'success'
-        timeout-minutes: 27
+        timeout-minutes: 39
         run: |
           zip="$RUNNER_TEMP/chrome-linux64.zip"
           url="$(node .github/scripts/console-width-check.mjs --check-pin --platform linux64)"
