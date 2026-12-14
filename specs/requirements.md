@@ -9924,7 +9924,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   asked or began over a minute later than now (`COUNCIL_CLOCK_MS`) gives the request back at once, as one that names no deadline
   always does. One rule (`councilStands`, and `councilHas` over it) for every list and count, and one set of words for every page:
   a council whose worker is gone, or whose request a person took or decided, is never said to vote. A person may answer it
-  at any time, from its task, which the board keeps in Needs you, saying that the council has it.
+  at any time, from its task, which the board keeps in Needs you, saying that the council has it. That lane's number, Home's strip
+  with its references and a project's board in short are of the tasks only a person can move, and say beside it how many a council
+  has (`waitsForCouncil`, by the same rule as the one count): no page says two numbers for what needs a person.
 - **What a person is told (2026-12-14)**: Why you, wherever the request is, says what the council made of it in plain words
   (who chose another, who was unsure, what stopped it). In `advise` the choice every member made is the one marked in place of the
   agent's suggestion, which stays beside it in words, and a lane's card, which has no Why you, says both. A request a member flagged

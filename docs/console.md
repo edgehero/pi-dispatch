@@ -1719,7 +1719,8 @@ the votes so far stay as advice. The press waits up to 10 seconds for a worker t
 has the request now and opens it. These are not in the list above, not on Home and not in the count in the sidebar, since they are
 not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
 past its own end: after that the request is yours again, whatever the council does. On the board the task keeps its place in
-the Needs you lane and says *With the council*.
+the Needs you lane, last in it, and says *With the council*. The lane's number, Home's strip and a project's board count the tasks
+only a person can move and say the others beside it: "5, and 3 with a council".
 
 **Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
 way to the votes, and what a person then chose. "A person agreed: web 6 of 10" counts the same council's requests: after a change of its members,
