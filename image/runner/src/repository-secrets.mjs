@@ -16,9 +16,10 @@
  * such a word in its name (`id_map.ts`, `credentials.ts`): a key in one is taken out by its shape, as in any other file.
  */
 export const SECRET_FILE_NAMES = Object.freeze([
-	/^\.env(?:\.(?!example$).+)?$/i,
+	/^\.env(?:rc|[.-](?!example$).+)?$/i,
 	/\.env$/i,
-	/\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i,
+	/\.(?:pem|key|p8|p12|pfx|jks|keystore|kdbx)$/i,
+	/\.(?:tfvars(?:\.json)?|tfstate(?:\..+)?)$/i,
 	// A key by ssh's own names, whatever follows; and one a person named, which has no extension.
 	/^id_(?!.*\.pub$)(?:(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?:[._-].*)?|[^.]+)$/i,
 	// With no extension, or a data file's: `credentials`, `credentials-prod.yml`, `credentials.prod.json`.
