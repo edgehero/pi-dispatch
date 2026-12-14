@@ -38,6 +38,7 @@ import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
 import { timelineAddressOf } from "./console/addresses.mjs";
+import { waitingSinceOf } from "./work-view.mjs";
 
 /**
  * The most bytes one read's answer takes, as JSON: the runner's `CHAT_MESSAGE_MAX_BYTES`, under its record bound
@@ -278,7 +279,9 @@ export async function parkedForChat(_input, d, who) {
   if (s === null) return { read: false, unread: data.snapshotFailure?.kind ?? "unread", page: "/parked" };
   if (typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "") return { read: false, unread: "the parked runs could not be read", page: "/parked" };
   const open = list(s.parked).filter((p) => p && p.answered !== true);
-  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: p.request?.priority ?? null, at: p.parkedAt }))).map(({ p }) => p);
+  // Issue #1461: the longest waiting by when a question opened (`waitingSinceOf`), as Needs you orders it; `parkedAt` below stays
+  // when its run parked or last asked it, and `waitedMs` runs from when it opened.
+  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: p.request?.priority ?? null, at: waitingSinceOf(p) }))).map(({ p }) => p);
   const rows = [...inOrder(false), ...inOrder(true)];
   // The roadmaps, and an operator's own reads (what each request says it blocks, the item a resident's question names),
   // made together under the call's deadline: none needs another's answer.

@@ -1669,8 +1669,10 @@ cancels it, with **Cancel** beside the words.
 
 Tasks' second page, at `/parked`, is everything that waits for a person, in one list (issue #1357, the WorkRequests card).
 The most urgent is first: Blocking, then High, then what has waited longest. Home draws the first five of the same items.
-A question of an automation that is always on has waited since it was first asked under its key: rewording it asks it again
-and keeps its place.
+A question has waited since it opened under its key (its first ask, or the ask that opened it again after an answer), and
+keeps its place when it is asked again: an automation that is always on asks again when it rewords a question, and a run
+asks again when its issue or pull request already has the same question open. A run's question asked again says both
+times on its Asked line: when it opened, and when and by which run it was asked last.
 
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
@@ -1704,7 +1706,7 @@ answering is not on it: a line under the list names it with that run. A line say
 console did not read, and one for each read that failed; the count is then "at least", and an empty list never says that
 nothing needs you unless every part of it was read, the projects file among them: which projects keep a roadmap is in it.
 
-**Checked by pi-dispatch** is about the most urgent question or approval: when it was asked and by which run, what waits
+**Checked by pi-dispatch** is about the most urgent question or approval: when it was asked and by which run (for a question asked again, also when it opened), what waits
 in line behind it on the same item, what an answer holds (a job slot and up to the run's limit; for a raise, the new
 limit; nothing where it cannot be answered here), when it ends by itself, and what the worker replaced or left out of its
 words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches

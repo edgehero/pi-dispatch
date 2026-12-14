@@ -12,7 +12,7 @@
 import { FOLLOW_UP_STOPS } from "@edgehero/pi-dispatch/follow-up";
 import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
 import { councilHas } from "../council-view.mjs";
-import { workIsPeoples, workItemOfRun } from "../work-view.mjs";
+import { waitingSinceOf, workIsPeoples, workItemOfRun } from "../work-view.mjs";
 
 /** How many cards a lane draws, and how many once the reader asks for all of it (`?all=<lane>`). */
 export const TASK_LANE_SHOWN = 10;
@@ -128,7 +128,8 @@ export function requestsOf(snapshot, item) {
   // The job's own pull request is its issue's card, so what is asked on it is asked on the task.
   const at = card?.pr?.ours === true && Number.isSafeInteger(card.pr.number) ? `${item.replace(/[#!][0-9]+$/, "")}${/^(?:gitlab|azure):/.test(item) ? "!" : "#"}${card.pr.number}` : null;
   const its = (p) => { const own = workItemOfRun(p); return own !== null && (own === item || own === at); };
-  return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || its(p))).sort((a, b) => (a.parkedAt ?? Infinity) - (b.parkedAt ?? Infinity));
+  // The oldest by how long each has waited (`waitingSinceOf`, issue #1461: a question since it opened), as Needs you says it.
+  return (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && (asks.includes(p.jobId) || its(p))).sort((a, b) => (waitingSinceOf(a) ?? Infinity) - (waitingSinceOf(b) ?? Infinity));
 }
 
 /** A task's items, its own and its pull request's as its forge writes one: a question on either is the same task's. */

@@ -2243,6 +2243,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const rows = parkedCheckRows(data.snapshot, boardQuery !== null ? boardAsks(data.snapshot, boardQuery) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
+      // `parkedAt`, the run's own time, and never a question's `waitingSince` (issue #1461): the check of a run gone from the history
+      // finds that run by when it asked (`askingRunOf`), and a question asked again waits since long before its newest run.
       const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null, ...(p.unlisted === true ? { unlisted: true } : {}) }, { now: () => now, lookup }), unread)));
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
     }

@@ -59,6 +59,14 @@ test("a newer record reads as newer, a broken one as nothing, and the public sha
 	for (const secret of ["PRIVATE", "\"42\"", "continueJob", "sessionKey"]) assert.equal(shown.includes(secret), false, secret);
 });
 
+test("issue #1461: the public shape of a flow's question carries when it opened under its key, which a re-ask leaves, and a record without one carries none", () => {
+	const record = { version: 1, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "decision", options: "free-text", generation: 3, askCount: 3, askedRunId: "run-3", askedAt: AT, firstAskedAt: AT - 7_200_000, openedAt: AT - 7_200_000, expiresAt: AT + 1, runs: ["run-3", "run-2", "run-1"], text: "PRIVATE" };
+	const shown = publicQuestion(exposedQuestion(JSON.stringify(record)));
+	assert.deepEqual([shown.askedAt, shown.firstAskedAt, shown.openedAt], [AT, AT - 7_200_000, AT - 7_200_000]);
+	assert.equal(Object.hasOwn(publicQuestion(exposedQuestion(JSON.stringify({ ...record, openedAt: undefined }))), "openedAt"), false);
+	assert.equal(Object.hasOwn(publicQuestion(exposedQuestion(JSON.stringify({ ...record, openedAt: "yesterday" }))), "openedAt"), false, "a time or nothing");
+});
+
 test("invalid input is refused before the store is touched, and a store fault is a code only", async () => {
 	const store = makeQuestionStore({ redis: { eval() { throw new Error("must not touch"); }, get() { throw new Error("must not touch"); } }, now: () => AT });
 	assert.deepEqual(await store.publish({ kind: "github" }), { refused: "question-invalid" });
