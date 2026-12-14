@@ -663,6 +663,31 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: an answer draft takes no system prompt from the repository (#1440)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | Answer drafts need the new image for it: on an older one a `.pi/SYSTEM.md` on the default branch still takes the place of pi's own system prompt in the job that drafts an answer. Rebuild derived images. Nothing is refused and nothing stored changes, in either order. |
+
+### Unreleased: pi's draft of a task (#1358)
+
+An operator can let pi write a new task from a sentence ([a draft by pi](work.md#a-draft-by-pi)). **It is on after the upgrade, at $0.05 a draft**, on the
+deployment's default model: it spends that only when a signed-in operator presses Draft it and confirms. **To have no drafts, set
+`PI_TASK_DRAFT_COST_USD=0` for the worker and the console** before you upgrade; New task then says that drafts are off. With a default model that can write none for $0.05
+([which fit](costs.md#a-draft-of-a-task)) the page says what it needs. **Release the job image, the worker and the console together.** The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Settings | NEW `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set. The worker refuses to start on one it cannot read or over 1.00. |
+| Job image | NEW capability `taskDraft`. An older image refuses a draft before spending (`job-image-task-draft-unsupported`). Rebuild derived images. |
+| Valkey keys | NEW `tasks:drafts`, the words and the drafts, a day; `tasks:drafts:same:<hash>`, an hour; `tasks:drafts:day:<date>`, two days. Any of them may be deleted: a draft that is still to come then buys nothing. |
+| Job data | A draft's job is version 24, so a worker of an earlier release defers it (`newer-release`) and an upgraded one takes it. No other job moves. |
+| Limits | A draft counts on the project and on the repository it reads: their dollar windows and their runs a day. `concurrent` does not hold it. |
+| Run records | NEW purpose `task-draft`, with no target, its project named, out of workload rates, and four reasons: `task-draft-invalid`, `task-draft-not-needed`, `task-draft-repository-unread` and `job-image-task-draft-unsupported`. A console of an earlier release shows the reason's word without an explanation. |
+| Audit log | NEW kinds `task-draft` and `task-draft-stop`. Neither holds your words. |
+| Mixed versions | Safe in every order. With no upgraded worker a draft ends after 10 minutes and nothing was spent. |
+| Rolling back | Let the running ones end first. An earlier worker leaves a queued one waiting as `newer-release`; nothing else reads the keys. |
+
 ### Unreleased: New task in the console (#1358)
 
 An operator can add a task in the console: it opens an issue and starts one of your automations on it

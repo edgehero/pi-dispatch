@@ -197,6 +197,7 @@ section follows one dollar from the setting to the run record.
 | `dailyCostUsd` | `PI_DAILY_COST_USD` | what all jobs may spend per UTC day |
 | `weeklyCostUsd` | `PI_WEEKLY_COST_USD` | per week, Monday to Sunday, UTC |
 | `monthlyCostUsd` | `PI_MONTHLY_COST_USD` | per calendar month, UTC |
+| env only | `PI_TASK_DRAFT_COST_USD` | what one [draft of a task](work.md#a-draft-by-pi) may spend: $0.05 where it is not set, at most 1.00, 0 for no drafts |
 
 Write each as a plain decimal string (`"2.50"`): above 0, at most 1000000, at most 6 decimals, no exponent. A JSON
 number in the overlay is also accepted, read by its value (`1e2` is $100). Set them in `.env`, in the settings
@@ -507,6 +508,30 @@ the tokens the call reported.
   list-price measure of the work, so a budget written in dollars means the same on the plan as on an API key. Whether
   the plan reports the same token counts as the Gemini API for one request is not measured
   ([open question](../specs/open-questions.md), `OQ-064`).
+
+### A draft of a task
+
+[A draft by pi](work.md#a-draft-by-pi) has a cap of its own, $0.05 where you set nothing, and its calls are weighed so that one can be made
+inside it. Each call names an output cap of at most 2,048 tokens. On Anthropic's, Google's and OpenAI's own addresses a model's thinking
+counts inside that cap, as it does for a [council](council.md); elsewhere a model that always thinks is weighed by all it may write. For what a provider adds
+around the request a draft counts 1,024 tokens on Anthropic's own address, for the models whose number Anthropic documents, and
+8,192 as every other job does anywhere else. A call that is billed past what it was weighed at ends the draft, and the run record says so (`boundExceeded`).
+
+The call that writes the draft is kept back whole before pi may ask for a file, so a draft does not end at its cap with nothing. What that leaves for reading
+depends on the model. At today's catalog prices, with an API key, words of a sentence or two and a cap of $0.05:
+
+| Model | Needs at most | Fits $0.05 | Files it can read |
+|---|---|---|---|
+| `anthropic/claude-sonnet-5-5` (the default) | $0.04 | yes | some 5 KB |
+| `anthropic/claude-haiku-4-5` | $0.02 | yes | some 20 KB |
+| `anthropic/claude-haiku-5-5` | $0.01 | yes | 24 KB, the most |
+| `openai/gpt-6-luna` | $0.01 | yes | 24 KB, the most |
+| `google/gemini-2.5-flash` | $0.01 | yes | 24 KB, the most |
+| `anthropic/claude-opus-5-5` | $0.07 | no | |
+| `openai/gpt-6.2-sol` | $0.10 | no | |
+
+Longer words need more: on the default model the very longest, 8 KB, need $0.06 and leave nothing to read. Where the cap has no room, New task
+says so and what it needs, before you press. `gpt` models are weighed by all they may write without an API key, so they need a larger cap then.
 
 ### Long context
 

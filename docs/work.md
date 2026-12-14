@@ -186,6 +186,52 @@ With nothing changed, who merges is what the automation says: the page and the p
 New task does not offer an automation that starts several runs at once (`replicas`), that runs a command of pi's, that
 starts on a date, or whose label another automation above it in the file takes first. The page names each with why.
 
+### A draft by pi
+
+You can let pi write the task from your words: **Draft it** in New task. It is a small paid job with a cap of its own, $0.05, and
+it starts nothing. What it hands back fills the form: a title, a text, Done when, and one of the repository's automations. You
+change what you like and press Create task yourself. What you set meanwhile stays set: the start, the options, the automation and the repository.
+Where pi finds no automation that fits, none is picked, and nothing starts before you pick one. Options you had set wait for the one
+you pick. Where pi suggests another automation than the one you set options for, yours stays, and the page says so.
+
+**What pi gets.** Your words, the list of files and the README of the one repository you picked, at its newest commit, and up to three files at a time
+that it asks for by name. Not the other issues, not the history, and no token of the forge. It has no tool at all: the runner reads the files for it. What a file
+says is data to it. An `AGENTS.md`, a `.pi/SYSTEM.md`, a skill or a package of the repository is no instruction there and nothing of it runs. Nor is your own [overlay](global-pi-overlay.md) in it: its house style holds in the run, not in the draft.
+
+**Keys in the repository stay out of it.** A file that holds secrets by its name is never read or named to pi: `.env` and its kind (not
+`.env.example`), `*.pem`, `*.key`, `id_rsa` and its kind (not `.pub`), `.npmrc`, `.netrc`, `credentials`, `credentials.json` and a few more; source such as
+`credentials.ts` or `id_map.ts` is read. In everything else pi
+gets, the file list and the README too, what has the shape of a key or a token is taken out first. The draft then says that
+something was kept from pi, not what. A key in a shape nobody knows, in an ordinary file, is not found: take it out of the repository.
+
+**Where your words go.** To the deployment's model, which the page and the preview name before you press. Words that hold a key
+of this deployment, or something shaped like a token, are refused and sent nowhere.
+
+**What it costs.** The whole cap is held in your [dollar windows](costs.md) before the first call and given back down to what it
+used. `PI_TASK_DRAFT_COST_USD` changes the cap, up to $1.00, and 0 turns drafts off. Set it for the worker and the console: the
+console says it, and where they differ the lower one holds. It counts on the project and on the repository it reads, as a run of theirs does:
+on their dollars, and as one of their runs a day and of the deployment's. Their [pause windows](pause-windows.md) hold it too. How many run at once there does
+not, since you are waiting for it.
+
+**Which model.** The deployment's default one. Not every model can write a draft for $0.05: with `claude-opus-5-5` one can cost $0.07. The page
+then says what it needs instead of the button, and nothing is started or spent. [Which models fit](costs.md#a-draft-of-a-task).
+
+**Bought once.** The same words for the same repository are one draft for an hour: press twice, reload, or ask in another tab and
+you get the one there is. You can ask for another once you see how that one ended. Nothing asks again by itself. When its
+machine stops halfway, the page says that nobody knows how it ended, and its whole cap counts as spent. At most 4 drafts wait or
+run at once, and 50 a day (UTC), over the whole deployment.
+
+**What pi wrote is text to read.** It is refused whole when it is not in shape. Where it names an account, or says something that
+would close an issue, the page says so beside it, and the preview of Create task says it again. A pull request that repeats
+"Closes #12" closes that issue when it is merged.
+
+**How it ends**, besides a draft: stopped by you, at its cap, no room in a limit, no machine within 10 minutes, the model, the job
+image or the repository not usable, or no draft at all. Each says what it cost and leaves your words where they were. Its run is
+in System, Runs as any other, without your words and without the draft.
+
+The draft and your words are kept for a day, in Valkey, and any operator who has the address can read them. A worker needs a job
+image that declares [`taskDraft`](job-image.md).
+
 ### One press, one run
 
 - **The forge is asked once.** When its answer is lost, or the worker stops while it waits, the page says that it is not
