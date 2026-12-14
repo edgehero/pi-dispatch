@@ -1,7 +1,7 @@
 {
   "card": "WorkConfirm",
   "pr": 1356,
-  "words": "86c027e49e5ccff75c3b7709d86522b040a6fd1872855506885dea006e4aa744",
+  "words": "f90dcc56c1fa76e0c009edbcff42f90bd55c6a91082b2cec66e60558bbc8e558",
   "elements": [
     {"el":"p-wcf-bar","kind":"panel","status":"illustrative","reason":"the card's demo of one preview; the console draws the bar in the slot after the panel that asked (`confirm-view.mjs` `confirmSlotHtml`), each part an element below"},
     {"el":"p-wcf-bulk","kind":"panel","status":"illustrative","reason":"the card's demo of a bulk preview, which the slot draws the same way (the bulk element below)"},
@@ -22,6 +22,8 @@
     {"el":"Partly done, with Reload","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#bulkResultsHtml","golden":["panels/confirm-bulk-results.operator"],"shows":"class=\"confirm__results\""},
     {"el":"Done, with its audit row and Undo","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#doneBannerHtml","golden":["panels/confirm-done.operator"],"shows":"Changed by "},
     {"el":"A form's preview can be confirmed at once; one a kept page or the fleet chat's card asked for is armed a second after","kind":"readme","status":"real","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"askArm("},
-    {"el":"gh-5d10, gh-f0c2, gh-9d14, local-71c0, web#491, maxTurns 40, the dollar figures and \"within 4 seconds\"","kind":"sample","status":"illustrative","reason":"sample values"}
+    {"el":"gh-5d10, gh-f0c2, gh-9d14, local-71c0, web#491, maxTurns 40, the dollar figures and \"within 4 seconds\"","kind":"sample","status":"illustrative","reason":"sample values"},
+    {"el":"A pool, not drawn yet; It keeps the model it drew; No limit","kind":"readme","status":"illustrative","reason":"rows of the holds table that #1457 and #1456 add: `reserveText` has no line for a pool before its draw or for No limit"},
+    {"el":"A bulk preview names the model each job drew, and holds dollars only for the jobs on a key","kind":"readme","status":"illustrative","reason":"#1457: the console's bulk line sums each job's reserve, a subscription's included as none"}
   ]
 }

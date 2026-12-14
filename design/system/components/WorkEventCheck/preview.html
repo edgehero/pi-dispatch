@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=1220 width=1440 subtitle="Check an event: which automation would run, and what it would meet" -->
+<!-- @dsCard group="Automations" height=1240 width=1440 subtitle="Check an event: which automation would run, and what it would meet" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -306,6 +306,8 @@
 .gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 @media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
 
+.ae-lim { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ae-why { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
@@ -439,7 +441,7 @@
   <p class="wf-say tone-ok"><span><b>Answer with @pi</b> would match, and run the skill <b>triage</b>.</span></p><p class="wf-sys__l">The comment holds @pi, so Answer with @pi matches. Its next word, triage, names Triage new api issues&#39; skill, so the task runs triage. The rest comes from Answer with @pi: it keeps a session, and its instructions go above the issue text.</p>
 </section><section class="wf-card" id="p-wec-meet" data-panel>
   <div class="wf-card__h"><h2>What it would meet now</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Limit or gate</th><th scope="col">Now</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>Today, every task</td><td>$15.04 of $25.00</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>This week, web</td><td>$12.40 of $30.00</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td>Quiet hours, acme/web</td><td>20:00 to 04:00 UTC on weekdays: it would wait until 04:00</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Same task and skill in 10 minutes</td><td>none</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Its machines</td><td>mini1, mini2: 1 slot free</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Egress</td><td>api.github.com, npm</td></tr></tbody></table></div><p class="wf-sys__l">The first row that would hold it is marked. A real delivery still checks its signature, bot loops and write access.</p>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Limit or gate</th><th scope="col">Now</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>Paid today, every task</td><td>$15.04 of $25.00</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>This week, web</td><td>$12.40 of $30.00</td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td>Quiet hours, acme/web</td><td>20:00 to 04:00 UTC on weekdays: it would wait until 04:00</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Same task and skill in 10 minutes</td><td>none</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Its machines</td><td>mini1, mini2: 1 slot free</td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>Egress</td><td>api.github.com, npm</td></tr></tbody></table></div><p class="wf-sys__l">The first row that would hold it is marked. A real delivery still checks its signature, bot loops and write access.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wec-others" data-panel>
   <div class="wf-card__h"><h2>The others, and why not</h2></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Automation</th><th scope="col">Why not</th></tr></thead><tbody><tr><td>Fix frontend issues</td><td>starts on a label, and this is a comment</td></tr><tr><td>Triage new api issues</td><td>acme/api only; only its skill is borrowed</td></tr><tr><td>Tidy the site folder</td><td>a schedule, not an event</td></tr><tr><td>Close the release issue</td><td>a one-shot, already spent</td></tr><tr><td>Review merge requests</td><td>GitLab only</td></tr></tbody></table></div>
