@@ -5210,6 +5210,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   answer and goes on with it." and offers none (`answerFlashNow`). An answer to a resident's question starts no run and has
   none. The sentence "No undo: The answer is queued, and the worker posts it once the job passes its checks." is gone. Tests:
   `admin/test/console-actions.test.mjs`, `admin/test/console-task-page.test.mjs`, `admin/test/approval.test.mjs`.
+- **AMENDED 2026-12-14 (#1358, its third part), a task with no forge.** Five more person-only actions, as Create task below is:
+  `folder-task-create` (fields `project`, `folder` by its place in the project, `title`, `body`, `doneWhen`, `flow`, `model`, `maxTurns`,
+  `image`, `uncommitted`), PAID, its answer the task's reference; `folder-task-again` (`item`, `n` the run that was seen to end, `on`, `note`,
+  `uncommitted`),
+  PAID; `folder-task-apply` (`item`), free, its preview each file as the folder's machine sees it, bound to the digest of both;
+  `folder-task-put-back` (`item`), free, its preview each file that goes back, bound in the same way, once; and
+  `folder-task-drop` (`item`), a danger confirm. Audit targets are the project's id or the task's reference, never a path, a file or a word of
+  the person's (`REQ-FOLDER-TASK`). None has an Undo; Apply's sentence says that nothing is committed, or
+  that Put them back is there for 7 days.
 - **AMENDED 2026-12-13 (#1358, its second part), pi's draft.** Two more person-only actions, as Create task below is: `task-draft`
   (fields `project`, `repository`, `words`, `again`), PAID, its preview the cap, the model the words go to and the words, the confirm
   "Draft it for up to $X", its answer the draft's id; and `task-draft-stop` (field `draft`), free (`REQ-TASK-DRAFT`). Neither has an Undo.
@@ -6132,7 +6141,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`,
+    `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
@@ -8359,7 +8368,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1358, its first part): a task written by hand, on GitHub, GitLab, Forgejo and Azure
   DevOps. Azure DevOps is built from its documented API and has met no real organisation (#1253). pi's draft of a task is
-  `REQ-TASK-DRAFT`; a project with no forge is its next part; a goal as several tasks is #1310.
+  `REQ-TASK-DRAFT`; a task on a folder, with no forge, is `REQ-FOLDER-TASK`; a goal as several tasks is #1310.
 - **Statement**: A signed-in operator shall be able to add a task in the console, which opens an issue in a project's repository
   and starts one of that repository's automations on it, once, with no label put on by hand.
 - **Scope**: A repository of a project in projects.json and a label trigger of the reviewed triggers file for its forge. No
@@ -8406,8 +8415,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   token, no model-callable tool, no fleet chat card, no kept page, refused at the route and not only undrawn.
 - **The page** (`/tasks/new`, the WorkNewTask card) is a dialog over the Tasks board, opened from the sidebar, the N key, the board, a
   phone's New tab and Home's composer. It follows its ask until it ends. What a person writes is kept in that browser tab, for that
-  person, until the issue is there, they cancel or they sign out; it is in no address and no log. A project with no forge and the
-  goal tab say what they wait for.
+  person, until the issue is there, they cancel or they sign out; it is in no address and no log. A folder of a project has a
+  form of its own in it (`REQ-FOLDER-TASK`); the goal tab says what it waits for.
 - **Rationale**: Nothing in the console could add a task: a person went to the forge, wrote an issue and put the right label on
   it, and the roadmap's Make a new item needs a roadmap and starts nothing (#1358).
 - **Acceptance**: Given a confirm pressed twice, the same words from two tabs, the forge's answer lost, Valkey's answer lost after the
@@ -8433,6 +8442,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What pi has**: the person's words, the newest commit of the one repository they picked, read only, and the names of that
   repository's automations New task offers, each under a key of the worker's. No other issue's text, no history, no token of the
   forge, no package, no skill, no tool, and no instruction or system prompt of the repository: what its files say is data, in a fence.
+- **On a folder of a project** (`REQ-FOLDER-TASK`) it is the same: the folder's last commit in place of the repository's newest, on the machine that has it and may start a
+  run there, its own skills that may be started from here in place of automations, and the folder's and the project's limits. What is not committed is not read, and the preview says so. pi is told the folder's name, and no draft, page, row or log says where it is.
 - **What it may cost**: a cap of its own, `PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set, at most $1.00, 0 for no drafts; 5 minutes,
   one attempt. The whole cap is held in the dollar windows of the deployment, of the project and of the repository before its first call, and given back down to what
   it used (`CONST-BUDGET-BEFORE-TOKENS`). It is one of the runs a day of each, and a pause window on the repository holds it; `concurrent` of neither row does. One whose worker died stays spent whole, and its page says so; one that never began cost nothing, whatever ended it.
@@ -8468,11 +8479,72 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   its first worker is slow or dead, and a job that is there again after its draft ended, each one container and one cap held, before
   that container (`worker/test/task-draft.integration.test.mjs`). Given a project that let the repository go, drafts turned off, a key in
   the words, or a repository that cannot be read, nothing held and nothing bought. Given a draft that only talked, that no signed line
-  names, or that picks an automation it was not offered, no draft. Given a viewer, an agent token, a kept page and a read-only
+  names, or that picks an automation it was not offered, no draft. Given a folder with work that is not committed, staged or ignored, none of it in the draft's workspace, and the folder as it was (the same test). Given a viewer, an agent token, a kept page and a read-only
   console, 403 and no draft (`admin/test/console-actions.test.mjs`). Given a title typed while pi worked, it is never replaced
   (`admin/test/console-task-draft.test.mjs`). Given the catalog's own prices, five models read two files and draft inside $0.05, whatever each call costs up to its bound, and no model is asked that could not (`image/runner/test/task-draft.test.mjs`, `task-draft.integration.test.mjs`). Given the fixture deployment, every state is a golden (`task-draft-*`).
 - **Traces to**: `REQ-NEW-TASK`, `DES-TASK-DRAFT`, `INT-TASK-DRAFTS`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`,
   `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-OPERATOR-CONSOLE-ACTIONS`
+
+## REQ-FOLDER-TASK
+
+- **Status**: **BUILT** (2026-12-14, issue #1358, its third part).
+- **Statement**: A signed-in operator shall be able to add a task on a folder of a project, with no forge: pi-dispatch keeps the task, runs it
+  on a copy of the folder, and writes what the run changed into the folder only when a person says so.
+- **The task**: `local:<project>#<number>`, written `ops-15`. The number comes from a counter of the project that never goes back, also when two
+  people press at once. It is kept while it is open and then as long as a work record, 35 days. At most 200 are open, 50 in a project.
+- **The run** is a local job under the gates of `dispatch_run`, judged by the machine that has the folder when it takes the task: the run
+  roots, a commit, the skill's own `ai-trigger: allow` in that commit, the hour's allowance, counted last. It works on a copy of the last commit, with
+  the person's uncommitted work in it where they asked for that. Of that work, what git ignores by any of its lists, a file that holds secrets by
+  its name, a file the person told git not to look at, a link and a repository inside stay out; the form and the preview name what goes along and what stays, to 50 names each,
+  and say of a file the last commit has that the copy has it as committed. What goes is what the preview named, to the byte: where that is not what is there any more, nothing is copied and nothing is spent. The
+  folder is no mount of its container and is written by no part of the run.
+  No machine in 5 minutes ends it unstarted. One run at a time; the next only by a person who saw this one end.
+- **The options of one task**: the model, the turns at most, the image and the skill, and running with the folder's uncommitted work: what
+  `pi-dispatch run` has as `--provider`, `--model`, `--max-turns`, `--image` and `--force`.
+- **The change** is kept on the machine that ran it: each file's path, what became of it, its bytes before and after. It waits in In review. A person
+  sees it, line by line, with how it stands to the folder now; applies it, drops it, or runs the task again with words of their own, from the
+  folder or from the change. A run that did not finish leaves what it had changed, said as that.
+- **Apply** writes the whole change or nothing, once, on the machine that has the folder. A file that is not byte for byte what the run started from refuses
+  it and is named; so does another state of the folder or of the change than the preview showed. No hook, filter, driver or command of the folder's or the
+  copy's git config runs. No symbolic link is written or followed, nothing is written outside the folder, below `.git` or in a repository inside it, and a
+  change that holds such a file is never applied. What a failed write or a stopped machine left half done is put back. Nothing is committed.
+- **A person's file is never lost and never silently changed**, by an Apply, by what puts one back or by a machine that stops in either. What an
+  Apply writes over and git has no copy of is kept first, its bytes, its mode and its time, on the folder's machine for 7 days; where that
+  cannot be done nothing is written, and the preview says so beforehand. The preview names these files, the first 12 and then a count, and so
+  does the page once it is applied, with the size of the copies over 100 MB. **Put them back** is the Apply's Undo, which its preview and its banner name: it
+  makes the folder what it was before the Apply: a preview, a confirm and an audit row of its own, all of it or nothing, once, and refused by
+  name where one of these files changed since. One that is as the last commit has it is written over, and the preview names it before the others, since the
+  person may have committed it after the Apply. Once they are back the card, the page, the story and an agent's answer say so. A new file of the Apply is taken away only while it is exactly as the Apply left it; one the
+  person went on in stays and is named. What is saved while an Apply writes stays, and what it held before is kept and named. Only its seven days take what was kept: no drop,
+  no close, no project that goes, no lost record and no Apply that was undone, whose copies the page names where they are over 100 MB. Drop's preview says what stays and until when.
+- **In the one number** of what needs a person (`REQ-OPERATOR-CONSOLE-SCREENS`) is a task whose run is over with no change to apply. One that waits for a machine, for its turn or
+  for a person's Apply is not.
+- **No character that nobody sees** is taken in a person's words, for the task or for another run of it: it is named and refused where it is typed (issue #1242).
+- **What each reader gets**: an operator signed in to the console the task whole. A viewer, an agent token, `dispatch_work`, `/api/state` and a log line its number, its
+  project, where it stands in closed words, its runs, their cost and their times, and how many files were kept: no title, no word of the person's or of pi's, no path of the folder and no file name.
+- **pi's draft** of one is `REQ-TASK-DRAFT`'s, over the folder's last commit on its own machine.
+- **Out of it**: follow-ups, merge grants and the roadmap's drive, which need a forge; and a question in the middle of a run: pi
+  ends and says what it needs, and the person answers with Run it again.
+- **Who**: as Create task (`CONST-TRIGGER-AUTHOR-GATE`): a signed-in operator on a console that takes changes, refused at the route for a viewer, an agent
+  token, a kept page and the fleet chat.
+- **Rationale**: The card keeps a task where its project is kept, and a project may have no forge (#1358). In the folder itself a run has no undo; on a copy a
+  person decides after it, as a pull request lets them.
+- **Acceptance**: Given two presses at once, two consoles and two machines that have the folder, one task, one job and one Apply
+  (`worker/test/folder-tasks.integration.test.mjs`, `worker/test/folder-task-run.integration.test.mjs`, `admin/test/console-actions.test.mjs`). Given a change
+  with `../`, an absolute path, a symbolic link and a file through it, `.git/hooks`, a submodule, a huge file, a binary and a change of mode alone, nothing is
+  written outside the folder, followed or run (`worker/test/folder-change.test.mjs`, `worker/test/folder-apply.test.mjs`). Given a file saved between the preview and the
+  confirm, nothing is written and it is named. Given a machine that stops in the middle of an Apply, the folder is put back, or done where every file was written.
+  Given a worker killed before any one of its writes, of an Apply, of a putting back or of what puts either right, every file is there with its
+  bytes, its mode and its time, in the folder or kept (`worker/test/folder-kill.integration.test.mjs`). Given a save at any step of the writing, it stands
+  (`worker/test/folder-apply.test.mjs`). Given uncommitted work of every kind, what was kept is put back as it was (`worker/test/folder-kept.test.mjs`).
+  Given a file committed after the Apply, the putting back names it first and git has it after (the same test, `admin/test/console-actions.test.mjs`). Given each way a task
+  stands, Home, the badge, the board and Needs you count it alike (`admin/test/console-folder-task.test.mjs`).
+  Given the same and the task dropped before the machine is back, the same holds, and the page has the way back (the same test).
+  Given each list git leaves files out by and each name that holds secrets, none of them is in the copy (`worker/test/folder-work.test.mjs`).
+  Given a file that came, went or changed after the preview, the run starts with none of it (the same test, `worker/test/folder-task-run.integration.test.mjs`).
+  Given every golden of its pages, no word only an operator may read in a viewer's or an agent's (`admin/test/console-folder-task.test.mjs`).
+- **Traces to**: `REQ-NEW-TASK`, `DES-FOLDER-TASK`, `INT-FOLDER-TASKS`, `INT-FOLDER-CHANGES`, `INT-WORK-RECORD`, `DES-AI-TRIGGER-FLOW-GATE`, `CONST-TRIGGER-AUTHOR-GATE`,
+  `CONST-ISOLATION-CONTAINER-PER-JOB`, `REQ-OPERATOR-CONSOLE-ACTIONS`
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -14424,3 +14496,4 @@ since every value in it is the console's and the person's.
 | 2026-12-13 (#1440, an answer draft's system prompt) | **`REQ-PARKED-ANSWERER` CORRECTED**: the repository's `.pi/SYSTEM.md` is no system prompt of an answer draft. `CONST-NO-CONTEXT-FILES-MANDATORY` UNCHANGED, checked: which files of the default branch speak to a job stays as it is for every other job, and `AGENTS.md` for this one. |
 | 2026-12-14 (#1358, a draft inside its cap) | **`REQ-TASK-DRAFT` CORRECTED**: a draft comes out at five cents on the default model, and one that cannot is refused before the press with the cap it needs; nothing of the repository is an instruction; it counts on its project and its repository; what a person set is never changed under them; no automation is picked where pi found none. |
 | 2026-12-14 (#1358, all a draft is sent is shown) | **`REQ-TASK-DRAFT` AMENDED**: words with a character nobody sees are refused at the press, since the preview shows them and the model would read more. `REQ-NEW-TASK` UNCHANGED, checked: it refuses the same characters by the same rule. |
+| 2026-12-14 (#1358, a task with no forge) | **`REQ-FOLDER-TASK` NEW**: a task on a folder, kept by pi-dispatch, run on a copy and applied by a person. **`REQ-NEW-TASK` AMENDED**: its form on a folder. **`REQ-TASK-DRAFT` AMENDED**: a draft on one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: five person-only actions. |

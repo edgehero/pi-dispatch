@@ -1207,6 +1207,20 @@ Stated openly rather than discovered later:
   **pre-agent SHA** the gate reads at: the SHA forecloses self-authorization within the **same** job and
   its own children, but it does **not** stop a later AI-initiated run of the planted flow. Both halves
   hold; neither is undo.
+- **What a run on a copy of a folder changed is agent output until a person reads it (#1358).** A task with no forge runs on a copy and never
+  mounts the folder, and its change is written there only by a signed-in operator's Apply. What is defended: the change is read from
+  the copy by the worker after the container is gone, file by file, with no git config, hook, filter or driver of the folder or of the
+  copy in reach; a path outside the folder, one below `.git` or in a repository inside it, a symbolic link in the change or on the way to a
+  file, and a special file are never written; a file a person changed since is never written over; nothing of it is run. Work of yours that
+  git has no copy of is kept before it is written over, for 7 days, on that machine and for the worker's account alone (`0600`). What of your
+  uncommitted work reaches a run is what its preview named, to the byte, and never a file that holds secrets by its name or one you told git
+  not to look at. What is
+  not: the files are the agent's. A build script, a package's `postinstall`, a Makefile or a page that pi wrote runs with your rights as
+  soon as you run or open it, as any pull request you merge unread would. Read **See the change** first. Apply commits nothing, so
+  `git diff` in the folder shows it again.
+- **The uncommitted work you tick for such a run goes into its container, and so to its model's provider (#1358).** What git ignores stays out,
+  by the folder's lists and by your own, and so does a file that holds secrets by its name, ignored or not. The form and the preview name
+  what goes along. What is not defended: a key in a file with an ordinary name, which nothing here recognises. Read the names.
 - **A prompt injection in the operator's session can invoke `dispatch_run` — a paid run with no undo, and
   it is NOT money-safe.** `dispatch_run` is an *enqueue*, a third kind of model-callable tool beside the
   reads and the queue controls, and unlike either it spends money editing a folder in place with no undo —

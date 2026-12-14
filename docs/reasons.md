@@ -662,11 +662,48 @@ What to do: nothing. New task shows what became of the draft, and you can ask fo
 
 ### task-draft-repository-unread
 
-The worker could not fetch the repository for a [draft of a task](work.md#a-draft-by-pi), so no model was asked and nothing was
-spent.
+The worker could not read the repository, or the last commit of the folder, for a [draft of a task](work.md#a-draft-by-pi), so no
+model was asked and nothing was spent.
 
-What to do: check that this worker's account can read the repository (Settings, Connections), then ask for the draft again.
-Writing the task yourself needs none.
+What to do: for a repository, check that this worker's account can read it (Settings, Connections). For a folder, check that it
+has a commit and is under `PI_DISPATCH_RUN_ROOTS` on its machine. Then ask for the draft again. Writing the task yourself needs
+none.
+
+### folder-task-moved-on
+
+Not started: the task this run was for was dropped, or asked for another run, before this one started. Nothing was spent.
+[A task with no forge](work.md#a-task-with-no-forge) says what a task's steps are.
+
+What to do: nothing. The task's page says where it stands.
+
+### folder-copy-too-large
+
+Not started: a run of a task with no forge works on a copy of its folder, and this copy would be too large. It holds at most
+200,000 files and 4 GB, and of work that is not committed 5,000 files and 512 MB. Nothing was spent.
+
+What to do: commit the work or leave it out of the copy, or keep what a build writes out of git (`.gitignore`), then run the
+task again.
+
+### folder-work-changed
+
+Not started: you let the work in the folder that is not committed go along, and it is not what the preview named any more. A file
+came, went or changed between your Confirm and the copy. Nothing went into the run, and nothing was spent.
+
+What to do: run the task again. Its preview names what goes along now.
+
+### folder-copy-unsettled
+
+Not started: somebody or something wrote in the folder while the run's copy was being made: a file changed as it was read, or
+the folder got a new commit. Nothing was spent.
+
+What to do: wait until the folder is quiet, then run the task again.
+
+### folder-change-misfit
+
+Not started: the run was to go on from what the last one changed. The folder has changed in the same files since, or that
+change is no longer kept on its machine. Nothing was spent.
+
+What to do: run the task again from the folder as it is now.
 
 ### task-already-started
 
