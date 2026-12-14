@@ -77,6 +77,7 @@ import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PARKED_ID, navParkedHtml, shellHtml } from "./shell.mjs";
+import { needsCountOf, needsOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
@@ -1055,7 +1056,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "work", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "parkedChecks", "questionChoices", "requestTexts"],
+  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
@@ -1177,6 +1178,12 @@ async function subscriptionsOf(deps) {
 }
 
 /**
+ * The one number of what needs a person, from a snapshot that read its waiting jobs and its lanes' cards (`needsCountOf`, issue
+ * #1309): what the fleet reader keeps for every page that reads less, handed to it where the console is wired.
+ */
+export const countNeeds = (snapshot, now) => (snapshot ? needsCountOf(needsOf(snapshot, { now })) : null);
+
+/**
  * The navigation's Parked count for a screen that reads no snapshot (issue #737): the fleet reader's `parkedCount`, a
  * whole number of unanswered parked runs, or null when the reader has none, it throws, or it answers anything else
  * (the shell then draws no count, never a 0).
@@ -1184,8 +1191,9 @@ async function subscriptionsOf(deps) {
 async function parkedCountOf(deps) {
   if (typeof deps.fleet?.parkedCount !== "function") return null;
   try {
-    const n = await deps.fleet.parkedCount();
-    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+    const got = await deps.fleet.parkedCount();
+    if (Number.isSafeInteger(got)) return got >= 0 ? got : null;
+    return Number.isSafeInteger(got?.count) && got.count >= 0 ? { count: got.count, atLeast: got.atLeast === true } : null;
   } catch {
     return null;
   }
@@ -1603,6 +1611,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         // Issue #1309 part 2: Home asks the same snapshot for the lanes of work in flight.
         const opts = { ...(reads.includes("waiting") ? { waiting: true } : {}), ...(reads.includes("work") ? { work: true } : reads.includes("workCards") ? { work: "cards" } : {}) };
         data.snapshot = await asked(() => (Object.keys(opts).length > 0 ? deps.fleet.snapshot(opts) : deps.fleet.snapshot()));
+        // Issue #1309: a page that read all the one count stands on hands it on, so every other page's badge says what this list does.
+        if (reads.includes("workCards")) deps.fleet.noteNeeds?.(data.snapshot);
       } catch (err) {
         data.snapshot = null;
         // Issue #737: the page's primary read failed, so the hub may keep the last good panels and say `stale`.
@@ -2110,7 +2120,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const rows = parkedCheckRows(data.snapshot, boardQuery !== null ? boardAsks(data.snapshot, boardQuery) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
-      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null }, { now: () => now, lookup }), unread)));
+      const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null, ...(p.runGone === true ? { runGone: true } : {}) }, { now: () => now, lookup }), unread)));
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
     }
   };
@@ -2164,7 +2174,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await requestWordsRead({ questions: ids.questions, approvals: ids.approvals }, name === "parked" ? [] : boardQuery !== null ? requestsOf(data.snapshot, boardQuery.open) : data.snapshot.parked);
   };
   const parkedCountRead = async () => {
-    if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
+    // Issue #1309: the one number on every page. A page that reads the lanes' cards counts from its own snapshot (`navParkedCount`).
+    if (!reads.includes("workCards")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
   };
   // THE WAVES (see above). A read that needs another read's answer is started when that read has settled, never before:
   //   - the snapshot, then the views that take it: a view that read the snapshot again would wait for it twice, the

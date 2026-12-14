@@ -64,13 +64,13 @@ const FOLLOW_UP_WORDS = Object.freeze(["held", "would", "would-stop", "stopped",
 export function workFollowUps(followUps) {
   if (followUps === null || typeof followUps !== "object") return null;
   const state = followUps.state !== null && typeof followUps.state === "object" ? followUps.state : {};
-  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length });
+  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length, asked: followUps.again !== null && typeof followUps.again === "object" });
 }
 /** The shown form held to its own shape, for a copy handed on (an agent's). */
 function followUpsSaid(f) {
   if (f === null || typeof f !== "object") return null;
   const known = FOLLOW_UP_WORDS.includes(f.word);
-  return { word: known ? f.word : null, why: known && WORD_RE.test(f.why ?? "") ? f.why : null, cause: known ? word(f.cause, FOLLOW_UP_CAUSES) : null, try: known ? int(f.try) : null, of: known ? int(f.of) : null, since: known ? int(f.since) : null, sent: int(f.sent) ?? 0, wouldSend: int(f.wouldSend) ?? 0 };
+  return { word: known ? f.word : null, why: known && WORD_RE.test(f.why ?? "") ? f.why : null, cause: known ? word(f.cause, FOLLOW_UP_CAUSES) : null, try: known ? int(f.try) : null, of: known ? int(f.of) : null, since: known ? int(f.since) : null, sent: int(f.sent) ?? 0, wouldSend: int(f.wouldSend) ?? 0, ...(f.asked === true ? { asked: true } : {}) };
 }
 
 /**
@@ -445,7 +445,7 @@ export const workIsPeoples = (card) => card?.pr?.ours === false;
 function agentWorkCard(card, lane) {
   if (card === null || typeof card !== "object" || !WORK_ITEM_RE.test(card.item ?? "")) return null;
   const r = agentWorkRecord({ ...card, checks: card.checks ?? null, pr: card.pr ?? null, gate: card.gate ?? null, followUps: card.followUp ?? null, runs: card.last ? [card.last] : [] });
-  const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of };
+  const followUp = r.followUps === null || r.followUps.word === null ? null : { word: r.followUps.word, why: r.followUps.why, cause: r.followUps.cause, try: r.followUps.try, of: r.followUps.of, ...(r.followUps.asked ? { asked: true } : {}) };
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
   return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks) };
 }

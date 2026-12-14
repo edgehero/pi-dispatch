@@ -15,9 +15,10 @@ import { OPT_OUT_END_REASON } from "../action-policy.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { deploymentCapOf, eachRose, followUpSettingsOf, followUpsStart } from "../follow-up-view.mjs";
-import { FOLLOW_UP_COST_MOVED, FOLLOW_UP_GOES_ON_TEXT, followUpCostText, followUpTriesText } from "../follow-up-words.mjs";
+import { FOLLOW_UP_COST_MOVED, followUpCostText, followUpTriesText } from "../follow-up-words.mjs";
 import { escapeInterpreted } from "../panel.mjs";
-import { eachCostLabel } from "./file-form-actions.mjs";
+import { workItemOfRun } from "../work-view.mjs";
+import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
 
 export const PROJECT_FOLLOW_UPS_ACTION = "project-follow-ups";
 
@@ -117,7 +118,7 @@ export function projectFollowUpsAction({ fileAction, write, text, BadRequest }) 
       if (!out.plan) return out;
       const { on, members } = out.plan;
       const reach = "It applies from the next read of the file, on each host whose worker reads this projects file; a fleet whose hosts keep their own copies needs it on each";
-      if (!on) return { ...out, free: true, extra: { atOnce: true }, summary: [...out.summary, reach] };
+      if (!on) return { ...out, free: true, extra: { atOnce: true }, payload: { ...out.payload, members }, summary: [...out.summary, reach] };
       const { free, costNote, each, lines } = startsFor(members, ctx);
       return { ...out, free, extra: { atOnce: false }, costNote, plan: { ...out.plan, each }, payload: keeping(out.payload, { members, each }), summary: [...out.summary, ...lines, reach] };
     },
@@ -125,7 +126,9 @@ export function projectFollowUpsAction({ fileAction, write, text, BadRequest }) 
       if (!costHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
       const res = await base.apply(entry, ctx);
       // Off applied at once showed no preview, so what it leaves running is said once it is made.
-      return res?.ok && entry.payload.cost === undefined ? { ...res, note: FOLLOW_UP_GOES_ON_TEXT } : res;
+      if (!res?.ok || entry.payload.cost !== undefined) return res;
+      const members = new Set((entry.payload.members ?? []).map((m) => m.toLowerCase()));
+      return { ...res, says: await goesOn(ctx, (row) => members.has(String(workItemOfRun(row) ?? "").replace(/[#!]\d+$/, "").toLowerCase())) };
     },
   };
 }

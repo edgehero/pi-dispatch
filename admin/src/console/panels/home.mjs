@@ -19,7 +19,7 @@ import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
-import { NEEDS_READS, activeUnreadText, hrefTo, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
+import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
@@ -211,13 +211,14 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const need = needsOf(s, { now: view.now });
   const items = needsItemsOf(need, view, projectsByJob(s));
   const shown = items.slice(0, NEEDS_YOU_HOME_MAX);
-  const total = items.length + Math.max(0, need.failedJobs - need.failedRows.length);
+  // The one number (`needsCountOf`), with "at least" where a part of what it stands on was not read; none without the questions.
+  const { count: total, atLeast } = needsCountOf(need) ?? { count: 0, atLeast: true };
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
   // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
   if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done")}</span>`)}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
-  const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0;
-  const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
+  const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
+  const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${atLeast ? "at least " : ""}${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
   return wfCard({ title: HOME_WORDS.youTitle, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
 });
 

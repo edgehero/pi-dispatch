@@ -47,6 +47,7 @@
  * error pages (`error-pages.mjs`), with the one shell when there is a session to show and the sign-in frame (the pill
  * and the theme button) otherwise.
  */
+import { needsCountOf, needsOf } from "./panels/overview.mjs";
 import { confirmSlotHtml, doneBannerHtml, heldNoteHtml } from "./confirm-view.mjs";
 import { html, page } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -147,33 +148,28 @@ const ROLE_WORDS = Object.freeze({ operator: "Operator", viewer: "Viewer", agent
 const mayOpen = (name, role) => PAGES[name].auth !== "operator" || role === "operator";
 
 /**
- * The count beside Tasks that a page's data knows, or null: the questions and approvals that wait and the roadmaps that do.
- * From the snapshot when the page read one (null when the snapshot, its parked list or its roadmaps could not be read), else
- * from the fleet reader's `parkedCount` (`loadPageData` reads it for the pages that read no snapshot), the same rule
- * off the same cached window, so the count is the same on every page.
+ * The count beside Tasks, `{ count, atLeast }` or null: the one number of what needs a person (`needsCountOf`, issue #1309), the
+ * same on every page and for every role. A page whose own snapshot holds all the rule reads (its lanes' cards) counts from that,
+ * so its badge and the list beside it are one read; every other page takes the fleet reader's kept count (`parkedCount`, which
+ * `loadPageData` reads). Null where the questions were not read: no badge, never a 0.
  */
 export function navParkedCount(data) {
   const d = data ?? {};
-  if (Object.hasOwn(d, "snapshot")) {
-    const s = d.snapshot;
-    if (!s || s.parkedUnreachable || !Array.isArray(s.parked)) return null;
-    // Issue #1357: a roadmap that waits for a person counts, as it does in Needs you; one nobody could read leaves the count
-    // unknown, as an unread question does.
-    if (s.roadmapsWaiting?.unreadable) return null;
-    const roadmaps = Array.isArray(s.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.length : 0;
-    // Issue #917: and the open questions past the console's read bound, which Needs you counts aloud.
-    return s.parked.length + roadmaps + (Number.isSafeInteger(s.parkedQuestionsMore) && s.parkedQuestionsMore > 0 ? s.parkedQuestionsMore : 0);
-  }
-  return Number.isSafeInteger(d.parkedCount) && d.parkedCount >= 0 ? d.parkedCount : null;
+  const s = Object.hasOwn(d, "snapshot") ? d.snapshot : undefined;
+  if (s === null) return null;
+  if (s !== undefined && (s.work?.cards || !Object.hasOwn(d, "parkedCount"))) return needsCountOf(needsOf(s, { now: d.now }));
+  const kept = d.parkedCount;
+  const n = Number.isSafeInteger(kept) ? kept : kept?.count;
+  return Number.isSafeInteger(n) && n >= 0 ? { count: n, atLeast: kept?.atLeast === true } : null;
 }
 
 /**
  * The Parked count panel's inner HTML, Tasks' badge in the sidebar (the WorkShell card's `wf-badge`, "4 need you"): the
- * count when it is known and above zero, else nothing.
+ * count when it is known and above zero, with a plus where more may wait, else nothing.
  */
 export function navParkedHtml(data) {
   const n = navParkedCount(data);
-  return n === null || n === 0 ? html`` : ui.sideBadge(n, { label: `${n} ${n === 1 ? "needs" : "need"} you` });
+  return n === null || n.count === 0 ? html`` : ui.sideBadge(n.count, { label: `${n.atLeast ? "at least " : ""}${n.count} ${n.count === 1 ? "needs" : "need"} you`, more: n.atLeast });
 }
 
 /** The read-only banner's title (the AccessStates card), shown on every page of a console started read-only. */
@@ -263,7 +259,9 @@ export function liveNoteHtml({ maxStreams = null, reload = null } = {}) {
  * Reload. `now` is the page data's clock; a page with none says only that it is not live.
  */
 function drawnHtml(now, reload, before = null) {
-  return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${ui.drawnAt(now)}</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
+  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
+  const when = at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`;
+  return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${when} \u00b7 not live</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
 }
 
 /**

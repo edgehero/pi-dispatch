@@ -1756,7 +1756,7 @@ ${FIT_JS}
   }
   // ---- a press that applies at once (issue #1309) ----
   // THE ONE WAY, for every act that only narrows what may happen (the kit's \`atOnce\` forms and switches: data-at-once). It
-  // asks the same preview and confirms it here, where the server's own answer says it applies at once (\`atOnce\`): every
+  // asks the same preview and confirms it here, where the server's own answer says it applies at once (\`atOnce\`) and is not paid: every
   // check, the audit row and the Undo are as for any other. Nothing opens or scrolls on the way. Once it is made the page
   // is read again with its done banner in view and holding the focus (landDone), its Undo among the next stops. Anything else it
   // answers, a refusal, no change, more than a stop, a confirm that failed, opens the slot as any preview does.
@@ -1989,7 +1989,7 @@ ${FIT_JS}
       if (!r.ok) fieldErrors(form, b.refusal || b.error || errorOf(r));
       if (typeof b.html === "string") {
         var ticket = r.ok && b.unchanged !== true && typeof b.ticket === "string" ? b.ticket : null;
-        if (ticket !== null && quiet && b.atOnce === true) {
+        if (ticket !== null && quiet && b.atOnce === true && b.paid !== true) {
           slotTicket = ticket;
           confirmNow();
           return;

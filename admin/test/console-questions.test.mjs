@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
-import { PAGES } from "../src/console/pages.mjs";
+import { PAGES, countNeeds } from "../src/console/pages.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
 import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
 import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
@@ -215,7 +215,7 @@ test("the fleet reader: a fresh row is never marked answering by an unrelated jo
   const keys = { "run:question:open": { zset: [[QID, T0 - 20 * MIN], ...filler] }, [`run:question:q:${QID}`]: rawRecord };
   const unrelated = { id: "gh-label-1", name: "github", data: { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "fix" } };
   const queue = { name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return { waiting: 1, active: 0, paused: 0, delayed: 0, failed: 0 }; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs(states) { return states.includes("waiting") ? [unrelated] : []; }, async close() {} };
-  const reader = (redis) => createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const reader = (redis) => createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
   const fleet = reader(keyedRedis(keys));
   try {
     const snap = await fleet.snapshot();
@@ -224,7 +224,7 @@ test("the fleet reader: a fresh row is never marked answering by an unrelated jo
     assert.ok(row, JSON.stringify(snap.parked));
     assert.equal(row.answering, false, "a job queued on the item answers nothing: only a bound reply does");
     assert.equal(snap.parkedQuestionsMore, 1, "the 201st open question");
-    assert.equal(await fleet.parkedCount(), 2, "the row read, and the one past the bound");
+    assert.equal((await fleet.parkedCount()).count, 2, "the row read, and the one past the bound");
     const needs = String(homeYou({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot: snap } }));
     assert.match(needs, /Awaiting owner decision/);
     assert.ok(!needs.includes("being answered now"));
@@ -305,7 +305,7 @@ test("issue #1165: the run page's Question card lists a choice question's choice
 test("issue #1165: the fleet reader hands a choice question's keys to every view and its labels to an operator's reads alone", async () => {
   const logsDir = tempDir("pd-1165-fold-");
   const keys = { "run:question:open": { zset: [[QID, T0 - 20 * MIN]] }, [`run:question:q:${QID}`]: choiceRaw() };
-  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
   try {
     const row = (await fleet.snapshot()).parked.find((p) => p.question?.id === QID);
     assert.deepEqual([row.question.options, row.question.choiceKeys], ["choice", ["fix", "review"]]);
@@ -320,7 +320,7 @@ test("issue #1165: the fleet reader hands a choice question's keys to every view
   }
   const down = keyedRedis(keys);
   down.mget = async () => { throw new Error("ECONNREFUSED"); };
-  const blind = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => down, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const blind = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => down, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
   try {
     assert.deepEqual(await blind.questionChoices([QID]), { unreachable: true });
   } finally {
@@ -365,7 +365,7 @@ test("issue #1166: a resident's open question is a row of its own on Home and in
 test("issue #1166: the fleet reader reads a resident's question by id with no item, and its words for an operator's Parked card alone", async () => {
   const logsDir = tempDir("pd-1166-fold-");
   const keys = { "run:question:open": { zset: [[RQID, T0 - 12 * MIN]] }, [`run:question:q:${RQID}`]: JSON.stringify(residentRaw()) };
-  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
   try {
     const row = (await fleet.snapshot()).parked.find((p) => p.question?.id === RQID);
     assert.equal(row.resident, "triage");
@@ -388,7 +388,7 @@ test("issue #1175: forgetQuestions drops the fleet reader's question read, and a
   // Holds the question records' read, once armed, until released: `reached` says it has read them.
   let held = null;
   const redis = { ...base, async mget(...names) { const got = await base.mget(...names); if (held && names.includes(`run:question:q:${RQID}`)) { held.reached(); await held.released; } return got; } };
-  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
   const asks = async () => residentAsks(await fleet.snapshot()).counts.get("triage") ?? 0;
   const answer = () => { keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw({ state: "answered", answeredAt: T0, answer: { text: "yes" } })); keys["run:question:open"] = { zset: [] }; };
   try {
@@ -425,7 +425,7 @@ test("issue #1175: after forgetQuestions a question read is kept a second for 15
   const logsDir = tempDir("pd-1175-quick-");
   const keys = { "run:question:open": { zset: [[RQID, T0 - 12 * MIN]] }, [`run:question:q:${RQID}`]: JSON.stringify(residentRaw()) };
   let at = T0;
-  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => at, readOnly: true });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => at, readOnly: true });
   const asks = async () => residentAsks(await fleet.snapshot()).counts.get("triage") ?? 0;
   const taken = () => { keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw({ state: "answered", answeredAt: at, answer: { text: "yes" } })); keys["run:question:open"] = { zset: [] }; };
   const reopen = () => { keys["run:question:open"] = { zset: [[RQID, T0 - 12 * MIN]] }; keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw()); };

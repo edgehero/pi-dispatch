@@ -12,21 +12,21 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
-import { followUpFactText, followUpWhyText } from "../../follow-up-words.mjs";
+import { followUpFactText, followUpStoppedText, followUpWhyText, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
-import { cardOf, requestsOf } from "../task-board.mjs";
+import { cardOf, raisedKindOf, requestsOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
 import { workBody } from "./run.mjs";
-import { FIX_MARK, NO_MARK, RAISED_WORDS, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
+import { FIX_MARK, NO_MARK, RAISED_WORDS, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
 
 /** The page's own words, the WorkTask card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
@@ -132,7 +132,13 @@ export function taskStates(view) {
     if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
   }
   const pr = card?.pr ?? record?.pr ?? null;
-  if (asking.length > 0 && pr?.state === "open" && (card?.mergeable ?? record?.mergeable) === "conflict") said.push(tile({ mark: ASK_MARK, title: "A conflict while it waits", text: `Its pull request no longer merges cleanly. ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+  // Issue #1309: what went wrong on its pull request while a person is asked. The request holds any follow-up, so the answer is first.
+  const meanwhile = asking.length === 0 ? null : meanwhileText({ pr, checks: card?.checks ?? record?.checks ?? null, mergeable: card?.mergeable ?? record?.mergeable ?? null });
+  if (meanwhile !== null) {
+    const conflict = (card?.mergeable ?? record?.mergeable) === "conflict";
+    const red = (card?.checks ?? record?.checks)?.state === "failed";
+    said.push(tile({ mark: ASK_MARK, title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+  }
   const closed = closedWhileWorking(card);
   if (closed !== null) {
     const [cancel] = actsOf(card, boardView(view), { cancel: TASK_PAGE_WORDS.cancel }).slice(-1);
@@ -141,7 +147,7 @@ export function taskStates(view) {
   const last = card?.last ?? null;
   const lastReason = last?.reason ?? (Array.isArray(record?.runs) ? record.runs[0]?.reason : null) ?? null;
   if (lastReason === ITEM_CLOSED && card?.lane !== "work" && card?.lane !== "line") said.push(tile({ title: `Its ${(card?.type ?? record?.type) === "pull_request" ? "pull request" : "issue"} closed before it started`, text: "The waiting attempt was dropped at pickup. Nothing was spent on it." }));
-  said.push(...followUpTiles(view, card, record));
+  said.push(...followUpTiles(view, card, record, card !== null && card.lane === "you" && requests.length === 0 && ["follow-ups-stopped", "checks-failed", "conflict"].includes(raisedKindOf(card))));
   if (record !== null && record.item !== item) said.push(tile({ title: "Part of another task", text: html`This pull request is the job's own for <a class="link" href="${hrefTo(view, "task", { item: record.item })}">${shortRef(record.item)}</a>, where its runs and questions are.` }));
   // Where nothing else of the task is drawn, the page's one card says its record was not read, and no tile says it again.
   if (work?.unread && (card !== null || requests.length > 0)) said.push(tile({ mark: FIX_MARK, title: "Read in part", text: TASK_WORDS.recordUnread }));
@@ -154,18 +160,29 @@ export function taskStates(view) {
 }
 
 /**
- * Where its follow-ups stand (#1309 part 3), from the record's closed words: going back to pi, stopped and why, or in
- * shadow. Their buttons (Try once more, Stop following, Turn on) come with the follow-ups' own pages, and the tile says so
- * nowhere: a page never draws a button that does nothing.
+ * Where its follow-ups stand (issue #1309 part 3), from the record's closed words: going back to pi, one more asked for, stopped
+ * and why, or in shadow. A person's acts on one that stopped stand here only where the card under it, what the task needs, does not
+ * draw them (`needsFollow`): while a request waits, or in another lane. Their previews say what each one holds back.
  */
-function followUpTiles(view, card, record) {
+function followUpTiles(view, card, record, needsFollow) {
   const f = card?.followUp ?? record?.followUps ?? null;
   if (f === null || f.word === null || f.word === undefined) return [];
+  const open = (card?.pr ?? record?.pr ?? null)?.state === "open";
+  if (f.asked === true) return [tile({ title: "One more follow-up asked for", text: "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes.", acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
   const why = followUpWhyText(f);
   const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
   if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, try ${f.try ?? 1} of ${f.of ?? 3}, within the task's limit.` })];
-  if (f.word === "stopped") return [tile({ mark: FIX_MARK, title: "Follow-ups stopped", text: why ?? "pi stops and hands it to a person." })];
-  if (f.word === "would" || f.word === "would-stop") return [tile({ title: "Follow-ups in shadow", text: why ?? `None is sent: ${followUpFactText(f)}.` })];
+  if (f.word === "stopped") {
+    if (needsFollow) return [];
+    const text = [f.why === "person" ? null : followUpStoppedText(f), why].filter((x) => x !== null).join(" ");
+    return [tile({ mark: FIX_MARK, title: f.why === "person" ? "Nobody follows it" : "Follow-ups stopped", text, acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
+  }
+  if (f.word === "would" || f.word === "would-stop") {
+    const index = view.data?.task?.run?.triggerIndex ?? card?.last?.triggerIndex ?? null;
+    // Where its forge is not measured there is nothing to turn on; elsewhere its automation's own page turns it on, with its cost.
+    const on = f.why === "forge-not-measured" || !operatorOf(view) || index === null ? null : hrefTo(view, "trigger", { index });
+    return [tile({ title: "Follow-ups in shadow", text: needsFollow ? "What they would send is recorded, and none is sent." : why ?? `None is sent: ${followUpFactText(f)}.`, acts: on === null ? null : html`<a class="link" href="${on}#p-trigger-follow">Turn on, on its automation's page</a>` })];
+  }
   if (f.word === "unable") return [tile({ title: "No follow-up can go", text: why ?? "A person takes it from here." })];
   return [];
 }
@@ -193,7 +210,7 @@ export function taskAsk(view) {
     const at = (over) => hrefTo(view, "task", { item, draft: null, ...over });
     const behind = s.work?.read !== "whole" ? null : (card?.waits ?? []).filter((id) => !requests.some((p) => answeringJobOf(p, view) === id));
     const title = titleOf(view, item);
-    const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId) } }));
+    const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } }));
     return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   if (card === null) {

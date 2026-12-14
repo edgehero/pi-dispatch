@@ -12,7 +12,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
-import { AT_ONCE_WAITS, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { AT_ONCE_WAITS, doneBannerHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -22,6 +22,7 @@ import { deploymentCapOf, eachRose, eachUnder, followUpSettingsOf, makeFollowUpT
 import { followUpCameText, followUpCapText, followUpCostText, followUpEachText, followUpLastText, followUpShadowText, followUpStopsList } from "../src/follow-up-words.mjs";
 import * as rm from "../src/read-model.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import * as plans from "../src/write-plans.mjs";
 import { FOLLOW_ENTRY, FOLLOW_TOTALS, SHADOW_TOTALS, followEntry, followPage, overviewPage } from "./helpers/follow-up-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
@@ -232,11 +233,11 @@ const panel = (page, id) => page.slice(page.indexOf(`id="${id}"`), page.indexOf(
 test("the page: an operator gets Change and the two stops at once, a viewer the same facts and no control, an agent no card, a read-only console no control", async () => {
   const own = panel(String(await followPage()), "p-trigger-follow");
   assert.equal((own.match(/data-at-once/g) ?? []).length, 2, "Put in shadow and Turn off alone");
-  assert.match(textOf(own), /Change Put in shadow Turn off Put in shadow and Turn off apply at once, with an Undo: they only stop starts\. Change shows what it may cost first\./);
+  assert.match(textOf(own), /Change Put in shadow Turn off Put in shadow and Turn off apply at once, with an Undo: they only stop new runs\. Change shows what it may cost first\./);
   // The card that says how a change applies says it too, where there is such a press; a viewer's page has none.
   const how = (page) => textOf(panel(page, "p-trigger-gets-how"));
   assert.match(how(String(await followPage())), /Nothing is written until you preview the change and confirm it\. Under Follow-ups, Put in shadow and Turn off apply at once/);
-  assert.match(how(String(await followPage({ entry: followEntry({}, { mode: "shadow" }) }))), /Under Follow-ups, Turn off applies at once, with an Undo: it only stops starts\./);
+  assert.match(how(String(await followPage({ entry: followEntry({}, { mode: "shadow" }) }))), /Under Follow-ups, Turn off applies at once, with an Undo: it only stops new runs\./);
   for (const page of [await followPage({ role: "viewer" }), await followPage({ entry: followEntry({}, { mode: "off" }) }), await followPage({ readOnly: true })]) assert.doesNotMatch(String(page), /at once, with an Undo/);
   // On GitLab they are in shadow whatever the automation says, so nothing offers to put them there, and turning them on is no paid button.
   const gitlab = panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "p-trigger-follow");
@@ -430,17 +431,57 @@ test("a Confirm whose cost is not the one its preview named writes nothing: this
   assert.deepEqual([eachRose(null, null), eachRose(null, { micros: 1 }), eachRose({ micros: 1 }, null), eachRose({ unread: true }, { micros: null }), eachRose({ micros: null }, { micros: null })], [false, true, false, false, false]);
 });
 
-test("what off leaves running is said once it is off, for the automation and the project, since a press that applied at once showed no preview", async () => {
-  const words = "a follow-up that runs now goes on; one that waits in line ends when it is picked up, free";
-  for (const mode of ["shadow", "off"]) {
+test("what off leaves running stands in the banner's small line, counted as the change is made, and only where one runs; its title stays one short sentence", async () => {
+  const running = (...rows) => async () => ({ recordsWhole: true, recordDetails: new Map(), active: rows });
+  const own = { jobId: "gh-1", kind: "github", target: "acme/web#12", followUp: { cause: "checks", try: 1, of: 3, checks: 1, triggerIndex: 0 } };
+  const others = [{ ...own, jobId: "gh-2", target: "acme/api#3", followUp: { ...own.followUp, triggerIndex: 4 } }, { jobId: "gh-3", kind: "github", target: "acme/web#13" }];
+  const off = async (rows, name, mode = "off") => {
     const w = world(FOLLOW_ENTRY);
-    assert.equal((await w.confirm("trigger-follow-up", await w.follow({ mode }))).note, words, mode);
+    w.ctx.a.fleet = { ...w.ctx.a.fleet, ...(rows === null ? { snapshot: async () => { throw new Error("down"); } } : { snapshot: running(...rows) }) };
+    return w.confirm(name, name === "trigger-follow-up" ? await w.follow({ mode }) : await w.project(false));
+  };
+  for (const name of ["trigger-follow-up", "project-follow-ups"]) {
+    assert.equal((await off([own, ...others], name)).says, "The 1 follow-up that runs now goes on.", name);
+    assert.equal((await off([own, { ...own, jobId: "gh-9" }], name)).says, "The 2 follow-ups that run now go on.", name);
+    assert.equal((await off(others, name)).says, null, `${name}: another automation's, another project's and a run that is none`);
+    assert.equal((await off(null, name)).says, "Whether a follow-up runs now could not be read; one that does goes on.", name);
   }
+  assert.equal((await off([own], "trigger-follow-up", "shadow")).says, "The 1 follow-up that runs now goes on.");
   const quiet = world(followEntry({}, { mode: "shadow" }));
-  assert.equal((await quiet.confirm("trigger-follow-up", await quiet.follow({ mode: "off" }))).note, undefined, "in shadow none ran");
-  const w = world(FOLLOW_ENTRY);
-  assert.equal((await w.confirm("project-follow-ups", await w.project(false))).note, words);
-  assert.equal((await w.confirm("project-follow-ups", await w.project(true))).note, undefined);
+  assert.equal((await quiet.confirm("trigger-follow-up", await quiet.follow({ mode: "off" }))).says, undefined, "in shadow none was sent");
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web"], followUps: false }] });
+  assert.equal((await w.confirm("project-follow-ups", await w.project(true))).says, undefined);
+  const banner = textOf(String(doneBannerHtml({ summary: "Follow-ups are off for web", by: "ops", auditSeq: 7, says: "The 1 follow-up that runs now goes on.", undo: "Turn follow-ups on again for web", inverse: { action: "project-follow-ups", body: { project: "web", on: true } } })));
+  assert.match(banner, /^ ?Follow-ups are off for web Changed by ops\. Audit row 7 ?\. The 1 follow-up that runs now goes on\. Undo: Turn follow-ups on again for web\./);
+});
+
+test("a task's limit of exactly one try starts none once the task cost anything, which the preview and the page say; it is still a paid change", async () => {
+  const entry = followEntry({ maxCostUsd: "5.00" }, { mode: "shadow", maxItemUsd: "5.00" });
+  const said = "None will start once a task cost anything: one task may cost $5.00 in all, and one try is counted at all of it";
+  const out = await world(entry).follow({ mode: "on" });
+  assert.deepEqual([out.free, out.summary.includes(said)], [false, true], out.summary.join("\n"));
+  assert.ok(textOf(String(await followPage({ entry: followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "5.00" }) }))).includes(`${said}.`));
+  const more = await world(followEntry({ maxCostUsd: "5.00" }, { mode: "shadow", maxItemUsd: "5.01" })).follow({ mode: "on" });
+  assert.doesNotMatch(more.summary.join("\n"), /None will start/);
+});
+
+test("an automation's own limit lowered until a try fits its task's limit starts follow-ups, so that Confirm is paid, names the cost and is held to it", async () => {
+  const entry = followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "4.00" });
+  const w = world(entry, { env: { PI_MAX_COST_USD: "1.50" } });
+  w.ctx.a.triggerEnvironment = createTriggerEnvironmentActions({ paths: w.paths, env: { PI_EGRESS: "0" }, now: () => NOW });
+  const edit = (maxCostUsd) => actionNamed("trigger-environment-edit").preview({ index: 0, pageDigest: triggerEntryDigest(w.entryNow()), maxCostUsd }, w.ctx);
+  const out = await edit("2.00");
+  assert.equal(out.refusal, undefined, out.refusal);
+  assert.deepEqual([out.free, button("trigger-environment-edit", out)], [false, "Change it, follow-ups on for up to $1.50 each"]);
+  assert.match(out.costNote, /up to \$1\.50 before .* at most \$4\.00 for 3 tries/);
+  assert.match(out.summary.join("\n"), /can start now: each up to \$2\.00/);
+  const before = fs.readFileSync(w.paths.triggersPath, "utf8");
+  w.ctx.a.env = {};
+  assert.match((await w.confirm("trigger-environment-edit", out)).invalid, /may cost changed since this preview/);
+  assert.equal(fs.readFileSync(w.paths.triggersPath, "utf8"), before);
+  // Still over it: none starts, so the edit is the free one it always was.
+  const over = await edit("4.50");
+  assert.deepEqual([over.free, over.costNote ?? null, button("trigger-environment-edit", over)], [true, null, "Confirm: change trigger row 1"]);
 });
 
 test("which projects opted out is said at the preview, and that it is not known where their file does not load", async () => {
@@ -536,6 +577,10 @@ test("a press that only stops them is confirmed by the page where the server say
   const more = await pressFollow("shadow");
   await more.answer({ atOnce: false });
   assert.deepEqual([confirmsOf(more.w), slotOf(more.w).hidden], [[], false], "the server says it is more than a stop");
+  // Nor is an answer marked paid, whatever else it says: nothing that may spend is ever confirmed for a person.
+  const paid = await pressFollow("shadow");
+  await paid.answer({ atOnce: true, paid: true });
+  assert.deepEqual([confirmsOf(paid.w), slotOf(paid.w).hidden], [[], false]);
   // Turn on is no such press, so even an answer that called it one waits for the person.
   const on = await pressFollow("on", { entry: followEntry({}, { mode: "shadow" }) });
   assert.equal(slotOf(on.w).hidden, false, "its preview opens as it is pressed");
@@ -683,9 +728,9 @@ test("a project's Overview draws the five lanes and Done, an empty one at 0, its
   const unread = panel(await overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }), "p-project-board");
   assert.match(textOf(unread), /The tasks could not be read, so where each one stands is not known\. Reload to read them again\./);
   assert.doesNotMatch(unread, /class="mini/);
-  // The page is drawn once: the board says when, as the page's head does, and promises no refresh; a projects file that does not load
-  // makes no task any project's, which is not six zeros.
-  assert.match(textOf(operator), /5 in flight · Drawn at \d\d:\d\d UTC · not live/);
+  // The page is drawn once, as its head says, so the board promises no refresh; a projects file that does not load makes no task any
+  // project's, which is not six zeros.
+  assert.match(textOf(operator), /Board 5 in flight Open the board/);
   for (const over of [{ projects: { invalid: "x" } }, { projects: { unreadable: "EACCES" } }]) {
     const lost = panel(await overviewPage({ over }), "p-project-board");
     assert.match(textOf(lost), /The projects file could not be read, or does not load, so which tasks are this project's is not known/);

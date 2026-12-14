@@ -1,5 +1,8 @@
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
+import { restoreLines } from "../src/console/backup-words.mjs";
+import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
+import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
@@ -372,6 +375,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
+    // What a person does about a task whose follow-ups stopped, each audited under its own name.
+    "follow-up-again": "follow-up-again", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -432,7 +437,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -467,7 +472,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -486,8 +491,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
   // Issue #1265: the six steps of the GitHub App's setup, beside PR 6b's sign-in actions, PR 8's upgrade, and PR 6c's Update pi and Run canary;
   // issue #1322 (#1293 PR 11): Back up now and Restore; issue #1357: End this request, and an answer taken back.
-  // Issue #1309: a trigger's follow-ups and a project's opt-out of them.
-  assert.equal(ACTIONS.length, 153 + SETUP_ACTION_NAMES.length);
+  // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
+  assert.equal(ACTIONS.length, 156 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -577,6 +582,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
+    ["follow-up-again", { plan: { ref: "web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "Try once more for up to $2.00", "One more was asked for on web#538; the next look at its pull request sends it"],
+    ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
+    ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
+    ["follow-up-resume", { free: true, plan: { ref: "web#538", item: "github:acme/web#538", each: null } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again", "Following web#538 again"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -3800,7 +3809,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "follow-up-resume"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -4000,7 +4009,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
@@ -7600,6 +7609,46 @@ test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's
   assert.deepEqual([gone.confirm.status, JSON.parse(read(paths.projectsFile)).projects[0].members], [200, ["github:acme/api"]]);
 });
 
+test("issue #1309: Try once more, Stop following and Follow it again are a person's, through the real pipeline: one is paid with no Undo, a stop says it may apply at once, and each of the other two undoes the other", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [FOLLOW_ENTRY] }, null, 2)}\n`);
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }, null, 2)}\n`);
+  const { held, asks } = memoryAsks(stopped());
+  const a = { fleet: { followUpAsks: asks } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const before = held.record;
+  for (const name of ["follow-up-again", "follow-up-stop", "follow-up-resume"]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, { item: ITEM }, await c.cookieFor(token))).status, 403, `${name}: an operator alone`);
+    assert.equal((await readOnly.act(name, { item: ITEM })).status, 403, `${name}: not on a read-only console`);
+    assert.equal((await c.post(`/api/act/${name}/preview`, { item: ITEM }, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: no page a job wrote asks for it`);
+    assert.equal((await c.act(name, { item: ITEM, head: "x" })).status, 400, `${name}: it takes the task and nothing else`);
+  }
+  assert.equal(held.record, before, "nothing was written");
+  const again = await c.both("follow-up-again", { item: ITEM });
+  assert.deepEqual([again.preview.paid, again.preview.atOnce ?? false, again.preview.confirmLabel, again.confirm.status], [true, false, "Try once more for up to $2.00", 200], again.confirm.text);
+  assert.match(again.preview.html, /class="confirm confirm--paid"/);
+  assert.match(again.preview.html, /<p class="confirm__note">It holds 1 job slot and up to \$2\.00 before its first token/);
+  assert.match(again.preview.html, /No undo: Stop following drops it/);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["follow-up-again", ITEM, "ok"]);
+  assert.equal(held.record.followUps.again.head, HEAD);
+  assert.equal(again.confirm.json().change.inverse, null);
+  const stop = await c.both("follow-up-stop", { item: ITEM });
+  assert.deepEqual([stop.preview.paid, stop.preview.atOnce, stop.confirm.status], [false, true, 200]);
+  assert.deepEqual([lastWrite(c).kind, held.record.followUps.off !== null, held.record.followUps.again], ["follow-up-stop", true, null]);
+  const back = stop.confirm.json().change.inverse;
+  assert.deepEqual(back, { action: "follow-up-resume", body: { item: ITEM } });
+  const resume = await c.both(back.action, back.body);
+  assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [true, false, 200, "follow-up-resume"]);
+  assert.deepEqual(resume.confirm.json().change.inverse, { action: "follow-up-stop", body: { item: ITEM } });
+  // A ticket is one change's: the same one sent twice asks for nothing more.
+  const spent = await c.act("follow-up-stop", { item: ITEM });
+  assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 200);
+  assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 409);
+  assert.match((await c.act("follow-up-stop", { item: ITEM })).json().summary[0], /stopped for web#538 already/);
+});
+
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {
   const { paths } = deployment();
   const original = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", models: ["anthropic/claude-haiku-4-5"] } }] };
@@ -8478,6 +8527,10 @@ test("Restore over its routes: a danger confirm, restore --check's list in words
   assert.ok(lines.includes("Spend windows that under-count once its counters are back: the month's by at least $2.50. Until each window ends, its cap lets that much more through."), lines.join(" | "));
   assert.ok(lines.includes("Held jobs that come back, held in the backup and not now: gh-held-1."));
   assert.ok(lines.includes("7 run records newer than the backup stay as they are."));
+  // Issue #1309: the automations whose follow-ups an older triggers.json or projects.json starts again, beside the one-shots; none, no line.
+  assert.ok(!lines.some((line) => line.includes("Follow-ups")));
+  const again = restoreLines("mini1", { ...RESTORE_PLAN, followUps: [{ row: 1, flow: "fix", forge: "github" }, { row: 4, flow: null, forge: "forgejo" }], followUpsMore: 2 });
+  assert.equal(again[again.findIndex((line) => line.startsWith("One-shots that fire again")) + 1], "Follow-ups that start again by themselves, each a paid run, off here now and on in the backup: row 1, flow fix on GitHub and row 4 on Forgejo and 2 more. Turn them off again after the restore, on the automation's page or in the project's Settings.");
   // The security review of PR 11: the tokens that stay revoked, the manifest the run is bound to, and its deadline.
   assert.ok(lines.includes("Console sign-in tokens the backup holds and that were revoked since stay revoked: alice (operator), ci-bot (agent) and 1 more. Whoever held them does not get back in."), lines.join(" | "));
   assert.ok(lines.includes("The run is bound to this backup's manifest as previewed: if it changes before the restore writes anything, the restore is refused. It stops at its deadline, 5 hours 45 minutes after it starts, and starts everything again if it gets that far."), lines.join(" | "));

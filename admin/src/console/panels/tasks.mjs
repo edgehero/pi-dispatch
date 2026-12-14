@@ -16,22 +16,22 @@
  * MERGING IS A LINK TO THE FORGE, never a call of pi-dispatch's (`CONST-MERGE-NEVER-AUTOMATIC`).
  */
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
-import { SETUP_RERUN_REASONS, WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
+import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { followUpDoingText, followUpFactText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId } from "../../follow-up-words.mjs";
+import { followUpDoingText, followUpFactText, followUpMayAgain, followUpProblemText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, needItemHtml, shortUtc } from "../needs-you.mjs";
-import { TASK_LANE_ALL, boardOf, cardOf, requestsOf, shortBoardOf } from "../task-board.mjs";
+import { TASK_LANE_ALL, boardOf, cardOf, raisedKindOf, requestsOf, shortBoardOf } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { draftPart } from "./answerer.mjs";
-import { TASK_OPEN_ANCHOR, hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
+import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
 
@@ -67,6 +67,12 @@ export const TASK_WORDS = Object.freeze({
   answering: "Its answer is being worked on. The task moves in a moment.",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
+  // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
+  tryAgain: "Try once more",
+  tryAgainNote: "Try once more is one more follow-up past its limit, after a preview.",
+  stopFollowing: "Stop following",
+  followAgain: "Follow it again",
+  askedAgain: "Goes back to pi once more, as a person asked, in a few minutes",
   message: "Message pi",
   cancel: "Cancel",
   doing: "What pi is doing",
@@ -283,6 +289,7 @@ export function waitLine(card, view) {
     const until = row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null;
     return { icon: "rerun", text: followUpWaitText(wrongOf(card, view, back), back.why, until), tries: followUpTryText(back), row, ex };
   }
+  if (row === null && card.followUp?.asked === true) return { icon: "rerun", text: TASK_WORDS.askedAgain, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
   const due = at(row.untilAt) ?? at(row.dueAt);
@@ -391,28 +398,38 @@ function taskCard(card, view, say = sayOf(card, view)) {
 // ---- Needs you ---------------------------------------------------------------------------------------------------------------------
 
 /** What each thing pi-dispatch raises is called over the open task; an operator's and a viewer's, whom nothing is left to. */
-export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), setup: Object.freeze(["A setup problem", "A setup problem"]) });
+export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), "follow-ups-stopped": Object.freeze(["Follow-ups stopped", "Follow-ups stopped"]), setup: Object.freeze(["A setup problem", "A setup problem"]) });
+
+/** Each raised kind's own acts on a task whose follow-ups stopped (issue #1309), a person's alone: one more try, and no more. */
+export function followActs(card, view, solid) {
+  if (!canAct(view)) return null;
+  const act = (action, label, kind) => ui.actForm({ action, hidden: [["item", card.item]], label, kind, atOnce: action === "follow-up-stop" });
+  if (card.followUp?.why === "person") return act("follow-up-resume", TASK_WORDS.followAgain, ["sm", "ghost"]);
+  const again = followUpMayAgain(card.followUp);
+  return html`${again ? act("follow-up-again", TASK_WORDS.tryAgain, solid ? ["sm", "paid"] : ["sm"]) : null}${act("follow-up-stop", TASK_WORDS.stopFollowing, ["sm", "ghost"])}`;
+}
 
 /**
- * Why an open pull request is in Needs you with nobody asked: its merge gate left it, its checks failed, or it no longer
- * merges. The facts are the ones `laneOf` put it there by, read in its order.
+ * Why an open pull request is in Needs you with nobody asked (`raisedKindOf`): its merge gate left it, pi went back as often as it
+ * may (issue #1309), its checks failed, or it no longer merges.
  */
 function pullRequestNeed(card, view, solid = true) {
   const operator = operatorOf(view);
   const pr = pullRequestOf(card, view);
-  // A gate that left it for its failed checks says what the checks say: there is nothing to merge yet. Where both are wrong,
-  // what its follow-ups were about is what they stopped on.
-  const red = card.checks?.state === "failed";
-  const conflict = card.mergeable === "conflict" && (!red || card.followUp?.cause === "conflict");
-  const left = card.gate?.mode === "merge" && card.gate.outcome === "left" && !(red && card.gate.reason === "checks-failed");
-  const kind = left ? "merge-left" : conflict ? "conflict" : "checks-failed";
+  const kind = raisedKindOf(card);
   const on = operator && pr !== null ? ` on ${pr.label}` : "";
-  const lead = kind === "merge-left"
-    ? `Its merge gate left this merge to ${operator ? "you" : "a person"}.`
+  const lead = kind === "merge-left" ? `Its merge gate left this merge to ${operator ? "you" : "a person"}.`
+    : kind === "follow-ups-stopped" ? followUpStoppedText(card.followUp, { pr: operator && pr !== null ? pr.label : null })
     : kind === "checks-failed" ? `${cap(checksWords(card.checks) ?? "a check failed")}${on}.` : `${operator && pr !== null ? pr.label : "Its pull request"} no longer merges cleanly.`;
-  const acts = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid ? ["sm", "primary"] : ["sm"] }) : null;
-  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : followUpWhyText(card.followUp);
-  return { kind, lead, detail, why: NEED_WHY[kind], acts };
+  const link = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid && kind !== "follow-ups-stopped" ? ["sm", "primary"] : ["sm"] }) : null;
+  const follow = kind === "follow-ups-stopped" || card.followUp?.why === "person" ? followActs(card, view, solid) : null;
+  // At most two controls a card (the WorkNeedsYou card): where one more try may be asked for, the pull request is its task's link.
+  const acts = follow === null ? link : kind === "follow-ups-stopped" && followUpMayAgain(card.followUp) ? follow : html`${link}${follow}`;
+  const todo = kind !== "follow-ups-stopped" || !canAct(view) ? null : followUpMayAgain(card.followUp)
+    ? html`<b>${TASK_WORDS.tryAgain}</b>, or <b>${TASK_WORDS.stopFollowing}</b> and finish it yourself`
+    : "finish it yourself, or ask for a run with a comment or the label";
+  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : kind === "follow-ups-stopped" ? `${cap(checksWords(card.checks) ?? followUpProblemText(card.followUp))}${on}.` : followUpWhyText(card.followUp);
+  return { kind, lead, detail, why: NEED_WHY[kind], todo, acts, ...(kind === "follow-ups-stopped" && follow !== null && followUpMayAgain(card.followUp) ? { after: TASK_WORDS.tryAgainNote } : {}) };
 }
 
 /**
@@ -432,23 +449,17 @@ function setupNeed(card, view, solid = true) {
 }
 
 /**
- * What the board's Needs you lane holds that nobody asked (issue #1357), as Needs you items for Tasks' list: each task whose
- * run the setup refused, or whose open pull request needs a person, in the words its card says it in. A task a question put
- * there is the question's own item, never here.
+ * A task the board's Needs you lane holds that nobody asked about (`raisedCardsOf`), as the Needs you item Home, Needs you and the
+ * badge count it as: what its card says, its title for an operator, and its task's page behind its reference.
  */
-export function raisedNeedsOf(view) {
-  const cards = view?.data?.snapshot?.work?.cards?.you;
-  return (Array.isArray(cards) ? cards : []).filter((card) => Array.isArray(card?.asks) && card.asks.length === 0).map((card) => {
-    const setup = refusedBySetup(card);
-    const item = setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
-    const at = openHref(view, card.item);
-    const forge = itemParts(card.item)?.kind ?? null;
-    return {
-      // The task's items, its own and its pull request's: a question on either is the same task's (`needs.mjs`).
-      ...item, forge, target: card.item.slice(card.item.indexOf(":") + 1), items: [card.item, ...(Number.isSafeInteger(card.pr?.number) ? [pullItemOf(card.item, card.pr.number)] : [])], runId: item.runId ?? null, project: card.project, at: card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: at, rowHref: at, act: item.acts,
-      say: setup ? html`${card.last.outcome === "failed" ? "Could not start" : "Refused"}: ${item.says}` : item.lead, saysMore: setup ? null : item.detail ?? null,
-    };
-  });
+export function raisedNeedItem(card, view) {
+  const setup = raisedKindOf(card) === "setup";
+  const item = setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
+  const open = openHref(view, card.item);
+  return {
+    ...item, raised: true, forge: itemParts(card.item)?.kind ?? null, target: card.item.slice(card.item.indexOf(":") + 1), runId: item.runId ?? null, project: card.project, at: at(card.since), ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: open, rowHref: open, act: item.acts, title: titleOf(view, card.item),
+    say: setup ? html`${card.last.outcome === "failed" ? "Could not start" : "Refused"}: ${item.says}` : item.lead, saysMore: setup ? null : item.detail ?? null,
+  };
 }
 
 /**
@@ -466,7 +477,7 @@ export function needOf(card, view, items, solid = true) {
     if (rows.some((p) => typeof p.answering === "string")) return { said: TASK_WORDS.answering };
     return { said: s?.parkedUnreachable ? TASK_WORDS.asksUnread : TASK_WORDS.asksNoMore };
   }
-  const item = refusedBySetup(card) ? setupNeed(card, view, solid) : pullRequestNeed(card, view, solid);
+  const item = raisedKindOf(card) === "setup" ? setupNeed(card, view, solid) : pullRequestNeed(card, view, solid);
   return { item, runId: item.runId ?? null, more: 0 };
 }
 
@@ -483,23 +494,26 @@ function needCard(card, view, items) {
   const spent = needSpent(card);
   const run = need.runId === null ? null : html`<span><span class="code">${need.runId}</span></span>`;
   const meta = operator && (spent !== null || run !== null || need.more > 0) ? html`${spent}${run}${need.more > 0 ? html`<span>and ${count(need.more)} more asked</span>` : null}` : null;
-  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: open, refOut: false, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
+  const item = { ...need.item, todo: null, project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: card.item.replace(/^[a-z]+:/, ""), refHref: open, refOut: false, beside: card.asks.length > 0 ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
   return needItemHtml(item, { size: "card", now: view.now, viewer: !operator, solid: true, open: view.query?.open === card.item });
 }
 
 /**
  * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on,
- * in its own words, with Answer and its page; then, in one line, how many more things Needs you lists. The lane's count leaves
- * both out, and the lines say so.
+ * in its own words, with Answer and its page; then, in one line, how many more things Needs you lists, and how many that makes in
+ * all: the one number (`needsCountOf`) Home, the sidebar's badge and Needs you say. The lane's count is its tasks', so where the two
+ * differ the line says the other.
  */
 function besideNeeds(view, items, board) {
   if (view.query?.project || view.query?.who) return null;
   const residents = items.filter((it) => it.kind === "resident-question");
   const onBoard = new Set(WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []).flatMap((card) => card.asks));
-  const unread = needsOf(view.data.snapshot, { now: view.now }).unread.length > 0;
-  const rest = items.filter((it) => it.kind !== "resident-question" && !onBoard.has(it.jobId)).length;
+  const { count: inAll = null, atLeast: unread = true } = needsCountOf(needsOf(view.data.snapshot, { now: view.now })) ?? {};
+  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && !onBoard.has(it.jobId)).length
+    // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
+    + Math.max(0, (inAll ?? items.length) - items.length);
   const all = hrefTo(view, "parked");
-  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a></p>`}`;
+  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}`;
 }
 
 // ---- the lanes ---------------------------------------------------------------------------------------------------------------------
@@ -607,7 +621,7 @@ export function projectBoard(view) {
     const href = lane === "done" ? `${tasks({ all: "done" })}#lane-done` : `${tasks()}#lane-${lane}`;
     return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total)}</span></b>${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
   });
-  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partialOnce}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesOnce}</p>` : null}<div class="minis">${lanes}</div>`, html`${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight · ${ui.drawnAt(view.now)}`);
+  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partialOnce}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesOnce}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
 }
 
 // ---- above the board ----------------------------------------------------------------------------------------------------------------

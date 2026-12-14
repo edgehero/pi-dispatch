@@ -168,7 +168,8 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   assert.match(overview, /The parked runs could not be read, so the questions are not counted\./);
   const inbox = (await pagePanels("parked", ctxOf("viewer", { snapshot: lost }))).map((p) => p.html).join("");
   assert.match(inbox, /The parked runs could not be read, so the questions are not counted\./);
-  assert.match(inbox, /<span class="wf-card__sub">at least \d+<\/span>/, "what was read is a floor");
+  // Issue #1309: without the questions there is no number, here or anywhere, and never a 0.
+  assert.match(inbox, /<h2>Needs you, most urgent first<\/h2><span class="wf-card__sub">not known<\/span>/);
   assert.doesNotMatch(inbox.slice(0, inbox.indexOf("Every state a request can be in")), /Nothing needs you|All clear/);
 });
 

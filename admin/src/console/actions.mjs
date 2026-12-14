@@ -100,7 +100,9 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 // Issue #1097: a dispatcher's pause and resume, a person's.
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
-import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES } from "./file-form-actions.mjs";
+import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachCostLabel, followUpCostHolds, withFollowUpCost } from "./file-form-actions.mjs";
+import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
+import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
@@ -2161,13 +2163,13 @@ const jobActions = [
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       const { rm, paths } = ctx.a;
-      const got = planned(await rm.planApprovalEnd({ url: paths.valkeyUrl, requestId: str(body, "requestId", { required: true, max: 64 }), triggersPath: paths.triggersPath ?? null, now: ctx.now }));
+      const got = planned(await rm.planApprovalEnd({ url: paths.valkeyUrl, requestId: str(body, "requestId", { required: true, max: 64 }), triggersPath: paths.triggersPath ?? null, logsDir: paths.logsDir ?? null, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
-      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), ...(p.lost === true ? ["This ends the request. Nothing starts. The task can run again.", `It asked to approve ${p.action}. The job that took its answer is gone, so pi does not go on with it.`] : ["This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`]), "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
+      return { target: p.jobId, payload: { plan: p }, summary: [`End the request of ${answeredItem(p.target, p.jobId)}, as ${ctx.session.name}`, ...answeredWhere(p), ...(p.lost === true ? ["This ends the request. Nothing starts. The task can run again.", `It asked to approve ${p.action}. The job that took its answer is gone, so pi does not go on with it.`] : p.runGone === true ? ["This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. The run that asked has left the run history, so no answer can be sent from here; a reply on its item still decides it instead.`] : ["This ends the request. Nothing is approved and nothing starts. The task can run again.", `It asked to approve ${p.action}. Its automation changed or moved since pi asked; putting it back lets you decide instead.`]), "Nothing is written on the forge: the request's comment and its waiting label stay on the issue."] };
     },
     async apply(entry, ctx) {
-      return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, now: ctx.now }), {});
+      return funnelResult(await ctx.a.rm.endApproval(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, logsDir: ctx.a.paths.logsDir ?? null, now: ctx.now }), {});
     },
   },
   {
@@ -3050,6 +3052,7 @@ const WRITE_RULES = {
   ...MERGE_GATE_WRITE_RULES,
   // Issue #1293 (PR 7): the triggers file's person-only forms and the budget split's Re-base (file-form-actions.mjs).
   ...FILE_FORM_WRITE_RULES,
+  ...FOLLOW_UP_ASK_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
   ...LIST_WRITE_RULES,
@@ -3156,7 +3159,7 @@ const WRITE_RULES = {
     fields: TRIGGER_ENVIRONMENT_EDIT_FIELDS, danger: false,
     undo: (out) => out.plan.undo,
     inverse: (out) => out.plan.inverse,
-    confirmLabel: (out) => `Confirm: change ${out.plan.row}`,
+    confirmLabel: (out) => (out.plan.follows === undefined ? `Confirm: change ${out.plan.row}` : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
     done: (out) => `Changed ${out.plan.row} in this host's triggers file; no run was started`,
   },
   "run-enqueue": {
@@ -3426,13 +3429,15 @@ const modelRoleActions = [{
  * `cli.mjs`: a tool's `ctx.a` does not carry it, so `needs` refuses there too, behind the policy's own refusal.
  */
 const triggerEnvironmentActions = [{
-  name: "trigger-environment-edit", kind: "trigger-edit", paid: false, bulk: false, needs: ["triggerEnvironment"],
+  // Paid where its job cap lets follow-ups start that none of its tasks got before (issue #1309), and free as any other edit.
+  name: "trigger-environment-edit", kind: "trigger-edit", paid: true, mayBeFree: true, bulk: false, needs: ["triggerEnvironment"],
   async preview(body, ctx) {
     const params = Object.fromEntries(TRIGGER_ENVIRONMENT_EDIT_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.triggerEnvironment.preview(params, { surface: "console", role: ctx.session?.role, name: ctx.session?.name });
-    return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
+    return out.plan ? withFollowUpCost({ ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx) : out;
   },
   apply(entry, ctx) {
+    if (!followUpCostHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
     return ctx.a.triggerEnvironment.apply(entry, { surface: "console", role: ctx.session?.role });
   },
 }];
@@ -3738,7 +3743,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3756,13 +3761,13 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1293 (PR 4): nor a host's settings, nor this console's restart.
 // Issue #1293 (PR 5): nor a host's secret, nor a project's bundle: a page a job wrote never asks for a credential's write.
 // Issue #1293 (PR 7): nor a triggers-file form or the Re-base: a page a job wrote never widens what jobs may do.
-// Issue #1309: nor a project's follow-ups, which start paid runs by themselves.
+// Issue #1309: nor a project's follow-ups, which start paid runs by themselves, nor one more try on a task or its stop.
 // Issue #1293 (PR 6): nor a leftover's removal or an import (both host operations, above), nor resuming the deployment's
 // Valkey while this console names another: which Valkey starts spending is a person's decision, never a page's.
 // Issue #1293 (PR 6b): nor a subscription's sign-in, sign-out, usage read or trial: a page a job wrote never puts a
 // provider's sign-in in front of a person, nor stops or lets through the jobs a connection pays for.
 // Issue #1265: nor any step of the GitHub App's setup: a page a job wrote never creates an App or writes its key.
-export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION]);
+export const PAGE_UNASKABLE = Object.freeze(["merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -4130,6 +4135,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   // Issue #964: what a write that landed must still say (the kill switch's list of queues that may be short) follows its
   // past tense, so the banner never reads as a flat success over it.
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
+  // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
+  if (typeof result?.says === "string" && result.says !== "") change.says = result.says;
   if (result?.touchWarning || result?.warning || result?.results?.some((row) => row.touchWarning)) change.summary += " Zero touch accounting is incomplete and waiting to be settled on the Zero touch page. The action succeeded; do not repeat it for its metric.";
   if (Buffer.byteLength(JSON.stringify(change), "utf8") > FLASH_MAX_BYTES) {
     change.inverse = null;

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { assignCheckIds, buildDoctorRecord, doctorKey } from "@edgehero/pi-dispatch/doctor-results";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { RUNS_INDEX, runRecordKey } from "@edgehero/pi-dispatch/run-mirror";
-import { loadPageData, PAGES, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { countNeeds, loadPageData, PAGES, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { dataUnread } from "../../src/console/panels/common.mjs";
 import { makeAnswererService } from "../../src/answerer-data.mjs";
 import { readHostLoadsView } from "../../src/host-loads-view.mjs";
@@ -64,7 +64,7 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
   const { dir, paths, env } = deployment(records, { logs, files, triggers });
   // `registryClock`: the registry's rows are dated on `now` too, where the reader dates them on the wall clock. For a
   // page that is held byte for byte, whose beat ages must not move with the day the test runs.
-  const fleet = createFleetReader(paths, { redisFn: () => redis, makeQueueFn: queue, parseConnectionFn: () => ({}), nowFn: now, readOnly: true, dollarEnvFn: () => env, ...(registryClock ? { readLiveHostsFn: (client, opts) => readLiveHosts(client, { ...opts, now }) } : {}) });
+  const fleet = createFleetReader(paths, { countNeedsFn: countNeeds, redisFn: () => redis, makeQueueFn: queue, parseConnectionFn: () => ({}), nowFn: now, readOnly: true, dollarEnvFn: () => env, ...(registryClock ? { readLiveHostsFn: (client, opts) => readLiveHosts(client, { ...opts, now }) } : {}) });
   const services = { paths, env, now, redisFn: () => redis };
   return {
     now, env, fleet, paths,

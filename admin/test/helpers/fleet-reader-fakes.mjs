@@ -87,6 +87,8 @@ export function emptyRedis({ mirrorDown = false } = {}) {
     async exists() { return 0; },
     // Issue #917: the question store's console index, which holds nothing here either.
     async zrevrange() { return []; },
+    // The approval store asks for it before any read; a reader that runs one writes, which no read may.
+    async eval() { throw new Error("a read runs no script"); },
     async zcard() { return 0; },
     disconnect() {},
   };
@@ -130,6 +132,7 @@ export function keyedRedis(keys = {}, { registryDown = () => false, scanDown = (
     },
     async zscore(key, member) { const hit = (at(key)?.zset ?? []).find(([m]) => m === member); return hit ? String(hit[1]) : null; },
     // Issue #917: the question store's console index (`run:question:open`), newest first, and its size.
+    async eval() { throw new Error("a read runs no script"); },
     async zrevrange(key, start, stop) { return range([...(at(key)?.zset ?? [])].sort((a, b) => b[1] - a[1]), start, stop).map(([m]) => m); },
     async zcard(key) { return (at(key)?.zset ?? []).length; },
     async zrevrangebyscore() { return []; },

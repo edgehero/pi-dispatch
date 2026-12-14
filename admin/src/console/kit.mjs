@@ -333,9 +333,9 @@ export function vtag(venue) {
  * beside the number, which is `aria-hidden`. The card names the badge with an `aria-label` on its span, which a plain
  * `span` (ARIA's `generic` role) may not carry, so a screen reader can read the bare number or nothing.
  */
-export function sideBadge(n, { label }) {
+export function sideBadge(n, { label, more = false }) {
   if (!given(label)) throw new TypeError("kit.sideBadge: a badge is named");
-  return html`<span class="wf-badge"><span aria-hidden="true">${grouped(n, "sideBadge")}</span><span class="sr">${label}</span></span>`;
+  return html`<span class="wf-badge"><span aria-hidden="true">${grouped(n, "sideBadge")}${more ? "+" : ""}</span><span class="sr">${label}</span></span>`;
 }
 
 /**
@@ -776,15 +776,6 @@ export function withCode(text) {
   const parts = String(text).split("`");
   if (parts.length % 2 === 0) throw new RangeError(`kit.withCode: an unclosed backtick in ${JSON.stringify(String(text))}`);
   return html`${parts.map((p, i) => (i % 2 === 1 ? html`<span class="code">${p}</span>` : p))}`;
-}
-
-/**
- * When a page that is drawn once was drawn, and that it is not live: its head says it, and so does a card on it whose facts move
- * by themselves (a project's board). The script shows the `<time>` in the reader's own.
- */
-export function drawnAt(now) {
-  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
-  return html`${at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`} \u00b7 not live`;
 }
 
 /** An empty state: a status tile, the one-line verdict in bold, and the sentence under it. */

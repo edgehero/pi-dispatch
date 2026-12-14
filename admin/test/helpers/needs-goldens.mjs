@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { RUN_GONE_ANSWER } from "../../src/job-actions.mjs";
 import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { CHECKS, FOLLOWED, MOVED, NEEDY, TASKS_NOW, TASK_IMAGES, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
@@ -106,6 +107,18 @@ const draftTexts = Object.fromEntries([["1", "Which branch do releases come from
 const down = () => ({ snapshot: async () => { throw new Error("Valkey does not answer"); } });
 const partUnread = async () => ({ ...(await needsSnapshot()), work: { read: "partial", lanes: null, items: [], cards: null }, failed: { unreachable: "x" }, roadmapsWaiting: { rows: [], unreadable: "timeout" } });
 
+/**
+ * Issue #1309: an approval and a question whose runs left the run history while they waited: the rows the stores alone give, and the
+ * planner's answer for each. The lanes hold neither task any more, since a task with no run left is none of theirs.
+ */
+export async function goneSnapshot() {
+  const s = await alone([]);
+  const from = (await needsSnapshot()).parked;
+  const left = (jobId) => { const { request, chainCount, ...row } = from.find((p) => p.jobId === jobId); const at = row.parkedAt - 20 * 24 * HOUR; return { ...row, parkedAt: at, ageMs: row.ageMs + 20 * 24 * HOUR, ...(row.question?.expiresAt ? { question: { ...row.question, expiresAt: at + 30 * 24 * HOUR } } : {}), runGone: true, chainCount: null }; };
+  return { ...s, parked: [left("gh-7b21"), left("gh-2f6a")] };
+}
+export const goneChecks = (s) => Object.fromEntries(s.parked.map((p) => [p.jobId, { refusal: RUN_GONE_ANSWER, runGone: true, ...(p.approval ? { ends: p.approval.requestId } : {}) }]));
+
 export const NEEDS_DRAW = Object.freeze({
   "needs-story.operator": () => drawNeeds(),
   "needs-story.viewer": () => drawNeeds({ role: "viewer" }),
@@ -118,6 +131,8 @@ export const NEEDS_DRAW = Object.freeze({
   "needs-stuck.operator": async () => { const s = await stuckSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: STUCK_CHECKS, texts: { [QID(7)]: { text: "Is the new column nullable?", request: {} }, [QID(12)]: { text: "Which theme is the default?", request: {} }, [QID(15)]: { text: "Who reviews the guide?", request: {} } } }) }); },
   "needs-images.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: TASK_IMAGES }) }); },
   "needs-moved.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: { ...CHECKS, "gh-7b21": MOVED } }) }); },
+  "needs-run-gone.operator": async () => { const s = await goneSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: goneChecks(s) }) }); },
+  "needs-run-gone.viewer": async () => drawNeeds({ snapshot: await goneSnapshot(), role: "viewer" }),
   "needs-older-runner.operator": async () => { const { question, ...legacy } = asked(8); const s = await alone([legacy]); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: {} }) }); },
   "needs-drafts.operator": async () => { const s = await draftsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: draftTexts }), answerer: draftsFor("operator") }); },
   "needs-drafts.viewer": async () => drawNeeds({ snapshot: await draftsSnapshot(), role: "viewer", answerer: draftsFor("viewer") }),

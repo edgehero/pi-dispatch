@@ -88,6 +88,34 @@ export function followUpWhyText(f) {
 }
 
 /**
+ * What stopped, first (issue #1309, the WorkNeedsYou card's "Stopped: PR #538 is still red after 3 tries."), from the state's own
+ * reason. `pr` is the pull request's label for who may read one, null for "its pull request".
+ */
+export function followUpStoppedText(f, { pr = null } = {}) {
+  const it = pr ?? "its pull request";
+  const conflict = f.cause === "conflict";
+  if (f.why === "follow-up-cap") return `Stopped: ${it} ${conflict ? "still does not merge" : "is still red"} after ${Number.isSafeInteger(f.of) ? `${f.of} ${f.of === 1 ? "try" : "tries"}` : "its last try"}.`;
+  if (f.why === "follow-up-repeat") return `Stopped: ${it} ${conflict ? "still does not merge into the same commit" : "failed the same checks again"}.`;
+  if (f.why === "follow-up-item-spend") return "Stopped: one more try would pass what this task may cost.";
+  return `Stopped: someone else pushed to ${it}.`;
+}
+/** Whether a person may ask for one more (`mayTryAgain`'s rule over what a page holds): past the tries, or past a repeat. */
+export const followUpMayAgain = (f) => f?.word === "stopped" && ["follow-up-cap", "follow-up-repeat"].includes(f.why) && f.asked !== true;
+
+/**
+ * What went wrong on a task's pull request while a person is asked (issue #1309): its failed checks, a conflict or both, in numbers
+ * alone, or null. The question holds any follow-up, so this says what waits behind the answer.
+ */
+export function meanwhileText(card) {
+  if (card?.pr?.state !== "open") return null;
+  const c = card.checks;
+  const total = [c?.passed, c?.failed, c?.pending].every(Number.isSafeInteger) ? c.passed + c.failed + c.pending : null;
+  const red = c?.state === "failed" ? (total === null ? "a check failed" : `${c.failed} of ${total} checks failed`) : null;
+  if (card.mergeable !== "conflict") return red === null ? null : `Meanwhile ${red} on its pull request.`;
+  return red === null ? "Meanwhile its pull request no longer merges cleanly." : `Meanwhile ${red} on its pull request, and it no longer merges cleanly.`;
+}
+
+/**
  * Where an item's follow-ups stand, as one fact beside its pull request: `1 of 3, running`, `2 of 3, waits`, `stopped`,
  * `in shadow, none sent`; null for an item none was ever due on. `f` is `workFollowUps`' form of the record's, `running` a
  * running job's own.
@@ -97,6 +125,7 @@ export function followUpFactText(f, running = null) {
   if (running !== null) return `${of(running)}, running`;
   if (f === null || typeof f !== "object") return null;
   if (f.word === "held") return `${of(f)}, ${f.why === "in-flight" ? "sent" : "waits"}`;
+  if (f.asked === true) return "one more asked for";
   if (f.word === "stopped") return "stopped";
   if (f.word === "unable") return "none can go";
   if (f.word === "would" || f.word === "would-stop") return "in shadow, none sent";
@@ -149,15 +178,23 @@ export function followUpMostText(settings) {
 
 /** Why settings that say on start none: a task's limit under what one try is counted at; null where one fits. */
 export function followUpNoneFitsText(settings) {
-  if (settings?.fits !== false) return null;
+  if (settings?.fits === undefined || settings.itemMicros === null) return null;
   const item = `one task may cost ${usd(settings.itemMicros)} in all`;
+  // Exactly one try: it fits a task that cost nothing, and the run that opened the pull request is one that did.
+  if (settings.fits) return settings.itemMicros === settings.counted.micros ? `None will start once a task cost anything: ${item}, and one try is counted at all of it.` : null;
   if (settings.counted.micros === null) return `None will start: ${item}, and neither they nor the automation says what one run may cost.`;
   return `None will start: ${item}, and one try is counted at ${usd(settings.counted.micros)}${EACH_FROM[settings.counted.from] ?? ""}.`;
 }
 /** What a Confirm says where the cost its preview named is not what it would be now. */
 export const FOLLOW_UP_COST_MOVED = "what each follow-up may cost changed since this preview, so nothing was written; preview it again";
-/** What turning them off does not stop, said once they are off. */
+/** What turning them off does not stop, in a preview. */
 export const FOLLOW_UP_GOES_ON_TEXT = "a follow-up that runs now goes on; one that waits in line ends when it is picked up, free";
+/** The same once they are off, in the banner's small line: how many go on, nothing where none runs, and that it is not known. */
+export function followUpsGoOnText(running) {
+  if (running === 0) return null;
+  if (running === null) return "Whether a follow-up runs now could not be read; one that does goes on.";
+  return running === 1 ? "The 1 follow-up that runs now goes on." : `The ${running} follow-ups that run now go on.`;
+}
 
 /**
  * What turning them on, or raising a limit, may cost, for the preview: each job's reserve, then the most a pull request and a
@@ -216,13 +253,16 @@ export const FOLLOW_UP_NONE_WORDS = Object.freeze({
   invalid: "Not known: this automation's follow-ups do not load, so the worker goes on with the last triggers file that did. Doctor says what is wrong with them.",
 });
 
+/** Whether a change of the trigger's own job cap starts follow-ups that none of its tasks got before: then it is a paid Confirm. */
+export const followUpCapStarts = (before, after) => before?.mode === "on" && after?.mode === "on" && before.fits === false && after.fits === true;
+
 /**
  * What a trigger's own job cap does to its follow-ups, for the preview that raises it: they run under it wherever they name no cap
  * of their own. Null where it raises nothing of theirs. `before` and `after` are the trigger's settings either side of the change.
  */
 export function followUpCapText(before, after) {
   if (after?.mode !== "on" || after.said.maxCostUsd !== null || before?.mode !== "on") return null;
-  // A task's limit is judged by this cap, so moving it can end them, or start them where none fitted before.
+  // A task's limit is judged by this cap, so moving it can end them, or start them where none fitted before (`followUpCapStarts`).
   if (!after.fits) return before.fits ? followUpNoneFitsText(after) : null;
   const most = `at most ${usd(mostMicros(after))} for ${followUpTriesText(after.maxTries)}. ${FOLLOW_UP_CRASH_TEXT}`;
   if (!before.fits) return `Its follow-ups, paid runs that start by themselves, can start now: each up to ${usd(after.each.micros)}, ${most}`;

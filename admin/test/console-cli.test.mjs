@@ -794,7 +794,7 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
     const data = await realPages.loadPageData(name, {}, deps);
     // Issue #1356: Home asks the same snapshot for the lanes of work in flight too; issue #1357: Needs you for the waiting jobs
     // and the lanes' cards, which are rows of its list.
-    assert.deepEqual(modules.fleet.asked.slice(from), [name === "overview" ? { waiting: true, work: true } : name === "parked" ? { waiting: true, work: "cards" } : name === "fleet" ? { waiting: true } : null], name);
+    assert.deepEqual(modules.fleet.asked.slice(from), [name === "overview" || name === "parked" ? { waiting: true, work: "cards" } : name === "fleet" ? { waiting: true } : null], name);
     // Needs you also reads the answerer's rows with a client of its own, on the deployment's Valkey (issue
     // #1060: here that was the default address, dialled for real). This deployment names none a client can be built
     // for, so the read fails before it connects; an answer from a Valkey would be that Valkey's state, not this one.

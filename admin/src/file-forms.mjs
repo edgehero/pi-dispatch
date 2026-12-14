@@ -296,7 +296,7 @@ const PLANNERS = {
         return withTriggers(d, list);
       },
       // A value the loader refuses (an Undo's, say) has no settings: the funnel's own words say why below.
-      lines: then === null || then.none ? [] : [...followUpLines(now, then), ...(then.mode === "on" && !then.fits ? [followUpNoneFitsText(then).replace(/\.$/, "")] : [])],
+      lines: then === null || then.none ? [] : [...followUpLines(now, then), ...(then.mode === "on" && followUpNoneFitsText(then) !== null ? [followUpNoneFitsText(then).replace(/\.$/, "")] : [])],
       widenings: [],
       followUp: { before: now, after: then, raises, atOnce: MODE_RANK[is] < MODE_RANK[was] && same(runWith(plain(before) ? before : {}, "mode", undefined), runWith(plain(after) ? after : {}, "mode", undefined)), forge: run.kind ?? null, stops: now.mode === "on" && then?.mode !== "on" },
       inverseOf: (afterDoc) => ({ index, pageDigest: triggerEntryDigest(afterDoc.triggers[index]), followUp: before === undefined ? null : before, ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) }),
