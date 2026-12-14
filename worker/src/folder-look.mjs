@@ -18,6 +18,10 @@ import { workOf, workSaid, workSaidOf } from "./folder-work.mjs";
 import { localRepoProblem } from "./git-dirty.mjs";
 
 export const FOLDER_LOOK_SKILLS = 64;
+/** How long a person who opens New task on a folder waits for its machine at most (folder-apply-operation.mjs), and so how long one of a look's gits has. */
+export const FOLDER_LOOK_MS = 4_000;
+/** And one who asks what exactly would go along: its machine reads every byte of it. */
+export const FOLDER_LOOK_EXACT_MS = 20_000;
 /** A folder by its path's digest, so a question on the wire names none. */
 export const folderDigest = (folder) => createHash("sha256").update(folder).digest("hex");
 
@@ -27,7 +31,7 @@ async function uncommittedWork(folder, sha, { scratchRoot, exact, fs }) {
 	await fs.mkdir(scratchRoot, { recursive: true, mode: 0o700 });
 	const scratch = await fs.mkdtemp(join(scratchRoot, ".run-"));
 	try {
-		const own = await ownGit(join(scratch, "own"), { fs, sha });
+		const own = await ownGit(join(scratch, "own"), { fs, sha, timeoutMs: exact ? FOLDER_LOOK_EXACT_MS : FOLDER_LOOK_MS });
 		const objects = join((await read(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim(), "objects");
 		if (!isAbsolute(objects) || /[\n"]/.test(objects)) return null;
 		await fs.writeFile(join(scratch, "own", "git", "objects", "info", "alternates"), `${objects}\n`);

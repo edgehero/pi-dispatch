@@ -438,15 +438,18 @@ async function writeSet({ root, set, folder, expected, by = null, host, now, kee
 const saidOf = ({ way, id, digest, by, kept, left, stays, since, done, state }) => ({ way, id, digest, ...(by && { by }), ...(since && { since }), ...(state === "written" && { ...(kept && { kept }), ...(stays && { stays }) }), ...(left && { left }), ...(done === true && { done: true }) });
 const ofPerson = (path, got, from) => ({ path, how: "deleted", was: { sha256: got.sha256, size: got.size, exec: got.exec }, now: null, mode: got.mode, mtimeMs: got.mtimeMs, from });
 
-/** Keep `files` as what was left to the person (`journal.left`), under an id of the journal's own, once. Throws where they cannot be. */
-async function keepLeft({ root, journal, files, fs }) {
+/**
+ * Keep `files` as what was left to the person (`journal.left`), under an id of the journal's own, once: what each held before, where something
+ * else has its place now, or, `late`, what was saved in it last, where what was written stands. Throws where they cannot be.
+ */
+async function keepLeft({ root, journal, files, late = false, fs }) {
 	if (journal.left) return;
 	const id = journal.nonce;
 	const there = await readKept(root, journal.item, id, { fs });
 	if (there === null && files.length > 0) await keepFiles({ root, item: journal.item, id, at: journal.at, files, left: true, fs });
 	const paths = (there?.files ?? files).map((f) => f.path);
 	if (paths.length === 0) return;
-	journal.left = { id, files: paths.length, paths: paths.slice(0, FOLDER_LEFT_NAMED) };
+	journal.left = { id, files: paths.length, paths: paths.slice(0, FOLDER_LEFT_NAMED), ...(late && { late }) };
 	await writeJournal(journalDirOf(root, journal.item), journal, fs);
 }
 
@@ -461,7 +464,7 @@ async function finish({ root, journal, fs }) {
 			// Saved in through a file that was still open, after the last look: the person's, and kept.
 			if (got !== null && !isSide(got, journal.files[i].was)) late.push(ofPerson(journal.files[i].path, got, old));
 		}
-		await keepLeft({ root, journal, files: late, fs });
+		await keepLeft({ root, journal, files: late, late: true, fs });
 		await fs.rm(aside, { recursive: true, force: true });
 	} catch {
 		return { stuck: true };
@@ -469,6 +472,21 @@ async function finish({ root, journal, fs }) {
 	// A folder it emptied goes too, as it would with git. Nothing hangs on it: the set is in.
 	for (const i of journal.touched.filter((x) => journal.files[x].now === null)) await dropEmpty(journal.folder, journal.files[i].path, fs, { may: journal.may });
 	return { applied: true, ...saidOf(journal) };
+}
+
+/** What says that a folder is no empty one, or not there. */
+const NOT_EMPTY = new Set(["ENOTEMPTY", "EEXIST", "ENOENT", "ENOTDIR"]);
+/** Take away a folder this writing made, while nothing is in it. Where a file of the person's has its place there, any other word of the disk's is asked again, and is no end of it: throws, so it is tried once more at the next look. */
+async function unmake(path, needed, fs) {
+	for (const wait of needed ? [20, 100, 400, null] : [null]) {
+		try {
+			return void (await fs.rmdir(path));
+		} catch (error) {
+			if (!needed || NOT_EMPTY.has(error?.code)) return;
+			if (wait === null) throw error;
+			await new Promise((resolve) => setTimeout(resolve, wait));
+		}
+	}
 }
 
 /**
@@ -538,7 +556,8 @@ async function putBack({ root, journal, undone, fs }) {
 		const back = [...touched].reverse();
 		if (!journal.left) {
 			for (const i of back.filter((x) => files[x].now !== null)) await one(i);
-			for (const path of [...journal.made].reverse()) await fs.rmdir(at(folder, path)).catch(() => {});
+			const places = back.filter((x) => files[x].was !== null).map((x) => files[x].path);
+			for (const path of [...journal.made].reverse()) await unmake(at(folder, path), places.some((p) => path === p || path.startsWith(`${p}/`)), fs);
 			for (const i of back.filter((x) => files[x].now === null)) await one(i);
 		}
 		await keepLeft({ root, journal, files: left, fs });

@@ -11835,6 +11835,8 @@ test("issue #1358: run again, with a person's words and from the folder or the l
   const stays = (await c.act("folder-task-drop", { item })).json().summary.join("\n");
   assert.ok(stays.includes(`What 14 files of yours held before an Apply stays on ${host} until ${until}: mine-0.txt, `) && stays.includes("mine-11.txt, and 2 more"), stays);
   assert.ok(stays.includes(`${host} began to apply it and was not heard of since: once it is back it puts the folder as it was, or says on this page that all of it is in. What it copied of your files first stays there for 7 days`), stays);
+  await tasks.step(item, (task) => ({ ...task, left: [{ ...LEFT, files: 1, paths: ["site.log"], late: true }] }));
+  assert.ok((await c.act("folder-task-drop", { item })).json().summary.includes(`What a program wrote last in 1 file of yours stays on ${host} until ${until}: site.log`));
   assert.ok(stays.includes(`What ${host} copied before an Apply that did not go in, 3 files (312 MB), stays there until ${until}`), stays);
   assert.ok(!stays.includes("The folder stays as it is"), "which nobody knows then");
   assert.equal((await c.confirm("folder-task-drop", drop.ticket)).status, 200);

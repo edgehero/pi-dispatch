@@ -98,6 +98,9 @@ export function folderLookRefusal(look, { flow = null, name: called = null } = {
 /** The day something kept since `at` goes, as a person reads it. */
 export const keptUntil = (at) => new Date(Date.parse(at) + FOLDER_KEPT_MS).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 
+/** What a set left to the person holds: what the files held before an Apply, or, `late`, what a program that had them open wrote after they were replaced. */
+export const leftWhat = (l) => { const files = `${l.files} ${l.files === 1 ? "file" : "files"} of yours`; return `What ${l.late ? `a program wrote last in ${files}` : `${files} held before an Apply`}`; };
+
 /** The size of what is kept of a person's on their machine, in brackets or after `before`, where it is enough to matter there; else nothing. */
 export const sizeSaid = (bytes, before = null) => (!(bytes > FOLDER_SIZE_SAID_BYTES) ? "" : before === null ? ` (${Math.round(bytes / 1024 ** 2)} MB)` : `${before}${Math.round(bytes / 1024 ** 2)} MB`);
 

@@ -345,7 +345,8 @@ committed is as it was, and the new files the Apply added are gone. A new file y
 all of it or nothing here too, and once: where one of the other files changed since the Apply, nothing is written over it, and the page
 names it and the place your files are in. A file that is as your last commit has it, because you took it back with `git checkout .` or committed what you wrote since, is no such change: it
 is written over, the preview names it first and says so, and git has it. Once they are back, the task's card, its page and its story say so. What you save in the folder while an Apply writes is
-yours as well: it stays, the Apply is taken back, and what the file held before is kept and named.
+yours as well: it stays, the Apply is taken back, and what the file held before is kept and named. So is what a
+program that had a file open still writes in it until the Apply is done: the folder has the new file, and what the program wrote is kept and named.
 
 **Close what keeps a file open first**, a server with its log or a program with its SQLite file. Such a program writes on in the file it opened,
 under whatever name, and what it writes while the Apply is at that file can be lost. The preview says so where a `*.sqlite`, `*.db` or

@@ -97,6 +97,7 @@ export const FOLDER_TASK_DRAW = Object.freeze({
   "task-folder-back-stays.operator": () => drawFolderTask(closed("applied", { kept: { ...KEPT, state: "back", by: "ops", stateAt: iso(MIN), stays: { files: 2, paths: ["img/small.jpg", "pages/new.html"] } } })),
   "task-folder-kept-over.operator": () => drawFolderTask(closed("applied", { kept: { ...KEPT, files: 1, added: undefined, at: iso(9 * 24 * 60 * MIN), state: "gone" } })),
   "task-folder-left.operator": () => drawFolderTask(task({ change: { ...CHANGE, undone: { at: iso(MIN), why: "write-failed", path: "img/hero.jpg" } }, left: [{ id: "0123456789abcdef", files: 1, at: iso(MIN), paths: ["index.html"] }] })),
+  "task-folder-late.operator": () => drawFolderTask(closed("applied", { left: [{ id: "0123456789abcdef", files: 1, at: iso(MIN), paths: ["logs/site.log"], late: true }] })),
   "task-folder-dropped.viewer": () => drawFolderTask(closed("dropped"), { role: "viewer" }),
   "task-folder-unchanged.operator": () => drawFolderTask(over({}, { said: "Which page is the home page: index.html or start.html?" })),
   "task-folder-not-started.operator": () => drawFolderTask(over({ jobId: undefined, queuedAt: undefined, outcome: undefined, reason: undefined, ran: undefined, why: "run-roots" }), { records: {} }),

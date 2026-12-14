@@ -42,7 +42,7 @@ const OWN = {
 	"worker/src/repository-skills.mjs": "a scratch clone that fetches: `hostCloneEnvironment`",
 	"worker/src/workspace-checkpoint.mjs": "the checkpoint store: `storeGitEnv`",
 	"worker/src/canary-runtime.mjs": "a repository made for one replay, its configuration git's own and empty",
-	"worker/src/folder-change.mjs": "the repositories a folder task's copy is made and compared with, each this host's own: `storeGitEnv`",
+	"worker/src/folder-change.mjs": "repositories this host makes itself: `storeGitEnv`. A look's has the folder's own objects beside it, for a list a person reads; the copy makes that list over the commit as it was fetched, and where the two are not one it is not made",
 };
 
 /** How each read is ended when it does not end itself: by its own limits, by doctor's two runners, or by the reading it is a part of. */

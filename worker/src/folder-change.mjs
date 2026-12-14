@@ -41,10 +41,10 @@ const SHA = /^[a-f0-9]{64}$/;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** A git over `gitDir`, a repository this host made, with nothing of this machine's or of any folder's config: `(args, { input, workTree, cwd, more })`, its stdout and exit code. */
-export function gitOver(gitDir, home) {
+export function gitOver(gitDir, home, { timeoutMs = GIT_MS } = {}) {
 	return (args, { input = null, workTree = null, cwd = home, more = [] } = {}) => new Promise((resolve, reject) => {
 		const env = { ...storeGitEnv({ gitDir, home }), ...STORE_STAYS_HERE, ...(workTree === null ? {} : { GIT_WORK_TREE: workTree }) };
-		const child = execFile("git", [...STORE_GIT_FLAGS, ...more, ...args], { cwd, env, encoding: "buffer", timeout: GIT_MS, killSignal: "SIGKILL", maxBuffer: 256 * 1024 * 1024 }, (error, stdout) => {
+		const child = execFile("git", [...STORE_GIT_FLAGS, ...more, ...args], { cwd, env, encoding: "buffer", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 256 * 1024 * 1024 }, (error, stdout) => {
 			if (error && typeof error.code !== "number") return reject(Object.assign(new Error("git did not answer"), { code: error.code ?? "git" }));
 			resolve({ code: error ? error.code : 0, stdout });
 		});
@@ -57,10 +57,10 @@ export function gitOver(gitDir, home) {
 export const objectFormatOf = (sha) => `--object-format=${sha?.length === 64 ? "sha256" : "sha1"}`;
 
 /** `gitOver` an empty repository of our own in `dir`, of the same kind as the one `sha` is a commit of. */
-export async function ownGit(dir, { fs = nodeFsp, sha = null } = {}) {
+export async function ownGit(dir, { fs = nodeFsp, sha = null, timeoutMs } = {}) {
 	const home = join(dir, "home");
 	await fs.mkdir(home, { recursive: true });
-	const run = gitOver(join(dir, "git"), home);
+	const run = gitOver(join(dir, "git"), home, { timeoutMs });
 	const made = await run(["init", "-q", "--bare", objectFormatOf(sha), join(dir, "git")]);
 	if (made.code !== 0) throw Object.assign(new Error("git could not make a directory of its own"), { code: "git" });
 	return run;

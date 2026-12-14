@@ -92,12 +92,14 @@ test("In review and Done speak of a change where a task has no forge, and of pul
 test("a dropped task says what is still kept of the person's, and until when; that it went, once it did; and nothing of how the folder stands where nobody knows", async () => {
   const page = async (name) => main(await FOLDER_TASK_DRAW[`task-folder-${name}.operator`]());
   const left = await page("dropped-left");
-  assert.match(left, /Dropped , by ops\. The folder is as it was\.[^]*2 files of yours were saved while they were written[^]*What they held before is kept on mini1, until \d+ [A-Z][a-z]+ : index\.html , img\/hero\.jpg/);
+  assert.match(left, /Dropped , by ops\. The folder is as it was\.[^]*Something newer stands in the place of 2 files of yours What you saved there meanwhile, or put there, was not touched\. What they held before is kept on mini1, until \d+ [A-Z][a-z]+ : index\.html , img\/hero\.jpg/);
+  // What was saved through a file that was still open is not what stands in the folder, so it is said the other way round.
+  assert.match(await page("late"), /1 file of yours was saved at the last moment It was still open in a program, which wrote after it was replaced\. The folder has the new one\. What the program wrote is kept on mini1, until \d+ [A-Z][a-z]+ : logs\/site\.log/);
   const lost = await page("dropped-lost");
   assert.match(lost, /Not known how the folder stands mini1 began the Apply and was not heard of since\. Once it is back it puts the folder as it was, or says here that all of it is in\. What it copied of your files first stays there for 7 days\./);
   assert.ok(!/The folder is as it was\./.test(lost), lost);
   const gone = await page("left-gone");
-  assert.match(gone, /What 2 files of yours held before the Apply was kept until \d+ [A-Z][a-z]+ \./);
+  assert.match(gone, /What 2 files of yours held before an Apply was kept until \d+ [A-Z][a-z]+ \./);
   assert.ok(!/is kept on|folder-changes/.test(gone), gone);
 });
 

@@ -188,8 +188,32 @@ test("a file a person saves while it is being written is theirs, and stays so wh
 		return realFsp.link(from, to);
 	} };
 	const { left, ...got } = await w.apply({ fs });
-	assert.deepEqual([got, left.files, left.paths], [{ undone: { why: "changed", path: "z.txt" } }, 1, ["index.html"]], "what the file held before their save is kept, and named");
+	assert.deepEqual([got, left.files, left.paths, left.late], [{ undone: { why: "changed", path: "z.txt" } }, 1, ["index.html"], undefined], "what the file held before their save is kept, and named");
 	assert.deepEqual([read(w.folder, "index.html"), read(w.folder, "z.txt"), existsSync(join(w.folder, "a.txt"))], ["<h1>Saved just now</h1>\n", "mine\n", false]);
+});
+
+test("a folder that pi made in a file's place goes when the file comes back: what the disk says is asked again, one that has something in it stays and the file is kept and named, and one that cannot go is no end of it", async () => {
+	/** `f` a folder in the change, taken back since another file was saved in right before its turn. */
+	const back = async (rmdir) => {
+		const w = await waiting((at) => { rmSync(join(at, "f")); put(at, "f/in/deep.txt", "pi\n"); put(at, "z.txt", "pi\n"); }, { f: "f\n", "z.txt": "z\n" });
+		w.fs = { ...realFsp,
+			rename: async (from, to) => { if (String(from).endsWith("/z.txt")) put(w.folder, "z.txt", "saved just now\n"); return realFsp.rename(from, to); },
+			rmdir: async (path) => { const code = rmdir(String(path), w); if (code) throw Object.assign(new Error(code), { code }); return realFsp.rmdir(path); } };
+		return w;
+	};
+	for (const code of ["EIO", "EBUSY"]) for (const name of ["/f", "/f/in"]) {
+		let once = false;
+		const w = await back((path) => { if (!path.endsWith(name) || once) return null; once = true; return code; });
+		assert.deepEqual([await w.apply({ fs: w.fs }), read(w.folder, "f"), read(w.folder, "z.txt")], [{ undone: { why: "changed", path: "z.txt" } }, "f\n", "saved just now\n"], `${code} ${name}`);
+	}
+	// A disk that goes on refusing: nothing is said to be back, and the next look makes it so.
+	const broken = await back((path) => (path.endsWith("/f") ? "EIO" : null));
+	assert.equal((await broken.apply({ fs: broken.fs })).stuck, true);
+	assert.deepEqual([came(await recover({ root: broken.store, item: ITEM })), read(broken.folder, "f")], [{ undone: { why: "host-stopped" } }, "f\n"]);
+	// Something was put in it: that is theirs, and so is what the file held.
+	const full = await back((path, w) => { if (path.endsWith("/f/in")) put(w.folder, "f/mine.txt", "mine\n"); return null; });
+	const { left, ...got } = await full.apply({ fs: full.fs });
+	assert.deepEqual([got, left.paths, left.late, read(full.folder, "f/mine.txt"), read(join(full.store, ".kept/ops-15", left.id), "0")], [{ undone: { why: "changed", path: "z.txt" } }, ["f"], undefined, "mine\n", "f\n"]);
 });
 
 test("a file saved right before its turn is never written over, and a folder that becomes a link right then is never written through", async () => {
@@ -393,6 +417,6 @@ test("a save through a file that was open all along, after its name went to pi's
 		return realFsp.rename(from, to);
 	} };
 	const { left, ...got } = await w.apply({ fs });
-	assert.deepEqual([got, left.files, left.paths], [{ applied: true }, 1, ["index.html"]]);
+	assert.deepEqual([got, left.files, left.paths, left.late], [{ applied: true }, 1, ["index.html"], true], "what they saved last, which is not what stands in the folder");
 	assert.equal(read(join(w.store, ".kept/ops-15", left.id), "0"), "<h1>Late</h1>\n");
 });

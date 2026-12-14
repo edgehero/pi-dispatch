@@ -73,8 +73,13 @@ export async function excludesOf(folder, to, { fs = nodeFsp, env = process.env }
 	return to;
 }
 
+/** Whether what stands at `path` is neither a file, a link nor a folder: what git would read there nobody can say. */
+const unknownAt = async (path, fs) => { const at = await fs.lstat(path).catch(() => null); return at !== null && !at.isFile() && !at.isSymbolicLink() && !at.isDirectory(); };
+
 /** The files the person told git not to look at: `sparse` the ones a sparse checkout may leave out of the folder, `hidden` those and the rest. */
-async function toldNotToLook(folder) {
+async function toldNotToLook(folder, fs) {
+	const index = (await askFolder(folder, ["rev-parse", "--path-format=absolute", "--git-path", "index"]).catch(() => { throw failed("its list of files"); })).trim();
+	if (await unknownAt(index, fs)) throw failed("its list of files");
 	const out = await askFolder(folder, ["ls-files", "-z", "-v"], { maxBuffer: 256 * 1024 * 1024 }).catch(() => { throw failed("its list of files"); });
 	const told = out.split("\0").filter((row) => /^(?:S|[a-z]) /.test(row));
 	return { sparse: new Set(told.filter((row) => /^s /i.test(row)).map((row) => row.slice(2))), hidden: new Set(told.map((row) => row.slice(2))) };
@@ -89,6 +94,7 @@ async function foldsCase(folder, fs) {
 
 /** What of the folder is not in its last commit, as `git status` has it: `{ path, gone, committed }`, each once. `git` is our own, its index the commit's tree. */
 async function changedOf(git, folder, sha, excludes, fs) {
+	if (await unknownAt(join(folder, ".gitignore"), fs)) throw failed("a list of what git leaves out");
 	for (const args of [["update-ref", "--no-deref", "HEAD", sha], ["read-tree", sha]]) if ((await git(args)).code !== 0) throw failed(args[0]);
 	const { code, stdout } = await git(["-c", `core.excludesFile=${excludes}`, "-c", `core.ignoreCase=${await foldsCase(folder, fs)}`, "-c", "core.quotePath=false", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all"], { workTree: folder, cwd: folder });
 	if (code !== 0) throw failed("status");
@@ -110,7 +116,7 @@ export const workDigest = (sha, rows) => createHash("sha256").update(JSON.string
  */
 export async function workOf({ git, folder, sha, scratch, exact = false, fs = nodeFsp, env = process.env }) {
 	const rows = await changedOf(git, folder, sha, await excludesOf(folder, join(scratch, "excludes"), { fs, env }), fs);
-	const { sparse, hidden } = rows.some((row) => row.committed) ? await toldNotToLook(folder) : { sparse: new Set(), hidden: new Set() };
+	const { sparse, hidden } = rows.some((row) => row.committed) ? await toldNotToLook(folder, fs) : { sparse: new Set(), hidden: new Set() };
 	const names = new Map();
 	const files = [];
 	const left = [];

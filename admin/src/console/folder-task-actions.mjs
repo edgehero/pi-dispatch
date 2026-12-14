@@ -12,7 +12,7 @@
  */
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
+import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, leftWhat, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
 import { projectsRead } from "../new-task-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
@@ -87,7 +87,7 @@ const staysLines = (task) => {
   const lost = task.change?.undone?.why === "host-lost";
   return [
     lost ? line(`${host} began to apply it and was not heard of since: once it is back it puts the folder as it was, or says on this page that all of it is in. What it copied of your files first stays there for ${KEPT_DAYS} days`) : line("The folder stays as it is"),
-    ...left.map((l) => line(`What ${plural(l.files, "file")} of yours held before an Apply stays on ${host} until ${keptUntil(l.at)}: ${l.paths.slice(0, LISTED).join(", ")}${l.files > Math.min(LISTED, l.paths.length) ? `, and ${l.files - Math.min(LISTED, l.paths.length)} more` : ""}`)),
+    ...left.map((l) => line(`${leftWhat(l)} stays on ${host} until ${keptUntil(l.at)}: ${l.paths.slice(0, LISTED).join(", ")}${l.files > Math.min(LISTED, l.paths.length) ? `, and ${l.files - Math.min(LISTED, l.paths.length)} more` : ""}`)),
     ...(task.copies ?? []).map((c) => line(`What ${host} copied before an Apply that did not go in, ${plural(c.files, "file")}${sizeSaid(c.bytes)}, stays there until ${keptUntil(c.at)}`)),
   ];
 };

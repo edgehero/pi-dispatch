@@ -193,8 +193,8 @@ function keptOf(k) {
 		...(TOKEN_NAME_RE.test(k.by ?? "") && { by: k.by }), ...(timeOf(k.stateAt) && { stateAt: k.stateAt }), ...(DIGEST_RE.test(k.expected ?? "") && { expected: k.expected }), ...(undone && { undone }),
 	};
 }
-/** What was left to the person: how many files, when, under which set, and the first of their names. */
-const leftOf = (l) => (isObject(l) && KEPT_ID_RE.test(l.id ?? "") && some(l.files) && timeOf(l.at) && Array.isArray(l.paths) ? { id: l.id, files: l.files, at: l.at, paths: rowsOf(l.paths, 20, nameOf) } : null);
+/** What was left to the person: how many files, when, under which set, the first of their names, and whether it is what they saved last (`late`) or what the files held before. */
+const leftOf = (l) => (isObject(l) && KEPT_ID_RE.test(l.id ?? "") && some(l.files) && timeOf(l.at) && Array.isArray(l.paths) ? { id: l.id, files: l.files, at: l.at, paths: rowsOf(l.paths, 20, nameOf), ...(l.late === true && { late: true }) } : null);
 
 /** What an Apply that did not go in had copied first, where that is much: how many files, their bytes and since when. Nothing puts it back: the folder is as it was. */
 const copiesOf = (c) => (isObject(c) && KEPT_ID_RE.test(c.id ?? "") && some(c.files) && some(c.bytes) && timeOf(c.at) ? { id: c.id, files: c.files, bytes: c.bytes, at: c.at } : null);

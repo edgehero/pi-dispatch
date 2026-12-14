@@ -22,7 +22,7 @@ import { applyChange, clearJournal, journalsOf, lookAtChange, lookAtKept, putKep
 import { FOLDER_VIEW_LIMITS, changeDirOf, readChange } from "./folder-change.mjs";
 import { keepFrom, readKept } from "./folder-kept.mjs";
 import { FOLDER_KEPT_NAMED, FOLDER_SIZE_SAID_BYTES, appliedStep, applyingStep, folderTaskPending, keptStaysStep, putBackStep, puttingBackStep, undoneStep } from "./folder-tasks.mjs";
-import { folderDigest, folderLookOf } from "./folder-look.mjs";
+import { FOLDER_LOOK_EXACT_MS, FOLDER_LOOK_MS, folderDigest, folderLookOf } from "./folder-look.mjs";
 import { LOCAL_ITEM_RE } from "./local-item.mjs";
 import { openPlain } from "./folder-tree.mjs";
 import { join } from "node:path";
@@ -327,10 +327,6 @@ async function askHosts({ redis, hosts, question, answerOf, timeoutMs }) {
 	}
 }
 
-/** How long a person who opens New task on a folder waits for its machine at most. */
-export const FOLDER_LOOK_MS = 4_000;
-/** And one who asks what exactly would go along: its machine reads every byte of it. */
-export const FOLDER_LOOK_EXACT_MS = 20_000;
 /**
  * What the folder at `folder` is (`folderLookOf`'s fields and `host`), from the first of `hosts` that has it, or `{ error }`. Only its path's digest
  * goes out. `exact` for the digest of what would go along.

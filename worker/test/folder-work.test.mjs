@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -69,6 +70,16 @@ test("what a person's git leaves out stays out of the container, by every list g
 		const { work, there } = await both(w, tree);
 		assert.deepEqual([names(work.files), there.includes("only-here.txt")], [["work.txt"], false]);
 	});
+});
+
+test("a list in the folder that is no file is no empty one either: the copy is not made, at once, and the form says it does not know", { timeout: 60_000, skip: spawnSync("mkfifo", ["--help"]).error ? "mkfifo is not available here" : false }, async () => {
+	const w = folderSite();
+	put(w.folder, "new.txt", "mine\n");
+	renameSync(join(w.folder, ".gitignore"), join(w.root, "away"));
+	execFileSync("mkfifo", [join(w.folder, ".gitignore")]);
+	await assert.rejects(w.clone({ uncommitted: true, work: "0".repeat(64) }), { code: "uncommitted" });
+	const look = await lookAtFolder(w.folder, { roots: [w.root], perHour: 1, scratchRoot: join(w.root, "look") });
+	assert.deepEqual([look.git, look.work], ["ok", null]);
 });
 
 test("a list that is there and cannot be read is no empty list: nothing is copied, and the form says it does not know", async () => {

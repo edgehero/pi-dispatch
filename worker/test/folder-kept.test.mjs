@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { applyChange, clearJournal, lookAtChange, lookAtKept, putKeptBack, wouldKeep } from "../src/folder-apply.mjs";
 import { changeDigest } from "../src/folder-change.mjs";
+import { headOf } from "../src/folder-git.mjs";
 import { keepFiles, keepFrom, keptDirOf, keptOfText, notCommitted, readKept, sweepKept } from "../src/folder-kept.mjs";
 import { FOLDER_KEPT_MS } from "../src/folder-tasks.mjs";
 import { came, folderSite, git, put } from "./helpers/folder-site.mjs";
@@ -309,6 +310,21 @@ test("a file the last commit names and git does not give is the person's own: it
 	assert.deepEqual([await w.back(kept.id), read(w.folder, "index.html")], [{ stale: true, path: "index.html" }, "<h1>Committed since</h1>\n"]);
 });
 
+test("a git that does not answer is waited for a few seconds and no longer: every file is then the person's own", { timeout: 60_000 }, async () => {
+	const w = await site({ mine: MINE, edit: PI });
+	const bin = join(w.root, "bin");
+	put(bin, "git", "#!/bin/sh\nexec sleep 50\n", 0o755);
+	const path = process.env.PATH;
+	process.env.PATH = `${bin}:${path}`;
+	try {
+		assert.equal(await headOf(w.folder), null);
+		assert.equal((await wouldKeep(await w.look())).files, 7, "the committed ones too");
+	} finally {
+		process.env.PATH = path;
+	}
+	assert.equal((await wouldKeep(await w.look())).files, 5);
+});
+
 test("a person who saves while an Apply fails keeps what they saved, and what they had before it is kept as well", async () => {
 	const w = await site({ mine: MINE, edit: (at) => { put(at, "index.html", "<h1>Pi</h1>\n"); put(at, "new.txt", "pi\n"); put(at, "zz.txt", "pi\n"); } });
 	const before = of(w.folder, "new.txt");
@@ -382,8 +398,10 @@ test("a set goes after its seven days and for no other reason: no record of a ta
 	mkdirSync(join(d.store, ".kept/ops-15/.new-0123456789abcdef"), { recursive: true });
 	mkdirSync(join(d.store, ".kept/ops-15/photos"), { recursive: true });
 	mkdirSync(join(d.store, ".kept/photos"), { recursive: true });
-	await sweepKept({ root: d.store, now: Date.now() + DAY / 2 });
+	// Its age is the disk's own word for it, whatever this host's clock says.
+	const made = statSync(join(d.store, ".kept/ops-15/.new-0123456789abcdef")).mtimeMs;
+	await sweepKept({ root: d.store, now: made + DAY / 2 });
 	assert.deepEqual(readdirSync(join(d.store, ".kept/ops-15")).sort(), [".new-0123456789abcdef", "photos"]);
-	await sweepKept({ root: d.store, now: Date.now() + 60 * DAY });
+	await sweepKept({ root: d.store, now: made + 60 * DAY });
 	assert.deepEqual([readdirSync(join(d.store, ".kept/ops-15")), existsSync(join(d.store, ".kept/photos"))], [["photos"], true]);
 });

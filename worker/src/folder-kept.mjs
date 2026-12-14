@@ -50,7 +50,8 @@ const MANIFEST_MAX_BYTES = 4 * 1024 * 1024;
 const PATHS_AT_ONCE = 20;
 /** The largest file that is taken on git's word, since it is read whole to know that git gives it: a larger one is copied. */
 const GIVEN_MAX_BYTES = 128 * 1024 * 1024;
-const COMMIT_MS = 120_000;
+/** One reading of the last commit, all of it. Past it every file is the person's own. */
+const COMMIT_MS = 30_000;
 const ID = /^[a-f0-9]{16}$/;
 const SHA = /^[a-f0-9]{64}$/;
 const isMode = (v) => Number.isInteger(v) && v >= 0 && v <= 0o777;

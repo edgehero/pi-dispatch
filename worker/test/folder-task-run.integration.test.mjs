@@ -11,6 +11,7 @@ import { folderLookOf, lookAtFolder, makeFolderLook, makeRefusesFolder } from ".
 import { FOLDER_TASK_AGREE_MS, FOLDER_TASK_LOOK_MS, FOLDER_TASK_UNSEEN_MS, folderTaskJobFields, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { FOLDER_SAID_FILE, folderTaskWords, makeFolderTaskRuntime } from "../src/folder-task-runtime.mjs";
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_WRITING_MS, againStep, askApplyStep, askPutBackStep, dropStep, endedStep, makeFolderTasks } from "../src/folder-tasks.mjs";
+import { localShort } from "../src/local-item.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
 import { enqueueFolderTaskJob, makeQueue } from "../src/queue.mjs";
@@ -281,7 +282,9 @@ test("a host that stopped in an Apply finishes what it began, once, whatever its
 		return { item, asked };
 	};
 	const half = await stopped("half", 1);
-	const mini2 = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini2" });
+	// A minute after it was written, by the disk's own time for it.
+	const written = statSync(join(w.site.store, ".apply", localShort(half.item), "journal.json")).mtimeMs;
+	const mini2 = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini2", now: () => written + 60_000 });
 	await mini2.resume(await w.tasks.rows());
 	assert.equal((await w.tasks.read(half.item)).change.state, "applying", "a machine of another name that has the same store leaves it alone");
 	await w.restarted().tick();
