@@ -1,14 +1,12 @@
-import { execFile } from "node:child_process";
 import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { parseDocument } from "yaml";
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
+import { makeCommitGit, overOneReading } from "./git-hardening.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
 
+/** What the base commit names (git-hardening.mjs). */
 // env-internal PATH: the host git executable search path, never passed to a job as policy.
-const exec = promisify(execFile);
-const gitRead = async (workspace, args) => (await exec("git", [...GIT_READ_FLAGS, `--git-dir=${join(workspace, ".git")}`, ...args], { encoding: "utf8", timeout: 10_000, maxBuffer: 16 * 1024 * 1024, env: gitReadEnv({ PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" }) })).stdout;
+const gitRead = makeCommitGit({ at: (workspace) => [`--git-dir=${join(workspace, ".git")}`], env: () => ({ PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" }), timeoutMs: 10_000 });
 
 export function parseAgentDefinition(text) {
 	try {
@@ -28,13 +26,18 @@ export function parseAgentDefinition(text) {
 /** Read blobs at the captured base, never agent-written worktree files or symlinks. */
 export async function snapshotAgents({ workspace, sha }, { git = gitRead } = {}) {
 	if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) || !lstatSync(join(workspace, ".git")).isDirectory()) throw new Error("agent snapshot needs a base commit");
+	const agents = await overOneReading(git, workspace, (read) => agentsAt(read, workspace, sha));
+	if (new Set(agents.map((a) => a.name)).size !== agents.length) throw Object.assign(new Error("duplicate agent names"), { piDispatchConfig: true });
+	return { version: 1, agents };
+}
+
+async function agentsAt(git, workspace, sha) {
 	const tree = await git(workspace, ["ls-tree", "-r", "-z", sha, "--", ".pi/agents"]);
 	const files = tree.split("\0").filter(Boolean).map((line) => line.match(/^(100644|100755) blob ([a-f0-9]+)\t(\.pi\/agents\/[^/]+\.md)$/)).filter(Boolean);
 	if (files.length > 128) throw Object.assign(new Error("too many agent definitions"), { piDispatchConfig: true });
 	const agents = [];
 	for (const file of files) agents.push(parseAgentDefinition(await git(workspace, ["cat-file", "blob", file[2]])));
-	if (new Set(agents.map((a) => a.name)).size !== agents.length) throw Object.assign(new Error("duplicate agent names"), { piDispatchConfig: true });
-	return { version: 1, agents };
+	return agents;
 }
 
 export async function stageModelRoleInputs(job, prepared, options = {}) {

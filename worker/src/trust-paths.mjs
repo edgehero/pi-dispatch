@@ -26,19 +26,16 @@
  * HOW, and why not the obvious `git checkout <base> -- .pi`: that runs git with the AGENT'S working tree, so its
  * `.gitattributes` choose filters and encodings and its symlinks sit in the paths git writes through. Here the working
  * tree is never consulted. The removal is `fs.rm` (which removes a link, never what it points at), and the content comes
- * by object id from the workspace's `.git` (`ls-tree`, `cat-file`) with `--git-dir` explicit, so git discovers nothing.
+ * by object id from the workspace's `.git` (`ls-tree`, `cat-file`) with `--git-dir` explicit, so git discovers nothing, and is
+ * what that commit names (`makeCommitGit`).
  * That `.git` is still the worker's own fresh clone from the checkpoint store: a checkpoint never carries a `.git`
  * segment (checkpoint-paths.mjs), so the restore cannot have written one, and it is lstat'd as a real directory first.
  * Every path written comes from the trusted base tree, regular files are created exclusively (`wx`), and symlinks the
  * base holds are written LAST, so no write of this reset can traverse a link it created.
  */
-import { execFile } from "node:child_process";
 import * as nodeFsp from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
-
-const exec = promisify(execFile);
+import { makeCommitGit, overOneReading } from "./git-hardening.mjs";
 
 /** pi's own config directory name (`CONFIG_DIR_NAME`, dist/config.js: the package's `piConfig.configDir`, `.pi` at the pin). */
 export const PI_CONFIG_DIR = ".pi";
@@ -61,11 +58,11 @@ export function isTrustRootName(name) {
 	return typeof name === "string" && FOLDED.has(name.toLowerCase());
 }
 
-/** The default git: one hardened read against an explicit git dir, buffer out. */
-async function defaultGit(gitDir, args, { maxBuffer = MAX_BLOB_BYTES } = {}) {
-	const { stdout } = await exec("git", [...GIT_READ_FLAGS, "--literal-pathspecs", `--git-dir=${gitDir}`, ...args], { encoding: "buffer", maxBuffer, env: gitReadEnv({ ...process.env, GIT_CONFIG_NOSYSTEM: "1" }) });
-	return stdout;
-}
+/** The default git: what the commit names, read against an explicit git dir, buffer out. */
+// env-internal: the worker's own environment, without the system's git configuration.
+const commitGit = makeCommitGit({ at: (gitDir) => [`--git-dir=${gitDir}`], env: () => ({ ...process.env, GIT_CONFIG_NOSYSTEM: "1" }) });
+const bytesOf = (git) => (gitDir, args, { maxBuffer = MAX_BLOB_BYTES } = {}) => git(gitDir, args, { raw: true, maxBuffer });
+const defaultGit = Object.assign(bytesOf(commitGit), { reading: (gitDir, run) => commitGit.reading(gitDir, (git) => run(bytesOf(git))) });
 
 /** `ls-tree -z` records as `{ mode, type, oid, path }`; a record that does not parse throws (the base is git's own). */
 function parseTree(buf) {
@@ -100,14 +97,16 @@ export async function baseHasExtensions({ workspace, baseSha, git = defaultGit, 
 	}
 	const gitDir = join(workspace, ".git");
 	if (!(await fs.lstat(gitDir)).isDirectory()) throw Object.assign(new Error("the workspace's .git is not a directory"), { code: "GIT_DIR" });
-	for (const top of parseTree(await git(gitDir, ["ls-tree", "-z", baseSha]))) {
-		if (top.type !== "tree" || top.path.toLowerCase() !== PI_CONFIG_DIR) continue;
-		for (const sub of parseTree(await git(gitDir, ["ls-tree", "-z", baseSha, "--", `${top.path}/`]))) {
-			const name = sub.path.split("/").at(-1);
-			if (name.toLowerCase() === "extensions") return true;
+	return overOneReading(git, gitDir, async (read) => {
+		for (const top of parseTree(await read(gitDir, ["ls-tree", "-z", baseSha]))) {
+			if (top.type !== "tree" || top.path.toLowerCase() !== PI_CONFIG_DIR) continue;
+			for (const sub of parseTree(await read(gitDir, ["ls-tree", "-z", baseSha, "--", `${top.path}/`]))) {
+				const name = sub.path.split("/").at(-1);
+				if (name.toLowerCase() === "extensions") return true;
+			}
 		}
-	}
-	return false;
+		return false;
+	});
 }
 
 /**
@@ -116,6 +115,10 @@ export async function baseHasExtensions({ workspace, baseSha, git = defaultGit, 
  * trust paths could not be reset must not start, since it would start on the agent's configuration.
  */
 export async function resetTrustPaths({ workspace, baseSha, git = defaultGit, fs = nodeFsp } = {}) {
+	return overOneReading(git, typeof workspace === "string" ? join(workspace, ".git") : "", (read) => resetWith(read, { workspace, baseSha, fs }));
+}
+
+async function resetWith(git, { workspace, baseSha, fs }) {
 	if (typeof workspace !== "string" || workspace === "" || typeof baseSha !== "string" || !OID_RE.test(baseSha)) {
 		throw Object.assign(new Error("resetTrustPaths: bad arguments"), { code: "BAD_ARGS" });
 	}

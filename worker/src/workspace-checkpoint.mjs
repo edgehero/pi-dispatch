@@ -60,7 +60,7 @@ import { join } from "node:path";
 import { setImmediate as yieldTick } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { foldCase, isDotGitSegment, MAX_DEPTH, MAX_PATH_BYTES, validPath, validSegment } from "./checkpoint-paths.mjs";
-import { STORE_GIT_FLAGS, storeGitEnv } from "./git-hardening.mjs";
+import { STORE_GIT_FLAGS, STORE_STAYS_HERE, storeGitEnv } from "./git-hardening.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 const GiB = 1024 ** 3;
@@ -315,11 +315,11 @@ export function makeWorkspaceCheckpointer({
 
 	/**
 	 * Start one store git. EVERY spawn goes through here, which is what lets one test pin that every argv
-	 * starts with `STORE_GIT_FLAGS` and every env is `storeGitEnv` exactly. `workTree` exists for one
+	 * starts with `STORE_GIT_FLAGS` and every env is `storeGitEnv` and `STORE_STAYS_HERE` exactly. `workTree` exists for one
 	 * caller (`dropIgnored`) and is the only way `GIT_WORK_TREE` can reach a git.
 	 */
 	function startGit(paths, args, { signal, workTree = null, cwd = paths.run } = {}) {
-		const env = storeGitEnv({ gitDir: paths.repo, home: paths.home });
+		const env = { ...storeGitEnv({ gitDir: paths.repo, home: paths.home }), ...STORE_STAYS_HERE };
 		// env-internal GIT_WORK_TREE: written into the store git's closed env here, never read from the worker's environment.
 		if (workTree) env.GIT_WORK_TREE = workTree;
 		const timeout = AbortSignal.timeout(L.gitTimeoutMs);

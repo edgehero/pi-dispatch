@@ -390,6 +390,12 @@ stateTest(T.previewing, async () => {
   assert.ok(slot.closest("td") === null);
   assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Retry");
   assert.deepEqual(w.fetch.calls[1].body, { jobId: "gh-1", queue: "jobs" }, "the form's own fields, typed as drawn");
+  // A run in a folder waits for a look at it, which the title says; no other action does.
+  const run = boot(fleetPage());
+  const inFolder = formOf(run, "fleet-pause");
+  inFolder.setAttribute("data-action", "run-enqueue");
+  run.submit(inFolder);
+  assert.equal(text(slotOf(run).querySelector("[data-slot-title]")), "Previewing: Pause the fleet. It looks for changes in the folder first, which may take half a minute");
   // The first preview's answer arrives after the slot moved on: it is dropped.
   await w.fetch.calls[0].answer(200, { ok: true, ticket: "tk-0", html: bar({ title: "Pause the fleet" }) });
   assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Retry");

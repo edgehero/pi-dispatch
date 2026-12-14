@@ -65,7 +65,7 @@ import { readForkPoints } from "../run-fork.mjs";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
-import { readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
+import { gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
@@ -2313,9 +2313,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.activeHolds = Object.fromEntries(rows.map((row, i) => [row.jobId, (Array.isArray(got[i]) ? got[i] : []).filter((h) => h.state === "held" && Number.isSafeInteger(h.amountMicros)).reduce((n, h) => n + h.amountMicros, 0) || null]).filter(([, v]) => v !== null));
   };
   /** One folder's skills, off this machine's own disk; null where this console has no reader or it failed. */
-  const folderSkillsRead = async (folder) => {
+  const folderSkillsRead = async (folder, options) => {
     try {
-      return (await deps.folderSkills?.(folder)) ?? null;
+      return (await deps.folderSkills?.(folder, options)) ?? null;
     } catch {
       return null;
     }
@@ -2332,7 +2332,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const ask = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
     const kept = typeof deps.fleet?.skills?.read === "function" ? await askedOr(() => deps.fleet.skills.read({ members: repositories, hosts, ask }).catch(() => null), null) : null;
     const read = new Map();
-    for (const folder of folders) read.set(folder, await folderSkillsRead(folder));
+    const time = gitPageTime();
+    for (const folder of folders) read.set(folder, await folderSkillsRead(folder, { time }));
     const file = data.snapshot?.triggers;
     const triggers = only !== null ? only : file && !file.unreadable && !file.invalid && Array.isArray(file.triggers) ? file.triggers : file?.missing || file?.unset ? [] : null;
     return projectSkillsView({ project, triggers, kept, folders: read, hostNames: hosts, hostsUnread: hostsUnread(data.snapshot), hostsPart: registryReadInPart(data.snapshot), now });

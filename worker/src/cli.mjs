@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { TRIGGER_LOADER_ENV_KEYS, loadConfig, workerName } from "./config.mjs";
 import { EXIT_POLICY, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
 import { isEntryModule } from "./entry.mjs";
-import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
+import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { refusedBeforeScript } from "./bullmq-internals.mjs";
@@ -373,15 +373,16 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// The worker's folder rule, before anything is queued (issue #524): `.git` at the folder itself and a commit at
 		// HEAD. A folder that fails it used to be queued anyway and refused at pickup as a generic `config-refused`.
 		// Not waved away by --force: that flag accepts uncommitted work, and the worker refuses this either way.
-		const notARepo = localRepoProblem(folder);
+		const notARepo = localRepoProblem(folder, { timeoutMs: 10_000 });
 		if (notARepo) return fail(`${notARepo} Nothing was queued.`);
 
 		// A local job edits the folder IN PLACE with no undo (SECURITY.md). Refuse a dirty working
 		// tree unless --force, so a bad run cannot mix with uncommitted work the operator can't
 		// cleanly separate.
 		if (!values.force) {
-			const dirty = gitDirty(folder);
+			const dirty = await gitDirty(folder);
 			if (dirty === null) return fail(`${folder} is not a usable git repository`);
+			if (typeof dirty === "string") return fail(`${CHANGES_NOT_KNOWN[dirty](folder)}. Nothing was queued.`);
 			if (dirty) return fail(`${folder} has uncommitted changes. Commit or stash them, or pass --force.`);
 		}
 
@@ -614,7 +615,7 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 	// The worker's folder rule, `run <folder>`'s check (issue #524): `.git` at the folder and a commit at HEAD, or the job
 	// is refused at pickup. Uncommitted changes stay allowed, as they are for every scheduled tick.
 	// Issue #834: a cron run on a repository has no folder; its job clones the repository like any forge job.
-	const notARepo = schedule.data.kind === "local" ? localRepoProblem(schedule.data.folder) : null;
+	const notARepo = schedule.data.kind === "local" ? localRepoProblem(schedule.data.folder, { timeoutMs: 10_000 }) : null;
 	if (notARepo) return fail(`cron trigger "${id}": ${notARepo} Nothing was queued.`);
 
 	const { cliValkeyUrl, parseConnection } = await import("./connection.mjs");

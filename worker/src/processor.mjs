@@ -4,6 +4,8 @@ import { mergePolicyJobProblem } from "./merge-policy.mjs";
 import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
+import { OBJECT_ALTERED } from "./git-hardening.mjs";
+import { REPOSITORY_ALTERED } from "./materialize.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
 import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS } from "./fork-job.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
@@ -2766,8 +2768,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (held?.result) return { ...held.result, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 
-		// The archive's base is copied before agent-written git state exists. Never mount the archive itself.
-		if (forkStore && sourceRunId && (job.resume === true || job.fork !== undefined) && sessionKeyFor(job) && prepared.sha && !isRecovery) {
+		// The archive's base is copied before agent-written git state exists, so from a forge job's fresh clone alone: a cron job on a
+		// folder has a session key as well, and its folder is one that jobs work in. Never mount the archive itself.
+		if (forkStore && sourceRunId && job.kind !== "local" && (job.resume === true || job.fork !== undefined) && sessionKeyFor(job) && prepared.sha && !isRecovery) {
 			let primed;
 			try { primed = await forkStore.primeBase({ runId: sourceRunId, workspace: prepared.workspace, baseSha: prepared.sha }); } catch { primed = { refused: "fork-source-unavailable" }; }
 			sourcePrimed = primed?.ok === true;
@@ -2784,18 +2787,26 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// says `base-unprimed`. The recovery side asks again before it restores (defence in depth).
 		if (armed && !isRecovery) {
 			let unsafe;
+			let altered = false;
 			try {
 				unsafe = await baseHasExtensions({ workspace: prepared.workspace, baseSha: prepared.sha });
-			} catch {
+			} catch (error) {
 				unsafe = null;
+				altered = error?.code === OBJECT_ALTERED;
 			}
 			if (unsafe !== false) {
 				armed = false;
 				durable.armed = false;
 				durable.recoverSkipped = unsafe === true ? "workspace-extensions" : "base-unprimed";
-				log("recover_not_armed", { reason: durable.recoverSkipped });
+				log("recover_not_armed", { reason: durable.recoverSkipped, ...(altered && { why: REPOSITORY_ALTERED }) });
 			}
 		}
+
+		// An object at the base commit is not what that commit says, which no later attempt would find otherwise: free, and not tried again.
+		const alteredBase = () => {
+			log("refused_repository_altered", {});
+			return { outcome: "policy", reason: REPOSITORY_ALTERED, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		};
 
 		// Issue #645: A RECOVERY JOB'S WORKSPACE. The preparer cloned the checkpoint's base commit from the checkpoint store
 		// (`pin`), so the checkout is exactly the tree the checkpoint is a diff against; the restore applies the crashed
@@ -2807,7 +2818,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			let unsafe;
 			try {
 				unsafe = await baseHasExtensions({ workspace: prepared.workspace, baseSha });
-			} catch {
+			} catch (error) {
+				if (error?.code === OBJECT_ALTERED) return alteredBase();
 				unsafe = null;
 			}
 			if (unsafe === true) {
@@ -2833,6 +2845,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			try {
 				await resetTrustPaths({ workspace: prepared.workspace, baseSha });
 			} catch (error) {
+				if (error?.code === OBJECT_ALTERED) return alteredBase();
 				log("recovery_trust_reset_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 				throw new InfraRetry("the recovered workspace's trust paths could not be reset", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
@@ -2848,19 +2861,27 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 
 		if (forkSource) {
 			const baseSha = forkSource.manifest.baseSha;
-			const unsafe = await baseHasExtensions({ workspace: prepared.workspace, baseSha });
+			let unsafe;
+			try { unsafe = await baseHasExtensions({ workspace: prepared.workspace, baseSha }); } catch (error) {
+				if (error?.code === OBJECT_ALTERED) return alteredBase();
+				throw error;
+			}
 			if (unsafe === true) return await forkRefusal("fork-unsafe-extensions");
 			if (unsafe !== false) throw new InfraRetry("the fork base could not be inspected", { reason: "container-never-started", budgetReserved: false });
 			const restored = await forkStore.restorePoint({ runId: job.fork.fromJob, sourceDigest: job.fork.sourceDigest, entryId: job.fork.fromEntry, position: job.fork.position, intoWorkspace: prepared.workspace });
 			if (restored?.unavailable || restored?.skipped) throw new InfraRetry("the fork workspace could not be restored just now", { reason: "container-never-started", budgetReserved: false });
 			if (!restored?.ok) return await forkRefusal(restored?.refused ?? "fork-workspace-unavailable");
-			await resetTrustPaths({ workspace: prepared.workspace, baseSha });
+			try { await resetTrustPaths({ workspace: prepared.workspace, baseSha }); } catch (error) {
+				if (error?.code === OBJECT_ALTERED) return alteredBase();
+				throw error;
+			}
 			const staged = await stageRecovered?.({ jobDir: prepared.jobDir, transcriptPath: forkSource.transcriptPath, piVersion, job: { ...job, resume: true } });
 			if (!staged?.key) throw new InfraRetry("the fork transcript could not be staged", { reason: "container-never-started", budgetReserved: false });
 			prepared = { ...prepared, session: staged };
 			await comment(job, `Fork of run \`${job.fork.fromJob}\`, ${job.fork.position} entry \`${job.fork.fromEntry}\`, using \`${job.provider}/${job.model}\` on \`${forkBranch(job)}\`. The original attempt is preserved.`);
 		}
 		try { await (deps.stageModelRoleInputs ?? stageModelRoleInputs)(job, prepared); } catch (error) {
+			if (error?.code === OBJECT_ALTERED) return alteredBase();
 			if (!error?.piDispatchConfig) throw new InfraRetry("the trusted agent snapshot could not be staged", { reason: "container-never-started", provider: job.provider, model: job.model, budgetReserved: false });
 			log("refused_model_agents_invalid", {});
 			await comment(job, MODEL_AGENTS_INVALID_COMMENT);

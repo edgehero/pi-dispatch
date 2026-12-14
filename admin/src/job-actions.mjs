@@ -49,7 +49,7 @@ import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
-import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
+import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
 import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
@@ -569,14 +569,15 @@ function localQueueName(env) {
 }
 
 /** The folder rule `/dispatch run` and `pi-dispatch run` apply (issue #524): a repository root with a commit, clean. */
-function folderRefusal(folder, { localRepoProblemFn, gitDirtyFn, cron = false }) {
+async function folderRefusal(folder, { localRepoProblemFn, gitDirtyFn, cron = false }) {
   const notARepo = localRepoProblemFn(folder);
   if (notARepo) return notARepo;
   // A scheduled tick runs over uncommitted changes (cron triggers allow them, `pi-dispatch run --trigger`'s rule); a
   // manual run refuses them, `enqueueDispatchRun`'s operator path: it edits the folder in place with no undo.
   if (cron) return null;
-  const dirty = gitDirtyFn(folder);
+  const dirty = await gitDirtyFn(folder);
   if (dirty === null) return "not a usable git repository";
+  if (typeof dirty === "string") return CHANGES_NOT_KNOWN[dirty](folder);
   if (dirty) return "uncommitted changes in the folder; commit or stash them, or run it from the CLI with `pi-dispatch run --force`";
   return null;
 }
@@ -2052,7 +2053,7 @@ export async function planRerun({
       if (!schedule) return { refusal: `no cron trigger with id "${triggerId}" in ${triggersPath} any more, so there is nothing to re-run` };
       if (schedule.unserved) return { refusal: `cron trigger "${triggerId}" runs on another host: its folder is not on this machine. Re-run it from that host's console` };
       if (schedule.data?.command !== undefined) return { refusal: `cron trigger "${triggerId}" runs the command /${schedule.data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger` };
-      const folder = folderRefusal(schedule.data.folder, { localRepoProblemFn, gitDirtyFn, cron: true });
+      const folder = await folderRefusal(schedule.data.folder, { localRepoProblemFn, gitDirtyFn, cron: true });
       if (folder) return { refusal: `cron trigger "${triggerId}": ${folder}` };
       const queue = localQueueName(env);
       // A dated cron re-run reads its trigger again at its date, as a dated Fire now does.
@@ -2065,7 +2066,7 @@ export async function planRerun({
     if (kind === "local") {
       if (typeof data.flow !== "string" || data.flow.trim() === "") return { refusal: `${jobId} named no flow, and a run needs one` };
       if (typeof data.folder !== "string" || data.folder === "") return { refusal: `${jobId}'s data names no folder` };
-      const folder = folderRefusal(data.folder, { localRepoProblemFn, gitDirtyFn });
+      const folder = await folderRefusal(data.folder, { localRepoProblemFn, gitDirtyFn });
       if (folder) return { refusal: folder };
       const job = { folder: data.folder, flow: data.flow, task: data.task, ...randomRerunFields(data) };
       const queue = localQueueName(env);
@@ -2140,8 +2141,8 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
   if (datedAt !== undefined && (!datedPlan(datedAt) || datedAt.at <= now())) return { refusal: "The Run after moment has passed since the preview. Preview again with a later moment, or without one to re-run now. Nothing was queued" };
   if (typeof plan.queue !== "string" || !(plan.queue === QUEUE || plan.queue.startsWith(`${QUEUE}@`))) return { refusal: "the plan names no queue" };
   if (kind === "local") {
-    const folder = folderRefusal(plan.job?.folder, { localRepoProblemFn, gitDirtyFn });
-    if (folder) return { refusal: `${folder} (it changed since the preview). Nothing was queued` };
+    const folder = await folderRefusal(plan.job?.folder, { localRepoProblemFn, gitDirtyFn });
+    if (folder) return { refusal: `${folder} (it was not so at the preview). Nothing was queued` };
   }
   const what = `the re-run of ${String(plan.jobId)}`;
   // Phase one, timed: a connected queue, or nothing was sent (`connectedQueue`).

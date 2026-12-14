@@ -1,12 +1,30 @@
-import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
+import { promisify } from "node:util";
+import { GIT_READ_FLAGS, gitFolderEnv, gitReadEnv, gitReadLimits } from "./git-hardening.mjs";
+import { isOwnGitDir, readJobFile } from "./job-file.mjs";
+
+/** The most that is copied of one folder's index, all its parts together, and how many parts: past it the folder's state is not known. */
+const INDEX_MAX_BYTES = 64 * 1024 * 1024;
+const INDEX_PARTS_MAX = 16;
+/** The time one check for changes has, all its reads together. */
+const CHANGES_MS = 30_000;
+
+/**
+ * What `gitDirty` answers where the folder is a repository and whether it has changes was not found, each with what to say of it: never
+ * that the folder is no repository, and never that it is clean.
+ */
+export const CHANGES_NOT_KNOWN = Object.freeze({
+	"not-in-time": (folder) => `looking for changes in ${folder} took longer than ${CHANGES_MS / 1000} s, so whether it has any is not known. Run \`git status\` there once, which often makes the next look faster, and try again; or run it from the CLI with \`pi-dispatch run --force\`, which does not look`,
+	"index-too-long": (folder) => `the index of ${folder} is longer than the ${INDEX_MAX_BYTES / 2 ** 20} MiB that are looked through, so whether it has changes is not known. Run it from the CLI with \`pi-dispatch run --force\`, which does not look`,
+});
 
 /**
  * Report a folder's git working-tree state: `true` = dirty, `false` = clean, `null` = not a usable
- * git repository. Reads the WORKING TREE via `git status --porcelain`, distinct from flow-gate.mjs's
+ * git repository, or a word of `CHANGES_NOT_KNOWN` where whether it has changes was not found, in `timeoutMs`, the time of all its reads
+ * together, or at all. Asked of git beside this process, which goes on meanwhile. Reads the WORKING TREE via `git status --porcelain`, distinct from flow-gate.mjs's
  * object-store read, which reads committed content at a pinned SHA; the two are kept separate on purpose.
  * `exec` and `fs` are injectable for tests.
  *
@@ -29,13 +47,17 @@ import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
  * The paths and the commit come from `rev-parse`, hardened, which reads config but refreshes no index and
  * so runs no filter and no fsmonitor. An unborn HEAD is `null`: every caller refuses that folder first.
  */
-export function gitDirty(folder, { exec = execFileSync, fs = defaultFs } = {}) {
+export async function gitDirty(folder, { exec = askGit, fs = defaultFs, timeoutMs = CHANGES_MS } = {}) {
 	let scratch = null;
+	const until = Date.now() + timeoutMs;
+	const limits = () => ({ encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...gitReadLimits(Math.max(1, until - Date.now())) });
 	try {
-		const read = (args) => String(exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] }));
-		const [gitDir, commonDir, format, head] = read(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format", "--verify", "HEAD^{commit}"]).split("\n");
+		const read = async (args) => String(await exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { ...limits(), env: gitFolderEnv(folder) }));
+		const [gitDir, commonDir, format, head] = (await read(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format", "--verify", "HEAD^{commit}"])).split("\n");
 		if (!isAbsolute(gitDir ?? "") || !isAbsolute(commonDir ?? "") || !/^(sha1|sha256)$/.test(format ?? "") || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head ?? "")) return null;
-		const core = compareSettings(read);
+		// A folder with a `.git` is asked about its own repository, and never about one it lies in.
+		if (existsSync(join(folder, ".git")) && !isOwnGitDir(folder, gitDir)) return null;
+		const core = await compareSettings(read);
 		scratch = fs.mkdtempSync(join(tmpdir(), "pi-dispatch-git-read-"));
 		fs.mkdirSync(join(scratch, "refs"));
 		fs.mkdirSync(join(scratch, "objects", "info"), { recursive: true });
@@ -48,27 +70,30 @@ export function gitDirty(folder, { exec = execFileSync, fs = defaultFs } = {}) {
 		fs.writeFileSync(join(scratch, "config"), `${lines.join("\n")}\n`);
 		// `info/exclude` is NOT copied: it lives in the agent-writable `.git`, and `*` there would hide the operator's
 		// untracked work. A personal exclude list then reads as dirty, which is the safe side (`--force` is the way past).
-		copyRegular(fs, join(gitDir, "index"), join(scratch, "index"));
 		// A split index keeps its shared part beside it; without it the copy cannot be read and the answer is null.
-		for (const name of safeList(fs, gitDir)) if (/^sharedindex\.[0-9a-f]{40,64}$/.test(name)) copyRegular(fs, join(gitDir, name), join(scratch, name));
+		const parts = ["index", ...safeList(fs, gitDir).filter((name) => /^sharedindex\.[0-9a-f]{40,64}$/.test(name))];
+		if (parts.length > INDEX_PARTS_MAX) return "index-too-long";
+		let room = INDEX_MAX_BYTES;
+		for (const name of parts) room -= copyPlain(fs, join(gitDir, name), join(scratch, name), room);
 		const env = { ...withoutGitEnv(process.env), GIT_DIR: scratch, GIT_WORK_TREE: folder, GIT_INDEX_FILE: join(scratch, "index"), GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" };
-		const scratchGit = (args, input) => exec("git", [...GIT_READ_FLAGS, ...args], { encoding: "utf8", env: gitReadEnv(env), cwd: scratch, ...(input === undefined ? { stdio: ["ignore", "pipe", "ignore"] } : { input, stdio: ["pipe", "pipe", "ignore"] }) });
+		const scratchGit = (args, input) => exec("git", [...GIT_READ_FLAGS, ...args], { ...limits(), env: gitReadEnv(env), cwd: scratch, ...(input !== undefined && { input }) });
 		// The index is agent-written too, and an assume-unchanged or skip-worktree bit hides every later change to that
 		// path from `status`. Both are cleared in the COPY (one flag per call: given together, git applies only one). A
 		// sparse checkout's skipped paths then read as deleted, so dirty: the safe side again.
-		const flagged = String(scratchGit(["ls-files", "-v", "-z"]))
+		const flagged = String(await scratchGit(["ls-files", "-v", "-z"]))
 			.split("\0")
 			.filter((e) => e.length > 2 && e[1] === " " && (e[0] === "S" || (e[0] >= "a" && e[0] <= "z")))
 			.map((e) => e.slice(2));
 		if (flagged.length > 0) {
 			const list = `${flagged.join("\0")}\0`;
-			scratchGit(["update-index", "-z", "--no-skip-worktree", "--stdin"], list);
-			scratchGit(["update-index", "-z", "--no-assume-unchanged", "--stdin"], list);
+			await scratchGit(["update-index", "-z", "--no-skip-worktree", "--stdin"], list);
+			await scratchGit(["update-index", "-z", "--no-assume-unchanged", "--stdin"], list);
 		}
-		const out = scratchGit(["-c", "core.untrackedCache=false", "-c", "status.submoduleSummary=false", "status", "--porcelain", "--ignore-submodules=all"]);
+		const out = await scratchGit(["-c", "core.untrackedCache=false", "-c", "status.submoduleSummary=false", "status", "--porcelain", "--ignore-submodules=all"]);
 		return String(out).trim().length > 0;
-	} catch {
-		return null;
+	} catch (error) {
+		if (error?.size > 0) return "index-too-long";
+		return until - Date.now() < 50 ? "not-in-time" : null;
 	} finally {
 		if (scratch) {
 			try {
@@ -78,16 +103,24 @@ export function gitDirty(folder, { exec = execFileSync, fs = defaultFs } = {}) {
 	}
 }
 
-const defaultFs = { mkdtempSync, mkdirSync, writeFileSync, rmSync, openSync, fstatSync, closeSync, readFileSync, readdirSync };
+const defaultFs = { mkdtempSync, mkdirSync, writeFileSync, rmSync, openSync, fstatSync, closeSync, readSync, readdirSync };
+
+const asked = promisify(execFile);
+async function askGit(file, args, { input = "", ...options }) {
+	const running = asked(file, args, options);
+	running.child.stdin?.on("error", () => {});
+	running.child.stdin?.end(input);
+	return (await running).stdout;
+}
 
 /** The `core` settings that change how a working-tree file is compared, never one that names a command. */
 const COMPARE_KEYS = ["autocrlf", "eol", "ignorecase", "precomposeunicode", "filemode", "symlinks", "checkstat", "trustctime"];
 
 /** The folder's values for COMPARE_KEYS, each a plain word, read with `git config` (a read: no filter, no hook). */
-function compareSettings(read) {
+async function compareSettings(read) {
 	let out = "";
 	try {
-		out = read(["config", "--get-regexp", `^core\\.(${COMPARE_KEYS.join("|")})$`]);
+		out = await read(["config", "--get-regexp", `^core\\.(${COMPARE_KEYS.join("|")})$`]);
 	} catch {
 		return []; // exit 1: none set
 	}
@@ -100,21 +133,19 @@ function compareSettings(read) {
 }
 
 /**
- * Copies `from` when it is a regular file of at most 512 MiB; anything else is skipped. Opened O_NOFOLLOW and judged by
- * the descriptor, so a link swapped in after a check can never be read through.
+ * Copies `from` when it is a plain file, and answers how many bytes: none for one that is absent, a link or unreadable, where git answers
+ * from what it has. One longer than `room` throws, since a state read from a part of an index would be a wrong one.
  */
-function copyRegular(fs, from, to) {
-	let fd = null;
+function copyPlain(fs, from, to, room) {
+	let bytes;
 	try {
-		fd = fs.openSync(from, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-		const st = fs.fstatSync(fd);
-		if (!st.isFile() || st.size > 512 * 1024 * 1024) return;
-		fs.writeFileSync(to, fs.readFileSync(fd));
-	} catch {
-		// absent, a link, or unreadable: the copy is skipped and git answers from what it has
-	} finally {
-		if (fd !== null) fs.closeSync(fd);
+		bytes = readJobFile(from, { maxBytes: room, fs });
+	} catch (error) {
+		if (error?.size > room) throw error;
+		return 0;
 	}
+	fs.writeFileSync(to, bytes);
+	return bytes.length;
 }
 
 function safeList(fs, dir) {
@@ -147,20 +178,24 @@ function withoutGitEnv(env) {
  * every folder under home, so "run it on <home>" reads clean and hands the agent the whole home directory. Both
  * options are always named, and the operator picks.
  *
- * `exists` and `exec` are seams; `exec` runs HARDENED for the same reason `gitDirty` does.
+ * `exists` and `exec` are seams; `exec` runs HARDENED for the same reason `gitDirty` does. These reads are made in the caller's own time,
+ * which the console has little of: all of them together at most `timeoutMs`.
  */
-export function localRepoProblem(folder, { exists = existsSync, exec = execFileSync } = {}) {
+export function localRepoProblem(folder, { exists = existsSync, exec = execFileSync, timeoutMs = 2_000 } = {}) {
+	const until = Date.now() + timeoutMs;
+	const limits = () => gitReadLimits(Math.max(1, until - Date.now()));
 	if (!exists(join(folder, ".git"))) {
-		const root = enclosingRepoRoot(folder, exec);
+		const root = enclosingRepoRoot(folder, exec, limits());
 		if (root) return `${folder} is not the root of a git repository, and a local job needs one. Run \`git init\` here and commit, or, if this folder belongs to the repository at ${root}, run it on ${root}.`;
 		return `${folder} is not a git repository. A local job needs one: run \`git init\` there and commit, then run again.`;
 	}
-	const git = (args) => exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] });
+	const git = (args) => exec("git", [...GIT_READ_FLAGS, "-C", folder, ...args], { encoding: "utf8", env: gitFolderEnv(folder), stdio: ["ignore", "pipe", "ignore"], ...limits() });
 	try {
 		git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
 	} catch (error) {
 		// A missing `git` is not a missing commit, and the fix is a different one.
 		if (error?.code === "ENOENT") return "git is not installed or not on PATH, so the folder cannot be checked. Install git, then run again.";
+		if (error?.code === "ETIMEDOUT") return `git did not answer for ${folder} in ${timeoutMs / 1000} s, so it cannot be checked. Try again, and look at the folder with \`git -C ${folder} status\` if it stays so.`;
 		// Exit 1 is also a missing commit object, a garbage branch ref or an unreadable `refs/heads` (PR #528's review,
 		// measured): "commit once" is said only for an unborn HEAD, the worker's own test (`prepare-local.mjs`).
 		if (error?.status === 1 && unbornHead(git)) return `${folder} is a git repository with no commit yet. A local job reads its instructions from HEAD: commit once, then run again.`;
@@ -186,9 +221,9 @@ function unbornHead(git) {
 }
 
 /** The repository git says `folder` is inside, or null when git confirms none (or cannot run). Hardened like the rest. */
-function enclosingRepoRoot(folder, exec) {
+function enclosingRepoRoot(folder, exec, limits) {
 	try {
-		const top = String(exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"] })).trim();
+		const top = String(exec("git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitReadEnv(), stdio: ["ignore", "pipe", "ignore"], ...limits })).trim();
 		return top === "" ? null : top;
 	} catch {
 		return null;

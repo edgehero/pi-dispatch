@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { makeBackendRegistry } from "../src/backend-registry.mjs";
 import { makeImagePreflight } from "../src/image-preflight.mjs";
+import { OBJECT_ALTERED } from "../src/git-hardening.mjs";
 import { makeProcessor } from "../src/index.mjs";
 import { modelCooldownKey } from "../src/model-cooldowns.mjs";
 
@@ -38,6 +39,14 @@ test("unknown role and provider conflict refuse before token, clone, snapshot or
 		assert.equal((await f.run()).reason, reason);
 		assert.deepEqual(f.events, []);
 	}
+});
+
+test("agents whose base commit holds something else than it says refuse the job once, free, by that name", async () => {
+	const f = fixture({ stage: async () => { throw Object.assign(new Error("altered"), { code: OBJECT_ALTERED }); } });
+	const got = await f.run();
+	assert.deepEqual([got.outcome, got.reason, got.budgetReserved], ["policy", "repository-altered", false]);
+	assert.ok(!f.events.includes("reserve") && !f.events.includes("defer") && !f.events.some((event) => event.run));
+	assert.ok(f.logs.some(([event]) => event === "refused_repository_altered"));
 });
 
 test("next pickup rereads the map, snapshots the resolved list and records role with physical model", async () => {

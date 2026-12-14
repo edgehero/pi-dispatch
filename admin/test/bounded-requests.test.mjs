@@ -2,6 +2,7 @@
 // and stopped answering, on fakes. A paid enqueue has two phases. The connect is timed, and past its bound nothing was
 // sent. The add is not: its client's command bound decides alone, and what it throws once it was started is never
 // worded as "nothing was queued", unless Valkey itself refused it.
+import { CHANGES_NOT_KNOWN } from "@edgehero/pi-dispatch/git-dirty";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -1317,4 +1318,11 @@ test("a zero touch confirm whose re-plan was not answered says Valkey could not 
   const service = makeZeroTouchService({ paths: { valkeyUrl: "redis://x", triggersPath, logsDir: dir }, redisFn, queueFn: () => assert.fail("no queue after an unread plan"), now: () => 1_800_000_000_000 });
   const got = await service.apply("zero-touch-group", { payload: { params: { runId: "gh-1" } }, ticketDigest: "b".repeat(64) }).then((value) => value, (error) => ({ thrown: error }));
   assert.deepEqual(got, { unreachable: true });
+});
+
+test("a re-run in a folder whose changes were not found is refused by that, and not as no repository", async () => {
+  for (const word of Object.keys(CHANGES_NOT_KNOWN)) {
+    const { refusal } = await enqueueRerun(LOCAL_PLAN, { url: "redis://x", localRepoProblemFn: () => null, gitDirtyFn: async () => word, queueFn: () => assert.fail("asked of a queue") });
+    assert.equal(refusal, `${CHANGES_NOT_KNOWN[word](LOCAL_PLAN.job.folder)} (it was not so at the preview). Nothing was queued`);
+  }
 });

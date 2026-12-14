@@ -1,3 +1,4 @@
+import { CHANGES_NOT_KNOWN } from "../src/git-dirty.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -120,6 +121,24 @@ test("run refuses a folder that is not a git repository before queueing, naming 
 			assert.match(err.join(""), /Nothing was queued\./);
 		}
 	}
+});
+
+test("run says of a folder whose changes were not found that, with the way past it, and --force does not look", async () => {
+	const folder = gitRepo({ dirty: false });
+	// More parts than an index has, which no look goes through.
+	for (let i = 0; i < 40; i += 1) writeFileSync(join(folder, ".git", `sharedindex.${String(i).padStart(40, "0")}`), "x");
+	const asked = async (...more) => {
+		const err = [];
+		const realErr = process.stderr.write;
+		process.stderr.write = (chunk) => (err.push(String(chunk)), true);
+		let reached = false;
+		try { await main(["run", folder, "--task", "t", ...more], { VALKEY_URL: "redis://127.0.0.1:1" }, { valkeyRefusal: async () => { reached = true; return "no Valkey here"; } }); } finally { process.stderr.write = realErr; }
+		return [reached, err.join("")];
+	};
+	const [reached, said] = await asked();
+	assert.equal(reached, false);
+	assert.ok(said.includes(`${CHANGES_NOT_KNOWN["index-too-long"](folder)}. Nothing was queued.`), said);
+	assert.equal((await asked("--force"))[0], true);
 });
 
 test("runQueuedLine says a deduplicated run queued nothing, with the first job's time, id and state (#524)", { skip: needsDeps }, async () => {

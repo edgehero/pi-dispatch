@@ -388,3 +388,18 @@ test("a repo with no .pi/ materialises nothing (guardrails-only job), no error",
 	const result = await materializePiDir({ gitDir: dir, sha, destDir: dest });
 	assert.deepEqual(result, { written: [], skipped: 0 });
 });
+
+test("instructions that are not what their commit says are none: refused by that name at the listing or at a file, and a file of another length than was judged too", async () => {
+	const { OBJECT_ALTERED } = await import("../src/git-hardening.mjs");
+	const listing = `100644 blob ${"a".repeat(40)}      12\t.pi/skills/deploy/SKILL.md\0`;
+	const altered = () => { throw Object.assign(new Error("altered"), { code: OBJECT_ALTERED }); };
+	const refused = { outcome: "policy", reason: "repository-altered" };
+	const asked = [];
+	const over = (answers) => { const git = async (_dir, args) => { asked.push(args); return answers[args[0]](); }; return Object.assign(git, { reading: (_dir, run) => run(git) }); };
+	const to = () => tempDir("materialize-altered-");
+	assert.deepEqual(await materializePiDir({ gitDir: "/any", sha: "b".repeat(40), destDir: to(), git: over({ "ls-tree": altered }) }), refused);
+	assert.deepEqual(await materializePiDir({ gitDir: "/any", sha: "b".repeat(40), destDir: to(), git: over({ "ls-tree": () => listing, "cat-file": altered }) }), refused);
+	assert.deepEqual(await materializePiDir({ gitDir: "/any", sha: "b".repeat(40), destDir: to(), git: over({ "ls-tree": () => listing, "cat-file": () => Buffer.alloc(13) }) }), refused);
+	assert.deepEqual((await materializePiDir({ gitDir: "/any", sha: "b".repeat(40), destDir: to(), git: over({ "ls-tree": () => listing, "cat-file": () => Buffer.alloc(12) }) })).written, ["pi/skills/deploy/SKILL.md"]);
+	for (const args of asked.filter(([command]) => command === "ls-tree")) assert.deepEqual(args.slice(5), [".pi/APPEND_SYSTEM.md", ".pi/skills/"], "what a job reads is all that is listed");
+});

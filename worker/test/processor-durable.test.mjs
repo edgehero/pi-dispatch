@@ -1,3 +1,4 @@
+import { OBJECT_ALTERED } from "../src/git-hardening.mjs";
 import { sessionKeyFor } from "../src/session-key.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -365,6 +366,23 @@ test("a trust reset that fails, or a transcript that cannot be staged, never sta
 		await assert.rejects(runJob(recoveryJob(1), d), (e) => e instanceof InfraRetry && e.reason === "container-never-started");
 		assert.ok(!names(calls).includes("run-container"));
 	}
+});
+
+test("a recovery whose base commit holds something else than it says ends once, free, by that name, wherever it is found", async () => {
+	const altered = async () => Promise.reject(Object.assign(new Error("altered"), { code: OBJECT_ALTERED }));
+	for (const over of [{ baseHasExtensions: altered }, { resetTrustPaths: altered }]) {
+		const { deps: d, calls, redis } = deps(over);
+		const r = await runJob(recoveryJob(1), d);
+		assert.deepEqual([r.outcome, r.reason, r.budgetReserved], ["policy", "repository-altered", false], Object.keys(over)[0]);
+		assert.ok(!names(calls).includes("run-container"));
+		assert.equal(redis.ops.filter((o) => o[0] === "incr").length, 0);
+	}
+	// One that only asks whether it may be recovered later runs as it did, and the log says why it is not.
+	const logs = [];
+	const { deps: d } = deps({ baseHasExtensions: altered, log: (event, fields) => logs.push([event, fields]) });
+	const r = await runJob(job, d);
+	assert.deepEqual([r.outcome, r.recoverSkipped], ["completed", "base-unprimed"]);
+	assert.deepEqual(logs.find(([event]) => event === "recover_not_armed")?.[1], { reason: "base-unprimed", why: "repository-altered" });
 });
 
 // ── fresh armed job ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -611,7 +611,7 @@ test("planRerun of a local run re-runs its folder, flow and task on this host's 
     // The folder rule: a dirty tree refuses at the plan, and at the enqueue when it turned dirty after the preview.
     writeFileSync(join(folder, "dirty"), "x\n");
     assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-abc", env })).refusal, /uncommitted changes/);
-    assert.match((await enqueueRerun(planned.plan, { url: URL12, now })).refusal, /uncommitted changes .*changed since the preview/);
+    assert.match((await enqueueRerun(planned.plan, { url: URL12, now })).refusal, /uncommitted changes .*not so at the preview/);
     // Expired data names its retention.
     writeRecord(logsDir, { jobId: "local-old", kind: "local", target: "local:x", outcome: "completed" });
     assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-old", env })).refusal, /24 hours after it completes and 7 days after it fails/);

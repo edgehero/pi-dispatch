@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as fs from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { loadConfig, ensureJobsDir } from "./config.mjs";
 import { readOverlay, resolveSettings } from "./runtime-settings.mjs";
@@ -12,7 +13,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { makeImagePreflight } from "./image-preflight.mjs";
 import { makeRunContainer } from "./run-container.mjs";
 import { makeLogSink, makeRecordWriter, buildRecord, recordReadable } from "./run-history.mjs";
-import { materializePiDir } from "./materialize.mjs";
+import { REPOSITORY_ALTERED, materializePiDir } from "./materialize.mjs";
 import { runJob } from "./processor.mjs";
 import { dollarWindowCaps } from "./dollar-budget.mjs";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
@@ -217,15 +218,22 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		const prepareSource = async (source) => {
 			const jobDir = fs.mkdtempSync(join(root, "job-")), workspace = join(jobDir, "workspace");
 			const gitEnv = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-			const git = async (args) => { try { return await execCommand("git", args, { env: gitEnv, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }); } catch { fail("canary base commit cannot be restored from its retained object store"); } };
+			const git = async (args) => { try { return await execCommand("git", args, { env: gitEnv, timeout: 30_000, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 }); } catch { fail("canary base commit cannot be restored from its retained object store"); } };
+			// The retained objects go into a repository beside the replay, and the base commit is fetched from there: what it names arrives
+			// as that, and nothing else of the store, or the fetch fails.
+			const format = source.baseSha.length === 64 ? ["--object-format=sha256"] : [];
+			const kept = fs.mkdtempSync(join(root, "kept-"));
+			await git(["init", "--bare", "--template=", ...format, kept]);
+			copyCanaryObjects(join(source.workspace, ".git", "objects"), join(kept, "objects"));
+			await git(["-C", kept, "update-ref", "refs/heads/base", source.baseSha]);
 			fs.mkdirSync(workspace);
-			await git(["init", "--template=", workspace]);
-			copyCanaryObjects(join(source.workspace, ".git", "objects"), join(workspace, ".git", "objects"));
+			await git(["init", "--template=", ...format, workspace]);
+			await git(["-C", workspace, "fetch", "--depth=1", "--no-tags", "--no-write-fetch-head", pathToFileURL(kept).href, "refs/heads/base"]);
 			await git(["-C", workspace, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", source.baseSha]);
 			fs.writeFileSync(join(jobDir, "prompt.md"), source.prompt, { mode: 0o400 });
 			fs.writeFileSync(join(jobDir, "event.json"), source.event, { mode: 0o400 });
 			const materialized = await materializePiDir({ gitDir: workspace, sha: source.baseSha, destDir: jobDir });
-			if (materialized.outcome === "policy") fail("canary base instructions exceed the materializer limits");
+			if (materialized.outcome === "policy") fail(materialized.reason === REPOSITORY_ALTERED ? "canary base repository does not hold what its commit says" : "canary base instructions exceed the materializer limits");
 			try { regular(join(jobDir, "pi", "skills", options.flow, "SKILL.md")); }
 			catch { fail("canary flow must be present in the retained base repository; injected and overlay-only flows are unsupported"); }
 			return { ...source, prepared: { jobDir, workspace, sha: source.baseSha } };

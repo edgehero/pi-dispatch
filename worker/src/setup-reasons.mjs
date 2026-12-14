@@ -62,7 +62,7 @@ export const SETUP_REASONS = Object.freeze([
 	"mcp-egress-unreachable", "mcp-package-runner", "mcp-unavailable", "mcp-config-mismatch", "mcp-secret-missing",
 	"mcp-command-missing", "mcp-shadowed",
 	// The repository's protection and its `.pi/` folder, and the host's skills folder.
-	"unprotected-branch", "branch-protection-unreadable", "pi-too-many-files", "pi-file-too-large", "pi-too-large",
+	"unprotected-branch", "branch-protection-unreadable", "repository-altered", "pi-too-many-files", "pi-file-too-large", "pi-too-large",
 	"pi-path-collision", "skills-dir-missing", "skills-dir-empty", "skills-dir-too-large",
 	"skills-dir-too-many-files", "skills-dir-too-deep", "skills-dir-unreadable",
 ]);

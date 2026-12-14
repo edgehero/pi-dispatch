@@ -94,7 +94,7 @@ import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
 import { copySkillTree } from "./copy-tree.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, gitFolderEnv, gitReadEnv } from "./git-hardening.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { deploymentVenueEnv, sharedShellIgnored } from "./deployment-venue.mjs";
 import { readDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
@@ -6106,10 +6106,10 @@ function aiTriggerNames(dir) {
  */
 async function repoFlowAtHead(spawn, folder, flow) {
 	if (!SKILL_NAME_RE.test(flow)) return "unknown"; // the caller pre-checks; belt against interpolation
-	const head = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { env: gitReadEnv() });
+	const head = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "rev-parse", "HEAD"], { env: gitFolderEnv(folder) });
 	const sha = head.code === 0 ? head.output.trim() : null;
 	if (!sha || !/^[0-9a-f]{40,64}$/.test(sha)) return "unknown";
-	const tree = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-z", sha, `.pi/skills/${flow}/SKILL.md`], { env: gitReadEnv() });
+	const tree = await runCmdCapture(spawn, "git", [...GIT_READ_FLAGS, "-C", folder, "ls-tree", "-z", sha, `.pi/skills/${flow}/SKILL.md`], { env: gitFolderEnv(folder) });
 	if (tree.code !== 0) return "unknown";
 	const record = tree.output.split("\0").find((r) => r);
 	if (!record) return "absent"; // valid sha, path absent at that commit

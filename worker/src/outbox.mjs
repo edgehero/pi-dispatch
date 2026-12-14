@@ -153,9 +153,9 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 				}
 
 				// ai-trigger gate at the parent's pre-agent SHA: only an exact `allow` passes.
-				const { gate } = await readFlowGate({ folder: prepared.workspace, flow, sha: prepared.sha });
+				const { gate, altered } = await readFlowGate({ folder: prepared.workspace, flow, sha: prepared.sha });
 				if (gate !== "allow") {
-					refuse("chain-gate-deny", i);
+					refuse(altered === true ? "chain-repository-altered" : "chain-gate-deny", i);
 					continue;
 				}
 

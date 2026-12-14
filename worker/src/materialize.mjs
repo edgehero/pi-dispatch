@@ -1,18 +1,14 @@
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
-import { execFile } from "node:child_process";
+import { OBJECT_ALTERED, OBJECT_MISSING, makeCommitGit, overOneReading } from "./git-hardening.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import { promisify } from "node:util";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
-
-const exec = promisify(execFile);
 
 /**
  * Materialise a serviced repo's `.pi/` (its persona and skills) from a pinned commit into a
  * read-only `/job/pi/` directory the container mounts.
  *
  * This is security-critical: the content becomes the agent's SYSTEM PROMPT, and the repo is only
- * trusted at maintainer level. Four properties, the first three PROVEN with a hostile fixture:
+ * trusted at maintainer level. Five properties, all but the fourth PROVEN with a hostile fixture:
  *
  *   1. NO SYMLINK FOLLOWING. A `.pi/APPEND_SYSTEM.md` symlinked to the worker's `.env` or
  *      `/etc/passwd` must never pull a host file into the prompt. We enumerate with `git ls-tree`
@@ -26,6 +22,9 @@ const exec = promisify(execFile);
  *      are repo-controlled where they used to be one file per skill. Every cap is decided from the
  *      single `git ls-tree -r -l -z` listing, BEFORE the first `cat-file` and BEFORE the first
  *      write -- CONST-BUDGET-BEFORE-TOKENS' ordering, one layer down. A breach REFUSES the job.
+ *
+ *   5. THE COMMIT'S OWN. What is written is what the commit names (`makeCommitGit`), or the job is refused,
+ *      `repository-altered`.
  *
  * The SHA is an input, resolved by the caller from a fresh default-branch API call -- NEVER a
  * webhook field, and NEVER the triggering (possibly fork) branch.
@@ -47,8 +46,8 @@ const PI_DIR = ".pi";
 const APPEND_SYSTEM = `${PI_DIR}/APPEND_SYSTEM.md`;
 const SKILLS_PREFIX = `${PI_DIR}/skills/`;
 const SKILL_FILE = "SKILL.md";
-/** The code of a listing that names a file whose object the repository does not hold. */
-export const OBJECT_MISSING = "GIT_OBJECT_MISSING";
+/** The refusal of a job whose repository holds something else than its commit says. */
+export const REPOSITORY_ALTERED = "repository-altered";
 /** The only paths under `.pi/` `classifyPiPath` takes: the persona's file and the skills. */
 export const PI_ALLOWED_PATHS = Object.freeze([APPEND_SYSTEM, SKILLS_PREFIX]);
 
@@ -307,18 +306,18 @@ function safeJoin(root, ...segments) {
  *
  * NOTHING IS WRITTEN before every cap has passed, so a refused job leaves no partial /job/pi behind.
  *
- * `git` is injected for tests; defaults to a thin wrapper over the real binary. `paths` is what is listed: a job's whole
- * `.pi/`, or `PI_ALLOWED_PATHS` for a clone that holds no other file's bytes (repository-skills.mjs), since a listing with
- * sizes asks for every blob it names. The two keep the same files under the same caps, since `classifyPiPath` takes no
- * path outside `PI_ALLOWED_PATHS`; only the listing's own bound counts fewer names there.
+ * `git` is injected for tests; defaults to the one reading that `makeCommitGit` makes. What is listed is `PI_ALLOWED_PATHS`, since
+ * `classifyPiPath` takes no other path: a file under `.pi/` that no job reads is neither asked for nor missed.
  */
-export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit, paths = [`${PI_DIR}/`] }) {
+export const materializePiDir = ({ gitDir, sha, destDir, git = defaultGit }) => overOneReading(git, gitDir, (read) => materializeWith(read, { gitDir, sha, destDir, held: typeof git.reading === "function" }));
+
+async function materializeWith(git, { gitDir, sha, destDir, held }) {
 	let lsTreeZ;
 	try {
 		// `-l` adds the blob size, which is what lets every cap be decided here rather than after N
 		// reads. maxBuffer is scoped down from the default 16 MiB: this is a LISTING, and a `.pi/`
 		// whose listing alone overruns a megabyte is already past maxFiles by two orders of magnitude.
-		lsTreeZ = await git(gitDir, ["ls-tree", "-r", "-l", "-z", sha, ...paths], { maxBuffer: LS_TREE_MAX_BYTES });
+		lsTreeZ = await git(gitDir, ["ls-tree", "-r", "-l", "-z", sha, ...PI_ALLOWED_PATHS], { maxBuffer: LS_TREE_MAX_BYTES });
 	} catch (error) {
 		// A listing too large for the buffer is DETERMINATE -- the same tree overruns it every time --
 		// so it becomes the same policy refusal a counted breach gets, rather than an opaque RangeError
@@ -327,6 +326,7 @@ export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit,
 		if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
 			return { outcome: "policy", reason: "pi-too-many-files" };
 		}
+		if (error?.code === OBJECT_ALTERED) return { outcome: "policy", reason: REPOSITORY_ALTERED };
 		throw error;
 	}
 
@@ -338,8 +338,17 @@ export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit,
 	if (breach) return { outcome: "policy", reason: breach };
 
 	const written = [];
-	for (const { oid, outRel } of declared.kept) {
-		const content = await git(gitDir, ["cat-file", "blob", oid], { raw: true });
+	for (const { oid, outRel, size } of declared.kept) {
+		let content;
+		try {
+			content = await git(gitDir, ["cat-file", "blob", oid], { raw: true });
+		} catch (error) {
+			if (error?.code === OBJECT_ALTERED) return { outcome: "policy", reason: REPOSITORY_ALTERED };
+			throw error;
+		}
+		// The caps were judged on the size the listing gave, the repository's own word: a file that is another length had its caps
+		// judged on something else.
+		if (held && content.length !== size) return { outcome: "policy", reason: REPOSITORY_ALTERED };
 		// outRel is REBUILT from validated segments, never the raw git path -- so it cannot contain
 		// traversal. safeJoin re-checks containment as defence in depth, and splits the posix outRel
 		// into host path segments so it is correct on Windows too.
@@ -352,14 +361,5 @@ export async function materializePiDir({ gitDir, sha, destDir, git = defaultGit,
 	return { written, skipped };
 }
 
-async function defaultGit(gitDir, args, { raw = false, maxBuffer = 16 * 1024 * 1024 } = {}) {
-	// -c protecting against a hostile repo config: no hooks, no external filters, no pager. The flags moved
-	// to git-hardening.mjs when a seventh copy of them turned out to be missing one (issue #286's sweep).
-	const hardened = [...GIT_READ_FLAGS, "-C", gitDir, ...args];
-	const { stdout } = await exec("git", hardened, {
-		encoding: raw ? "buffer" : "utf8",
-		maxBuffer,
-		env: gitReadEnv(),
-	});
-	return stdout;
-}
+/** What the commit names (git-hardening.mjs); no hook, no filter, no pager. */
+const defaultGit = makeCommitGit();

@@ -349,3 +349,13 @@ test("steps: every fault's sentence is one plain line that quotes nothing from t
 	assert.equal(STEP_FAULTS.value, "a text is not plain, put it in double quotes, with no quote or backslash inside");
 	assert.equal(STEP_FAULTS.indent, "start each step with two spaces and a dash, then put its other fields at four spaces");
 });
+
+test("a repository that holds something else than its commit says closes the gate, and the answer says that it was that", async () => {
+	const { OBJECT_ALTERED } = await import("../src/git-hardening.mjs");
+	for (const at of ["ls-tree", "cat-file"]) {
+		const git = async (_dir, [command]) => { if (command === at) throw Object.assign(new Error("altered"), { code: OBJECT_ALTERED }); return `100644 blob ${"a".repeat(40)}\t.pi/skills/deploy/SKILL.md\0`; };
+		assert.deepEqual(await readFlowGate({ folder: "/any", flow: "deploy", sha: "b".repeat(40), git }), { gate: "deny", altered: true }, at);
+	}
+	const other = async () => { throw Object.assign(new Error("gone"), { code: 128 }); };
+	assert.deepEqual(await readFlowGate({ folder: "/any", flow: "deploy", sha: "b".repeat(40), git: other }), { gate: "deny" });
+});

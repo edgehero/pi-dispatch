@@ -1,3 +1,4 @@
+import { OBJECT_ALTERED } from "../src/git-hardening.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -39,6 +40,32 @@ test("fork restores its exact source and trust paths before budget and starts an
 	const result = await runJob(job, deps);
 	assert.equal(result.outcome, "completed");
 	assert.deepEqual(calls, ["mint", "clone", "restore", "trust-reset", "stage", "reserve", "container", `promote:${fork.rootKey}.${fork.id}`]);
+});
+
+test("a fork whose base commit holds something else than it says is refused once, free, by that name", async () => {
+	const altered = async () => { throw Object.assign(new Error("altered"), { code: OBJECT_ALTERED }); };
+	for (const over of [{ baseHasExtensions: altered }, { resetTrustPaths: altered }]) {
+		const { job, deps, calls } = fixture(over);
+		const result = await runJob(job, deps);
+		assert.deepEqual([result.outcome, result.reason, result.budgetReserved], ["policy", "repository-altered", false], Object.keys(over)[0]);
+		assert.ok(!calls.includes("reserve") && !calls.includes("container"), calls.join());
+	}
+});
+
+test("a folder that jobs work in gives no fork archive its base: only a forge job's fresh clone does", async () => {
+	for (const [kind, expected] of [["github", 1], ["local", 0]]) {
+		const f = fixture();
+		let primes = 0;
+		f.deps.queueJobId = `${kind}-1`;
+		f.deps.forkStore.primeBase = async () => { primes++; return { ok: true }; };
+		f.deps.prepareWorkspace = async () => ({ workspace: "/workspace", jobDir: "/job", sha: baseSha });
+		f.deps.runContainer = async () => ({ code: 0, aborted: false });
+		const { fork: _, ...plain } = f.job;
+		const job = { ...plain, kind, resume: true, ...(kind === "local" ? { folder: "/workspace", trigger: { id: "nightly" } } : {}) };
+		assert.match(sessionKeyFor(job) ?? "", /^[0-9a-f]+$/, `${kind}: it has a key to keep a session under`);
+		assert.equal((await runJob(job, f.deps)).outcome, "completed", kind);
+		assert.equal(primes, expected, kind);
+	}
 });
 
 test("every known fork refusal stops before token mint, clone, token-cap read and reservation", async () => {

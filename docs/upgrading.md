@@ -976,6 +976,8 @@ What a job reads of its repository comes from what that repository holds. **Rele
 | Stored state | What changes and how to move it |
 |---|---|
 | A partial clone | Git no longer fetches for a job what its folder lacks. Where the folder never took its `.pi/`, the job is refused as `local-folder-unreadable-repo`, which is free: run `git sparse-checkout add .pi` there. One that holds its `.pi/` runs as it did, and so does a whole clone. |
+| The check for uncommitted changes | The CLI, the console and `/dispatch` make it before they queue a run in a folder. It ends after 30 seconds and looks through an index of at most 64 MiB. Past either nothing is queued and the answer says which it was; `pi-dispatch run --force` does not look. |
+| Run records | NEW reason [`repository-altered`](reasons.md#repository-altered): the job's repository holds something else than its commit says. It is free and not tried again. A console of an earlier release shows the word without an explanation. |
 | Triggers file, projects file, job data, Valkey keys, `.env` | UNCHANGED, checked: no field, version or setting is added. |
 | Mixed versions | Any order works. Each part reads a folder by the rules of its own release until it is upgraded, so move them all in one window. |
 | Rolling back | Nothing to undo: an earlier release reads no new file, field or key. |

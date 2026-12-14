@@ -1,3 +1,4 @@
+import { CHANGES_NOT_KNOWN } from "@edgehero/pi-dispatch/git-dirty";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -50,6 +51,7 @@ import {
   writeSubscriptions,
   enqueueDispatchRun,
   DISPATCH_RUN_COUNT_SCRIPT,
+  gitPageTime,
   revParseHead,
   GRAPH_LIMITS,
   cronRunStats,
@@ -1402,6 +1404,11 @@ test("enqueueDispatchRun refuses a dirty tree and a non-repo (both paths, no for
     ...dispatchFakes({ env, gitDirtyFn: () => null }).fakes,
   });
   assert.match(nonRepo.refused, /not a usable git repository/);
+  // One whose changes were not found is a repository all the same, and says what can be done.
+  for (const word of Object.keys(CHANGES_NOT_KNOWN)) {
+    const { refused } = await enqueueDispatchRun({ folder, flow: "fix", task: "t", aiInvoked: true, ...dispatchFakes({ env, gitDirtyFn: async () => word }).fakes });
+    assert.equal(refused, CHANGES_NOT_KNOWN[word](folder));
+  }
 });
 
 // Issue #524: the worker's folder rule, shared. A subfolder of a repository passed `gitDirty` (git status answers from
@@ -1480,6 +1487,34 @@ test("enqueueDispatchRun (aiInvoked) refuses when the flow gate denies or has no
     assert.match(res.refused, /not AI-triggerable/);
     assert.match(res.refused, /ai-trigger: allow/, `${gate} refusal names the required opt-in`);
   }
+});
+
+test("enqueueDispatchRun (aiInvoked) says of a folder that holds something else than its commit says that, and not that a flow is closed", async () => {
+  const { root, folder } = tempRootAndFolder("dr-altered-");
+  const env = { VALKEY_URL: "redis://x", PI_DISPATCH_RUN_ROOTS: root, PI_DISPATCH_RUN_PER_HOUR: "3" };
+  const { fakes } = dispatchFakes({ env, readFlowGateFn: async () => ({ gate: "deny", altered: true }) });
+  const { refused } = await enqueueDispatchRun({ folder, flow: "fix", task: "t", aiInvoked: true, ...fakes });
+  assert.match(refused, /holds something else than its commit says.*git fsck/);
+  assert.doesNotMatch(refused, /ai-trigger/);
+});
+
+test("one page's reads of git share one time, each has its own, and past it a folder is one that was not read", () => {
+  let at = 0;
+  const asked = [];
+  const exec = (cost) => (_file, args, { timeout, killSignal }) => { asked.push([timeout, killSignal]); at += cost; return `${args.at(-1)}\n`; };
+  const time = gitPageTime({ eachMs: 2_000, pageMs: 5_000, now: () => at });
+  assert.equal(revParseHead("/a", { exec: exec(1_900), time }), "HEAD");
+  assert.equal(revParseHead("/b", { exec: exec(1_900), time }), "HEAD");
+  assert.equal(revParseHead("/c", { exec: exec(1_200), time }), "HEAD");
+  assert.deepEqual(asked, [[2_000, "SIGKILL"], [2_000, "SIGKILL"], [1_200, "SIGKILL"]]);
+  assert.equal(revParseHead("/d", { exec: exec(1), time }), null, "nothing is started any more");
+  assert.equal(asked.length, 3);
+  assert.deepEqual(readFolderSkills({ folder: "/d", exec: exec(1), time }), { head: null, skills: [], truncated: false, unreachable: "not-a-git-repo" });
+  // Every folder of a page is read in the one time.
+  const times = new Set();
+  collectGraphInputs({ triggers: [{ type: "cron", folder: "/a" }, { type: "cron", folder: "/b" }], readFolder: ({ time: one }) => { times.add(one); return {}; } });
+  assert.equal(times.size, 1);
+  assert.equal([...times][0] === undefined, false);
 });
 
 test("enqueueDispatchRun (aiInvoked) refuses (gate never consulted) when HEAD cannot be resolved", async () => {

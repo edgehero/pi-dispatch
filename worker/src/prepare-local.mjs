@@ -1,10 +1,11 @@
-import { GIT_READ_FLAGS, gitReadEnv } from "./git-hardening.mjs";
+import { GIT_READ_FLAGS, OBJECT_MISSING, gitFolderEnv, gitReadLimits } from "./git-hardening.mjs";
 import { execFile } from "node:child_process";
 import * as realFs from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { envelopeProtectedIdentities, fileIdentity } from "./envelope.mjs";
 import { promisify } from "node:util";
-import { OBJECT_MISSING, materializePiDir } from "./materialize.mjs";
+import { GIT_FILE_MAX_BYTES, NO_PLAIN_FILE, isOwnGitDir, readJobFile } from "./job-file.mjs";
+import { materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
@@ -121,9 +122,14 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 	// allow-list (`transient.mjs`: EACCES and EIO are deliberately transient) throws InfraRetry, so a filesystem
 	// that cannot answer right now is retried rather than refused for good. Any other git failure (a missing git
 	// binary, a signal) still throws as it did.
+	//
+	// They are looked at BEFORE git too: where a HEAD, a config or a ref is no plain file, git is not asked. And the repository git found
+	// has to be this folder's own: a job's instructions come from the folder it works in.
+	if (holdsNoPlainFile(fs, folder)) return { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO };
 	let sha;
 	try {
 		sha = (await git(folder, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).trim();
+		if (git === defaultGit && !isOwnGitDir(folder, (await git(folder, ["rev-parse", "--absolute-git-dir"])).replace(/\r?\n$/, ""))) return { outcome: "policy", reason: LOCAL_FOLDER_UNREADABLE_REPO };
 	} catch (error) {
 		if (error?.code !== 1 && error?.code !== 128) throw error;
 		assertGitFilesReadable(fs, folder);
@@ -377,6 +383,21 @@ async function unbornHead(git, folder) {
  * A ref that is absent is ordinary (an unborn branch, or one only in packed-refs). Messages carry basenames only.
  */
 function assertGitFilesReadable(fs, folder) {
+	// One that is no plain file is no passing trouble of the disk: the refusal stands.
+	try { lookAtGitFiles(fs, folder); } catch (error) { if (error?.code !== NO_PLAIN_FILE) throw error; }
+}
+
+/** Whether one of those files is no plain file, or a HEAD or a ref longer than any. What the disk does not answer now is git's to find. */
+function holdsNoPlainFile(fs, folder) {
+	try {
+		lookAtGitFiles(fs, folder);
+		return false;
+	} catch (error) {
+		return error?.code === NO_PLAIN_FILE;
+	}
+}
+
+function lookAtGitFiles(fs, folder) {
 	const dotGit = join(folder, ".git");
 	const st = statOrRetry(fs, dotGit);
 	if (!st) return;
@@ -389,9 +410,11 @@ function assertGitFilesReadable(fs, folder) {
 		if (!statOrRetry(fs, gitDir)) return;
 	}
 	const head = readOrRetry(fs, join(gitDir, "HEAD"));
-	readOrRetry(fs, join(gitDir, "config"));
-	const ref = head === null ? null : /^ref:\s*(refs\/\S+)\s*$/m.exec(head)?.[1];
-	if (ref && !ref.split("/").includes("..")) readOrRetry(fs, join(gitDir, ref));
+	// Its settings may be as long as they are: they are opened, and not read here.
+	readOrRetry(fs, join(gitDir, "config"), { maxBytes: 0, orMore: true });
+	const ref = head === null ? null : /^ref:\s*(refs\/\S+)\s*$/.exec(head)?.[1];
+	// A folder there is what git leaves of a branch it keeps in its packed ones (`feature` beside `feature/x`): no file, as one that is absent.
+	if (ref && !ref.split("/").includes("..")) readOrRetry(fs, join(gitDir, ref), { orFolder: true });
 }
 
 function statOrRetry(fs, path) {
@@ -403,10 +426,12 @@ function statOrRetry(fs, path) {
 	}
 }
 
-function readOrRetry(fs, path) {
+function readOrRetry(fs, path, { maxBytes = GIT_FILE_MAX_BYTES, orMore = false, orFolder = false } = {}) {
 	try {
-		return fs.readFileSync(path, "utf8");
+		return readJobFile(path, { maxBytes, follow: true, fs }).toString("utf8");
 	} catch (error) {
+		if ((orMore && error?.size > maxBytes) || (orFolder && error?.folder === true)) return null;
+		if (error?.code === NO_PLAIN_FILE) throw error;
 		if (isDeterminateFsCode(error?.code)) return null;
 		throw new InfraRetry(`could not read the local folder's git files (${error?.code ?? "unknown"}): ${basename(path)}`);
 	}
@@ -421,7 +446,8 @@ async function defaultGit(gitDir, args) {
 	const { stdout } = await exec("git", [...GIT_READ_FLAGS, "-C", gitDir, ...args], {
 		encoding: "utf8",
 		maxBuffer: 16 * 1024 * 1024,
-		env: gitReadEnv(),
+		env: gitFolderEnv(gitDir),
+		...gitReadLimits(),
 	});
 	return stdout;
 }
