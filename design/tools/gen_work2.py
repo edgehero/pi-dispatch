@@ -43,7 +43,7 @@ PROJS = [
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
          merged="9", cpm="$2.05", spend=("$21.40", "$25.00", .86), health=("ok", "2 health targets met"), council=""),
     dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 1, 0, 0], merged="6", cpm="$0.48", spend=("$2.19", "$5.00", .44), health=None, council=""),
-    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
+    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 1, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
 
@@ -531,6 +531,7 @@ ISSUES = [
     (1456, "No limit: no turn limit and no dollar cap, a mixed pool included", "WorkAutomationEdit (Turns, On OpenRouter, On a plan), WorkConfirm (No limit), WorkNewTask, WorkSettingsEdit (maxTurns)"),
     (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirm, WorkRunActions, WorkHome, WorkBoard, WorkTask, WorkRun"),
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
+    (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkBoard, WorkRequests, WorkHome"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),

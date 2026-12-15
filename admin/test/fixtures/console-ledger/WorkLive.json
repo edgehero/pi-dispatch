@@ -1,7 +1,7 @@
 {
   "card": "WorkLive",
   "pr": 1356,
-  "words": "818a12bb422ee574539430bf475421862abf5d3cf66f15faf4dc4028376df9fb",
+  "words": "7f55c7dd62a934398e2b09ea0e29c4e41fa751d615a6c2cec9066aad2f0e98ee",
   "elements": [
     {"el":"p-wlv-pill","kind":"panel","status":"illustrative","reason":"the card's demo of the top line's pill; the console draws it in the shell (`#live-status`), the state element below"},
     {"el":"p-wlv-reads","kind":"panel","status":"illustrative","reason":"the card's demo of a read that fails; every live page's panels say it, the state element below"},

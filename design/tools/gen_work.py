@@ -25,7 +25,7 @@ from gen_roadmaps import sm
 ISSUE = "#1352"
 GROUP = "Work first"
 HEALTH = ("attention", "3 problems")  # build3's proxy (billing#260 could not start), ops-desk's crash loop, claude-team's sign-in
-NEEDS = 9   # everything that waits for a person: the 4 tasks of the lane and the 5 of HOME_MORE; the badge on every card
+NEEDS = 10  # everything that waits for a person: the 5 tasks of the lane and the 5 of HOME_MORE; the badge on every card
 
 
 def readme(name, text_):
@@ -38,7 +38,7 @@ SYSTEM_NAV = [("runs", "Runs"), ("fleet", "Fleet"), ("spend", "Spend"), ("config
 # A project's colour is its slot: the first four projects in the projects file's order (bundle.css `.wf-pdot--1` to `--4`),
 # any other project faint ink. The console assigns the same slots in the same order.
 PROJECT_SLOT = {"api": 1, "web": 2, "billing": 3, "docs": 4}
-SIDEBAR_PROJECTS = [("api", 5), ("web", 5), ("billing", 2), ("docs", 1), ("ops", 1)]
+SIDEBAR_PROJECTS = [("api", 5), ("web", 5), ("billing", 2), ("docs", 1), ("ops", 2)]
 
 
 def slot_class(base, project):
@@ -47,7 +47,7 @@ def slot_class(base, project):
 
 
 MARKS = {  # #1325's status slot: one mark, its shape alone says the state; the word is its name and tooltip
-    "ask": ("?", "Asks you"), "decide": ("!", "Yours to decide"), "fix": (None, "Needs a fix"), "ready": (None, "Ready"),
+    "ask": ("?", "Asks you"), "decide": ("!", "Yours to decide"), "todo": (None, "Yours to do"), "fix": (None, "Needs a fix"), "ready": (None, "Ready"),
     "run": (None, "Working"),  # beside a tile that waits for something at work, not a task's own state
 }
 
@@ -56,7 +56,7 @@ def mark(kind=None):
     if not kind:
         return '<span class="mk" aria-hidden="true"></span>'
     glyph, word = MARKS[kind]
-    inner = glyph if glyph else ic({"fix": "attention", "ready": "done", "run": "running"}[kind], "ic ic--sm")
+    inner = glyph if glyph else ic({"todo": "box", "fix": "attention", "ready": "done", "run": "running"}[kind], "ic ic--sm")
     return f'<span class="mk mk--{kind}" role="img" aria-label="{word}" title="{word}">{inner}</span>'
 
 
@@ -243,6 +243,18 @@ T = {
              blocks="nothing", blocks_short="nothing", spent="nothing: refused before spend", spent_short="nothing spent",
              btns=[("Start the proxy", "play"), ("Open build3", "chev-r")], after="Start the proxy is a request to build3&#39;s worker: sent, taken, done or refused.",
              prio="normal", setup=True),
+        dict(ref="ops-16", p="ops", title="Find out why the UPS beeps", mk="todo", kind="To do", quote=True,
+             ask="The UPS battery is worn out: it holds mini1 for 4 minutes, not 20. Can someone buy two new ones and swap them?", run="local-5b3e", auto=None, host="mini1", at="15:35", since="4m",
+             came="only a person can buy a part and put it in. pi-dispatch cannot check it, so it takes your word",
+             steps=[("Buy 2 batteries, 12 V 7 Ah, F2 terminals", False), ("Swap them with the UPS on: the 6 steps are under How to swap them", False), ("Tell pi they are in, so it runs the UPS self-test", False)],
+             due="Mon 12 Oct: until then mini1 has 4 minutes on battery", due_short="Mon 12 Oct",
+             outside="about €38, paid by you, not by pi-dispatch: pi&#39;s estimate from batteries.example", outside_short="about €38 outside, pi&#39;s estimate",
+             **{"for": "anyone on ops"},
+             blocks="nothing: mini1 keeps running, with 4 minutes on battery", blocks_short="nothing",
+             spent="$0.06 of its $1.00 limit, on OpenRouter; it holds no slot while it waits", spent_short="$0.06 of $1.00",
+             btns=[("Done…", "done"), ("Remind me Fri", "clock"), ("Can&#39;t do this", "comment")],
+             after="Done asks what to tell pi. pi never buys: a link opens the shop.", later="Remind me Fri",
+             after_full="Tell pi opens a preview first. pi never buys: a link opens the shop.", prio="normal"),
     ],
     "review": [
         dict(ref="api#158", p="api", title="Rotate the staging key", say="PR #162 · 9 of 9 checks passed · waits for a review", meta=["3h"], who="lee"),
@@ -295,6 +307,21 @@ NEED_MORE = {
         change="the 14 fail for a different reason than the 11",
         links=[("The flaky test list", "github.com")],
         checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "1 job slot and up to $8.00, on OpenRouter, the model it drew"), ("Declining holds", "1 job slot and up to $5.00, its usual limit")]),
+    "ops-16": dict(
+        short="The UPS has reported RB, replace battery, since 09:40. Its self-test held mini1 for 4 minutes; new, it held 20. The batteries are from March 2022.",
+        details=[("How to swap them", "1. Leave the UPS on and plugged in.\n2. Open the front panel: one screw at the bottom.\n3. Pull the battery tray out by its tab.\n4. Unplug the red and black leads, red first on, black first off.\n5. Swap both batteries, same way round, and plug the leads back.\n6. Slide the tray in and close the panel. The UPS beeps once.", []),
+                 ("What pi read", "upsc ups@mini1 on mini1: ups.status OL RB, battery.runtime 240 s, battery.mfr.date 2022/03/14. The self-test at 15:31 ended with a warning: replace battery.", [])],
+        effects=[("Ordered, not in yet", "the task leaves Needs you and waits in In line until the day you give, holding no slot; that day it asks if they came"),
+                 ("Done: they are in", "pi runs the UPS self-test and says how long it holds mini1, one more run with a limit of $1.00"),
+                 ("Can&#39;t do this", "your words go to pi, which plans again")],
+        change=None,
+        links=[("Battery, 12 V 7 Ah, F2, 2 pieces", "batteries.example"), ("The UPS manual, battery page", "ups-maker.example")],
+        fields="""<div class="field field-row" data-with="_wait"><div><label for="ny-arr">Arrives</label><input class="input" id="ny-arr" type="date" value="2026-10-10"></div>
+    <div><label for="ny-ord">Order number, if you want pi to have it</label><input class="input" id="ny-ord" placeholder="As the shop wrote it"></div></div>
+    <div class="field" data-with="_words"><label for="ny-cant">What stops you</label><input class="input" id="ny-cant" placeholder="pi plans again with your words"></div>""",
+        checked=[("Asked", "15:35 UTC by local-5b3e, ops-16 on mini1"), ("For", "anyone on ops"),
+                 ("Done holds", "1 job slot and up to $1.00, on OpenRouter, the model it drew, once you say they are in"),
+                 ("Cannot check", "that it was done: Done is your word")]),
     "docs#88": dict(
         short="The changelog moves out of the repository&#39;s root. pi needs to know which site hosts it before it moves the file and its links.",
         details=[("Where it could go", "docs.acme.dev builds from docs/ and has a release notes page. The main site builds from site/ and links to the changelog from its footer. Either is one move and a redirect.", [])],
@@ -441,23 +468,40 @@ def by_agent(words):
     return f'{words} <span class="ny__who">· the agent</span>'
 
 
+def need_steps(t, who=False):
+    """A To do's steps (#1470): pi's, in order. A person ticks them; a tick is kept on the request, for everyone."""
+    n = sum(1 for _, d in t["steps"] if d)
+    li = "".join(f'<li{" class=\"is-done\"" if d else ""}><label><input type="checkbox"{" checked" if d else ""}><span>{s}</span></label></li>' for s, d in t["steps"])
+    tail = f'<span class="ny__who">{n} of {len(t["steps"])} done{" · the agent" if who else ""}</span>'
+    return f'<ul class="ny__steps" aria-label="Steps, {n} of {len(t["steps"])} done">{li}</ul>{tail}'
+
+
+def todo_facts(t, full=False):
+    """What a To do says in place of pi suggests (#1470): its steps, when it is needed, what it costs outside pi-dispatch
+    (its own line and currency, never added to Paid) and, in full, whom it is for."""
+    return ([("Steps", need_steps(t, who=full)), ("Needed by", by_agent(t["due"]) if full else t["due"]),
+             ("Costs outside", by_agent(t["outside"]) if full else t["outside"])] + ([("For", t["for"])] if full else []))
+
+
 def need_full(t, top, lead):
     """The item in full, on its task: everything Home folds, open; the choices with what each does; one solid Send."""
     rec = t.get("suggest") or ""
-    word_row = lambda c: {"Decline": "decline", "Ask a question back": "_words", "Something else": "_words"}.get(c, "other")   # the rows whose box shows while they are picked
+    word_row = lambda c: {"Decline": "decline", "Ask a question back": "_words", "Something else": "_words", "Can&#39;t do this": "_words", "Ordered, not in yet": "_wait"}.get(c, "other")   # the rows whose box shows while they are picked
     cap = lambda e: e if re.match(r"(?:gh|gl)-|pi ", e) else e[0].upper() + e[1:]   # an id and pi keep their own case
     if t.get("setup") or not t.get("effects"):
         choose = f'<div class="ny__acts">{need_btns(t, True)}</div>'
     else:
         opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}" value="{word_row(c)}"{' checked' if rec and c.startswith(rec) else ''}>
   <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{by_agent(cap(e) + ".") if t["mk"] == "ask" and c != "Something else" else cap(e) + "."}</small></span></label>""" for c, e in t["effects"])
-        send = "Send answer" if t["mk"] == "ask" else "Decide"
+        send = {"ask": "Send answer", "todo": "Tell pi"}.get(t["mk"], "Decide")
         choose = (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>{t.get("fields", "")}'
-                  f'<div class="ny__acts">{btn(send, "answer", "comment")}<span class="ny__after">{t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
+                  f'<div class="ny__acts">{btn(send, "answer", "comment")}{btn(t["later"], "ghost", "clock") if t.get("later") else ""}'
+                  f'<span class="ny__after">{t.get("after_full") or t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
     sug = (f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}.' + (f' It would change its mind if {t["change"]}.' if t.get("change") else "")
-           if t.get("suggest") else f'nothing: {t["reason"]}.')
+           if t.get("suggest") else f'nothing: {t.get("reason", "")}.')
     why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
-    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + [("What to do", t["fix"]) if t.get("fix") else ("pi suggests", by_agent(sug)), ("Blocks", by_agent(t["blocks"])), ("Spent", t["spent"])]
+    first = [("What to do", t["fix"])] if t.get("fix") else todo_facts(t, full=True) if t.get("steps") else [("pi suggests", by_agent(sug))]
+    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"])), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {by_agent(t["short"])}</p>' if t.get("short") else ""
     more = need_more_parts(t, short=False, effects=False, change=False, full=True) if (t.get("details") or t.get("links") or t.get("checked")) else ""
@@ -493,7 +537,11 @@ def need(t, size="row", solid=False):
     if size == "full":
         return need_full(t, top, lead)
     if size == "card":
-        if t.get("fix") or t.get("always"):   # a fix says what to do; an always-on automation suggests nothing
+        if t.get("steps"):   # a To do (#1470): how far, by when, and what it costs outside pi-dispatch
+            n = sum(1 for _, d in t["steps"] if d)
+            sug = (f'<p class="ny__s">{sm("box")}Steps {n} of {len(t["steps"])} · needed by {t["due_short"]}</p>'
+                   f'<p class="ny__s">{sm("spend")}{t["outside_short"]}</p>')
+        elif t.get("fix") or t.get("always"):   # a fix says what to do; an always-on automation suggests nothing
             sug = ""
         elif t.get("suggest"):
             sug = f'<p class="ny__s">pi suggests <b>{t["suggest"]}</b>, {t["sure"]}</p>'
@@ -510,12 +558,14 @@ def need(t, size="row", solid=False):
   <p class="tk__meta"><span>{t["spent_short"]}</span><span>{code(t["run"])}</span></p>
 </article>"""
     if t.get("fix"):
-        first = ("What to do", t["fix"])
+        first = [("What to do", t["fix"])]
+    elif t.get("steps"):
+        first = todo_facts(t)
     elif t.get("suggest"):
-        first = ("pi suggests", f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}')
+        first = [("pi suggests", f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}')]
     else:
-        first = ("pi suggests", f'nothing: {t["reason"]}')
-    facts = [("Why you", t["came"]), first, ("Blocks", t["blocks"]), ("Spent", t["spent"])]
+        first = [("pi suggests", f'nothing: {t["reason"]}')]
+    facts = [("Why you", t["came"])] + first + [("Blocks", t["blocks"]), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     return f"""<li class="ny">{top}
   <b class="ny__t">{t["title"]}</b>
@@ -703,6 +753,14 @@ def task_panel():
 # since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, so the
 # console can paste them; what stays here is each page's own.
 CSS = """
+.mk--todo { background: var(--parked); color: var(--on-parked); }
+.mk--todo .ic { width: 12px; height: 12px; }
+.ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
+.ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
+.ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"] { display: none; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
@@ -866,7 +924,7 @@ def waiting_panel(title, issues, sentence, id_=""):
 
 def flow_strip(id_="p-wh-flow"):
     """The six lanes as one connected strip, left to right: where every task is now, and one line of health under it."""
-    data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "4", "4 tasks; the first blocks the launch"),
+    data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "5", "5 tasks; the first blocks the launch"),
             ("review", "3", "checks or a review pending"), ("merge", "1", "merging is yours"), ("done", str(DONE_TODAY), "today; $0.86 paid, 4 ran on plans")]
     lane = {k: (n, t, g) for k, n, t, g, _ in LANES}
     cells = []
@@ -876,7 +934,7 @@ def flow_strip(id_="p-wh-flow"):
         refs = "".join(f'<i>{x["ref"]}</i>' for x in T[k][:3])
         cells.append(f'<a class="fl__s tone-{t}{cur}" href="#"><span class="fl__l">{sm(g)}{n}</span><b>{num}</b><small>{line}</small><span class="fl__refs">{refs}</span><span class="fl__t" aria-hidden="true"></span></a>')
     return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
-  <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">14 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
+  <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">15 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="fl__row">{"".join(cells)}</div>
   <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra 44% of its month</span><a class="link" href="#">System</a></p>
 </section>"""
@@ -973,7 +1031,7 @@ def home_page():
     right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
     viewer = wcard("As a viewer", f'<ul class="nys">{as_viewer(T["you"][0])}{as_viewer(T["you"][1])}</ul>' + props([
-        ("The greeting", "9 things need you, 3 tasks are moving. No goal named."),
+        ("The greeting", "10 things need you, 3 tasks are moving. No goal named."),
         ("Where the work is", "each lane&#39;s count and references, and the health line&#39;s counts"),
         ("Needs you", "each item as above: its kind, project, reference, priority, how long it has waited and how the council decided"),
         ("pi is working on", "each task&#39;s reference, step, time and limit; no title and no sentence"),
@@ -998,7 +1056,7 @@ def home_page():
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s goal date", "Waits for #1310: a goal and its slack show once goals land.")])}</div>""", id_="p-wh-states")
-    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 9 things need you; the first blocks the billing launch.") + flow_strip() +
+    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 10 things need you; the first blocks the billing launch.") + flow_strip() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>' +
              f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{waiting}</div></div>' + states)
     return wshell("Home", ["Home"], inner)
@@ -1499,8 +1557,8 @@ def assistant_panel():
   <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Change", "")}<span class="muted">Nothing starts until you confirm.</span></div>
 </div>"""
     msgs = (me("15:38", "what&#39;s going on?") +
-            pi("15:38", f"""<p><b>3 tasks are moving and 9 things need you.</b> 4 of them are tasks; these three stop other work:</p><ul class="as-mini">{mini}</ul>
-  <p>The other six wait on Needs you. 5 of 9 slots are busy, $15.04 of today&#39;s $25.00 is paid on OpenRouter, and Claude Max needs signing in again, so new runs draw among the pools&#39; other models.</p>
+            pi("15:38", f"""<p><b>3 tasks are moving and 10 things need you.</b> 5 of them are tasks; these three stop other work:</p><ul class="as-mini">{mini}</ul>
+  <p>The other seven wait on Needs you. 5 of 9 slots are busy, $15.04 of today&#39;s $25.00 is paid on OpenRouter, and Claude Max needs signing in again, so new runs draw among the pools&#39; other models.</p>
   <div class="as-acts">{btn("Answer api#131", "answer", "parked")}{btn("Open build3", "", "fleet")}</div>""", "read Home, Tasks and System · $0.004") +
             me("15:40", "every monday update the dependencies in billing and open one pull request") +
             pi("15:40", f"<p>Here it is as an automation. It is a new trigger for billing, like the ones under Automations.</p>{auto}", "read Automations and Spend · $0.006"))
@@ -1993,10 +2051,10 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The greeting** says the state in one sentence: 3 tasks moving, 9 things need you, the first blocks the launch.
+- **The greeting** says the state in one sentence: 3 tasks moving, 10 things need you, the first blocks the launch.
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
-- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 9; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
+- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 10; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time, and where its model was drawn: the plan it runs on, or its dollar limit on OpenRouter. What it used is shown once the run ends, in that unit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
@@ -2031,6 +2089,7 @@ README = {
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane, and where its model was drawn: a plan, or its dollar limit on OpenRouter; what it used shows once the run ends, in that unit (a plan&#39;s share, or dollars paid). Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
 - **A task whose request its council has** (#1240) stays in Needs you, last, and says so in place of asking. The lane's number is of the tasks only a person can move, and its line says the others: "Only a person can move these, and 3 with a council". Home's strip and a project's board count the same way, so they agree with the one number of what needs you.
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
+- **A To do** (#1470), what only a person can do outside pi-dispatch (here ops-16, buy and swap the UPS battery): its parcel mark, its steps done, the day it is needed by and its cost outside, with Done… and Remind me. Once ordered it leaves Needs you and waits in In line with the day it arrives, holding no slot.
 - **A question from an automation that is always on** that names an issue or a pull request on a forge is that item's card in Needs you (#1461), with a work record or none, and one task however many ask on it. One that names no item sits under the lane's tasks, in its own words, with Answer and its page: it is no task, so the lane's count leaves it out and a line says so. Either way its answer starts no run and spends nothing.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
