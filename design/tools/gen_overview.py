@@ -113,15 +113,16 @@ def run(a, jid, host, title=""):
     else:
         lab = f'<text class="tp-l tp-l--out-run" x="{x:.2f}%" dx="-8" y="{PY+18}" text-anchor="end">{E(jid)}<tspan class="tp-sub2" dx="6">{E(host)}</tspan></text>'
     return f'<rect class="tp--run" x="{x:.2f}%" y="{PY}" width="{w:.2f}%" height="{PH}" rx="13"><title>{E(jid)} {E(title)} running on {E(host)}</title></rect>{lab}'
-def parked(a, b, jid):
+def parked(a, b, jid, at="15:13"):
     x = pc(a); w = pc(b) - x
-    return (f'<rect class="tp--parked" x="{x:.2f}%" y="{PY}" width="{w:.2f}%" height="{PH}" rx="13"><title>{E(jid)} parked at 15:13</title></rect>'
+    return (f'<rect class="tp--parked" x="{x:.2f}%" y="{PY}" width="{w:.2f}%" height="{PH}" rx="13"><title>{E(jid)} parked at {at}</title></rect>'
             f'<text class="tp-l tp-l--parked" x="{x:.2f}%" dx="12" y="{PY+18}">{E(jid)}</text>'
             f'<line class="tail" x1="{pc(b):.2f}%" x2="{NOWX:.2f}%" y1="{PY+19}" y2="{PY+19}"/>'
-            f'<text class="tail-t" x="{pc(b):.2f}%" dx="6" y="{PY+11}">waiting for you</text>')
-def failed(a, b, jid):
+            # Its words only where the tail can hold them; a short tail is the dotted line alone, never words over now.
+            + (f'<text class="tail-t" x="{pc(b):.2f}%" dx="6" y="{PY+11}">waiting for you</text>' if ppx(NOW - b) >= 80 else ""))
+def failed(a, b, jid, at="15:10"):
     x = pc(a); w = max(pc(b) - x, 1.2)
-    return (f'<rect class="tp--failed" x="{x:.2f}%" y="{PY}" width="{w:.2f}%" height="{PH}" rx="13"><title>{E(jid)} failed at 15:10</title></rect>'
+    return (f'<rect class="tp--failed" x="{x:.2f}%" y="{PY}" width="{w:.2f}%" height="{PH}" rx="13"><title>{E(jid)} failed at {at}</title></rect>'
             f'<text class="tp-l tp-l--out-failed" x="{x:.2f}%" dx="-8" y="{PY+18}" text-anchor="end">{E(jid)} failed</text>')
 def refused(t, jid):
     return (f'<circle class="tp-ref" cx="{pc(t):.2f}%" cy="{PY+13}" r="12"/>'
