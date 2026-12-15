@@ -135,7 +135,7 @@ def person_menu():
     return f"""<details class="wf-menu" open>
   <summary class="wf-me wf-me--remembered" title="ops, Operator, remembered">{person("op")}<span><b>ops</b><small>Operator, remembered</small></span></summary>
   <div class="wf-menu__b">
-    <p class="wf-menu__l">Signed in <time datetime="{FIXTURE_DATE}T13:39:00Z" title="Signed in 8 Oct, 13:39 UTC">2h ago</time></p>
+    <p class="wf-menu__l">Signed in <time datetime="{STORY_DATE}T13:39:00Z" title="Signed in 9 Dec, 13:39 UTC">2h ago</time></p>
     <button class="wf-menu__i" type="button">{ic("theme")}<span>Theme<small>follows the system</small></span></button>
     <button class="wf-menu__i" type="button">{ic("logout")}<span>Sign out<small>this browser only, which stops remembering it</small></span></button>
   </div>
@@ -574,7 +574,7 @@ def credentials_page():
     forge = wcard("Forge tokens", wt([("Attempt", False), ("Repository", False), ("May", False), ("Ends", False)], [
         [code("gh-8d14"), "acme/web", "push a branch, open a pull request", "with the job"],
         [code("gh-3c90"), "acme/billing", "push a branch, open a pull request", "with the job"],
-        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 13:22, when it ended"],
+        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 14:47, when it ended"],
         [code("gl-21a0"), "acme/infra, GitLab", "push a branch, open a merge request", "not revocable: ends at its set time"],
         [code("gh-e9a0"), "acme/billing", "none: it never started", "never issued"]]) +
         '<p class="wf-sys__l">A GitHub App token: one repository, one hour at most, revoked when the job ends. A personal token, gh, or a GitLab, Forgejo or Azure token cannot be revoked; the run says so.</p>', id_="p-wcr-forge")

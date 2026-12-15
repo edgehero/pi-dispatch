@@ -42,8 +42,8 @@ PROJS = [
          merged="31", cpm="$1.12", spend=("$24.10", "$35.00", .69), health=("ok", "3 health targets met"), council=""),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
          merged="9", cpm="$2.05", spend=("$21.40", "$25.00", .86), health=("ok", "2 health targets met"), council=""),
-    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 1, 0, 0], merged="6", cpm="$0.48", spend=("$2.19", "$5.00", .44), health=None, council=""),
-    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 1, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
+    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=("$2.19", "$5.00", .44), health=None, council=""),
+    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
 
@@ -274,14 +274,21 @@ def run_page():
 </ul>""", id_="p-wr-could")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Took", "18m · 52m ago"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
+          ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
   {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
   {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
                                   ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
 </aside>"""
+    # A run with No limit (#1456): turns and dollars with no "of", and what is still there to stop it, said beside them.
+    nolimit = wcard("A run with No limit", f"""{props([("Turns", "74, No limit"), ("Paid", "$3.12 on OpenRouter; No limit of its own, this deployment&#39;s cap is $10.00 a run")])}
+  <h3 class="wf-h3">What can still stop it</h3>
+  {nexts([("spend", "This deployment&#39;s cap for one run", "$10.00, PI_MAX_COST_USD: it applies wherever it is set. Where it is not, dollars show with no cap beside them"),
+          ("clock", "The idle limit", "15 minutes with nothing done; the stall and time limits too, where they are set"),
+          ("pie", "A plan&#39;s window", "for a run on a plan"), ("cancel", "Stop", "a person&#39;s, at any time")])}""" +
+                    note("No limit lifts only the automation&#39;s own turn limit and dollar cap. Turns then read as taken, never &#34;of&#34; a number."), id_="p-wr-nolimit", sub="another attempt&#39;s facts (#1456)")
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}</div>{side}</div>' + review_states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}</div><div class="wf-stack">{side}{nolimit}</div></div>' + review_states)
     return wshell("Tasks", ["Tasks", "web#516", "Attempt gh-4c2e"], inner)
 
 
@@ -390,7 +397,7 @@ def spend_page():
                   note("Dollars billed: OpenRouter, and the small jobs that run on it. A run on a plan bills nothing and is not in a bar."), id_="p-wsp-days")
     plans = wcard("Plans", f"""{meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%")}
   {meterrow("Claude Max, week", "resets Mon 00:00", 0.61, "61%", "100%")}
-  {meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%")}
+  {meterrow("Google AI Ultra, month", "resets 1 Jan", 0.44, "44%", "100%")}
   <p class="wf-sys__l">ChatGPT Pro reports no window; a limit shows here when one is met, none today. Each plan in its own unit, never added to what was paid.</p>""",
                   id_="p-wsp-plans", end='<a class="link" href="#">Models</a>')
     rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "5 now, 6 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
@@ -425,8 +432,8 @@ def models_page():
     plans = wcard("Plans and the key", wt([("", 0), ("Plan", 0), ("Use", 0), ("Resets", 0)], [
         [mark("fix"), "Claude Max " + code("claude-team"), "needs signing in again since 15:31; last read 15:20: 5 hours 38%, week 61%", "5 hours 17:10, week Mon 00:00"],
         ["", "ChatGPT Pro " + code("chatgpt-main"), "reports no window; a limit shows when one is met, none today", "said when met"],
-        ["", "Google AI Ultra " + code("ultra-main"), "44% of its month", "1 Nov"],
-        ["", "OpenRouter key", "$31.60 of $50.00 left this month, read 15:30 without a call; $15.04 of the $25.00 day cap paid", "the key: 1 Nov; the cap: 00:00 UTC"]]) +
+        ["", "Google AI Ultra " + code("ultra-main"), "44% of its month", "1 Jan"],
+        ["", "OpenRouter key", "$31.60 of $50.00 left this month, read 15:30 without a call; $15.04 of the $25.00 day cap paid", "the key: 1 Jan; the cap: 00:00 UTC"]]) +
         note("Each in its own unit: a plan&#39;s window, the key&#39;s dollars. They are never added up."),
         id_="p-wm2-plans", end='<a class="link" href="#">Connections</a>')
     rows = [["claude-sonnet-5-5", "strong", "118", "81%", "70%", "on a plan", "$1.10"], ["gpt-6.2-sol", "strong", "64", "76%", "61%", "on a plan", "$0.96"],
@@ -545,10 +552,10 @@ ISSUES = [
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),
-    (1456, "No limit: no turn limit and no dollar cap, a mixed pool included", "WorkAutomationEdit (Turns, On OpenRouter, On a plan), WorkConfirm (No limit), WorkNewTask, WorkSettingsEdit (maxTurns)"),
+    (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Turns, On OpenRouter, On a plan), WorkConfirm (No limit), WorkNewTask, WorkRun (With No limit), WorkSettingsEdit (maxTurns)"),
     (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirm, WorkRunActions, WorkHome, WorkBoard, WorkTask, WorkRun"),
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
-    (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkBoard, WorkRequests, WorkHome"),
+    (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHome, WorkBoard, WorkRequests, WorkTask (its states)"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHome (What ran, and what is next), WorkRunTimeline"),
 ]
 NO_PAGE = [
@@ -725,15 +732,17 @@ README2 = {
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
-- **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
+- **The side**: the task, the attempt, what started it, time, turns taken of its limit, cost, and follow-ups (#1309). A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so. Under the hood folds the machine, model, what it loaded and its session.
 
-**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`, `p-wr-review-states`.
+**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`.
 
 **The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
 
 **Added for #1310.** The review, from the carry-over list. It comes after the checks, also under a merge grant, as the owner accepted on 9 Dec and said again on 15 Dec; until then the grant's review runs before them. A rejection with no finding sends nothing back, since nothing in it says what to fix.
+
+**Added for #1456.** Turns on the side, and a run with No limit, in the words the owner decided on 15 Dec: No limit is never "no dollar cap at all" where the deployment sets one.
 
 {FIX} The run gh-4c2e is sample data.
 """,

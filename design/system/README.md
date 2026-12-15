@@ -86,8 +86,9 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
   - money has 2 decimals ($15.04), with full precision on hover;
   - cost is in the unit it is billed in: dollars paid on an API key ("$1.12 of $3.00 on OpenRouter"), a share of the window on a plan ("Google AI Ultra 44% of its month"), with the list price only as a second figure ("at list price");
   - paid dollars and plan use are two lines; never add them into one figure;
+  - what a person pays outside pi-dispatch for a To do (#1470) stands on its own line, in its own currency, as the agent's estimate, and is in no figure of pi-dispatch's;
   - a pool draws its model when the run starts, so before then name the pool and the bound of each kind ("drawn from strong: up to $2.00 on OpenRouter, or a plan within its window"); after it, name the model and its plan or key. A retry, answer or follow-up keeps the drawn model;
-  - a person may choose No limit for turns or dollars (#1456). Write "No limit" and say what still stops the run: the idle limit, a plan's window, Stop;
+  - a person may choose No limit for turns or dollars (#1456). It lifts only the task's or the automation's own limit: the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so. Write "No limit", show turns taken with no "of", and say what still stops the run: that cap, the idle limit, a plan's window, Stop;
   - tokens use separators (125,448), or M with 2 decimals in summaries;
   - CPUs are cores, memory is GiB;
   - durations read 12m, 1h 20m, or 00:12:19 as elapsed time;

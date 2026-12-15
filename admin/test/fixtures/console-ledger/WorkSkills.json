@@ -1,7 +1,7 @@
 {
   "card": "WorkSkills",
   "pr": 1355,
-  "words": "c322e8cc77f806a43d65b01fab38928655838b4bb79aafd12641c557d96db24e",
+  "words": "1d05d124b38b82c9c789bbe3b9aa88d6c71e4ec54efaca1c0eeda890c35e975b",
   "elements": [
     {"el":"p-wsk-list","kind":"panel","status":"new","source":"admin/src/console/panels/skills.mjs#skillsList","golden":["panels/skills.operator","panels/skills.viewer"],"shows":["Skills pi can run in web","Where it lives","unreadable, line 9","skipped by pi"],"reason":"Started by says the trigger in its own words (label pi:frontend), where the card has an automation's name: automations have no names until #1359 builds their page"},
     {"el":"p-wsk-bad","kind":"panel","status":"new","source":"admin/src/console/panels/skills.mjs#skillsToFix","golden":["panels/skills.operator"],"shows":["triage: steps unreadable","changelog: pi skips this file"]},

@@ -38,7 +38,7 @@ SYSTEM_NAV = [("runs", "Runs"), ("fleet", "Fleet"), ("spend", "Spend"), ("config
 # A project's colour is its slot: the first four projects in the projects file's order (bundle.css `.wf-pdot--1` to `--4`),
 # any other project faint ink. The console assigns the same slots in the same order.
 PROJECT_SLOT = {"api": 1, "web": 2, "billing": 3, "docs": 4}
-SIDEBAR_PROJECTS = [("api", 5), ("web", 5), ("billing", 2), ("docs", 1), ("ops", 2)]
+SIDEBAR_PROJECTS = [("api", 5), ("web", 5), ("billing", 2), ("docs", 2), ("ops", 1)]
 
 
 def slot_class(base, project):
@@ -230,6 +230,18 @@ T = {
              spent="$4.71 of its $5.00 limit, on OpenRouter, the model it drew; each answer starts one more run, with a limit of its own", spent_short="$4.71 of $5.00",
              btns=[("Approve $8.00", "spend"), ("Decline", "")], after="Each opens a preview first, and pi goes on after each. Approve holds up to $8.00, Decline up to $5.00.",
              prio="high"),
+        dict(ref="docs#93", p="docs", title="Find out why the UPS beeps", mk="todo", kind="To do", quote=True,
+             ask="The UPS battery is worn out: it holds mini1 for 4 minutes, not 20. Can someone buy two new ones and swap them?", run="gh-5b3e", auto=None, host="mini1", at="14:32", since="1h 7m",
+             came="only a person can buy a part and put it in. pi-dispatch cannot check it, so it takes your word",
+             steps=[("Buy 2 batteries, 12 V 7 Ah, F2 terminals", False), ("Swap them with the UPS on: the 6 steps are under How to swap them", False), ("Press its test button, and note how many minutes it says", False)],
+             due="Mon 14 Dec: until then mini1 has 4 minutes on battery", due_short="Mon 14 Dec", high="High from Sun 13 Dec, one day before",
+             outside="about €38, paid by you, not by pi-dispatch: pi&#39;s estimate from batteries.example", outside_short="about €38 outside, pi&#39;s estimate",
+             **{"for": "anyone on docs"},
+             blocks="nothing: mini1 keeps running, with 4 minutes on battery", blocks_short="nothing",
+             spent="$0.06 of its $1.00 limit, on OpenRouter; it holds no slot while it waits", spent_short="$0.06 of $1.00",
+             btns=[("Done…", "done"), ("Remind me…", "clock"), ("Can&#39;t do this", "comment")],
+             after="Done asks what to tell pi. A comment on docs#93 does not settle it. pi never buys: a link opens the shop.", later="Remind me…",
+             after_full=f"Tell pi opens a preview first. Report it here, or with {code('pi-dispatch chat gh-5b3e')}: a comment on docs#93 does not settle it.", prio="normal"),
         dict(ref="docs#88", p="docs", title="Move the changelog", mk="ask", kind="Question", quote=True,
              ask="Which site should host the changelog, docs or the main site?", run="gh-6d3b", auto=None, host="mini1", at="15:20", since="19m",
              came="pi asked a person, and its run waits for the answer",
@@ -243,18 +255,6 @@ T = {
              blocks="nothing", blocks_short="nothing", spent="nothing: refused before spend", spent_short="nothing spent",
              btns=[("Start the proxy", "play"), ("Open build3", "chev-r")], after="Start the proxy is a request to build3&#39;s worker: sent, taken, done or refused.",
              prio="normal", setup=True),
-        dict(ref="ops-16", p="ops", title="Find out why the UPS beeps", mk="todo", kind="To do", quote=True,
-             ask="The UPS battery is worn out: it holds mini1 for 4 minutes, not 20. Can someone buy two new ones and swap them?", run="local-5b3e", auto=None, host="mini1", at="15:35", since="4m",
-             came="only a person can buy a part and put it in. pi-dispatch cannot check it, so it takes your word",
-             steps=[("Buy 2 batteries, 12 V 7 Ah, F2 terminals", False), ("Swap them with the UPS on: the 6 steps are under How to swap them", False), ("Tell pi they are in, so it runs the UPS self-test", False)],
-             due="Mon 12 Oct: until then mini1 has 4 minutes on battery", due_short="Mon 12 Oct",
-             outside="about €38, paid by you, not by pi-dispatch: pi&#39;s estimate from batteries.example", outside_short="about €38 outside, pi&#39;s estimate",
-             **{"for": "anyone on ops"},
-             blocks="nothing: mini1 keeps running, with 4 minutes on battery", blocks_short="nothing",
-             spent="$0.06 of its $1.00 limit, on OpenRouter; it holds no slot while it waits", spent_short="$0.06 of $1.00",
-             btns=[("Done…", "done"), ("Remind me Fri", "clock"), ("Can&#39;t do this", "comment")],
-             after="Done asks what to tell pi. pi never buys: a link opens the shop.", later="Remind me Fri",
-             after_full="Tell pi opens a preview first. pi never buys: a link opens the shop.", prio="normal"),
     ],
     "review": [
         dict(ref="api#158", p="api", title="Rotate the staging key", say="PR #162 · 9 of 9 checks passed · waits for a review", meta=["3h"], who="lee"),
@@ -282,6 +282,17 @@ def ptag(p):
 # text, each with up to 2 images the attempt kept: #1405), what each choice does, what would change pi's mind, Links (up to 8,
 # https, host shown, never fetched) and Checked by pi-dispatch. Images are kept files of the attempt that asked, drawn
 # from the console's own address; `img` names the mock drawn in place of the file (shot_svg).
+def todo_fields(k=""):
+    """What each choice of a To do asks for (#1470): a hold its day and a note, a report what pi named, and the words of one
+    that cannot be done. Each shows while its choice is picked."""
+    return f"""<div class="field field-row" data-with="_wait"><div><label for="ny-arr{k}">They come on</label><input class="input" id="ny-arr{k}" type="date" value="2026-12-12"></div>
+    <div><label for="ny-ord{k}">Note, if any</label><input class="input" id="ny-ord{k}" placeholder="Order number"></div></div>
+    <div class="field field-row" data-with="_done"><div><label for="ny-ref{k}">Order number</label><input class="input" id="ny-ref{k}" placeholder="From the shop"></div>
+    <div><label for="ny-in{k}">Went in on</label><input class="input" id="ny-in{k}" type="date" value="2026-12-09"></div></div>
+    <div class="field" data-with="_done"><label for="ny-note{k}">Note</label><input class="input" id="ny-note{k}" placeholder="How many minutes its test says"></div>
+    <div class="field" data-with="_words"><label for="ny-cant{k}">What stops you</label><input class="input" id="ny-cant{k}" placeholder="pi plans again with your words"></div>"""
+
+
 NEED_MORE = {
     "api#131": dict(
         short="The export limit is 60 a minute, and the issue asks for it both per key and per account. pi can build either in this run; it needs to know which one you mean.",
@@ -307,20 +318,19 @@ NEED_MORE = {
         change="the 14 fail for a different reason than the 11",
         links=[("The flaky test list", "github.com")],
         checked=[("Asked", "15:27 UTC by gh-7b21, Fix frontend issues on mini2"), ("Approving holds", "1 job slot and up to $8.00, on OpenRouter, the model it drew"), ("Declining holds", "1 job slot and up to $5.00, its usual limit")]),
-    "ops-16": dict(
-        short="The UPS has reported RB, replace battery, since 09:40. Its self-test held mini1 for 4 minutes; new, it held 20. The batteries are from March 2022.",
+    "docs#93": dict(
+        short="The UPS has said RB, replace battery, since 09:40 today. Its self-test held mini1 for 4 minutes; new, it held 20. The batteries are from March 2022.",
         details=[("How to swap them", "1. Leave the UPS on and plugged in.\n2. Open the front panel: one screw at the bottom.\n3. Pull the battery tray out by its tab.\n4. Unplug the red and black leads, red first on, black first off.\n5. Swap both batteries, same way round, and plug the leads back.\n6. Slide the tray in and close the panel. The UPS beeps once.", []),
-                 ("What pi read", "upsc ups@mini1 on mini1: ups.status OL RB, battery.runtime 240 s, battery.mfr.date 2022/03/14. The self-test at 15:31 ended with a warning: replace battery.", [])],
-        effects=[("Ordered, not in yet", "the task leaves Needs you and waits in In line until the day you give, holding no slot; that day it asks if they came"),
-                 ("Done: they are in", "pi runs the UPS self-test and says how long it holds mini1, one more run with a limit of $1.00"),
+                 ("What pi read", "What sam pasted on docs#93 at 14:05, from the UPS itself: ups.status OL RB, battery.runtime 240 s, battery.mfr.date 2022/03/14. The UPS manual says that RB means: replace the battery.", [])],
+        effects=[("Ordered, not in yet", "it leaves Needs you and waits in In line until the day you give, at most 60 days away, and holds no slot; that day it asks you: Did they come?"),
+                 ("Done", "pi writes the new battery&#39;s date and your minutes on mini1&#39;s page and opens a pull request, one more run with a limit of $1.00"),
                  ("Can&#39;t do this", "your words go to pi, which plans again")],
         change=None,
         links=[("Battery, 12 V 7 Ah, F2, 2 pieces", "batteries.example"), ("The UPS manual, battery page", "ups-maker.example")],
-        fields="""<div class="field field-row" data-with="_wait"><div><label for="ny-arr">Arrives</label><input class="input" id="ny-arr" type="date" value="2026-10-10"></div>
-    <div><label for="ny-ord">Order number, if you want pi to have it</label><input class="input" id="ny-ord" placeholder="As the shop wrote it"></div></div>
-    <div class="field" data-with="_words"><label for="ny-cant">What stops you</label><input class="input" id="ny-cant" placeholder="pi plans again with your words"></div>""",
-        checked=[("Asked", "15:35 UTC by local-5b3e, ops-16 on mini1"), ("For", "anyone on ops"),
-                 ("Done holds", "1 job slot and up to $1.00, on OpenRouter, the model it drew, once you say they are in"),
+        fields=todo_fields,
+        checked=[("Asked", "14:32 UTC by gh-5b3e, docs#93 on mini1"), ("For", "anyone on docs"),
+                 ("Done holds", "1 job slot and up to $1.00, on OpenRouter, the model it drew"),
+                 ("Your report", "goes to pi alone: its number and your note never stand in a comment on docs#93"),
                  ("Cannot check", "that it was done: Done is your word")]),
     "docs#88": dict(
         short="The changelog moves out of the repository&#39;s root. pi needs to know which site hosts it before it moves the file and its links.",
@@ -436,7 +446,7 @@ def need_more(t, open_=False):
 # One part, in three sizes: a row of a card (Home's Needs you), a card in a lane (the board), and in full (its task). Its rules are drawn on
 # WorkNeedsYou: one mark at its start, a glyph and a word on every tag, the type scale only, rows on surface-2, times
 # relative with the exact UTC time on hover, the agent's words quoted and plain, and one solid button a card.
-FIXTURE_DATE = "2026-10-08"   # fixture.py's DAY: Thursday 8 October 2026
+STORY_DATE = "2026-12-09"   # the Work cards' today, Wednesday 9 December 2026 (fixture.py says why it is not its DAY)
 
 
 def prio_tag(p):
@@ -447,8 +457,9 @@ def prio_tag(p):
 
 
 def when(t):
-    verb = t.get("verb", "Asked")
-    return f'<time class="ny__when" datetime="{FIXTURE_DATE}T{t["at"]}:00Z" title="{verb} 8 Oct, {t["at"]} UTC">{t["since"]} ago</time>'
+    verb, day = t.get("verb", "Asked"), t.get("day", STORY_DATE)
+    said = f'{int(day[8:])} Dec'
+    return f'<time class="ny__when" datetime="{day}T{t["at"]}:00Z" title="{verb} {said}, {t["at"]} UTC">{t["since"]} ago</time>'
 
 
 def need_btns(t, solid, most=3):
@@ -478,29 +489,40 @@ def need_steps(t, who=False):
 
 def todo_facts(t, full=False):
     """What a To do says in place of pi suggests (#1470): its steps, when it is needed, what it costs outside pi-dispatch
-    (its own line and currency, never added to Paid) and, in full, whom it is for."""
-    return ([("Steps", need_steps(t, who=full)), ("Needed by", by_agent(t["due"]) if full else t["due"]),
-             ("Costs outside", by_agent(t["outside"]) if full else t["outside"])] + ([("For", t["for"])] if full else []))
+    (its own line and currency, never added to Paid) and, in full, whom it is for. Each is optional: one that pi left out
+    has no line. Needed by makes it High one day before, which pi-dispatch says."""
+    said = lambda w: by_agent(w) if full else w
+    rows = [("Steps", need_steps(t, who=full))] if t.get("steps") else []
+    rows += [("Needed by", said(t["due"]) + (f'. {t["high"]}' if full and t.get("high") else ""))] if t.get("due") else []
+    rows += [("Costs outside", said(t["outside"]))] if t.get("outside") else []
+    return rows + ([("For", t["for"])] if full and t.get("for") else [])
+
+
+def need_choose(t, pick=None, key=""):
+    """A request's choices in full, the fields of the picked one, and its one button. pi's suggestion is picked; where it
+    suggests nothing, as for a To do, nothing is, and the button is no solid one until a person picks (bundle.css, `[required]`).
+    `pick` draws the state after a person picked that choice, and `key` keeps its names and ids apart from the page's."""
+    rec = t.get("suggest") or ""
+    word_row = lambda c: {"Decline": "decline", "Ask a question back": "_words", "Something else": "_words", "Can&#39;t do this": "_words", "Ordered, not in yet": "_wait", "Done": "_done"}.get(c, "other")   # the rows whose box shows while they are picked
+    cap = lambda e: e if re.match(r"(?:gh|gl)-|pi ", e) else e[0].upper() + e[1:]   # an id and pi keep their own case
+    on = lambda c: (rec and c.startswith(rec)) or c == pick
+    need_one = "" if rec else " required"
+    opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}{key}" value="{word_row(c)}"{' checked' if on(c) else ''}{need_one}>
+  <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{by_agent(cap(e) + ".") if t["mk"] == "ask" and c != "Something else" else cap(e) + ("" if e.endswith("?") else ".")}</small></span></label>""" for c, e in t["effects"])
+    send = {"ask": "Send answer", "todo": "Tell pi"}.get(t["mk"], "Decide")
+    fields = t.get("fields", "")
+    return (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>{fields(key) if callable(fields) else fields}'
+            f'<div class="ny__acts">{btn(send, "answer", "comment")}{btn(t["later"], "ghost", "clock") if t.get("later") else ""}'
+            f'<span class="ny__after">{t.get("after_full") or t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
 
 
 def need_full(t, top, lead):
     """The item in full, on its task: everything Home folds, open; the choices with what each does; one solid Send."""
-    rec = t.get("suggest") or ""
-    word_row = lambda c: {"Decline": "decline", "Ask a question back": "_words", "Something else": "_words", "Can&#39;t do this": "_words", "Ordered, not in yet": "_wait"}.get(c, "other")   # the rows whose box shows while they are picked
-    cap = lambda e: e if re.match(r"(?:gh|gl)-|pi ", e) else e[0].upper() + e[1:]   # an id and pi keep their own case
-    if t.get("setup") or not t.get("effects"):
-        choose = f'<div class="ny__acts">{need_btns(t, True)}</div>'
-    else:
-        opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}" value="{word_row(c)}"{' checked' if rec and c.startswith(rec) else ''}>
-  <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{by_agent(cap(e) + ".") if t["mk"] == "ask" and c != "Something else" else cap(e) + "."}</small></span></label>""" for c, e in t["effects"])
-        send = {"ask": "Send answer", "todo": "Tell pi"}.get(t["mk"], "Decide")
-        choose = (f'<div class="ny__opts" role="radiogroup" aria-label="Your answer">{opts}</div>{t.get("fields", "")}'
-                  f'<div class="ny__acts">{btn(send, "answer", "comment")}{btn(t["later"], "ghost", "clock") if t.get("later") else ""}'
-                  f'<span class="ny__after">{t.get("after_full") or t["after"].replace("Each opens a preview first.", "Opens a preview first.")}</span></div>')
+    choose = need_choose(t) if t.get("effects") and not t.get("setup") else f'<div class="ny__acts">{need_btns(t, True)}</div>'
     sug = (f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}.' + (f' It would change its mind if {t["change"]}.' if t.get("change") else "")
            if t.get("suggest") else f'nothing: {t.get("reason", "")}.')
     why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
-    first = [("What to do", t["fix"])] if t.get("fix") else todo_facts(t, full=True) if t.get("steps") else [("pi suggests", by_agent(sug))]
+    first = [("What to do", t["fix"])] if t.get("fix") else todo_facts(t, full=True) if t["mk"] == "todo" else [("pi suggests", by_agent(sug))]
     facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"])), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {by_agent(t["short"])}</p>' if t.get("short") else ""
@@ -527,8 +549,14 @@ def need_head(t, size="row"):
         lead = f'<p class="ny__lead">{t["ask"]}</p>'
     kind = f'<span class="ny__kind">{t["kind"]}</span>' if size != "card" else ""   # a lane card is narrow: its mark names the kind
     top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"]) if t.get("p") else ""}<span class="ny__ref">{t["ref"]}</span>'
-           f'{kind}{prio_tag(t.get("prio"))}{when(t)}</div>')
+           f'{kind}{prio_tag(t.get("prio"))}{for_one(t)}{when(t)}</div>')
     return top, lead
+
+
+def for_one(t):
+    """A To do for one named person (#1470) says so on every size; one for anyone of the project says it in full alone."""
+    w = t.get("for", "")
+    return f'<span class="wf-tag" title="For {w}; every operator sees it, and any may report it">For {w}</span>' if w and not w.startswith("anyone") else ""
 
 
 def need(t, size="row", solid=False):
@@ -537,10 +565,10 @@ def need(t, size="row", solid=False):
     if size == "full":
         return need_full(t, top, lead)
     if size == "card":
-        if t.get("steps"):   # a To do (#1470): how far, by when, and what it costs outside pi-dispatch
-            n = sum(1 for _, d in t["steps"] if d)
-            sug = (f'<p class="ny__s">{sm("box")}Steps {n} of {len(t["steps"])} · needed by {t["due_short"]}</p>'
-                   f'<p class="ny__s">{sm("spend")}{t["outside_short"]}</p>')
+        if t["mk"] == "todo":   # a To do (#1470): how far, by when, and what it costs outside pi-dispatch; what pi left out has no line
+            steps = t.get("steps", [])
+            bits = ([f'Steps {sum(1 for _, d in steps if d)} of {len(steps)}'] if steps else []) + ([f'needed by {t["due_short"]}'] if t.get("due_short") else [])
+            sug = (f'<p class="ny__s">{sm("box")}{" · ".join(bits)}</p>' if bits else "") + (f'<p class="ny__s">{sm("spend")}{t["outside_short"]}</p>' if t.get("outside_short") else "")
         elif t.get("fix") or t.get("always"):   # a fix says what to do; an always-on automation suggests nothing
             sug = ""
         elif t.get("suggest"):
@@ -559,7 +587,7 @@ def need(t, size="row", solid=False):
 </article>"""
     if t.get("fix"):
         first = [("What to do", t["fix"])]
-    elif t.get("steps"):
+    elif t["mk"] == "todo":
         first = todo_facts(t)
     elif t.get("suggest"):
         first = [("pi suggests", f'<b>{t["suggest"]}</b>, {t["sure"]}: {t["reason"]}')]
@@ -582,12 +610,16 @@ VIEWER_OUTCOME = {"api#131": "The council split, so a person decides this.", "we
 
 
 def viewer_line(t):
+    if t["mk"] == "todo":
+        steps = t.get("steps", [])
+        known = ([f"{sum(1 for _, d in steps if d)} of {len(steps)} steps done"] if steps else []) + ([f'needed by {t["due_short"]}'] if t.get("due_short") else [])
+        return f'A person has something to do for this{": " + ", ".join(known) if known else ""}. Only an operator sees the rest.'
     return VIEWER_OUTCOME.get(t["ref"], "A person decides this.") + " Only an operator sees the rest."
 
 
 def as_viewer(t):
     """An item as a viewer reads it: what it is, how long it has waited, and the council's outcome."""
-    return f'<li class="ny">{need_head(t)[0]}<p class="ny__s">{viewer_line(t)}</p></li>'
+    return f'<li class="ny">{need_head({**t, "for": ""})[0]}<p class="ny__s">{viewer_line(t)}</p></li>'   # whom a To do is for is an operator's
 
 
 def limits_only(meta):
@@ -861,9 +893,9 @@ def system_card(id_="p-wh-system"):
 # five questions of one automation were five rows alike).
 TRIAGE_ASKS = "New issues about the export page: should I label them for api, or for web?"
 
-# Rows Home's Needs you draws beside the tasks' four (#1356's carry-over), in the console's words (panels/overview.mjs):
+# Rows Home's Needs you draws beside the tasks' five (#1356's carry-over), in the console's words (panels/overview.mjs):
 # a failed job with Retry, an always-on automation in a crash loop, a wait only a person can clear and an always-on
-# automation's question, in its words. Then a project's roadmap that waits for a person (#1254, #1357). With the four tasks
+# automation's question, in its words. Then a project's roadmap that waits for a person (#1254, #1357). With the five tasks
 # that is NEEDS; Home shows the 5 most urgent (Blocking, then High, then the oldest).
 HOME_MORE = [
     dict(ref="api&#39;s roadmap", p="api", title="One move waits for you", mk="decide", kind="Roadmap", quote=False, verb="Asked",
@@ -934,11 +966,11 @@ def home_runs(id_="p-wh-runs"):
         ("", "", [ov.run(m("15:36"), "gh-5e7a", "mini2", "api#165"), ov.waiting(6, "slot", "api#163", "waits for a free machine", gap=True)]),
         ("web", "acme/web", [ov.failed(m("14:31"), m("14:49"), "gh-7c21", "14:49"), ov.run(m("15:25"), "gh-8d14", "mini1", "web#520")]),
         ("", "", [ov.done(m("14:58"), m("15:31"), "gh-4d71", "web#521, opened PR #529"), ov.waiting(4, "chain", "web#433", "after web#415", arrow=True)]),
-        ("", "", [ov.done(m("13:52"), m("14:40"), "gh-2b6c", "web#516, PR #523"), ov.parked(m("15:06"), m("15:27"), "gh-7b21", "15:27")]),
+        ("", "", [ov.done(m("14:29"), m("14:47"), "gh-4c2e", "web#516, PR #523"), ov.parked(m("15:06"), m("15:27"), "gh-7b21", "15:27")]),
         ("billing", "acme/billing, acme/billing-ui", [ov.done(m("14:22"), m("14:48"), "gh-ebd7", "billing#259"), ov.run(m("14:58"), "gh-3c90", "build3", "billing#261")]),
         ("", "", [ov.refused(m("15:30"), "gh-e9a0")]),
         ("docs", "acme/docs", [ov.parked(m("15:01"), m("15:20"), "gh-6d3b", "15:20")]),
-        ("ops", "\u2026/site, \u2026/pm", [ov.parked(m("15:08"), m("15:35"), "local-5b3e", "15:35")]),
+        ("", "", [ov.parked(m("14:11"), m("14:32"), "gh-5b3e", "14:32")]),
     ]
     rng = ('<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">1h</button>'
            '<button aria-pressed="true">3h</button><button aria-pressed="false">24h</button></div>')
@@ -966,7 +998,7 @@ def flow_strip(id_="p-wh-flow"):
 
 
 # The last 7 days: day, spent, pull requests merged. Home's chart and the Spend page draw the same days.
-DAYS = [("Fri", 9.1, 3), ("Sat", 2.2, 0), ("Sun", 1.4, 1), ("Mon", 12.8, 5), ("Tue", 14.2, 6), ("Wed", 11.9, 4), ("Thu", 15.04, 5)]
+DAYS = [("Thu", 11.9, 4), ("Fri", 9.1, 3), ("Sat", 2.2, 0), ("Sun", 1.4, 1), ("Mon", 12.8, 5), ("Tue", 14.2, 6), ("Wed", 15.04, 5)]   # to STORY_DATE, a Wednesday
 
 SUGGEST = [
     ("comment", "Answer what runs keep asking", "&#34;Which command runs the export tests?&#34; came up 6 times in api this week. pi drafted the instruction.",
@@ -1445,6 +1477,8 @@ def task_states(id_="p-wt-states"):
         state_tile("fix", "Follow-ups stopped: the same findings", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it came to you (#1310). What it found is on its run.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
         state_tile(None, "Follow-ups in shadow", "billing-ui!406 is on GitLab, where follow-ups stay in shadow until its checks are measured (#1250). It would have asked the job to fix 2 failed checks.", ""),
+        state_tile(None, "A To do that is ordered", "docs#93: ops ordered the batteries, and they come Sat 12 Dec. It waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported. That day it asks you: Did they come? (#1470)", btn("They came early", "", "done")),
+        state_tile(None, "A To do, reminded later", "docs#93: ops asked to be reminded on Fri 11 Dec. Until then it stays open, and Needs you leaves it out (#1470).", btn("Show it now", "ghost")),
         state_tile("ask", "A conflict while it waits", "Its pull request no longer merges into main. Answer the question first; then pi resolves it.", ""),
         state_tile(None, "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
         state_tile(None, "Its issue closed before it started", "The waiting attempt was dropped at pickup. Nothing was spent.", ""),
@@ -1481,8 +1515,9 @@ def newtask_page():
                    ("Limit", "on OpenRouter $2.00 a run, today has $9.96 left; on a plan, no dollars, up to $20.00 at list price")])
     text = field("Text", "src/export/ExportButton.tsx starts a new export on every click, so a double click makes two files. Show that an export runs, and take no click until it ends.", 4)
     done_when = field("Done when", "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", 3)
-    options = (props([("Model", box("strong, a pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <span class="muted">or No limit (#1456)</span>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
-               '<p class="wf-hint">The automation&#39;s own, unless you change one for this task alone. A model needs a known price, and an image its pinned name.</p>')
+    options = (props([("Model", box("strong, a pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <label class="wf-check"><input type="checkbox"> No limit (#1456)</label>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
+               '<p class="wf-hint">The automation&#39;s own, unless you change one for this task alone. A model needs a known price, and an image its pinned name.</p>'
+               '<p class="wf-hint">No limit lifts this task&#39;s own turn limit and no other: its dollar limit, the idle limit and Stop still stop it.</p>')
     steps = [("issue", "pi-dispatch opens <b>web#530</b> on acme/web, with the label pi:frontend."),
              ("bolt", "Your Create task starts <b>Fix frontend issues</b> on it. A machine is free, so it starts in about a minute."),
              ("running", "You see it under <b>Working</b>, with what pi does in words. If it gets stuck, it asks you."),
@@ -1599,6 +1634,7 @@ def newtask_states(id_="p-wn-states"):
         state_tile(None, "Azure DevOps, not tested yet", "The work item is made from the documented API, which no test here has met. If it answers otherwise, nothing starts and this page says what it answered (#1253). A label the project does not have yet needs the Create tag definition permission.", ""),
         state_tile("fix", "The forge refused it", "GitHub did not open the issue: the token on mini1 may not write issues in acme/web. Nothing started, and your words are kept.", btn("Edit it and try again", "primary", "edit") + btn("Open Connections", "ghost", "chev-r")),
         state_tile(None, "No automation takes it", "No automation of web starts on a label. Open the issue alone, or add an automation first.", btn("New automation", "ghost", "plus")),
+        state_tile(None, "Its automation has No limit", "Limit says No limit, and what is left: this deployment&#39;s cap for one run, $10.00 (PI_MAX_COST_USD), which applies wherever it is set; a plan&#39;s window; the idle limit; Stop. No limit lifts only the automation&#39;s own cap and turns (#1456).", ""),
         state_tile("fix", "Not a git folder", "The folder billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there and commit, or keep the task on a forge.", ""),
         state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
         state_tile(None, "A goal, as several tasks", "Waits for #1310: a goal for one project, as up to 8 tasks in order, written by hand or with the Assistant. One Confirm makes their issues and places them; you start each, or the project&#39;s drive does where its real starts are on (WorkGoal).", "")])
@@ -1801,7 +1837,7 @@ def system_page():
     qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
     spend = wcard("Limits", f"""{meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
   {meterrow("Paid this week", "of $120.00", 0.41, "$49.20", "$120.00")}
-  {meterrow("Google AI Ultra", "of its month, resets 1 Nov", 0.44, "44%", "100%")}
+  {meterrow("Google AI Ultra", "of its month, resets 1 Jan", 0.44, "44%", "100%")}
   <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
   <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
@@ -2126,7 +2162,7 @@ README = {
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **What ran, and what is next** (#1476): the run timeline, compact, under the strip. One row per project; left of now each run as a bar (completed, running, waiting for you, failed, refused), right of now what is in line, dashed, with what it waits on. 1h, 3h and 24h in its head; Timeline opens the full page at the same window. A bar opens its run; hover or focus says what it was. On a narrow screen it scrolls sideways and opens at now.
-- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 10; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
+- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), a To do (what only a person can do outside pi-dispatch, #1470: here docs#93's batteries, with its steps, its day, its cost outside and Done…), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 10; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time, and where its model was drawn: the plan it runs on, or its dollar limit on OpenRouter. What it used is shown once the run ends, in that unit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
@@ -2164,7 +2200,7 @@ README = {
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane, and where its model was drawn: a plan, or its dollar limit on OpenRouter; what it used shows once the run ends, in that unit (a plan&#39;s share, or dollars paid). Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
 - **A task whose request its council has** (#1240) stays in Needs you, last, and says so in place of asking. The lane's number is of the tasks only a person can move, and its line says the others: "Only a person can move these, and 3 with a council". Home's strip and a project's board count the same way, so they agree with the one number of what needs you.
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
-- **A To do** (#1470), what only a person can do outside pi-dispatch (here ops-16, buy and swap the UPS battery): its parcel mark, its steps done, the day it is needed by and its cost outside, with Done… and Remind me. Once ordered it leaves Needs you and waits in In line with the day it arrives, holding no slot.
+- **A To do** (#1470), what only a person can do outside pi-dispatch (here docs#93, buy and swap the UPS battery): its parcel mark, its steps done, the day it is needed by and its cost outside, each only where pi wrote it, with Done… and Remind me, and For sam where it is for one person. Once ordered it leaves Needs you and waits in In line with its day, holding no slot; its card says that its follow-ups wait too, and on that day it is back in Needs you: Did they come? A comment on the forge does not settle it.
 - **A question from an automation that is always on** that names an issue or a pull request on a forge is that item's card in Needs you (#1461), with a work record or none, and one task however many ask on it. One that names no item sits under the lane's tasks, in its own words, with Answer and its page: it is no task, so the lane's count leaves it out and a line says so. Either way its answer starts no run and spends nothing.
 - **What a second agent found** (`p-wb-review`, #1310): on an automation with a review, a card in In review says that its review is next once its checks passed. A rejected one goes back to pi: its card is in Working, says how many findings it fixes and which follow-up it is, and folds them, a key and a line each, 10 at most. The same findings twice come to the person in Needs you, with Try once more and Stop following. An approved one folds what it found beside the merge. A job image from before findings gives the word alone, so nothing is sent back and the card says why. Operators alone read a finding; a viewer reads the word and the count. These six cards are drawn alone, not on the board above.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
@@ -2214,7 +2250,7 @@ README = {
 - **The preview**, the one part WorkNeedsYou and the run's page draw too: which question it answers, quoted; where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm the page says the answer, who sent it and its audit row, and offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
 - **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
 - **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this. An approval whose automation changed or moved since pi asked takes no answer here or on the forge: End this request stands in place of every one, as in Needs you (WorkRequests).
-- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back or the reviewer found the same again (#1310), in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
+- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back or the reviewer found the same again (#1310), in shadow on GitLab, a To do that is ordered or reminded later (#1470), with its day, its follow-ups waiting until it is reported, and They came early or Show it now; a conflict while it waits, its issue closed while pi works or before it started.
 
 **The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 
@@ -2242,11 +2278,11 @@ README = {
 - **Who merges.** The last step says what the automation really allows: merging stays yours, or pi, or a merge grant, may merge it through the forge's checks. A task with an option of its own is always yours to merge.
 - **While pi drafts** (`p-wn-pi`), the form stays as it was, and takes a task written by hand. The draft can be stopped. When it is done it opens by itself only where nothing was written meanwhile; else it says it is ready, at the top and once more right above the options.
 - **pi's draft.** A title, a text and when it is done, in fields to change that are as high as their words, and one of the repository's automations, picked, with pi's word on it right under. Where pi found none that fits, nothing is picked, and Create task starts nothing until the person picks one. What the draft cost is said. A phrase that would close an issue and an account it names are said beside it, never taken out. **Draft again** asks for another; what the person wrote before it can be put back, and Write it yourself gives them their own words back. What they set while pi worked, the start, the options, the automation and the repository, is never changed. Options set for an automation nobody picked keep it beside pi's suggestion, and the page says that they do; where pi found none that fits, they wait for the one the person picks. What looks like a key in the repository is kept from pi, and the draft says so. On a phone the draft comes first.
-- **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone.
+- **Options for this one task**: the model, the turns at most, the skill and the image, each the automation's own unless the person changes it for this task alone. Turns take **No limit** (#1456), which lifts this task's own turn limit and nothing else. Where the automation itself has No limit, Limit says so with what is left to stop the run: the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set.
 - **What happens.** pi-dispatch opens the issue with the label, the person's Create task starts the automation on it, the task shows under Working, and its pull request lands in In review.
 - **Create task** opens the issue and starts pi on it. **Only open the issue** opens it without the label, and nothing starts.
 - **A project with no forge** runs the task on a copy of its folder, from its last commit, with the folder's uncommitted work copied in if the person ticks that. It needs a git folder. No automation starts it: the person picks one of the skills the folder has that may be started from here. The run never changes the folder itself. What goes along of the uncommitted work is named, and so is what stays: files that hold secrets by their name, files git was told not to look at, links, repositories inside. Exactly what the preview named goes along. **pi's draft** is the same here: from the person's words and the folder's last commit, with one of its skills picked in place of an automation. **Its change waits** in In review on its task (`/tasks/local:ops#15`), with what pi says of it, every file and its lines. A person applies it to the folder, after a preview, or drops it, or runs the task again with words of their own; that form is closed until they open it, so the page goes on being told what is new. With the change open, Apply stands with it, solid where it fits. Apply writes all of it or none, and commits nothing. **What it writes over and git does not have is kept** on the folder's machine for 7 days: Put them back makes the folder what it was before the Apply. Dropping the task takes none of that.
-- **Other states**: write it yourself; the draft stopped at its cap, its model needs a larger one, its machine could not read the repository or has an old image, or nobody knows how it ended; Azure DevOps, not tested yet; the forge refused it; no automation takes it; not a git folder; a viewer or a read-only console; a goal.
+- **Other states**: write it yourself; the draft stopped at its cap, its model needs a larger one, its machine could not read the repository or has an old image, or nobody knows how it ended; Azure DevOps, not tested yet; the forge refused it; no automation takes it; an automation with No limit; not a git folder; a viewer or a read-only console; a goal.
 
 **Panels.** `p-wn-dialog`, `p-wn-kept`, `p-wn-draft`, `p-wn-pi`, `p-wn-next`, `p-wn-board`, `p-wn-folder`, `p-wn-own`, `p-wn-applied`, `p-wn-back`, `p-wn-states`.
 
