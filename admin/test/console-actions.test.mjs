@@ -416,6 +416,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "parked-answer": "parked-answer",
     "question-answer": "question-answer",
     "question-withdraw": "question-withdraw",
+    // A To do (issue #1470): reported, ticked, held until a day, and released.
+    "todo-report": "todo-report", "todo-tick": "todo-tick", "todo-hold": "todo-hold", "todo-release": "todo-release",
     "approval-end": "approval-end",
     "council-take-over": "council-take-over",
     "answer-withdraw": "answer-withdraw",
@@ -459,7 +461,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -491,7 +493,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -524,7 +527,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // issue #1358: Create task, and pi's draft of one, asked for and stopped; and a task on a folder: made, run again, applied, put back and dropped.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
-  assert.equal(ACTIONS.length, 170 + SETUP_ACTION_NAMES.length);
+  // Issue #1470: a To do reported, ticked, held until a day, and released.
+  assert.equal(ACTIONS.length, 174 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -569,6 +573,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
+    todoReleased: "Hold it again until a day, with a note of your own: none of the old one is kept.",
     approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
     councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
@@ -775,6 +780,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["answer-withdraw", { target: "gh-console-1", payload: { item: "web#415" } }, twice(U.answerWithdrawn), null, "Take it back", "Took back the answer on web#415"],
     // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
+    // Issue #1470: a report is taken back as an answer is, a tick by its opposite, and a hold by taking it off.
+    ["todo-report", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/ops#16", report: { outcome: "cannot" } } } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again"), null, "Report it for up to $2.00", "Reported the To do on ops#16 as something that cannot be done"],
+    ["todo-tick", { payload: { plan: { id, generation: 2, target: "acme/ops#16", steps: [1, 3], done: true } } }, twice("Take the tick back"), { action: "todo-tick", body: { questionId: id, generation: 2, steps: [1, 3], done: false } }, "Tick", "Ticked step 1, 3 on ops#16"],
+    ["todo-hold", { payload: { plan: { id, generation: 2, target: "acme/ops#16", until: Date.parse("2026-12-20T00:00:00Z") } } }, twice("Take the hold off, so that it asks again now"), { action: "todo-release", body: { questionId: id, generation: 2 } }, "Wait until Sun 20 Dec", "The To do on ops#16 waits until Sun 20 Dec"],
+    ["todo-release", { payload: { plan: { id, generation: 2, target: "acme/ops#16" } } }, twice(U.todoReleased), null, "Ask again now", "The To do on ops#16 asks again"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
     ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
@@ -866,7 +876,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -4050,7 +4060,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -4195,7 +4205,78 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+});
+
+test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const calls = [];
+  const until = Date.parse("2026-12-20T00:00:00Z");
+  let changed = [1];
+  const base = { id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups" };
+  let runFields;
+  const rm = { ...RM,
+    planTodoReport: async (o) => (calls.push(["report", o.id, o.generation, o.outcome, o.reference, o.date, o.note, o.by]), { ask: "Can someone buy two batteries?", plan: { kind: "question-answer", todo: true, ...base, queue: "pi-jobs", report: { outcome: "done", note: "answer-canary" }, leftOut: ["the order number", "a date"], steps: 3, ticked: 2, job: { trigger: { comment: { body: "Done.\nNote: answer-canary" } } }, ...(runFields ? { runFields } : {}), reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } }),
+    planQuestionAnswer: async () => ({ ask: null, plan: { kind: "question-answer", ...base, queue: "pi-jobs", job: { trigger: { comment: { body: "Yes" } } }, runFields, reserve: null } }),
+    enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-9"], queue: "pi-jobs" }),
+    planTodoChange: async (o) => (calls.push([o.change, o.steps ?? o.holdKind ?? null, o.done ?? o.day ?? null]), { plan: { kind: `todo-${o.change}`, change: o.change, ...base, ...(o.change === "tick" ? { steps: o.steps, done: o.done, words: ["Buy 2 batteries"], of: 3 } : o.change === "hold" ? { holdKind: o.holdKind, until, note: o.note ?? "" } : { until }) } }),
+    changeTodo: async (plan, o) => (calls.push(["write", plan.change, o.by]), { ok: true, ...(plan.change === "tick" ? { changed } : {}) }),
+  };
+  const c = await start({ paths, a: { rm } });
+  const at = { questionId: qid, generation: 2 };
+  const report = (await c.act("todo-report", { ...at, outcome: "done", note: "answer-canary" })).json();
+  assert.deepEqual(calls.splice(0), [["report", qid, 2, "done", undefined, undefined, "answer-canary", "alice"]]);
+  assert.deepEqual(report.summary, [
+    "Report the To do on ops#16 as done",
+    "pi-dispatch cannot check it: pi goes on with your word.",
+    "pi asked to have back: the order number, a date. Your report has none, and goes as it is.",
+    "2 of its 3 steps are ticked; pi reads which.",
+    "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
+    "Then a comment on ops#16 says that alice reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.",
+    "Audited as todo-report, with your name.",
+  ]);
+  // Issue #1456: the run's own limits, before it is confirmed, in words also where its automation has none.
+  for (const [over, says] of [[{ maxCostUsd: "0.25", maxTurns: 40 }, "per-job cap $0.25; 40 turns at most"], [{ maxCostUsd: "none", maxTurns: "none" }, "per-job cap no limit of its own, so the deployment's where it sets one; no turn limit"]]) {
+    runFields = { flow: "triage", model: "anthropic/m", ...over };
+    const said = [(await c.act("todo-report", { ...at, outcome: "done" })).json().summary[5], (await c.act("question-answer", { ...at, text: "Yes" })).json().summary.at(-3)];
+    for (const line of said) assert.equal(line, `It runs as its trigger says now: flow triage; model anthropic/m; ${says}`);
+  }
+  calls.splice(0);
+  const done = await c.confirm("todo-report", report.ticket);
+  assert.equal(done.status, 200);
+  assert.deepEqual(done.json().change.inverse, { action: "answer-withdraw", body: { jobId: "gh-console-9", queue: "pi-jobs" } });
+  for (const [name, body, first, wrote] of [
+    ["todo-tick", { ...at, steps: ["1"] }, "Tick step 1 of 3 on ops#16", ["tick", [1], true]],
+    ["todo-hold", { ...at, hold: "ordered", day: "2026-12-20", note: "answer-canary" }, "Say that the To do on ops#16 is ordered, until Sun 20 Dec", ["hold", "ordered", "2026-12-20"]],
+    ["todo-release", at, "Stop waiting for Sun 20 Dec: the To do on ops#16 asks again now", ["release", null, null]],
+  ]) {
+    const preview = (await c.act(name, body)).json();
+    assert.equal(preview.summary[0], first);
+    assert.equal(preview.reserve ?? null, null, `${name}: free`);
+    assert.equal((await c.confirm(name, preview.ticket)).status, 200);
+    assert.deepEqual(calls.splice(0), [wrote, ["write", name.slice(5), "alice"]]);
+    const row = lastWrite(c);
+    assert.deepEqual([row.kind, row.target], [name, qid]);
+    assert.ok(!JSON.stringify(row).includes("batteries"), "the row names the record, no word of the To do");
+  }
+  // A tick's Undo takes back the steps it changed: one somebody ticked between the preview and the confirm stays theirs.
+  for (const [got, inverse] of [[[3], { action: "todo-tick", body: { questionId: qid, generation: 2, steps: [3], done: false } }], [[], null]]) {
+    changed = got;
+    const { ticket } = (await c.act("todo-tick", { ...at, steps: [1, 3] })).json();
+    const { change } = (await c.confirm("todo-tick", ticket)).json();
+    assert.deepEqual([change.inverse ?? null, change.undo], [inverse, inverse === null ? "Nothing to take back: somebody had done it already" : "Take the tick back"]);
+  }
+  calls.splice(0);
+  // What was ordered, and its day, are in pi's plan once it goes on; why a person put one off is theirs.
+  const said = async (hold) => (await c.act("todo-hold", { ...at, hold, day: "2026-12-20", note: "two boxes" })).json().summary;
+  assert.deepEqual((await said("ordered")).slice(1, 3), ["Your note, for operators, and for pi once the To do is reported: two boxes", "pi reads that day too, once the To do is reported."]);
+  assert.equal((await said("remind"))[1], "Your note, for operators: two boxes");
+  calls.splice(0);
+  for (const name of ["todo-report", "todo-tick", "todo-hold", "todo-release"]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, { ...at, outcome: "done", steps: [1], hold: "remind", day: "2026-12-20" }, await c.cookieFor(token))).status, 403, `${name}: a person's alone`);
+    assert.deepEqual([actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], ["person", []], `${name}: no tool and no card`);
+  }
 });
 
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {

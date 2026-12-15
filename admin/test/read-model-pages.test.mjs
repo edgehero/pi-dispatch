@@ -3255,7 +3255,13 @@ test("createFleetReader: a trigger's skew read asks the question check over the 
     { makeQueueFn: (conn, opts) => Object.assign(mk(conn, opts), { getJob: async () => ({ data, timestamp: AT + 1 }) }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true, allowedModelsFn: () => null },
   );
   assert.deepEqual((await reader.triggerSkew(0, { rows: [{ queue: "pi-jobs", jobId: continuation }] })).rows, [{ jobId: continuation, queue: "pi-jobs", reason: "question-policy-changed" }]);
+  // Whose question it is, the file says, as the check itself finds it: the file as it stands refuses this one already, so a change
+  // withdraws none; with the rule that asked back in it, below one that was added, the question is that rule's.
+  assert.deepEqual(await reader.openQuestionsOf(0, entryQuestionDigest(asker)), { count: 0, complete: true });
+  writeFileSync(triggersPath, JSON.stringify({ version: 13, triggers: [asker] }));
   assert.deepEqual(await reader.openQuestionsOf(0, entryQuestionDigest(asker)), { count: 1, complete: true });
+  writeFileSync(triggersPath, "{");
+  assert.deepEqual(await reader.openQuestionsOf(0, entryQuestionDigest(asker)), { unreachable: true }, "a file that does not read is never a count of none");
   assert.deepEqual(writes, []);
   await reader.dispose?.();
 });

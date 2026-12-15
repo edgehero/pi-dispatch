@@ -9,6 +9,7 @@
  * roadmap's and the council's modes join these pages with the roadmap (#1254) and the council (#1242); until then they
  * are not drawn, rather than drawn empty. What a project's council came to has its own page (#1240), which Settings links.
  */
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -19,8 +20,11 @@ import { fileTrouble } from "./config.mjs";
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const projectOfRow = (row) => (typeof row?.project === "string" && PROJECT_RE.test(row.project) ? row.project : null);
 
-/** Each project's counts from the snapshot: `{ parked, waiting }` by id, and the rows of no project. */
-function countsOf(s) {
+/**
+ * Each project's counts from the snapshot: `{ parked, waiting }` by id, and the rows of no project. A To do a person holds until a day
+ * (issue #1470) asks nobody, so it is in line and not parked, as on the board.
+ */
+function countsOf(s, now) {
   const by = new Map();
   const bump = (id, key) => {
     const c = by.get(id) ?? { parked: 0, waiting: 0 };
@@ -30,7 +34,9 @@ function countsOf(s) {
   let unassigned = 0;
   for (const p of Array.isArray(s?.parked) ? s.parked : []) {
     const id = projectOfRow(p);
-    if (id === null) unassigned += 1;
+    if (todoHeld(p?.question, now) !== null) {
+      if (id !== null) bump(id, "waiting");
+    } else if (id === null) unassigned += 1;
     else bump(id, "parked");
   }
   for (const w of Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []) {
@@ -59,7 +65,7 @@ export function projectsList(view) {
   if (trouble) return ui.card({ title: "Projects", body: html`<p class="note">${trouble}</p>` });
   const list = Array.isArray(s.projects?.projects) ? s.projects.projects : [];
   if (list.length === 0) return ui.card({ title: "Projects", body: ui.empty({ status: "idle", icon: "folder", title: "No projects", body: html`The projects file declares none. Add one in <a class="link" href="${hrefOf("config")}#cf-projects">Settings</a>.` }) });
-  const c = countsOf(s);
+  const c = countsOf(s, view.now);
   const count = (n, read, floor = false) => (read ? `${floor ? "at least " : ""}${n}` : "not known");
   const rows = list.map((p) => {
     const k = c.by.get(p.id) ?? { parked: 0, waiting: 0 };
@@ -79,7 +85,7 @@ export function projectsList(view) {
 export function projectsStuck(view) {
   const s = view?.data?.snapshot ?? null;
   if (s === null) return null;
-  const c = countsOf(s);
+  const c = countsOf(s, view.now);
   const sum = (key) => [...c.by.values()].reduce((n, k) => n + k[key], 0);
   return ui.card({ title: "Across projects", body: html`${ui.facts([
     ["Parked", c.parkedRead ? html`<a class="link" href="${hrefOf("parked")}">${sum("parked")}</a>` : "not known"],
@@ -97,12 +103,14 @@ export function projectWaiting(view) {
   const id = view?.query?.id;
   if (s === null) return ui.card({ title: "What waits for you", body: html`<p class="note">${snapshotMissingText(view)}</p>` });
   if (!Array.isArray(s.parked) || s.parkedUnreachable) return ui.card({ title: "What waits for you", body: html`<p class="note">Not known: the parked runs could not be read.</p>` });
-  const mine = s.parked.filter((p) => projectOfRow(p) === id);
+  const asked = s.parked.filter((p) => projectOfRow(p) === id);
+  const mine = asked.filter((p) => todoHeld(p.question, view.now) === null);
+  const held = asked.length - mine.length;
   const body = mine.length === 0
     // Only what is asked: the board beside it counts failed checks and the rest of Needs you too (issue #1309).
     ? html`<p class="muted">No question or approval of ${id} waits.</p>`
-    : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : "asks a question"}${councilHas(p.council, view.now) ? ", and its council has it now" : ""}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
-  return ui.card({ title: "What waits for you", sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${body}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
+    : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : isTodo(p.question) ? "asks for something only a person can do" : "asks a question"}${councilHas(p.council, view.now) ? ", and its council has it now" : ""}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
+  return ui.card({ title: "What waits for you", sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${body}${held === 0 ? null : html`<p class="muted">${held} ${held === 1 ? "To do is" : "To dos are"} held until a day, in line.</p>`}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
 }
 
 /** `p-project-settings-sum`: its members and limits in short, and the way to its settings. */

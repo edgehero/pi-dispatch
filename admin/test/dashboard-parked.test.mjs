@@ -355,3 +355,27 @@ test("the real deps carry the reader's runById: a local record by id, and a refu
     await deps.dispose();
   }
 });
+
+// Issue #1470: a To do is nobody's answer, and one a person holds until a day waits on nobody, so neither is counted as waiting.
+test("a To do is counted and drawn by its own name, a held one with its day and no wait, and its hint names the way to report it", async () => {
+  const todo = (id, hold) => ({ target: `acme/ops#${id}`, kind: "github", jobId: `gh-todo-${id}`, parkedAt: AT - 7_200_000, ageMs: 7_200_000, answered: false, chainCount: 0, question: { id: "7".repeat(64), state: "open", mode: "fresh", cue: "action", options: "todo", todo: { steps: 2, ticked: 1, ...(hold ? { hold } : {}) } } });
+  const held = { kind: "ordered", until: AT + 86_400_000, at: AT - 1000 };
+  const comp = dash({ ...SNAPSHOT, parked: [todo(16), todo(17, held), todo(18, { ...held, until: AT })] });
+  await flush();
+  const list = text(comp);
+  assert.match(list, /2 To dos · 1 held · k view/, "and no answer is waited for; one whose day came asks again");
+  assert.match(list, /acme\/ops#16 · github · waiting 2h0m · chain 0 · To do/);
+  assert.match(list, /acme\/ops#17 · github · To do, held until 2026-07-22 · chain 0/);
+  assert.match(list, /acme\/ops#18 · github · waiting 2h0m · chain 0 · To do/);
+  comp.handleInput("k");
+  const view = text(comp);
+  assert.match(view, /parked · 2 To dos · 1 held/);
+  assert.match(view.replace(/[│\s]+/g, " "), /A To do is reported in the console or with pi-dispatch chat/);
+  // The plain list, which has no frame, judges each row by the same clock.
+  const narrow = dash({ ...SNAPSHOT, parked: [PARKED[0], todo(17, held)] });
+  await flush();
+  const lines = stripAnsi(narrow.render(Number.NaN).join("\n"));
+  assert.match(lines, /PARKED · 1 waiting for an answer · 1 held · k view/);
+  assert.match(lines, /acme\/ops#17 · github · To do, held until 2026-07-22 · chain 0/);
+  for (const c of [comp, narrow]) await c.dispose();
+});

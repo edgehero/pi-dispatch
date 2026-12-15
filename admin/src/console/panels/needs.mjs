@@ -18,11 +18,12 @@
  * task. A viewer, and an agent's page, read each row's mark, reference, kind, priority, how many it blocks and how long it
  * has waited, pi-dispatch's own words for what it raises itself, and no button.
  */
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, markHtml, needWordOf, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder, shortUtc } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -32,7 +33,7 @@ import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
-import { QUESTION_EXPIRY_DAYS, questionStateText, verdictOf } from "./parked.mjs";
+import { QUESTION_EXPIRY_DAYS, expiryFromText, questionStateText, verdictOf } from "./parked.mjs";
 
 /** How many rows a page of the list draws, and so how many requests one load reads the words and the checks of. */
 export const NEEDS_ROWS = 20;
@@ -145,7 +146,7 @@ function waitedHtml(it, now) {
 
 /** What a row says: `{ says, notes }`, the notes a smaller line each, its kind among them. */
 function saysOf(it, view) {
-  const word = needWordOf(it.kind, !operatorOf(view));
+  const word = itemWordOf(it, !operatorOf(view));
   const request = NEED_KINDS[it.kind]?.request === true;
   if (!request) {
     // The kinds a task in a lane is raised for say what they are in their own sentence, as the card's setup problem does.
@@ -160,12 +161,14 @@ function saysOf(it, view) {
   if (it.kind === "resident-question") return { says: words ?? it.lead, notes: [word, unread] };
   // Why it cannot be answered from here is a sentence or two, the planner's own: its task draws it whole.
   const check = checkOf(it, view);
-  const stuck = !canAct(view) ? null : endsOf(check) !== null ? endWords(check).short : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
+  const stuck = !canAct(view) ? null : endsOf(check) !== null ? endWords(check).short : typeof check?.refusal === "string" ? NEEDS_WORDS_OF_PAGE.elsewhere : it.request?.question?.mode !== "fresh" && !isTodo(it.request?.question) && verdictOf(it.request).mode !== "reply" ? NEEDS_WORDS_OF_PAGE.unsure : null;
   const none = words === null && unread === null ? NEEDS_WORDS_OF_PAGE.olderRunner : null;
   const flagged = it.flagged === true ? NEED_FLAGGED : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
   if (it.kind === "approval") return { says: it.title, notes: [words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
+  // Issue #1470: a To do's own line says where it stands and its steps, under what it asks.
+  if (isTodo(it.request?.question)) return { says: words ?? `${it.title}.`, notes: [it.title, it.todo ?? null, unread, it.beside ?? null, state] };
   return { says: words ?? `${it.title}.`, notes: [flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
 }
 
@@ -196,7 +199,7 @@ function actsOf(it, view, solid) {
     const at = askHref(view, it.request);
     const open = at === null ? null : ui.btn({ href: at, kind: ["sm"], icon: "chev-r", label: "Open" });
     // A console that takes no change keeps the way to read it, and offers no answer whatever its load holds.
-    if (!canAct(view)) return open;
+    if (!canAct(view) || isTodo(it.request?.question)) return open;
     const check = checkOf(it, view);
     const fresh = it.request.question?.mode === "fresh";
     if (it.kind === "approval") {
@@ -337,7 +340,7 @@ export function needsCouncil(view) {
     const words = operatorOf(view) ? (typeof it.lead === "string" && it.lead !== "" && it.quote ? `“${cutWords(it.lead)}”` : it.kind === "approval" ? it.title : null) : null;
     const votes = standsText(it.council, view.now);
     const href = typeof it.council.project === "string" ? councilHref(it.council.project, it.council.id) : null;
-    return html`<tr data-slot-here><td><span class="wt__t">${refOf(it, view)}${words === null ? null : html` ${words}`}<small>${needWordOf(it.kind, !operatorOf(view))}</small></span></td><td><span class="wt__r">${href === null ? votes : html`<a class="link" href="${href}">${votes}</a>`}</span></td><td>${canAct(view) ? html`<div class="tk__acts">${decideNowForm(it.council)}</div>` : null}</td></tr>`;
+    return html`<tr data-slot-here><td><span class="wt__t">${refOf(it, view)}${words === null ? null : html` ${words}`}<small>${itemWordOf(it, !operatorOf(view))}</small></span></td><td><span class="wt__r">${href === null ? votes : html`<a class="link" href="${href}">${votes}</a>`}</span></td><td>${canAct(view) ? html`<div class="tk__acts">${decideNowForm(it.council)}</div>` : null}</td></tr>`;
   });
   const more = page.council.length - shown.length;
   return cardHtml(NEEDS_WORDS_OF_PAGE.council, count(page.council.length), html`${tableOf("The requests a council has", [["Request"], ["Votes so far"], ["", "What you can do"]], rows)}${more === 0 ? null : note(`${plural(more, "more request")} ${more === 1 ? "is" : "are"} with a council.`)}${note(canAct(view) ? NEEDS_WORDS_OF_PAGE.councilNote : NEEDS_WORDS_OF_PAGE.councilViewer)}`);
@@ -403,6 +406,7 @@ function recordOf(s, jobId) {
 /** What a run an answer starts may hold, from the planner's check (`answerLimitsOf`); its preview says it whole. Nothing where
  * no answer can be given here, and not known where the check, or whether a run is answering it, was not read. */
 function holdsText(it, view) {
+  if (isTodo(it.request.question)) return "nothing: a person reports it, and the run that then starts has its own limit";
   const fresh = it.request.question?.mode === "fresh";
   if (endsOf(checkOf(it, view)) !== null) return checkOf(it, view).runGone === true ? (checkOf(it, view).reply === false ? "nothing: the run that asked and its saved conversation are gone" : "a reply on its issue or pull request: the run that asked has left the run history") : checkOf(it, view).lost === true ? "nothing: the job that took its answer is gone" : "nothing: its automation changed or moved since pi asked, so nobody can approve it";
   if (typeof checkOf(it, view)?.refusal === "string") return "nothing: it cannot be answered here, and its task says why";
@@ -434,7 +438,7 @@ function behindHtml(view, it, ref) {
  */
 function expiresText(view, it, ref) {
   const at = it.request.question?.expiresAt;
-  if (it.kind === "question") return Number.isFinite(at) ? `${shortUtc(at)}, ${QUESTION_EXPIRY_DAYS} days after it was asked, or when ${ref} closes` : null;
+  if (it.kind === "question") return Number.isFinite(at) ? `${shortUtc(at)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
   if (checkOf(it, view)?.lost === true) return "never by itself: the job that could end it is gone";

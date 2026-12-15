@@ -33,7 +33,9 @@ import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SESSION_NOT_SAVED } from "@edgehero/pi-dispatch/record-reason";
 import { modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, questionRecordOf, recordedEgressProxy, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS } from "@edgehero/pi-dispatch/question-contract";
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { chatModeOf, pendingFactsOf, runStateOf } from "@edgehero/pi-dispatch/chat-mode";
 import { repoOfTarget } from "../costs.mjs";
 import { activeProgressOf, FAILED_READ_KEEP_MS, FORGE_URL_MAX, forgeLinkOf, forgeTargetOf, isProgressSnapshot, PENDING_STATES, pendingScanFor, recordRecovery, RUN_RECORD_UNREAD, RUNS_PAGE_EXAMINE_MAX, runAbsent, runPlaces, runPlacesText, targetKeyOf } from "../read-model.mjs";
@@ -458,6 +460,9 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
       parked = { answered: true };
     }
   }
+  // Issue #1470: no job on its item takes a To do's report, whatever is queued there: it waits until a person reports it.
+  const onRecord = asked !== null && asked.cue === QUESTION_TODO_CUE;
+  if (parked === null && parkedRecord && onRecord && newer.known) parked = { answered: false, pending: false };
   if (parked === null && parkedRecord && newer.known && newer.jobId === null && activeJobId === null && typeof fleet.pendingAnswer === "function") {
     const read = cached ? await parkCheckCached(pendingCache, fleet, id, record, now, () => pendingRead(fleet, id, record)) : { got: await pendingRead(fleet, id, record), answerLeft: false };
     if (read.answerLeft) {
@@ -485,8 +490,10 @@ async function questionFactOf(fleet, record) {
   const got = typeof fleet?.question === "function" ? await fleet.question(asked.id).catch(() => ({ unreachable: true })) : { unreachable: true };
   const q = got?.question ?? null;
   if (q === null) return { question: { id: asked.id, role: asked.role, mode: asked.mode, cue: asked.cue, state: got?.unreachable ? "unreachable" : got?.newer ? "newer" : "unknown" } };
+  // Issue #1470: a To do's counts, its day and its hold, and what came of it once reported (`done` or `cannot`), for every role; its
+  // words are an operator's (`todoOf`). `returned` is an answer whose run did not start.
   // Issue #1165: a choice question's keys (never its labels), so the panel's reply view names what `/choose` takes.
-  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, ...(Array.isArray(q.choiceKeys) ? { choiceKeys: [...q.choiceKeys] } : {}), state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount } };
+  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, ...(Array.isArray(q.choiceKeys) ? { choiceKeys: [...q.choiceKeys] } : {}), state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount, ...(q.todo ? { todo: { ...q.todo } } : {}), ...(q.returned ? { returned: { ...q.returned } } : {}), ...(q.answer?.outcome ? { answer: { outcome: q.answer.outcome, at: q.answer.at } } : {}) } };
 }
 
 /** The query: `{ id }`, `{ url }` or `{ refusal }`. Exactly one of the two, once, and nothing else. */
@@ -504,14 +511,30 @@ export function parseRunQuery(searchParams) {
 }
 
 /**
- * The run a URL names: `{ id }`, or `{ status, body }` to answer with (400 for a URL that names no target on a forge
+ * Issue #1470: the run whose open To do waits on a target, or null: the comment that asked names the item's address, which is all
+ * its reader has, and a run that came after on the same item is not the one that asked. One that asks now before one that is held,
+ * then the one asked last. Where the store did not answer, the newest run is opened, as on any item. Items of two repositories (an Azure work item) are the person's to pick between, below.
+ */
+async function todoOnTarget(fleet, kind, matches, now = Date.now()) {
+  const got = typeof fleet.openTodos === "function" ? await fleet.openTodos().catch(() => null) : null;
+  const mine = (got?.todos ?? []).filter((q) => q.kind === kind && matches(q.target) && RUN_ID_RE.test(String(q.askedRunId ?? "")));
+  if (new Set(mine.map((q) => q.target)).size !== 1) return null;
+  const asks = (q) => (todoHeld(q, now) === null ? 0 : 1);
+  return mine.sort((a, b) => asks(a) - asks(b) || b.askedAt - a.askedAt)[0].askedRunId;
+}
+
+/**
+ * The run a URL names: that of the item's open To do first (`todoOnTarget`), else the newest on it: `{ id }`, or `{ status, body }` to answer with (400 for a URL that names no target on a forge
  * this deployment knows, 404 for a target with no run, 409 for an Azure work item in several repositories, 503 for a
  * history that could not be searched).
  */
 async function resolveUrl(fleet, url, env) {
   const t = forgeTargetOf(url, env);
   if (t === null) return { status: 400, body: { error: "url must be an issue, pull request or merge request link on github.com or on a forge instance this deployment names (GITLAB_URL, FORGEJO_URL, AZURE_ORG_URL)" } };
-  const got = await runsOnTarget(fleet, t.kind, t.ambiguous ? workItemOf(t.project, t.number) : sameTarget(t.kind, t.target));
+  const onTarget = t.ambiguous ? workItemOf(t.project, t.number) : sameTarget(t.kind, t.target);
+  const todo = await todoOnTarget(fleet, t.kind, onTarget);
+  if (todo !== null) return { id: todo };
+  const got = await runsOnTarget(fleet, t.kind, onTarget);
   if (got.unreadable) return { status: 503, body: { error: "the run history could not be searched for that link; try again" } };
   const runs = [...got.runs].sort((a, b) => runAt(b) - runAt(a)).filter((r) => RUN_ID_RE.test(String(r.jobId ?? "")));
   if (runs.length === 0) {
@@ -618,7 +641,8 @@ export async function getRun(ctx) {
   const credential = got.doc.run?.mainCredential;
   if (ctx.session?.role !== "operator" && credential?.variable !== undefined) return ctx.json(200, { ...got.doc, run: { ...got.doc.run, mainCredential: { source: credential.source } } });
   // Issue #1201: the run's last failed tool calls, an operator's alone (the model's and its tools' words).
-  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null, got.record ?? null) });
+  // Issue #1470: and the words of the To do it asked, which `pi-dispatch chat` draws and reports.
+  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, ...(await todoOf(fleet, got.doc.question)), toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null, got.record ?? null) });
   return ctx.json(200, got.doc);
 }
 
@@ -638,6 +662,26 @@ async function toolLogOf(fleet, id, record = null) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Issue #1470 (`INT-CONSOLE-STATE-API`, `/api/run`): an open To do's words for an operator's document, `{ todo: { text, ...what
+ * was asked, ticked and held } }`, or `{}` for a run that asked none, one that is settled, and one that could not be read.
+ */
+async function todoOf(fleet, question) {
+  if (question?.options !== QUESTION_TODO_OPTIONS || question.state !== "open" || typeof fleet?.question !== "function") return {};
+  const got = await fleet.question(question.id, { withText: true }).catch(() => null);
+  const q = got?.question ?? null;
+  return q?.todoWords ? { todo: { text: typeof q.text === "string" ? q.text : null, ...q.todoWords } } : {};
+}
+
+/** What `/api/run` says of a run only whose open To do is left: the run's id, that nothing else of it is kept, and the To do's facts. */
+function todoDocument(id, q, env) {
+  return {
+    version: RUN_API_VERSION, run: safeRunOf(id, null), state: "unknown", mode: null, says: "This run has left the run history; the To do it asked is still open, for a person to report.", activeJobId: null,
+    steer: { armed: false, open: false }, transcript: { exists: false, ended: false, outcome: null }, progress: null, forgeLink: forgeLinkOf({ kind: q.kind, target: q.target }, env), newerRunOnTarget: null, pendingRunOnTarget: null,
+    question: { id: q.id, role: "ask", mode: q.mode, cue: q.cue, options: q.options, state: q.state, generation: q.generation, askCount: q.askCount, todo: { ...q.todo }, ...(q.returned ? { returned: { ...q.returned } } : {}) },
+  };
 }
 
 /**
@@ -667,7 +711,12 @@ export async function runDocument(fleet, id, env = {}) {
   const transcriptExists = meta?.exists === true;
   const boxRead = box !== null && typeof box === "object" && !box.unreachable && !box.invalid;
   const places = { run: got, lookup: facts, transcript: meta, progress: prog?.progress };
-  if (runAbsent(places)) return { status: 404, error: NOT_FOUND };
+  if (runAbsent(places)) {
+    // Issue #1470: a To do a person held for weeks is still theirs to report once its run's record, its job and its transcript
+    // are gone, so the run it names is answered from the To do alone.
+    const kept = typeof fleet.todoOfRun === "function" ? (await fleet.todoOfRun(id).catch(() => null))?.question ?? null : null;
+    return kept === null ? { status: 404, error: NOT_FOUND } : { doc: todoDocument(id, kept, env), record: null };
+  }
   const { shown, unread } = runPlaces(places);
   if (!shown) return { status: 503, error: runNotTold(unread) };
   if (!told) return { status: 503, error: RUN_UNREADABLE };

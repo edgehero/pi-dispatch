@@ -26,6 +26,7 @@
  * never a message.
  */
 import { windowState } from "@edgehero/pi-dispatch/budget";
+import { isTodo, todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { ranBefore } from "@edgehero/pi-dispatch/cancel-state";
 import { windowEndAt } from "@edgehero/pi-dispatch/pause-windows";
@@ -1939,7 +1940,7 @@ function renderPanelLines(snapshot: any, width: number, state: any, styler: any)
   if (heldText) sections.push({ title: HELD_LABEL.toUpperCase(), lines: toLines(heldText) });
   // The parked runs (issue #641), only when one waits: the framed section's facts, plain.
   const parked: any[] = Array.isArray(snapshot.parked) ? snapshot.parked : [];
-  if (parked.length > 0) sections.push({ title: `PARKED · ${parked.length} · k view`, lines: parked.slice(0, PARKED_ON_DASHBOARD).map(parkedPlain).concat(parked.length > PARKED_ON_DASHBOARD ? [`${parked.length - PARKED_ON_DASHBOARD} more`] : []) });
+  if (parked.length > 0) sections.push({ title: `PARKED · ${parked.some((r) => isTodo(r?.question)) ? parkedCounts(parked, snapshotNow(snapshot)) : parked.length} · k view`, lines: parked.slice(0, PARKED_ON_DASHBOARD).map((r) => parkedPlain(r, snapshotNow(snapshot))).concat(parked.length > PARKED_ON_DASHBOARD ? [`${parked.length - PARKED_ON_DASHBOARD} more`] : []) });
   const plain = [title];
   for (const section of sections) plain.push(section.title, ...section.lines);
   // The degraded path carries the same armed question / outcome note the framed footer does -- a narrow
@@ -2066,7 +2067,7 @@ function buildListLines(snapshot: any, selected: number, inner: number, styler: 
     { key: "limits", head: ["scoped limits", `${sl.count} · m manage`], body: sl.lines, priority: 0, viewKey: "m" },
     ...heldSection(snapshot.held, inner, styler),
     ...failedSection(snapshot.failed, inner, styler),
-    ...parkedSection(snapshot.parked, inner, styler),
+    ...parkedSection(snapshot.parked, inner, styler, snapshotNow(snapshot)),
     // `u hosts` rides here beside `j` (issue #599 phase 3), last: a long project filter then clips the hint, never its id.
     { key: "runs", head: ["runs", `last ${runCount} · o ${runSort} · j ${runProject === ALL_RUNS ? "projects" : `project ${runProject ?? "(none)"}`} · u hosts`], body: runLines(runRows, selected - trg.count, inner, styler) },
     { key: "settings", head: ["settings", "s edit"], body: settingsLines(snapshot.settings, inner, styler), priority: 2, viewKey: "s" },
@@ -2363,12 +2364,26 @@ function failedRow(r: any, inner: number, styler: any): string {
  * so a deployment that never parks renders byte-identically; self-bounding at PARKED_ON_DASHBOARD with the rest counted).
  * Its divider is the count badge and names `k`. Priority 7, the last to fold: a parked run waits on a person.
  */
-function parkedSection(parked: any, inner: number, styler: any): any[] {
+function parkedSection(parked: any, inner: number, styler: any, now: number): any[] {
   const rows: any[] = Array.isArray(parked) ? parked : [];
   if (rows.length === 0) return [];
-  const body = rows.slice(0, PARKED_ON_DASHBOARD).map((r: any) => parkedRow(r, false, false, inner, styler));
+  const body = rows.slice(0, PARKED_ON_DASHBOARD).map((r: any) => parkedRow(r, false, false, inner, styler, now));
   if (rows.length > PARKED_ON_DASHBOARD) body.push(styler.cell(`↓ ${rows.length - PARKED_ON_DASHBOARD} more`, inner, { color: "dim" }));
-  return [{ key: "parked", priority: 7, viewKey: "k", head: ["parked", `${rows.length} waiting for an answer · k view`], body }];
+  return [{ key: "parked", priority: 7, viewKey: "k", head: ["parked", `${parkedCounts(rows, now)} · k view`], body }];
+}
+
+/** The moment a snapshot was read, which its rows are judged by. */
+const snapshotNow = (snapshot: any): number => (Number.isFinite(snapshot?.fetchedAt) ? (snapshot.fetchedAt as number) : Date.now());
+
+/**
+ * What the rows wait for, counted by what they are: `2 waiting for an answer · 1 To do · 1 held`, each part only where there is one.
+ * Issue #1470: a To do is no answer anybody waits for, and one a person holds until a day waits on nobody (`todoHeld`, the one rule).
+ */
+function parkedCounts(rows: any[], now: number): string {
+  const held = rows.filter((r) => todoHeld(r?.question, now) !== null).length;
+  const todos = rows.filter((r) => isTodo(r?.question)).length - held;
+  const asked = rows.length - held - todos;
+  return [asked > 0 || rows.length === 0 ? `${asked} waiting for an answer` : "", todos > 0 ? `${todos} To do${todos === 1 ? "" : "s"}` : "", held > 0 ? `${held} held` : ""].filter((part) => part !== "").join(" · ");
 }
 
 /** A parked run's resume-chain count, or `?` when this host cannot see the session store (never a fabricated 0). */
@@ -2383,21 +2398,27 @@ function chainText(n: any): string {
 /** What a parked row is about: its item, else the resident that asked (issue #1166: a resident's question has no item or run), else its run. */
 const parkedSubject = (r: any): string => cellOf(r?.target ?? (typeof r?.resident === "string" ? `resident ${r.resident}` : r?.jobId));
 
-function parkedRow(r: any, inView: boolean, sel: boolean, inner: number, styler: any): string {
+/** How long a row has waited; a To do a person holds says its day in place of that, since it waits on nobody (issue #1470). */
+function waitBits(r: any, now: number): string[] {
+  const hold = todoHeld(r?.question, now);
+  const chain = `chain ${chainText(r?.chainCount)}`;
+  return hold !== null ? [`To do, held until ${todoDayOf(hold.until)}`, chain] : [`waiting ${fmtDuration(r?.ageMs)}`, chain, ...(isTodo(r?.question) ? ["To do"] : [])];
+}
+
+function parkedRow(r: any, inView: boolean, sel: boolean, inner: number, styler: any, now: number): string {
   const lead = inView ? (sel ? styler.fg("accent", "›") : " ") : styler.fg("warning", "◇");
   const bits = [
     `${lead} ${styler.fg("accent", parkedSubject(r))}`,
     styler.fg("muted", cellOf(r?.kind)),
-    styler.fg("dim", `waiting ${fmtDuration(r?.ageMs)}`),
-    styler.fg("dim", `chain ${chainText(r?.chainCount)}`),
+    ...waitBits(r, now).map((bit) => styler.fg("dim", bit)),
   ];
   if (inView) bits.push(styler.fg("dim", cellOf(r?.jobId)));
   return fitLine(bits.join(styler.fg("dim", " · ")), inner, styler);
 }
 
 /** The degraded LIST's plain twin of `parkedRow`. */
-function parkedPlain(r: any): string {
-  return `${parkedSubject(r)} · ${cellOf(r?.kind)} · waiting ${fmtDuration(r?.ageMs)} · chain ${chainText(r?.chainCount)}`;
+function parkedPlain(r: any, now: number): string {
+  return [parkedSubject(r), cellOf(r?.kind), ...waitBits(r, now)].join(" · ");
 }
 
 /**
@@ -2411,8 +2432,9 @@ function parkedView(snapshot: any, selected: number, iw: number, styler: any): {
   if (snapshot.unreachable) return { title: "parked", lines: [styler.cell(`unreachable (${cellOf(snapshot.unreachable)})`, iw, { color: "error" })] };
   if (snapshot.parkedUnreachable) return { title: "parked", lines: [styler.cell(`parked runs unknown (${cellOf(snapshot.parkedUnreachable)})`, iw, { color: "error" })] };
   const rows: any[] = Array.isArray(snapshot.parked) ? snapshot.parked : [];
-  const title = `parked · ${rows.length} waiting for an answer`;
-  const hint = "each run asked a question on its issue and resumes when someone answers there; answer it on the forge";
+  const now = snapshotNow(snapshot);
+  const title = `parked · ${parkedCounts(rows, now)}`;
+  const hint = `each run asked a question on its issue and resumes when someone answers there; answer it on the forge${rows.some((r) => isTodo(r?.question)) ? ". A To do is reported in the console or with pi-dispatch chat, never by a reply" : ""}`;
   const lines = wrapColumns(hint, iw, styler).map((l) => styler.cell(l, iw, { color: "dim" }));
   if (rows.length === 0) {
     lines.push(styler.cell("(nothing parked)", iw));
@@ -2422,7 +2444,7 @@ function parkedView(snapshot: any, selected: number, iw: number, styler: any): {
   const count = Math.min(rows.length, PARKED_VIEWPORT);
   const top = Math.min(Math.max(0, sel - Math.floor(PARKED_VIEWPORT / 2)), rows.length - count);
   if (top > 0) lines.push(styler.cell(`↑ ${top} more`, iw, { color: "dim" }));
-  for (let i = top; i < top + count; i++) lines.push(parkedRow(rows[i], true, i === sel, iw, styler));
+  for (let i = top; i < top + count; i++) lines.push(parkedRow(rows[i], true, i === sel, iw, styler, now));
   const below = rows.length - top - count;
   if (below > 0) lines.push(styler.cell(`↓ ${below} more`, iw, { color: "dim" }));
   return { title, lines };

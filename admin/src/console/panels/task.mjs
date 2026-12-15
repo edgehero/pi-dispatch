@@ -12,6 +12,7 @@
  * WHAT A ROLE SEES. The same parts; a viewer, and an agent's page, get no title, no words of pi's or a request's, no check
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
 import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
@@ -131,7 +132,7 @@ export function taskStates(view) {
   if (s === null) return html``;
   const operator = operatorOf(view);
   const said = [];
-  const asking = requests.filter((p) => answeringJobOf(p, view) === null);
+  const asking = requests.filter((p) => answeringJobOf(p, view) === null && todoHeld(p.question, view.now) === null);
   for (const p of asking) {
     // Issue #1240: its project's council has it now. A person may decide it all the same, and Decide now gives them the votes so far.
     if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
@@ -220,7 +221,9 @@ export function taskAsk(view) {
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
     if (asked.length > 0) parts.push(...needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
-    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
+    // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
+    const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
+    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
@@ -337,7 +340,7 @@ export const REQUEST_GOES = Object.freeze([
 const tableHtml = (heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${heads.filter((h) => h !== "").join(", ")}" tabindex="0"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((cells) => html`<tr>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 const codeOf = (text) => html`<span class="code">${text}</span>`;
 /** Whether a request stands in front of a person on this page: the two parts under it are drawn only then. */
-const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, view) === null);
+const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, view) === null && todoHeld(p.question, view.now) === null);
 
 /** `p-wt-parts`: how a request is written, and who reads it, folded. */
 export function taskParts(view) {
@@ -381,7 +384,8 @@ export const JOURNEY_OTHERS = Object.freeze({
  * answered here: the steps from You answer on are this console's, and its request says where to go instead.
  */
 export function taskJourney(view) {
-  const p = taskOf(view).requests.find((r) => answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
+  // Issue #1470: a To do is reported and not answered, so these steps are none of its.
+  const p = taskOf(view).requests.find((r) => !isTodo(r.question) && answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
   if (p === null) return html``;
   const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
   const rows = ANSWER_JOURNEY.map((row, i) => others[i] ?? row);

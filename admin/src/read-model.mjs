@@ -59,7 +59,8 @@ import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
-import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
@@ -118,7 +119,7 @@ import { QUEUE, makeQueue, enqueueLocalJobReporting, swallowedRunSentence, fleet
 import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirroredPage, readMirroredRecord, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
-import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
 import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
@@ -1414,7 +1415,7 @@ export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueTaskDraft } from "./task-draft-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -6641,7 +6642,9 @@ export function createFleetReader(
     // Issue #1140: the open questions trigger `index` asked under `configDigest`, for the edit preview's count of those a
     // change withdraws (`countOpenQuestions`), bounded like every fleet read: a read that does not answer is unreachable.
     async openQuestionsOf(index, configDigest) {
-      return withTimeout(countOpenQuestions({ redis, index, configDigest }), FLEET_READ_TIMEOUT_MS, { unreachable: true });
+      let entries;
+      try { entries = parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { return { unreachable: true }; }
+      return withTimeout(countOpenQuestions({ redis, index, configDigest, entries }), FLEET_READ_TIMEOUT_MS, { unreachable: true });
     },
     // Issue #1141: the parked approvals of trigger `index` that the file `viaFs` holds (a preview's dry run) cancels and the
     // file as it stands keeps (`countParkedApprovals`), off the wide window's parked runs and, where the entry as it stands
@@ -6973,8 +6976,8 @@ export function createFleetReader(
       // read as the job's id, false (the scan saw everything and found none), or null (unknown: partial or unreadable).
       // Issue #917: a fresh-mode question is answered by binding a reply to its record, never by whatever job is queued on
       // its item, so it is not scanned: its row is never marked "answering" by an unrelated job. Issue #1166: nor is a
-      // resident's question, which has no item at all.
-      const onRecord = (p) => p?.question?.mode === "fresh" || p?.question?.mode === "page";
+      // resident's question, which has no item at all; nor a To do of either mode (issue #1470), which only a report settles.
+      const onRecord = (p) => p?.question?.mode === "fresh" || p?.question?.mode === "page" || isTodo(p?.question);
       const scanned = fold.parked.filter((p) => !onRecord(p));
       for (const p of fold.parked) if (onRecord(p)) p.answering = false;
       if (scanned.length > 0) {
@@ -7482,7 +7485,28 @@ export function createFleetReader(
         if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
         // Issue #1357: an operator's read says where its new run never went on, since a person can withdraw it then.
         const lost = withText && got.record.state === "claimed" ? await questionRunLost(got.record, { redis, logsDir: paths.logsDir, fs, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS }) : false;
-        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
+        return { question: { ...view, ...(lost === true ? { lost: true } : {}), kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}), ...(withText && questionTodoOf(got.record) !== null ? { todoWords: questionTodoOf(got.record) } : {}) } };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #1470: the open To do run `runId` asked, as `question` answers one without its words, or `{ question: null }`. Found
+     * off the store's open index and not by the run, since a To do held for weeks outlives its run's record and its job.
+     */
+    async todoOfRun(runId) {
+      if (typeof runId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(runId)) return { question: null };
+      const got = await this.openTodos();
+      return got.unreachable ? got : { question: got.todos.find((q) => q.askedRunId === runId) ?? null };
+    },
+    /** Issue #1470: every open To do of the store's open index, without a word of one, `{ todos }` or `{ unreachable: true }`. Never throws. */
+    async openTodos() {
+      try {
+        const store = makeQuestionStore({ redis });
+        const index = await withTimeout(store.openIdsByKind({ skills: OPEN_QUESTIONS_MAX, residents: 1 }), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        const got = index?.ok ? await withTimeout(store.readMany(index.skills.ids), FLEET_READ_TIMEOUT_MS, { error: "timeout" }) : null;
+        if (!got?.ok) return { unreachable: true };
+        return { todos: [...got.records.values()].filter((r) => isTodo(r) && r.state === "open").map((r) => ({ ...questionViewOf(publicQuestion(r)), kind: r.kind, target: targetFor(r.kind, r), flow: r.flow })) };
       } catch {
         return { unreachable: true };
       }
@@ -7580,7 +7604,8 @@ export function createFleetReader(
     },
     /**
      * Issue #1356: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say in
-     * words, for the Needs you item: `{ texts }`, id to `{ text?, summary?, request? }` (a question's text and its request
+     * words, for the Needs you item: `{ texts }`, id to `{ text?, summary?, request?, todo? }` (a question's text, its To do's
+     * words (`questionTodoOf`, issue #1470) and its request
      * fields, #1238 and its summary, #1356; an approval's summary, its request fields and `expiresAt`, when it counts as
      * declined, null where it has no deadline, #1357), each scrubbed by the worker,
      * with `partial` (`["questions"]` or `["approvals"]`) where one store could not be read, or `{ unreachable: true }`. Model text, private like a question's words: an operator's read only, drawn escaped, never a
@@ -7608,7 +7633,7 @@ export function createFleetReader(
           for (const id of wantQ) {
             const record = read.get(id) ?? null;
             const request = questionRequestOf(record);
-            const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}) } : null;
+            const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}) } : null;
             requestTextsKept.set(id, { at: t, value });
             if (value !== null) texts[id] = value;
           }
@@ -10062,13 +10087,15 @@ export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTION
 
 /**
  * Issue #1140: how many open questions trigger `index` asked under the digest `configDigest` (`entryQuestionDigest` of the
- * entry as the file holds it now), which a change of that digest withdraws at the question check. `{ count, complete }`,
+ * entry as the file holds it now), which a change of that digest withdraws at the question check. With the file's `entries` a
+ * question is that trigger's as the check itself finds it (`askerEntryOf`, issue #1470), wherever the rule stood when it asked;
+ * without them, by the place and the digest on the record. `{ count, complete }`,
  * read off the same index and bound as `readOpenQuestions` (at most `limit` ids, newest first, then their records by id);
  * `complete` is false where the index holds more than the read took, or a record a newer release wrote was skipped, so
  * `count` is then a floor. A store that does not answer, or a record this build cannot read, is `{ unreachable: true }`:
  * never a count of none. Reads only.
  */
-export async function countOpenQuestions({ redis, index, configDigest, limit = OPEN_QUESTIONS_MAX, prefix } = {}) {
+export async function countOpenQuestions({ redis, index, configDigest, entries = null, limit = OPEN_QUESTIONS_MAX, prefix } = {}) {
   if (!Number.isSafeInteger(index) || typeof configDigest !== "string") return { unreachable: true };
   try {
     const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
@@ -10082,7 +10109,7 @@ export async function countOpenQuestions({ redis, index, configDigest, limit = O
     let skipped = 0;
     for (const record of got.records.values()) {
       if (record?.newer === true) skipped += 1;
-      else if (record?.state === "open" && record.triggerIndex === index && record.configDigest === configDigest) count += 1;
+      else if (record?.state === "open" && (entries === null ? record.triggerIndex === index && record.configDigest === configDigest : askerEntryOf(record, entries)?.index === index)) count += 1;
     }
     return { count, complete: skipped === 0 && (listed.total ?? 0) <= listed.ids.length };
   } catch {
@@ -10152,7 +10179,7 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
     // Issue #1166: a resident's question names its resident, and no item or run.
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), ...(record.todo ? { todo: { ...record.todo } } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, ...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}), expiresAt: record.expiresAt, ...(record.returned ? { returned: { ...record.returned } } : {}), ...(record.unsaved === true ? { unsaved: true } : {}), ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };

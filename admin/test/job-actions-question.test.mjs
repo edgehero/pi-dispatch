@@ -145,6 +145,8 @@ test("a parked run is answered by its record first: answered, or its chain asked
   const plan = (raw) => planParkedAnswer({ url: "redis://unused", logsDir, jobId: "gh-A", text: "use the staging bucket", by: "ops", triggersPath, runsFn: async () => [], redisFn: () => ({ on() {}, disconnect() {}, async get(key) { return key.endsWith(`q:${QID}`) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; } }), queueFn: () => { throw new Error("no queue is read for an answered park"); }, now: () => T0 });
   assert.match((await plan(resume({ state: "claimed", answer: { decisionId: "gh-B", actor: { kind: "resume", id: "resume" }, text: "", at: T0, continuation: "gh-B" } }))).refusal, /already answered or its question closed \(claimed\)/, "no later run is known, the record says");
   assert.match((await plan(resume({ generation: 2, askedRunId: "gh-B", runs: ["gh-B", "gh-A"] }))).refusal, /gh-B continued it and asked again/);
+  // Issue #1470: nor is an open To do, whatever a page, the panel or a chat sends as its answer.
+  assert.match((await plan(resume({ version: 3, cue: "action", options: "todo", todo: { steps: ["Buy them"] }, continueJobJson: "{}" }))).refusal, /^this is a To do, which a person reports rather than answers/);
 });
 
 // ---- issue #1166: a resident's question, answered on its record, queuing nothing ----

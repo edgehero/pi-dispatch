@@ -125,6 +125,24 @@ test("live: the dashboard opens on the run's active job's LIVE_TAIL, after the l
   assert.deepEqual(own.log.find((l) => l[0] === "openDashboard")[1], { initialTail: "j1" }, "no active job id in the document: the run's own id");
 });
 
+test("issue #1470: a run that left a To do asks for no answer here, whatever chat it has, and says where a person reports it", async () => {
+  const until = Date.now() + 5 * 86_400_000;
+  const todo = (over = {}) => ({ id: "7".repeat(64), state: "open", mode: "resume", cue: "action", options: "todo", todo: { steps: 2, ticked: 0 }, ...over });
+  for (const mode of ["reply", "live", null]) {
+    for (const [question, day] of [[todo(), false], [todo({ todo: { steps: 0, ticked: 0, hold: { kind: "ordered", until, at: 1 } } }), true], [todo({ todo: { steps: 0, ticked: 0, hold: { kind: "ordered", until: 2, at: 1 } } }), false]]) {
+      const h = harness({ doc: doc(mode, { question }) });
+      await dispatchChat("j1", h.io);
+      assert.deepEqual(h.log.map((l) => l[0]).filter((n) => ["input", "planAnswer", "confirm", "write", "enqueueAnswer", "openDashboard"].includes(n)), [], `${mode}: nothing typed here could settle it`);
+      assert.match(h.notes[0][0], /left a To do for a person\.[^]*pi-dispatch chat j1$/);
+      assert.equal(h.notes[0][0].includes("It is held until"), day, "only while it is");
+    }
+  }
+  // Settled, the run is chatted with as any run.
+  const h = harness({ doc: doc("live", { question: todo({ state: "claimed" }) }) });
+  await dispatchChat("j1", h.io);
+  assert.ok(h.log.some((l) => l[0] === "openDashboard"));
+});
+
 test("reply: shows the question, asks, plans, confirms, writes through the audited path around the enqueue", async () => {
   const h = harness({ doc: doc("reply"), entries: [{ kind: "assistant", text: "first" }, { kind: "tool-call", text: "{}" }, { kind: "assistant", text: "Which branch?\\u{000A}main or dev" }, { kind: "user", text: "later" }] });
   await dispatchChat("j1", h.io);

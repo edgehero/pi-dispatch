@@ -103,6 +103,7 @@
  * each table to its source. An ended run's word is read through `words.mjs` `outcomeWord` itself (issue #737), so a
  * reason that changes a run's word changes it here too.
  */
+import { todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "./html.mjs";
 import { icon, ptag, schedulerRunOf, svgNum } from "./kit.mjs";
 import { outcomeWord } from "../words.mjs";
@@ -528,7 +529,10 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
       if (unanswered.has(r.jobId)) {
         const p = unanswered.get(r.jobId);
         unanswered.delete(r.jobId);
-        out.push({ kind: "parked", ...base, word: parkedWord(p) });
+        // Issue #1470: a To do a person holds until a day asks nobody, so its run is the completed run it was, with that day.
+        const hold = todoHeld(p.question, now);
+        if (hold !== null && endAt < start) continue;
+        out.push(hold !== null ? { kind: "ok", ...base, word: TIMELINE_WORDS.completed, heldUntil: hold.until } : { kind: "parked", ...base, word: parkedWord(p) });
         continue;
       }
       if (endAt < start) continue;
@@ -544,8 +548,9 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
 
   // A park the day's records do not reach: still waited on, so drawn, from its instant, by what its row says. Issue #917:
   // so is an open fresh-mode question, whose asking run is drawn above as the green completed run it was: the question
-  // is this purple item of its own, from its ask, under its cue's fixed words.
+  // is this purple item of its own, from its ask, under its cue's fixed words. A held To do waits on nobody, so it is none.
   for (const p of unanswered.values()) {
+    if (todoHeld(p.question, now) !== null) continue;
     const at = Math.min(ms(p.parkedAt) ?? now, now);
     out.push({ kind: "parked", jobId: p.jobId, target: str(p.target), project: str(p.project), host: null, word: parkedWord(p), startAt: at, endAt: at });
   }
@@ -885,7 +890,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
   const own = (label) => placement(label, x0, x1);
   if (i.kind === "ok") {
     s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];
-    s.title = () => `${i.jobId}${target}: ${i.answered ? `asked a question at ${whenText(i.endAt, now)} UTC, answered since` : `${i.word}, ${whenText(i.startAt, now)} to ${whenText(i.endAt, now)} UTC`}`;
+    s.title = () => `${i.jobId}${target}: ${i.answered ? `asked a question at ${whenText(i.endAt, now)} UTC, answered since` : i.heldUntil ? `asked for a To do at ${whenText(i.endAt, now)} UTC, held until ${todoDayOf(i.heldUntil)}` : `${i.word}, ${whenText(i.startAt, now)} to ${whenText(i.endAt, now)} UTC`}`;
   } else if (i.kind === "failed") {
     const lw = pct(8 + labelPx(id, i.word, 6));
     s.variants = [];

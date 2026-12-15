@@ -18,6 +18,7 @@
  * links). An estimate is a picture of the order, never a promise. What was done (`doneItems`) is the last read's facts.
  */
 
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "@edgehero/pi-dispatch/roadmap-items";
 import { waitingSinceOf } from "../work-view.mjs";
 
@@ -119,9 +120,10 @@ export function shortRefOf(ref, members = []) {
  * cueWords, jobId: null, since }`, `cueWords` the cue's fixed words, `since` when it opened under its key): `residentItems` the
  * question ids' items, `{ id: item }`, which only an operator's load reads (the item is the resident's own words,
  * `residentQuestionItems`); without it no resident's question marks anything. Its row in the snapshot is there while
- * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing.
+ * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing. A To do a person holds until a
+ * day at `now` (issue #1470) asks nobody, so its item is held until that day and not parked.
  */
-export function itemStatuses(snapshot, members = [], project = null, residentItems = null) {
+export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null) {
   const out = new Map();
   const at = (ref) => {
     if (!out.has(ref)) out.set(ref, { running: [], parked: [], held: [] });
@@ -145,7 +147,12 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
     const ref = refOfTarget(p?.kind, p?.target);
     if (!ref) continue;
     const since = waitingSinceOf(p);
-    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", jobId: p.jobId ?? null, since });
+    const hold = todoHeld(p.question, now);
+    if (hold !== null) {
+      at(ref).held.push({ until: hold.until, jobId: typeof p.jobId === "string" ? p.jobId : null });
+      continue;
+    }
+    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
     if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;

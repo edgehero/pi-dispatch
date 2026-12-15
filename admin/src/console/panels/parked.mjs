@@ -20,8 +20,10 @@
  * something can be done ("answer on the forge instead"), so the banner adds no advice of its own beside the forge's link.
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { todoFull, todoWordsOf } from "../todo-part.mjs";
 import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -31,6 +33,17 @@ import { hrefTo } from "./overview.mjs";
 
 /** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
 export const QUESTION_EXPIRY_DAYS = Math.round(QUESTION_EXPIRY_MS / 86_400_000);
+
+/**
+ * What a question's expiry was counted from, for a sentence that says when it ends: `, 30 days after it was last asked`, or after the
+ * day a person holds a To do until. "" where it was counted from neither (issue #1470: a hold taken off, or an answer whose run did
+ * not start), so that the day it ends stands alone and nothing false is beside it.
+ */
+export function expiryFromText(question, asked = "it was last asked") {
+  if (question?.todo?.hold) return `, ${QUESTION_EXPIRY_DAYS} days after the day a person gave`;
+  const moved = Boolean(question?.returned) || (isTodo(question) && question.expiresAt !== question.askedAt + QUESTION_EXPIRY_MS);
+  return moved ? "" : `, ${QUESTION_EXPIRY_DAYS} days after ${asked}`;
+}
 
 const ID_RE = /^[a-f0-9]{64}$/;
 
@@ -136,8 +149,9 @@ export function parkedResidentIds(snapshot, only = null) {
  * `PARKED_CHECKS_MAX`.
  */
 export function parkedCheckRows(snapshot, only = null) {
-  // Issue #917: a fresh-mode question is answered on its record, so the planner's check of a parked run is not asked.
-  const could = rowsOf(snapshot, null).filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply" && (only === null || only.has(p.jobId)));
+  // Issue #917: a fresh-mode question is answered on its record, so the planner's check of a parked run is not asked; nor is a
+  // To do's, in either mode (issue #1470).
+  const could = rowsOf(snapshot, null).filter((p) => idOk(p) && p?.question?.mode !== "fresh" && !isTodo(p?.question) && verdictOf(p).mode === "reply" && (only === null || only.has(p.jobId)));
   return only === null ? could.slice(0, PARKED_CHECKS_MAX) : could;
 }
 
@@ -207,6 +221,8 @@ function elsewhereHtml(p, refusal, view) {
 export function requestWays(p, view, { id, solid = true } = {}) {
   const q = p?.question ?? null;
   const withdraw = canAct(view) && recordOpen(q) ? html`<div class="ny__acts" data-slot-here>${withdrawForm(q)}</div>` : null;
+  // Issue #1470: a To do takes no answer: its steps and how it is reported, an operator's, on a console that takes no change too.
+  if (isTodo(q)) return view.role !== "operator" ? null : html`${todoFull(p, view, todoWordsOf(view, q.id))}${withdraw}`;
   if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${freshAnswer(q, view, id, solid)}${withdraw}` : null;
   const v = verdictOf(p);
   if (v.answeringJobId !== null) return html`<p class="ny__s">${PARKED_ANSWERING} <a class="link code" href="${hrefTo(view, "run", { id: v.answeringJobId })}">${v.answeringJobId}</a>.</p>`;

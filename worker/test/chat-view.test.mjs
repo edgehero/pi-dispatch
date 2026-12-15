@@ -445,6 +445,71 @@ test("issue #1165: an open choice question takes /choose and one of its keys, on
 	}
 });
 
+test("issue #1470: an open To do is drawn with its steps and takes its own commands alone: a tick and a hold keep the view, a report ends it, and plain words settle nothing", async () => {
+	const QID = "c".repeat(64);
+	const todo = { text: "Can someone buy two batteries?", steps: [{ text: "Buy 2 batteries", done: true, by: "ada", at: 1 }, { text: "Swap them", done: false }], neededBy: { date: "2026-12-20", why: "4 minutes on battery" }, outsideCost: { amount: "38", currency: "EUR", basis: "estimate", note: "a pair, from batteries.example" }, report: { reference: "the order number", date: true }, effects: { done: "pi checks the log", cannot: "pi plans without them" }, for: "Ada", hold: { kind: "ordered", until: Date.parse("2026-12-20T00:00:00Z"), by: "rob", at: 1, note: "on its way" } };
+	const acts = [];
+	const client = { ...fakeClient({ act: async (name, body, { confirm }) => { if (!(await confirm())) return { declined: true }; acts.push([name, body]); return { ok: true, result: { jobIds: ["gh-console-1"], change: { summary: "Ticked step 2 on ops#16" } } }; } }), run: async () => ({ status: 200, json: { todo: { ...todo, steps: todo.steps.map((step) => ({ ...step, done: true, by: "rob" })) } } }) };
+	let screen;
+	const terminal = new FakeTerminal(200, 60);
+	const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode: "resume", state: "open", options: "todo", generation: 2, cue: "action" }, todo };
+	const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: null, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
+	const text = () => drawn(screen, 200).join("\n");
+	for (const said of [/Can someone buy two batteries\?/, /1\. \[x\] Buy 2 batteries \(ada\)/, /2\. \[ \] Swap them/, /Needed by 2026-12-20: 4 minutes on battery/, /Costs outside: about 38 EUR a pair, from batteries\.example, pi's estimate\. pi-dispatch pays none of it and counts none of it\./, /For Ada/, /pi wants back: the order number, a date/, /Once it is done: pi checks the log/, /If it cannot be done: pi plans without them/, /Ordered by rob until 2026-12-20: on its way/, /\/tick 1 3 ticks steps/]) assert.match(text(), said);
+	const send = async (typed, confirm = true) => { screen.editor.setText(typed); terminal.type("\r"); await tick(); if (confirm) { terminal.type("y"); await tick(); await tick(); } };
+	for (const [typed, refusal] of [["they are in", /reported with a command/], ["/approve", /reported with a command/], ["/tick", /takes the numbers of the steps/], ["/ordered friday", /takes a day written YYYY-MM-DD/], ["/cannot", /takes why it cannot be done/], ["/now please", /takes nothing/]]) {
+		await send(typed, false);
+		assert.match(text(), refusal, typed);
+		assert.deepEqual(acts, [], `nothing is sent for ${typed}`);
+		screen.editor.setText("");
+	}
+	await send("/tick 2");
+	assert.match(text(), /It is still open: report it once it is done/);
+	assert.match(text(), /2\. \[x\] Swap them \(rob\)/, "the To do as it now is");
+	await send("/ordered 2026-12-22 second try");
+	await send("/now");
+	screen.editor.setText("/done Left at the back door.\nreference: AB-1234\ndate: 2026-12-19");
+	terminal.type("\r");
+	await tick();
+	terminal.type("y");
+	assert.equal((await view).answered, true);
+	const at = { questionId: QID, generation: 2 };
+	assert.deepEqual(acts, [["todo-tick", { ...at, steps: [2], done: true }], ["todo-hold", { ...at, hold: "ordered", day: "2026-12-22", note: "second try" }], ["todo-release", at], ["todo-report", { ...at, outcome: "done", reference: "AB-1234", date: "2026-12-19", note: "Left at the back door." }]]);
+	const { parseTodoInput } = await import("../src/question-todo.mjs");
+	assert.deepEqual(parseTodoInput("/cannot the shop is closed", { id: QID, generation: 2 }), { action: "todo-report", body: { ...at, outcome: "cannot", note: "the shop is closed" } });
+	assert.deepEqual(parseTodoInput("/untick 1,2", { id: QID, generation: 2 }).body, { ...at, steps: [1, 2], done: false });
+	assert.deepEqual(parseTodoInput("/done", { id: QID, generation: 2 }).body, { ...at, outcome: "done" });
+});
+
+test("issue #1470: a report whose run did not start is shown with why, and /again sends it as it was; with none there is nothing to send again", async () => {
+	const QID = "c".repeat(64);
+	const returned = { outcome: "done", reference: "AB-1234", note: "Two boxes.", by: "rob", at: 2, reason: "over-budget" };
+	const at = { questionId: QID, generation: 3 };
+	for (const back of [returned, null]) {
+		const acts = [];
+		const client = fakeClient({ act: async (name, body, { confirm }) => { if (!(await confirm())) return { declined: true }; acts.push([name, body]); return { ok: true, result: { jobIds: ["gh-console-2"] } }; } });
+		let screen;
+		const terminal = new FakeTerminal(200, 60);
+		const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode: "fresh", state: "open", options: "todo", generation: 3, cue: "action" }, todo: { text: "Buy them?", steps: [], report: {}, ...(back ? { returned: back } : {}) } };
+		const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: null, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
+		const text = () => drawn(screen, 200).join("\n");
+		assert.equal(/rob reported it done, reference AB-1234: Two boxes\.\s+Its run did not start \(over-budget\), so it asks again\./.test(text()), back !== null);
+		screen.editor.setText("/again");
+		terminal.type("\r");
+		await tick();
+		if (back === null) {
+			assert.match(text(), /There is no report to send again/);
+			assert.deepEqual(acts, []);
+			screen.editor.setText("/done");
+			terminal.type("\r");
+			await tick();
+		}
+		terminal.type("y");
+		assert.equal((await view).answered, true);
+		assert.deepEqual(acts, [["todo-report", back === null ? { ...at, outcome: "done" } : { ...at, outcome: "done", reference: "AB-1234", note: "Two boxes." }]]);
+	}
+});
+
 test("questionOf: a viewer or a missing transcript points at the forge; an operator gets the last assistant entry", async () => {
 	const info = { run: { jobId: "j1" }, forgeLink: "https://github.com/o/r/issues/7", transcript: { exists: true } };
 	assert.deepEqual(await questionOf({ client: fakeClient(), info, who: { role: "viewer" } }), { pointer: "The question is on https://github.com/o/r/issues/7" });

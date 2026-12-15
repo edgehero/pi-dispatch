@@ -128,9 +128,9 @@ function factsRedis(list, aliases = {}) {
  * rows of what runs, waits and asks, and `questions` the always-on automations' questions that name an item (issue #1461,
  * `residentAsksOf`'s shape); `over` replaces whole fields.
  */
-export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, pending = async () => ({ byKey: new Map(), complete: !partial }), folder = [], questions = [], over = {} } = {}) {
+export async function tasksSnapshot({ list = CARD_FACTS, running = CARD_ACTIVE, waiting = CARD_WAITING, parked = CARD_PARKED, partial = false, pending = async () => ({ byKey: new Map(), complete: !partial }), folder = [], questions = [], now = TASKS_NOW, over = {} } = {}) {
   const got = waitingOf(waiting);
-  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending, folder, questions, now: TASKS_NOW });
+  const work = await readWorkLanes({ redis: factsRedis(list), active: running, parked, waiting: got, pending, folder, questions, now });
   return {
     work,
     queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 3, queues: 3, fleetDegraded: null },

@@ -18,6 +18,9 @@ export function roleChoiceText(record) {
   return parts.filter(Boolean).join("; ");
 }
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { returnedText, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
 import { LOADED_WORDS, loadedFold, loadedOf, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
@@ -162,6 +165,8 @@ const NO_REASON_TEXT = Object.freeze({
  * the transcript (issue #962): never "no longer kept" or a reason the run has none, which only a read can say.
  */
 export const TRANSCRIPT_UNREAD_TEXT = "The live transcript could not be read; the next update tries again.";
+/** Issue #1470: the same for a run that left a To do: no reply settles it, so the catalogue's next step is none. */
+const TODO_RUN_NEXT = "If it was not reported yet, an operator reports the To do with `pi-dispatch chat` and this run's id: its steps, the day an ordered thing arrives, done, or that it cannot be done. A reply on the issue or pull request does not.";
 const AWAITING_INPUT_ELSEWHERE = "If no reply was taken yet, answer the question: reply on the issue or pull request (on a pull request, start the reply with this repository's pi-dispatch comment phrase). This console cannot take the answer for this run.";
 
 /**
@@ -303,7 +308,7 @@ export function runOutcome(view) {
   const duration = Number.isFinite(started) && Number.isFinite(ended) ? `: finished in ${ageText(ended - started)}${where}` : where;
   const said = token ? explainReason(token, { why: r.why }) : null;
   const reason = said?.known ? ui.withCode(said.sentence) : token ? html`${bannerCut(token)}, ${NO_EXPLANATION}.` : html`${NO_REASON_TEXT[w.word] ?? NO_REASON_TEXT.failed}${w.word === "failed" ? view.role === "operator" ? " The Fleet page's failed list may say more." : " Failure reasons are shown to operators only." : ""}`;
-  const next = said?.known ? html`<p><strong>What to do:</strong> ${ui.withCode(token === "awaiting-input" && answerRefusedHere(view) ? AWAITING_INPUT_ELSEWHERE : said.next)}</p>${docsHref(said.anchor) ? ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" }) : null}` : null;
+  const next = said?.known ? html`<p><strong>What to do:</strong> ${ui.withCode(token === "awaiting-input" && isTodo(view.data?.question?.question) ? TODO_RUN_NEXT : token === "awaiting-input" && answerRefusedHere(view) ? AWAITING_INPUT_ELSEWHERE : said.next)}</p>${docsHref(said.anchor) ? ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" }) : null}` : null;
   const href = forgeLinkOf(r, view.env);
   const recoveryId = view.data?.chat?.activeJobId ?? view.data?.chat?.queuedJobId;
   const recoveryActions = recovering ? html`${typeof recoveryId === "string" && RUN_ID_RE.test(recoveryId) ? ui.btn({ href: `/run?id=${encodeURIComponent(recoveryId)}`, label: "Open recovery run", kind: "primary", icon: "running" }) : null}${view.data?.siblings?.map((s) => ui.btn({ href: `/run?id=${encodeURIComponent(s.jobId)}`, label: "Open sibling replica", kind: "sm", icon: "runs" }))}` : null;
@@ -650,6 +655,8 @@ export function runInbox(view) {
 
 /** What each run state is called in the Chat panel's status line (`RUN_STATES`, chat-mode.mjs). */
 const CHAT_STATE_WORD = Object.freeze({ active: "running", queued: "queued", parked: "parked, waiting for an answer", answered: "answered by a later run", finished: "finished", unknown: "unknown" });
+/** The parked word of a run that asked for a To do (issue #1470), which no answer settles. */
+const CHAT_TODO_WORD = "parked, waiting for a person to do something";
 
 /**
  * Issue #1292 (the owner's decision, 2026-12-07): the line that says an answer was the person's, given through the fleet
@@ -715,9 +722,12 @@ export function runChat(view) {
   if (chat.unreachable) return titled(title, html`<p class="warn">The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again.</p>`);
   const jobId = typeof view.query?.id === "string" && RUN_ID_RE.test(view.query.id) ? view.query.id : null;
   const answering = chat.state === "answered" && typeof chat.answeringJobId === "string";
-  const status = html`<p>This run is ${answering ? "being answered" : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}`;
+  const status = html`<p>This run is ${answering ? "being answered" : chat.state === "parked" && record?.question?.cue === QUESTION_TODO_CUE ? CHAT_TODO_WORD : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}`;
   if (!record && view.data?.run?.missing !== true && chat.state === "unknown") return titled(title, html`<p>The run's chat state is unknown while its record could not be read.</p>`);
   // Issue #1239: what it waits for is on its page for every role, a viewer's without a word of it.
+  // Issue #1470: a To do of either mode is drawn whole where its question is (`runQuestion`), which says it where its record
+  // could not be read too, and no chat answers it.
+  if (chat.mode === "reply" && record?.question?.cue === QUESTION_TODO_CUE) return html``;
   if (view.role !== "operator" && chat.mode === "reply" && requestOfRun(view.data) !== null) return runRequestHtml(view, requestOfRun(view.data));
   if (view.role !== "operator") return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
   if (chat.mode !== "live" && chat.mode !== "reply" && chat.mode !== "fork") return titled(title, html`${status}<p class="note">${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>${chatHeldBy(chat)}`);
@@ -766,7 +776,7 @@ function runRequestHtml(view, p) {
   // Its words and choices are the request's read, and where that has none the ones this page reads of the question or the
   // approval itself: an operator's either way.
   const read = view.data?.requestTexts ?? null;
-  const own = read?.texts?.[id] ?? (typeof p.question?.text === "string" ? { text: p.question.text } : Array.isArray(view.data?.approvalChoices?.choices?.[id]) ? { request: { choices: view.data.approvalChoices.choices[id] } } : null);
+  const own = read?.texts?.[id] ?? (typeof p.question?.text === "string" ? { text: p.question.text, ...(p.question.todoWords ? { todo: p.question.todoWords } : {}) } : Array.isArray(view.data?.approvalChoices?.choices?.[id]) ? { request: { choices: view.data.approvalChoices.choices[id] } } : null);
   const labels = view.data?.questionChoices ?? (Array.isArray(p.question?.choices) ? { choices: { [id]: p.question.choices } } : null);
   const data = { ...view.data, parkedChecks: { [p.jobId]: view.data?.chatAnswer ?? null }, requestTexts: id === null || own === null ? read : { ...read, texts: { ...read?.texts, [id]: own } }, questionChoices: labels };
   const worded = view.role !== "operator" || typeof own?.[p.approval ? "summary" : "text"] === "string";
@@ -775,7 +785,7 @@ function runRequestHtml(view, p) {
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
   const body = requestFull(p, { ...view, data }, { id: "run-answer", at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
-  return html`<div class="wf-card"><div class="wf-card__h"><h2>Needs you</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>${todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${isTodo(p.question) ? TODO_STATE_WORDS.open() : QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
 }
 
 /** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
@@ -793,6 +803,14 @@ export const QUESTION_STATE_WORDS = Object.freeze({
   unreachable: "not known: the question store could not be read",
   unknown: `not known: its record is gone (a question's record is kept a day past a job's ${FORGE_JOB_RETENTION_DAYS} days once it ends)`,
   newer: "not known here: a newer release wrote its record",
+});
+
+/** The same of a To do (issue #1470), by what a person reported (`done` or `cannot`), where its words differ. */
+const TODO_STATE_WORDS = Object.freeze({
+  open: () => "open, for a person to do and report",
+  answered: (outcome) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}; the new run of its flow is queued`,
+  claimed: (outcome) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}, and its flow continued with the report`,
+  expired: () => `expired: nobody reported it within ${QUESTION_EXPIRY_DAYS} days`,
 });
 
 /** Beside Withdraw on an answered question: what stops its queued run, and that nobody is asked again after either act. */
@@ -822,20 +840,27 @@ export function runQuestion(view) {
   const request = requestOfRun(view.data);
   // A question asked without a conversation is answered on its record: its request stands here whole while it is open, where
   // a saved conversation's stands in the Chat's place.
-  if (request?.question?.mode === "fresh") return runRequestHtml(view, request);
+  if (request?.question?.mode === "fresh" || isTodo(request?.question)) return runRequestHtml(view, request);
   if (request !== null && view.data?.chat?.mode === "reply" && request.question) return html``;
   const asked = record?.question;
-  if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) return html``;
   const got = view.data?.question ?? null;
   const q = got?.question ?? null;
+  if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) {
+    // An agent's copy of a record names no question, and its copy of a To do says where that stands and no more (`agentTodo`).
+    const stood = isTodo(q) ? (Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome) : QUESTION_STATE_WORDS[q.state]) : undefined;
+    return stood === undefined ? html`` : titled("Question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedText(q)].filter((s) => s !== null).map((s) => html`<p class="card__sub">${s}</p>`)}`);
+  }
   // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
   const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read === "claimed" && q?.lost === true ? "lost" : read;
+  // Issue #1470: a To do is reported, so its states say that and what came of it, a closed word.
+  const todo = isTodo(q);
+  const words = todo && Object.hasOwn(TODO_STATE_WORDS, state) ? TODO_STATE_WORDS[state](q.answer?.outcome) : Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known";
   const cue = q?.cueWords ?? null;
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
-  const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known"}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
-  const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
+  const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
+  const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
   const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
   const where = item ? html`<p class="card__sub">On ${item}.</p>` : null;
@@ -843,10 +868,13 @@ export function runQuestion(view) {
   // Issue #1165: a choice question's choices, each key with its label (model text, escaped), and the one taken: an
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
+  // Issue #1470: what was asked and what a person reported of it, an operator's: the reference and the note are in no other place.
+  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords) : null;
   // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
   const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? QUESTION_LOST_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
-  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${asks}${role}${where}${text}${choices}${stop}`);
+  const returned = state === "open" ? returnedText(q) : null;
+  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
 }
 
 /**

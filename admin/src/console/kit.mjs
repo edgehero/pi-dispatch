@@ -1125,12 +1125,14 @@ function choiceForms({ action, hidden, decision = null, choices, who }) {
  * Issue #917: the answer to a fresh-mode question, by its record's id and the generation the page drew (the action
  * refuses a question asked again since). `options` is the question's: `free-text` draws one answer box,
  * `approve-decline` an approve form and a decline form with an optional reason, and `choice` (issue #1165) one button per
- * choice (`choices`, `[{ key, label? }]`). Each posts `question-answer` through the same preview and Confirm every
+ * choice (`choices`, `[{ key, label? }]`). A To do (`todo`, issue #1470) is reported and never answered, so it gets no form
+ * here at all: a box for words would settle it wrongly. Each posts `question-answer` through the same preview and Confirm every
  * answer takes; nothing is sent before Confirm.
  */
 export function questionAnswerForms({ questionId, generation, options, choices = null, id, hint = null }) {
   const fid = idOf(id, "questionAnswerForms");
   if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionAnswerForms: a question id and its generation");
+  if (options === "todo") return null;
   const hidden = html`${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}`;
   if (options === "choice") {
     const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "questionAnswerForms")}">${hint}</p>` : null;

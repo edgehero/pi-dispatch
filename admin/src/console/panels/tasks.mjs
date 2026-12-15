@@ -16,6 +16,7 @@
  * MERGING IS A LINK TO THE FORGE, never a call of pi-dispatch's (`CONST-MERGE-NEVER-AUTOMATIC`).
  */
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -28,7 +29,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
-import { TASK_LANE_ALL, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { todoDayText } from "../todo-part.mjs";
+import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
@@ -283,6 +285,10 @@ const plainSlot = (row) => (row.bucket === "slot" && row.why === null) || (row.w
  */
 export function waitLine(card, view) {
   const s = view.data?.snapshot;
+  // Issue #1470: a To do a person ordered or put off, with no job in line: what it waits for is its day, whatever else is
+  // wrong on the task, since the follow-ups wait for the same.
+  const hold = card.waits.length === 0 ? card.holds?.[0] ?? null : null;
+  if (hold !== null) return { icon: hold.kind === "ordered" ? "hourglass" : "clock", text: hold.kind === "ordered" ? `Ordered: asks again on ${todoDayText(hold.until)}` : `Asks again on ${todoDayText(hold.until)}`, row: null, ex: null };
   const row = waitingRow(view, card.waits[0]);
   // A red pull request whose follow-up waits (#1309 part 3): what it goes back for, and what it waits for, with no job yet
   // or with one in line. Any other job in line says its own wait, the follow-up behind it.
@@ -542,9 +548,9 @@ function besideNeeds(view, items, board) {
   const onBoard = new Set(cards.flatMap((card) => card.asks));
   const need = needsOf(view.data.snapshot, { now: view.now });
   const { count: inAll = null, atLeast: unread = true } = needsCountOf(need) ?? {};
-  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && it.withCouncil !== true && !onBoard.has(it.jobId)).length
+  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && !asksNobodyNow(it) && !onBoard.has(it.jobId)).length
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
-    + Math.max(0, (inAll ?? 0) - items.filter((it) => it.withCouncil !== true).length);
+    + Math.max(0, (inAll ?? 0) - items.filter((it) => !asksNobodyNow(it)).length);
   const all = hrefTo(view, "parked");
   return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
@@ -592,11 +598,12 @@ function listSay(card, view, items) {
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
   if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
-  const word = approval ? "Approval" : "Question";
+  const todo = isTodo(item.request?.question);
+  const word = approval ? "Approval" : todo ? "To do" : "Question";
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
-  const acts = canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person decides this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: item.flagged === true ? itemMark(item) : listMark(approval ? "decide" : "ask"), acts };
+  const acts = canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : todo ? "Open" : "Answer" })}</div>` : null;
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: item.flagged === true ? itemMark(item) : listMark(approval ? "decide" : "ask"), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
@@ -736,10 +743,13 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   if (gate?.outcome === "waiting") add(gate.at, "Its merge gate waits to merge it", "hourglass");
   // A run whose record says it ended by asking has its line above; this is for one whose record the look has not read yet.
   const told = new Set((Array.isArray(record?.runs) ? record.runs : []).filter((x) => workAskedWord(x) !== null).map((x) => x.runId));
-  for (const id of (card?.asks ?? []).filter((x) => !told.has(x))) {
-    const p = (view.data.snapshot?.parked ?? []).find((x) => x?.jobId === id);
-    add(p?.parkedAt, p?.reason === "awaiting-approval" ? "pi asked for an approval" : "pi asked a question", "parked");
+  const rowOfRun = (id) => (view.data.snapshot?.parked ?? []).find((x) => x?.jobId === id);
+  for (const id of [...(card?.asks ?? []), ...(card?.holds ?? []).map((h) => h.jobId)].filter((x) => !told.has(x))) {
+    const p = rowOfRun(id);
+    add(p?.parkedAt, p?.reason === "awaiting-approval" ? "pi asked for an approval" : isTodo(p?.question) ? "pi asked for something only a person can do" : "pi asked a question", "parked");
   }
+  // Issue #1470: and since when a person holds its To do, until which day.
+  for (const h of card?.holds ?? []) add(rowOfRun(h.jobId)?.question?.todo?.hold?.at, h.kind === "ordered" ? `A person ordered it, due ${todoDayText(h.until)}` : `A person asked to be reminded on ${todoDayText(h.until)}`, "hourglass");
   // Issue #1461: what an always-on automation asked on it, since it first asked under its key, by its name.
   for (const id of cardQuestions(card)) {
     const p = (view.data.snapshot?.parked ?? []).find((x) => residentQuestionIdOf(x) === id);

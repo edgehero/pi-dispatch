@@ -108,6 +108,13 @@ test("the open questions a digest covers are counted by trigger and digest, a cu
   assert.deepEqual(await countOpenQuestions({ redis: indexOf([...records, { id: "8".repeat(64), version: 1 }]), index: 0, configDigest: LIVE_DIGEST }), { unreachable: true }, "a record this build cannot read");
   assert.deepEqual(await countOpenQuestions({ redis: { ...indexOf(records), async zrevrange() { throw new Error("ECONNRESET"); } }, index: 0, configDigest: LIVE_DIGEST }), { unreachable: true });
   assert.deepEqual(await countOpenQuestions({ redis: indexOf(records), index: 0, configDigest: null }), { unreachable: true });
+  // Issue #1470: with the file's entries a question is its rule's wherever that stands, and never that of one that took its place.
+  const asks = (over = {}) => ({ on: { type: "pull_request", action: ["opened"], ...over }, run: { kind: "github", flow: "review", awaitInput: true } });
+  const matched = { index: 0, type: "pull_request", action: "opened" };
+  const told = [stored(6, { askedRunId: "gh-ask", asker: { flow: "review", matched, askedRunId: "gh-ask" } })];
+  const count = (index, ...entries) => countOpenQuestions({ redis: indexOf(told), index, configDigest: LIVE_DIGEST, entries });
+  const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
+  assert.deepEqual([(await count(0, asks())).count, (await count(0, other, asks())).count, (await count(1, other, asks())).count, (await count(0, asks({ action: ["synchronize"] }))).count], [1, 0, 1, 0]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

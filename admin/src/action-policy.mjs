@@ -163,6 +163,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // once the person confirms it in their own session, recorded as theirs, given through the fleet chat.
   "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
   "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the fleet chat's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
+  // Issue #1470: what a person did outside pi-dispatch is theirs alone to say, and nothing can check it: no tool, no card.
+  "todo-report": rule("person", "Only a person reports a To do: it is their word that something outside pi-dispatch was done."),
+  "todo-tick": rule("person", "Only a person ticks a To do's step: it is their word that it was done."),
+  "todo-hold": rule("person", "Only a person says that a To do is ordered, or asks to be reminded of it."),
+  "todo-release": rule("person", "Only a person takes a To do's hold off."),
   "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
   // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
   // still a person's to say that an answer is not waited for; not the fleet chat's card either.
