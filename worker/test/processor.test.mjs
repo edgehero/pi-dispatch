@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DAEMON_APPLIES_BOUNDS, DOCKER_ENDPOINT_LOCAL, OBSERVATIONS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "../src/backends.mjs";
 import { test } from "node:test";
 import { budgetCapsFor, parseScopedLimits, scopeKeyPrefix } from "../src/scoped-limits.mjs";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HELD_TAKEN_COMMENT, InfraRetry, peakReachedLimit, runJob, OBSERVATION_COMMENT, OBSERVATION_COMMENT_UNNAMED, PARKED_COMMENT, PARKED_COMMENT_PR, parkedComment, TERMINAL_COMMENTS } from "../src/processor.mjs";
 import { buildRecord, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RUNNER_POLICY_REASONS } from "../src/run-history.mjs";
@@ -1895,7 +1895,9 @@ test("over the real session store: a comment while its automation is off resumes
 	const root = tempDir("processor-off-reply-");
 	const sessionsDir = join(root, "sessions");
 	mkdirSync(sessionsDir);
-	const store = makeSessionStore({ sessionsDir, ttlDays: 14, maxBytes: 1_000_000, maxAgeDays: 0, maxResumeChain: 0, maxContextPct: null, defaultBackend: "local", now: Date.now });
+	// The store holds its clock against the files' own times, which the disk writes: so its clock here is the disk's (issue #284).
+	const at = statSync(sessionsDir).mtimeMs;
+	const store = makeSessionStore({ sessionsDir, ttlDays: 14, maxBytes: 1_000_000, maxAgeDays: 0, maxResumeChain: 0, maxContextPct: null, defaultBackend: "local", now: () => at });
 	const stage = (job) => { const jobDir = mkdtempSync(join(root, "job-")); return { workspaceDir: "/w", jobDir, session: job.resume === true ? store.resolveSession(job, { jobDir, piVersion: "1.7.0" }) : null }; };
 	// Another automation's run, started by a label, that keeps its session and waits for an answer.
 	const item = { ...ghJob, target: { type: "issue", number: 7 } };
