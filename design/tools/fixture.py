@@ -100,7 +100,7 @@ OTHER_RUNS = {
     "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-3c90": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
+    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # Home: pi is working on, and its run timeline (#1476)
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
     "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
@@ -109,7 +109,7 @@ OTHER_RUNS = {
     "gh-71aa": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-71b2": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-77e0": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
-    "gh-7b21": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
+    "gh-7b21": ("15:27", "acme/web#415", "frontend-fix", "mini2", "local", "awaiting"),  # Home: Needs you, and its run timeline (#1476)
     "gh-81b2": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-91d2": (None, None, None, None, None, None),     # first drawn on HostDetail; fill in when a second card draws it
     "gh-91d4": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
@@ -117,6 +117,14 @@ OTHER_RUNS = {
     "gh-a07c": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-c9e1": ("waiting", None, "fix", "build3", "podman", "delayed"),          # trigger 3's one job in line: TriggerDetail, Overview, TriggerEnvironmentChange
     "gh-c0a7": ("15:02", "acme/web#493", "fix", "mini1", "local", "completed"),  # proposed: UpdatesScreen, a canary with pi-lint 1.4.3
+    # Home's run timeline (#1476): the runs Home's other cards name, each on its machine.
+    "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),
+    "gh-8d14": ("running", "acme/web#520", "frontend-fix", "mini1", "local", "running"),
+    "gh-7c21": ("14:49", None, "frontend-fix", "mini2", "local", "failed"),
+    "gh-4d71": ("15:31", "acme/web#521", "frontend-fix", "mini2", "local", "completed"),
+    "gh-2b6c": ("14:40", "acme/web#516", "frontend-fix", "mini1", "local", "completed"),
+    "gh-6d3b": ("15:20", "acme/docs#88", "fix", "mini1", "local", "awaiting"),
+    "local-5b3e": ("15:35", "ops-16", "task", "mini1", "local", "awaiting"),
 }
 
 PARKED_QUESTION = "Should the export rate limit apply per API key or per account? The issue mentions both."
