@@ -1,7 +1,7 @@
 {
   "card": "WorkBoard",
   "pr": 1357,
-  "words": "feb44a096903518820dcbb681339977419b80b73930a6b3520dd55ef707225d7",
+  "words": "78fb16586cecd404021948d14993651ec2d96ebf18cf5405a5dee98292fb134b",
   "elements": [
     {"el":"p-wb-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksBoard","golden":["tasks.operator","tasks.viewer","panels/tasks-open.operator"],"shows":["Ready to merge","class=\"lanes\""],"reason":"a card carries no launch mark (#1310's goals), no avatar of who opened or reviews a pull request (the lane facts name none), and no parts of a change in two repositories (#1319); a lane is ten cards with Show all, forty at most, where the card draws five. Its words for one wait are the board's own: Waits for a free machine, where Home says waiting for a free slot"},
     {"el":"p-wb-panel","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#taskPanel","golden":["tasks-open.operator","panels/tasks-open.operator","panels/tasks-open.viewer"],"shows":["Story","Under the hood"],"reason":"Open page leads to the task's own page; a person's message goes to the run's chat, as everywhere; what a task spent so far is its record's, its running limit the hold the run reserved; the panel's Model line (the model drawn, its plan, its pool) and its Limit line per kind are #1457's"},

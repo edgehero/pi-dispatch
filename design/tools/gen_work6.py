@@ -124,7 +124,7 @@ def live_page():
     limits = wcard("Stream limits and the end of a session", nexts([
         ("slot", "Not live: this tab&#39;s live updates were refused", "one token may hold 4 live tabs, and the console 32 in all, of which 8 are kept for operators. This tab stays as it is; close another console tab, then reload. A run page with its transcript open counts as one."),
         ("logout", "Signed out", "your session ended, so the live panels stopped. Going to sign-in, which says why.")]), id_="p-wlv-limits")
-    menu = wcard("The person menu", nexts([("eye", "ops, Operator, remembered", "signed in 2h 5m ago"), ("theme", "Theme", "one button: follows the system, then light, then dark"),
+    menu = wcard("The person menu", nexts([("eye", "ops, Operator, remembered", "signed in 2h ago"), ("theme", "Theme", "one button: follows the system, then light, then dark"),
                                           ("logout", "Sign out", "this browser only, which stops remembering it; Access forgets another browser, and an operator can sign everyone out, themselves too")]), id_="p-wlv-menu")
     inner = (head("Home", "How every page says it is live, behind, or could not read something.") +
              f'<div class="wf-cols"><div class="wf-stack">{pill}{reads}{tr}</div><div class="wf-stack">{still}{limits}{menu}</div></div>')

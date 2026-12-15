@@ -135,6 +135,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* ============ chips, tags, badges, dots ============ */
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--tone-tint, var(--surface-2)); color: var(--tone-ink, var(--ink-muted)); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .chip .ic { width: 13px; height: 13px; }
+.wf-rest { color: var(--ink-muted); font-size: 12px; font-weight: 650; }  /* a row's chips past the second, in words of their size (#1325) */
 .badge { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px 0 8px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .badge .ic { width: 13px; height: 13px; }
 .badge--solid { background: var(--tone); color: var(--on-tone); }
@@ -195,6 +196,9 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .tbl .id a { font-family: var(--font-mono); font-weight: 650; text-decoration: none; }
 .tbl .id a:hover { text-decoration: underline; }
 .tbl .when { white-space: nowrap; color: var(--ink-muted); }
+.tbl .mkc { width: 18px; padding-right: 0; }  /* the status slot's own column, the first (#1325) */
+/* "Mon 17:39" is one word. A whole instant is long: the script writes it in two (its date, then its clock and zone), and it breaks between them alone (#1325) */
+time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .tbl .tgt a { font-weight: 600; text-decoration: none; }
 .tbl .tgt a:hover { text-decoration: underline; }
 .tbl .reason { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 12px; line-height: 16px; max-width: 360px; }
@@ -481,15 +485,19 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
   .outcome__act { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .banner { grid-template-columns: auto minmax(0, 1fr); }
   .banner__act { grid-column: 1 / -1; }
-  /* tables become stacked rows; each cell names itself */
+  /* tables become stacked rows; each cell names itself. A time may wrap there: a whole instant ran over the cell beside it (#1325) */
   .tbl--stack thead { display: none; }
   .tbl--stack, .tbl--stack tbody { display: block; }
   .tbl--stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px var(--space-4); border-bottom: 1px solid var(--line); }
   .tbl--stack td { display: block; padding: 0 !important; border: 0; }
   .tbl--stack td[data-l]::before { content: attr(data-l) " "; color: var(--ink-faint); font-size: 11px; font-weight: 650; }
   .tbl--stack .num { text-align: left; }
+  /* a row's status slot starts its block, and what the row says stands clear of it (#1325) */
+  .tbl--mk.tbl--stack tr { position: relative; padding-left: calc(var(--space-4) + 26px); }
+  .tbl--mk.tbl--stack .mkc { position: absolute; top: 12px; left: var(--space-4); width: auto; }
   .tbl--stack .wide { grid-column: 1 / -1; }
   .tbl--stack .hide-phone { display: none; }
+  .tbl--stack .when { white-space: normal; }
   .tbl--stack tr.row--failed { background: var(--failed-tint); }
   .tbl--stack tr.row--attention { background: var(--attention-tint); }
   .tbl--stack tr.row--failed td, .tbl--stack tr.row--attention td, .tbl--stack tbody tr:hover td { background: transparent; }
@@ -552,7 +560,7 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .wf-menu__i small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wf-menu__i:hover { background: var(--surface-3); }
 .wf-tabbar { display: none; }
-.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; }
+.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; vertical-align: middle; }  /* a glyph and an icon stand on one line beside a row's words (#1325) */
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
 .mk--fix { color: var(--failed); }
 .mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
@@ -560,11 +568,12 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
 /* the ? of a card head, open (#1325): a layer under the head, inside the card, so no page grows when one opens */
-.wf-card__h { position: relative; }
+.wf-card__h, .card__head { position: relative; }
 .wf-tip { display: inline-grid; }
 .wf-tip > summary { list-style: none; }
 .wf-tip > summary::-webkit-details-marker { display: none; }
 .wf-tip[open] > summary { background: var(--ink); color: var(--surface); }
+.wf-tip:not([open]) > .wf-tip__b { display: none; }  /* shut, a browser still lays it out beside its ?, past the edge of a phone (#1325) */
 .wf-tip__b { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; box-sizing: border-box; display: grid; gap: 6px; width: min(100%, 400px); padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
 .wf-tip__b p { margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
 .wf-tip__b .link { justify-self: start; }
@@ -908,7 +917,8 @@ a.chip { text-decoration: none; }
 .wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
-.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; }
+.wf-act__t, .wf-act__t time { white-space: normal; }  /* but in this narrow column "yesterday 17:39" takes two lines (#1325) */
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }

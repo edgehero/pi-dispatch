@@ -60,15 +60,18 @@ def mark(kind=None):
 
 
 def helpbtn(what):
-    return f'<button class="wf-help" type="button" aria-label="What {what} means" title="What {what} means">?</button>'
+    return f'<button class="wf-help" type="button" aria-label="{what}: what it means" title="{what}: what it means">?</button>'
 
 
 def helppop(what, text, docs="", open_=False):
     """The ? of a card head with its popover (#1325): the definition, and a link to its docs page. A details, as the person
     menu is, so it opens with no script; one name for all of them, so opening one closes the other."""
     link = f'<a class="link" href="#">{docs}</a>' if docs else ""
-    return (f'<details class="wf-tip" name="wf-tip"{" open" if open_ else ""}><summary class="wf-help" aria-label="What {what} means" title="What {what} means">?</summary>'
+    return (f'<details class="wf-tip" name="wf-tip"{" open" if open_ else ""}><summary class="wf-help" aria-label="{what}: what it means" title="{what}: what it means">?</summary>'
             f'<div class="wf-tip__b" role="note"><b>{what}</b><p>{text}</p>{link}</div></details>')
+
+
+NEEDS_HELP = ("Needs you", "What goes no further without a person: a question pi or an always-on automation asked, an approval, a To do, a merge left to a person, and what has to be fixed before work goes on. Blocking first, then High, then what has waited longest. A request its project&#39;s council still has and a To do held until a day are not here yet.", "docs/console.md")
 
 
 def onoff(name, on=True):
@@ -281,7 +284,7 @@ T = {
         dict(ref="web#516", p="web", title="Sort exports by date", say="PR #523 · approved by sam · checks passed", meta=["52m", "on Claude Max"], merge=True),
     ],
     "done": [
-        dict(ref="api#157", p="api", title="Bump the SDK pin", say="Merged 11:20", meta=["$0.22 on OpenRouter"]),
+        dict(ref="api#157", p="api", title="Bump the SDK pin", say="Merged 4h ago", meta=["$0.22 on OpenRouter"]),
         dict(ref="web#512", p="web", title="Fix the date picker", say="Merged 09:41", meta=["on Claude Max"]),
     ],
 }
@@ -473,8 +476,8 @@ def prio_tag(p):
 
 def when(t):
     verb, day = t.get("verb", "Asked"), t.get("day", STORY_DATE)
-    said = f'{int(day[8:])} Dec'
-    return f'<time class="ny__when" datetime="{day}T{t["at"]}:00Z" title="{verb} {said}, {t["at"]} UTC">{t["since"]} ago</time>'
+    ago = re.sub(r"h \d+m$", "h", t["since"])  # the console's rule for a time (#1325): whole hours, the instant on hover
+    return f'<time class="ny__when" datetime="{day}T{t["at"]}:00Z" title="{verb} {day} {t["at"]} UTC">{ago} ago</time>'
 
 
 def need_btns(t, solid, most=3):
@@ -838,7 +841,7 @@ def work_row(t):
     n, of = t["step"]
     label = t.get("steplabel", "step")
     return f"""<li class="wf-row">
-  <div class="wf-row__m"><div class="tk__top">{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span></div>
+  <div class="wf-row__m"><div class="tk__top">{mark()}{ptag(t["p"])}<span class="tk__ref">{t["ref"]}</span></div>
     <b class="wf-row__t">{t["title"]}</b>
     <p class="tk__say tone-running">{sm("running")}<span>{t["say"]}</span></p>
     <div class="tk__prog">{pbar(n / of, "running", label=f"{label} {n} of {of}", h=6)}<small>{label} {n} of {of}</small></div></div>
@@ -866,7 +869,7 @@ def activity(id_="p-wh-activity", n=7, home=False):
         # Agent writes today (an operator's): confirmed writes per machine; one not read says so, never 0.
         foot = (always_on() + f'<p class="wf-sys__l">{sm("shield")}Agent writes today on mini1, UTC today, local audit only: 4 confirmed applied writes. '
                 '<a class="link" href="#">Open this host&#39;s agent audit history</a></p>')
-    return wcard("What pi did", f'<ol class="wf-act">{rows}</ol>{foot}<a class="link" href="#">All activity</a>', sub="today, newest first", id_=id_,
+    return wcard("What pi did", f'<ol class="wf-act">{rows}</ol>{foot}<a class="link" href="#">All activity</a>', sub="newest first", id_=id_,
                  end=f'<span class="live live--sm" role="status"><span class="dot"></span>Live</span>')
 
 
@@ -1158,7 +1161,7 @@ def home_page():
     you = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(items[:5]))
     work = "".join(work_row(t) for t in T["work"])
     left = (composer() +
-            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub=f"5 of {NEEDS}, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_="Needs you") +
+            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub=f"5 of {NEEDS}, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_=NEEDS_HELP) +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
     right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
@@ -1278,7 +1281,7 @@ def resident_ask_full():
 def board_viewer(id_="p-wb-viewer"):
     """The board as a viewer reads it (#1309, REQ-CONSOLE-SECURITY (l)): references, lanes and pi-dispatch's own facts."""
     facts = {"line": ("hourglass", "waits for a free machine", ["4m in line"]), "work": ("running", "step 3 of 5: Change the code", ["14m", "drawn from strong"]),
-             "review": ("pr", "checks running, 4 of 9 done", ["18m"]), "merge": ("done", "approved, 9 of 9 checks passed", ["52m", "on Claude Max"]), "done": ("done", "merged 11:20", ["$0.22 on OpenRouter"])}
+             "review": ("pr", "checks running, 4 of 9 done", ["18m"]), "merge": ("done", "approved, 9 of 9 checks passed", ["52m", "on Claude Max"]), "done": ("done", "merged 4h ago", ["$0.22 on OpenRouter"])}
     first = {k: T[k][1 if k == "review" else 0] for k, *_ in LANES}
     cols = []
     for k, name, tone, glyph, _ in LANES:
@@ -1316,7 +1319,7 @@ def task_page():
              ("15:13", "parked", "pi asked a question"), ("15:13", "fleet", "The council began to vote"),
              ("15:16", "fleet", "The council split; it came to you")]
     st = "".join(f'<li><span>{w}</span>{sm(g)}<span>{s}</span></li>' for w, g, s in story)
-    story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order, in UTC")
+    story_card = wcard("Story", f'<ol class="wf-act wf-act--wide">{st}</ol>', id_="p-wt-story", sub="what happened, in order")
     hood = props([("Run", code("gh-2f6a") + " · attempt 1"), ("Machine", "mini1, local"), ("Model", code("google-ai-ultra/gemini-3.5-flash-lite") + ", drawn from light"),
                   ("Council run", code("gh-c41e"))])
     side = f"""<aside class="wf-card wf-side2" id="p-wt-props" data-panel aria-label="About this task">
@@ -1606,7 +1609,7 @@ def newtask_page():
       <textarea class="wf-compose__t wf-box" rows="5" aria-label="The task">The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.</textarea>
       <span class="wf-pick">{ic("folder", "ic ic--sm")}Project <b>web</b>{ic("chev", "ic ic--sm")}</span>
       {acts(btn("Draft again, up to $0.05", "", "edit"), btn("Write it yourself, free", "ghost"))}
-      <p class="wf-hint">pi reads only what you write here and acme/web&#39;s code, with <span class="wf-mono">anthropic/claude-sonnet-5-5</span>. It drafts; you decide. A draft has a small cap of its own, $0.05, apart from the task&#39;s limit.</p>
+      <p class="wf-hint">pi reads only these words and acme/web&#39;s code, with <span class="wf-mono">anthropic/claude-sonnet-5-5</span>. A draft costs at most $0.05, beside the task&#39;s limit.</p>
       <div class="wf-kept" id="p-wn-kept" data-panel aria-label="Where the task is kept">
         <h4 class="wf-h4">Where the task is kept follows its project</h4>
         <ul>
@@ -1689,7 +1692,7 @@ def newtask_own(id_="p-wn-own"):
     rows = props([("Title", '<textarea class="wf-box wf-title" rows="1" aria-label="Title" placeholder="One line that says what is then different"></textarea>'), ("Project", ptag("web") + " acme/web"), ("Kept as", "an issue on GitHub, in acme/web"),
                   ("Picked up by", '<span><a class="link" href="#">frontend-fix (Trigger 2)</a>, label <code class="wf-mono">pi:frontend</code></span>'), ("Limit", "$5.00 a run; today has $9.96 left")])
     options = (props([("Model", field("Model", "anthropic/claude-sonnet-5-5")), ("Turns at most", field("Turns at most", "60")), ("Skill", field("Skill", "frontend-fix")), ("Image", field("Image", "pi-job:5.6.1"))]) +
-               '<p class="wf-hint">An empty one is the automation&#39;s own. A task with one of its own leaves its pull request to you, with no follow-ups.</p>')
+               '<p class="wf-hint">Empty means the automation&#39;s own. A model needs a known price, an image its pinned name. With any of its own, a task gets no follow-ups and its merge is yours.</p>')
     return wcard("Written by hand", f"""<section class="wf-dlg__draft" aria-label="The task">
   <h3 class="wf-h3">2 · The task</h3>
   {rows}

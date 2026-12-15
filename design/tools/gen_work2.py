@@ -148,11 +148,9 @@ def skills_page():
   <p class="wf-sys__l">Read where a job loads them: the repository at its default branch, a folder at its HEAD, a trigger&#39;s skills folder, the overlay, staged packages.</p>""",
                   sub="acme/web main at 9c1e2f4 · read 12m ago", id_="p-wsk-list")
     bad = f"""<div class="wf-stack" id="p-wsk-bad" data-panel>{wcard("triage: steps unreadable", f'''<p class="wf-say">{mark("fix")} <span>Line 9 of <code class="wf-mono">.pi/skills/triage/SKILL.md</code>: a step has <code class="wf-mono">name</code> but no <code class="wf-mono">id</code>.</span></p>
-  <p class="wf-sys__l">Until it is fixed in acme/web, runs started by Triage new web issues show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.</p>
-  <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>''')}
+  <div class="tk__acts">{btn("Open line 9 in acme/web", "", "git")}</div>''', help_=("steps unreadable", "Until it is fixed in acme/web, runs started by Triage new web issues show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.", "docs/console.md"))}
 {wcard("changelog: pi skips this file", f'''<p class="wf-say">{mark("fix")} <span><code class="wf-mono">.pi/skills/changelog/SKILL.md</code>: its frontmatter is not valid YAML, or it has no description.</span></p>
-  <p class="wf-sys__l">A run that names changelog works without it, or with the next skill of that name in the order under the list. A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.</p>
-  <div class="tk__acts">{btn("Open it in acme/web", "", "git")}</div>''')}</div>"""
+  <div class="tk__acts">{btn("Open it in acme/web", "", "git")}</div>''', help_=("pi skips this file", "A run that names changelog works without it, or with the next skill of that name in the order under the list. A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.", "docs/console.md"))}</div>"""
     where = wcard("Where declared steps show", f"""<ul class="wf-next">
   <li>{sm("bolt")}<span><b>An automation&#39;s chain</b><small>Build opens to its steps, before any run</small></span></li>
   <li>{sm("issue")}<span><b>A task</b><small>&#34;Step 3 of 5: Change the code&#34;, to viewers too</small></span></li>
@@ -178,7 +176,7 @@ ai-trigger: allow
     uses: screenshot-diff</span>---</code></pre>"""
     side = f"""<aside class="wf-card wf-side2" id="p-wsk-skill" data-panel aria-label="Skill frontend-fix">
   <div class="wf-panel__top"><b class="wf-mono">frontend-fix</b><a class="btn btn--sm btn--ghost" href="#">Open in acme/web{sm("chev-r")}</a></div>
-  <div class="sk-one">{props([("File", code(".pi/skills/frontend-fix/SKILL.md")), ("Commit", "9c1e2f4 on main, by sam, 3 days ago"), ("AI may start it", "yes, " + code("ai-trigger: allow")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>')])}</div>
+  <div class="sk-one">{props([("File", code(".pi/skills/frontend-fix/SKILL.md")), ("Commit", "9c1e2f4 on main, by sam, Sun 14:05"), ("AI may start it", "yes, " + code("ai-trigger: allow")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>')])}</div>
   {yaml}
   <p class="wf-hint">At most 12 steps. An <code class="wf-mono">id</code> is a-z, 0-9 and dashes, up to 32; a name up to 64 characters; <code class="wf-mono">uses</code> names a skill.</p>
   <h3 class="wf-h3">What steps cannot do</h3>

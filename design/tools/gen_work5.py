@@ -253,8 +253,8 @@ def requests_page():
         [mark("fix"), '<span class="wt__t"><a class="link" href="#">Trigger 4</a> Its wait check could not be read, 3 times in a row<small>A wait check unread</small></span>', "1 job", "41m", btn("Open the trigger", "", "chev-r")]])
     needs = wcard("Needs you, most urgent first", wt([("", False), ("Request", False), ("Priority", False), ("Blocks", False), ("Waiting", False), ("", False)], [row(i, x) for i, x in enumerate(items)]) +
                   fold("Two more waits that only a person can clear", others, open_=True, sub="rows this list gains when they happen") +
-                  note("A reference opens the whole request on its task: what it blocks, the choices, what pi recommends and found, and the council&#39;s votes. An always-on automation&#39;s question is answered here or on its page; its answer starts no run and spends nothing. Decide opens the project&#39;s roadmap, where you move the item or keep things as they are; once roadmap is in the project&#39;s mandate, its council looks first (#1242)."),
-                  id_="p-wrq-needs", sub=str(NEEDS))
+                  note("A reference opens the whole request on its task. An always-on automation&#39;s question is answered here or on its page, and Decide opens the project&#39;s roadmap."),
+                  id_="p-wrq-needs", sub=str(NEEDS), help_=NEEDS_HELP)
     council = wcard("With the council", wt([("Request", False), ("Votes so far", False), ("", False)], [
         ['<a class="link" href="#">web#520</a> Which date format do exports use?', '<a class="link" href="#">Round 1: 2 of 3 voted, 40s of 5m</a>', btn("Decide now", "", "steer")]]) +
         note("Decide now stops its job; the votes so far stay as advice. A council that has not started keeps a request from the list above for 10 minutes at most."), id_="p-wrq-council")
@@ -263,7 +263,8 @@ def requests_page():
         ['<a class="link" href="#">web#430</a> Raise the limit to $2.00', "would choose Approve, 3 of 3, in shadow", '<a class="link" href="#">Its votes</a>', "a person agreed: web 6 of 10"]]) +
         note('33 more in these 7 days, on their projects&#39; pages: <a class="link" href="#">web&#39;s council</a> (20), <a class="link" href="#">billing&#39;s council</a> (13).') +
         f"""<h3 class="wf-h4">What it says on the issue</h3>
-  <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, the vote and the run. Never the members&#39; reasons.</footer></blockquote></div>""", id_="p-wrq-settled")
+  <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-3c90. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, the vote and the run. Never the members&#39; reasons.</footer></blockquote></div>""", id_="p-wrq-settled",
+                   help_=("In shadow", "A council records what it would have settled, and the choice stays a person&#39;s. The count beside it is how often the same council would have chosen the same.", "docs/council.md"))
     checked = wcard("Checked by pi-dispatch, on api#131", props([("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"),
                                                                  ("Council", '<a class="link" href="#">3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap</a>'),
                                                                  ("Waiting behind it", "1 run on api#131, gh-2f9b"), ("Answering holds", "1 job slot; it goes on with the model it drew, on Google AI Ultra: no dollars"),
@@ -273,10 +274,12 @@ def requests_page():
         ("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too"),
         ("fleet", "The council votes", "when its project has one: each member reads the request, the project and how you decide, and picks one choice"),
         ("flag", "You decide the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")]) +
-        note("Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to the answer rule, or straight to you."), id_="p-wrq-how")
+        note("A question in words goes to the answer rule, or straight to you."), id_="p-wrq-how",
+               help_=("Always yours", "Security, money over the declared cap, a request with no named choices and a flagged one always come to you, whatever a council may decide.", "docs/council.md"))
     tiles = "".join([
         state_tile("ask", "Awaiting a decision", "Its choices, the agent&#39;s recommendation, and your own answer.", ""),
         state_tile("decide", "Awaiting approval", "A raise inside the automation&#39;s declared cap, or an approval gate.", ""),
+        state_tile("todo", "A To do", "Only a person can do it, outside pi-dispatch. One held until a day waits in line.", ""),
         state_tile(None, "With the council", "Votes so far and Decide now.", ""),
         state_tile("ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", ""),
         state_tile(None, "Advised", "The council&#39;s vote marks the recommended choice; you decide.", ""),

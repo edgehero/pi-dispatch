@@ -92,7 +92,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
   - tokens use separators (125,448), or M with 2 decimals in summaries;
   - CPUs are cores, memory is GiB;
   - durations read 12m, 1h 20m, or 00:12:19 as elapsed time;
-  - times are UTC with the zone named, until local time with UTC on hover ships.
+  - when something happened is an age in the reader's own time (#1325): now, 2m ago, 3h ago, yesterday 17:39, Tue 17:39 for the last 7 days, then 1 Oct 17:39, with the whole instant in UTC on hover. A time to come, a log's and a window's ends are written whole (2026-10-08 17:39 UTC+2); a story and a sentence's "at" take the clock alone (17:39), and how long something has waited is a duration (9h 37m). A card draws the sample deployment's own clock, UTC.
 - Repository, issue and agent text is untrusted. Escape it, show it plain, and truncate it with an ellipsis. Secrets appear as names only; local paths by their last folder.
 
 ## Colour

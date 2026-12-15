@@ -181,6 +181,7 @@ const RESIDENTS_RUNTIME_CSS = `
 #p-lp-page .tbl--stack .num{text-align: left;}
 #p-lp-page .tbl--stack .wide{grid-column: 1 / -1;}
 #p-lp-page .tbl--stack .hide-phone{display: none;}
+#p-lp-page .tbl--stack .when{white-space: normal;}
 #p-lp-page .tbl--stack tr.row--failed{background: var(--failed-tint);}
 #p-lp-page .tbl--stack tr.row--attention{background: var(--attention-tint);}
 #p-lp-page .tbl--stack tr.row--failed td,#p-lp-page .tbl--stack tr.row--attention td,#p-lp-page .tbl--stack tbody tr:hover td{background: transparent;}

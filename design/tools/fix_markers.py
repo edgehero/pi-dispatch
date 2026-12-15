@@ -44,7 +44,7 @@ STATUS = {
     "WorkProjectSettings": (PLANNED, "#1363. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its Council (#1242) and what a project opts out of (#1309) are built on today's project page; switching to decide waits for #1241."),
     "WorkAutomationEdit": (PLANNED, "#1359. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its Follow-ups (#1309) and When it asks, the council's switch (#1242), are built on today's trigger page."),
     "WorkAssistant": (PLANNED, "#1364. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its change of a council's mandate is built in today's fleet chat by #1242."),
-    "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar, marks and head. The ? of a card head waits for #1325."),
+    "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar and head; its status marks and the ? of a card head by #1325."),
     "WorkMap": (BUILT, "Built by #1356, part of #1352: every page's address, the old addresses that move to it, and Fewer words."),
     "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
     "WorkSkills": (BUILT, "Built by #1355, part of #1352: a project's Skills page. Its line for a task names that task's page (#1357)."),
